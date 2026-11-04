@@ -77,10 +77,7 @@ export default function WorkoutScreen() {
 
   const gone = id !== undefined && workout === null;
   useEffect(() => {
-    if (!gone) return;
-    // Opened straight to this screen (a link or a notification), there's nothing underneath to go back to.
-    if (router.canGoBack()) router.back();
-    else router.replace('/');
+    if (gone && router.canGoBack()) router.back();
   }, [gone]);
 
   if (!workout || !settings) return <Stack.Screen options={{ title: '' }} />;

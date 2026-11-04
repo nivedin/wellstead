@@ -7,16 +7,12 @@ import { SQLiteProvider } from 'expo-sqlite';
 import { useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
-import { hex } from '@/constants/theme';
+import { hex, radius } from '@/constants/theme';
 import { migrate } from '@/db/migrations';
 
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
-  const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
-  const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
-  const c = hex[scheme];
-
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       {/* The finish screen sets light content; this restores the default when it closes. */}
@@ -28,42 +24,56 @@ export default function RootLayout() {
           await migrate(db);
           await SplashScreen.hideAsync();
         }}>
-        <ThemeProvider
-          value={{
-            ...base,
-            colors: {
-              ...base.colors,
-              primary: c.accent,
-              background: c.background,
-              card: c.surface,
-              text: c.text,
-              border: c.separator,
-            },
-          }}>
-          <Stack
-            screenOptions={{
-              presentation: 'modal',
-              headerShadowVisible: false,
-              headerTintColor: c.accent,
-              headerTitleStyle: { color: c.text },
-              headerStyle: { backgroundColor: c.background },
-              contentStyle: { backgroundColor: c.background },
-            }}>
-            <Stack.Screen name="(tabs)" options={{ headerShown: false, presentation: 'card' }} />
-            <Stack.Screen name="exercise/[id]" options={{ presentation: 'card' }} />
-            <Stack.Screen
-              name="workout-finish"
-              options={{
-                headerShown: false,
-                presentation: 'fullScreenModal',
-                animation: 'fade',
-                gestureEnabled: false,
-              }}
-            />
-            <Stack.Screen name="folder" options={{ presentation: 'formSheet', sheetAllowedDetents: 'fitToContents' }} />
-          </Stack>
-        </ThemeProvider>
+        {/* SQLiteProvider never re-renders its children, so the stack reads the scheme itself. */}
+        <RootStack />
       </SQLiteProvider>
     </GestureHandlerRootView>
+  );
+}
+
+function RootStack() {
+  const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
+  const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+  const c = hex[scheme];
+
+  return (
+    <ThemeProvider
+      value={{
+        ...base,
+        colors: {
+          ...base.colors,
+          primary: c.accent,
+          background: c.background,
+          card: c.surface,
+          text: c.text,
+          border: c.separator,
+        },
+      }}>
+      <Stack
+        screenOptions={{
+          presentation: 'modal',
+          headerShadowVisible: false,
+          headerTintColor: c.accent,
+          headerTitleStyle: { color: c.text },
+          headerStyle: { backgroundColor: c.background },
+          contentStyle: { backgroundColor: c.background },
+        }}>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false, presentation: 'card' }} />
+        <Stack.Screen name="exercise/[id]" options={{ presentation: 'card' }} />
+        <Stack.Screen
+          name="workout-finish"
+          options={{
+            headerShown: false,
+            presentation: 'fullScreenModal',
+            animation: 'fade',
+            gestureEnabled: false,
+          }}
+        />
+        <Stack.Screen
+          name="folder"
+          options={{ presentation: 'formSheet', sheetAllowedDetents: 'fitToContents', sheetCornerRadius: radius.sheet }}
+        />
+      </Stack>
+    </ThemeProvider>
   );
 }
