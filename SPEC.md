@@ -102,6 +102,88 @@ While a workout is active and minimized, the Workout tab replaces "Start Empty W
 - Platform type ramp, tabular numerals for every number, continuous corners.
 - Shape rule: buttons are pills, groups 12, inputs 8.
 
+## 1a polish
+
+Decided before phase 1b, to make 1a's UI best in class. Phase 1b waits until this is done.
+
+### Look and controls
+
+- **Fully custom UI on both platforms.** Menus, pickers and confirmations are our own. `@expo/ui` and `Alert` go. System font (SF / Roboto).
+- **One bottom sheet for every menu, picker and confirmation**, built on Reanimated + Gesture Handler (no sheet library).
+  - Grabber at the top. A title only when it helps (an exercise's name, "Muscle").
+  - Rows: icon, then label. Pickers show a burgundy check on the selected item.
+  - Destructive rows sit in their own group at the bottom.
+  - No Cancel row: swipe down, tap outside or press Android back to close. At most ~70% of the screen, then it scrolls.
+  - **Confirmations** are the same sheet: the question as the title, one full-width destructive button, then a plain Cancel.
+- **Destructive = system red text, never filled.** Filled always means burgundy, "go".
+- **Text size:** follows the system setting. Set rows and the keypad cap at 1.3×.
+
+### Logging
+
+- **Custom keypad** for every weight, reps and time field, in the workout and the template editor.
+  - Main grid: 0–9, decimal point, backspace.
+  - Right column: hide, −, +, Next.
+  - − / + change weight by 2.5 kg (5 lb), reps by 1, time by 5 s.
+  - Next moves weight → reps → the next set's weight. It never checks a set.
+  - Time fills from the right: typing 1 3 0 gives 1:30.
+  - RPE stays in the set menu.
+- **With the keypad open:** it docks at the bottom with the rest bar directly above it. The page scrolls so the field you're editing stays visible, and that field gets a burgundy outline. Tapping outside or pressing hide closes the keypad.
+- **Swipe a set row left to delete it**, in the workout and the template editor.
+- **Reorder:** long-press an exercise's name row. You feel a haptic, every card collapses to its name, you drag, and on release the cards expand again. This replaces Move Up/Down.
+- **Exercise picker:** a Recent section at the top (exercises you've logged, newest first, ~8), plus Muscle and Equipment filters under search.
+- **Template card:** tapping opens a preview sheet listing its exercises and sets, with a full-width Start and an Edit button. The card has no Start button.
+
+### Finish screen
+
+Shown full screen after Finish. Done goes to the history detail.
+
+- Solid burgundy background in both light and dark mode, white content.
+- The open ring from the app icon draws itself closed (~0.6 s), with a success haptic as it closes.
+- A large **#N** (your workout count) inside the ring, the workout name below it.
+- Three stats (duration, volume, sets) count up from zero.
+- No exercise list. One white Done button.
+- With Reduce Motion on, the ring shows closed and the numbers show their final values.
+
+### Motion and haptics
+
+- **Motion:**
+  - Sets and exercises animate as they're added or removed.
+  - The check fills with a small bounce.
+  - The rest bar slides in and out.
+  - The resume card fades in.
+  - Nothing decorative, and all of it is off under Reduce Motion.
+- **Haptics:**
+
+| When | Feel |
+|---|---|
+| Check a set | medium tap |
+| Uncheck a set | light tap |
+| Keypad key, − / + | light tick |
+| Long-press picks up an exercise | medium tap |
+| Dragged card passes another | light tick |
+| Drop | light tap |
+| Rest timer ends | success pulse |
+| Workout finished (ring closes) | success pulse |
+| Confirm a destructive action | warning buzz |
+| Opening sheets, scrolling, navigating | nothing |
+
+### Icon and splash
+
+The icon is a white open ring (nearly closed) on burgundy. Nivedin picks from 3 drafts. The splash shows the same mark centered, with no app name.
+
+### Build order
+
+Each step ends with tests, typecheck and lint passing, its flows checked on the emulator in light and dark mode, and a commit.
+
+1. Switch to the Android development build (`npx expo run:android`), replacing Expo Go.
+2. The sheet and confirmations, replacing `@expo/ui` menus and `Alert`. Includes the template preview.
+3. The custom keypad.
+4. Swipe to delete sets, and long-press reorder.
+5. Exercise picker: Recent section and filters.
+6. Finish screen, then the icon and splash.
+7. A motion and haptics pass across the app.
+8. A light/dark sweep of every screen.
+
 ## Development
 
 - **iOS:** Xcode Simulator on the Mac. Running on a device, TestFlight, Sign in with Apple and the App Store all need the Apple Developer Program ($99/yr). It isn't needed for 1a; it is needed before 1b's sign-in and any iOS release.
