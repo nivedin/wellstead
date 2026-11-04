@@ -1,0 +1,186 @@
+import { Canvas, Path, Skia } from '@shopify/react-native-skia';
+import * as Haptics from 'expo-haptics';
+import { router, useLocalSearchParams } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState } from 'react';
+import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Easing, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
+
+import { Icon } from '@/components/icon';
+import { spacing, useColors } from '@/constants/theme';
+import { getSettings } from '@/db/settings';
+import type { Unit } from '@/db/types';
+import { useQuery } from '@/db/use-query';
+import { getFinishSummary, type FinishSummary } from '@/db/workouts';
+import { formatDuration, toDisplayWeight } from '@/lib/units';
+
+const RING = 220;
+const STROKE = 14;
+// How much of the ring is drawn before it closes: the open ring of the app icon.
+const OPEN = 0.82;
+
+// A full circle starting just past the gap, which is centred at the top.
+const ring = Skia.PathBuilder.Make()
+  .addArc({ x: STROKE / 2, y: STROKE / 2, width: RING - STROKE, height: RING - STROKE }, -90 + 180 * (1 - OPEN), 360)
+  .build();
+
+/** Lands on the workout in History, with the list underneath to go back to. */
+function leave(id: string) {
+  router.replace({ pathname: '/history/[id]', params: { id } }, { withAnchor: true });
+}
+
+/** Shown once after Finish. Done, or Android back, lands on the workout in History. */
+export default function WorkoutFinish() {
+  const c = useColors();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const summary = useQuery((db) => getFinishSummary(db, id), [id]);
+  const settings = useQuery(getSettings, []);
+
+  // One way out: Android back does what Done does.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      leave(id);
+      return true;
+    });
+    return () => sub.remove();
+  }, [id]);
+
+  return (
+    <View style={[styles.screen, { backgroundColor: c.accentFill }]}>
+      <StatusBar style="light" />
+      {summary && settings && <Summary summary={summary} unit={settings.unit} onDone={() => leave(id)} />}
+    </View>
+  );
+}
+
+function Summary({ summary, unit, onDone }: { summary: FinishSummary; unit: Unit; onDone: () => void }) {
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+  const reduceMotion = useReducedMotion();
+  const end = useSharedValue(reduceMotion ? 1 : OPEN);
+
+  useEffect(() => {
+    const success = () => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    if (reduceMotion) {
+      success();
+      return;
+    }
+    end.set(
+      withDelay(
+        250,
+        withTiming(1, { duration: 600, easing: Easing.inOut(Easing.cubic) }, (finished) => {
+          if (finished) scheduleOnRN(success);
+        }),
+      ),
+    );
+  }, [end, reduceMotion]);
+
+  const seconds = useCountUp(summary.seconds, !reduceMotion);
+  const volume = useCountUp(toDisplayWeight(summary.volume_kg, unit), !reduceMotion);
+  const sets = useCountUp(summary.set_count, !reduceMotion);
+
+  return (
+    <View style={[styles.content, { paddingTop: insets.top + spacing.xl, paddingBottom: insets.bottom + spacing.md }]}>
+      <View style={styles.hero}>
+        <View style={styles.ring}>
+          <Canvas style={StyleSheet.absoluteFill}>
+            <Path path={ring} style="stroke" strokeWidth={STROKE} strokeCap="round" color="#FFFFFF" end={end} />
+          </Canvas>
+          <Text style={styles.number} maxFontSizeMultiplier={1.3} adjustsFontSizeToFit numberOfLines={1}>
+            #{summary.number}
+          </Text>
+        </View>
+        <Text style={styles.name} numberOfLines={2}>
+          {summary.name}
+        </Text>
+        {summary.record_count > 0 && (
+          <View style={styles.records}>
+            <Icon ios="trophy.fill" android="emoji_events" size={16} color="#FFFFFF" />
+            <Text style={styles.recordsText}>
+              {summary.record_count} {summary.record_count === 1 ? 'PR' : 'PRs'}
+            </Text>
+          </View>
+        )}
+      </View>
+
+      <View style={styles.stats}>
+        <Stat label="Duration" value={formatDuration(seconds)} />
+        <Stat label="Volume" value={`${Math.round(volume).toLocaleString()} ${unit}`} />
+        <Stat label="Sets" value={String(Math.round(sets))} />
+      </View>
+
+      <Pressable
+        accessibilityRole="button"
+        onPress={onDone}
+        style={({ pressed }) => [styles.done, { opacity: pressed ? 0.8 : 1 }]}>
+        <Text style={[styles.doneText, { color: c.accentFill }]}>Done</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.stat}>
+      <Text style={styles.statValue} maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit>
+        {value}
+      </Text>
+      <Text style={styles.statLabel}>{label}</Text>
+    </View>
+  );
+}
+
+const COUNT_MS = 900;
+
+/** Counts from zero up to `target`, easing out; shows `target` straight away when not `animate`. */
+function useCountUp(target: number, animate: boolean) {
+  const [value, setValue] = useState(0);
+  useEffect(() => {
+    if (!animate) return;
+    let frame = 0;
+    let start: number | null = null;
+    const tick = (now: number) => {
+      start ??= now;
+      const t = Math.min(1, (now - start) / COUNT_MS);
+      setValue(target * (1 - (1 - t) ** 3));
+      if (t < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [target, animate]);
+  return animate ? value : target;
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  content: { flex: 1, paddingHorizontal: spacing.lg },
+  hero: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md },
+  ring: { width: RING, height: RING, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm },
+  number: {
+    color: '#FFFFFF',
+    fontSize: 64,
+    fontWeight: '800',
+    letterSpacing: -1,
+    fontVariant: ['tabular-nums'],
+    maxWidth: RING - STROKE * 4,
+  },
+  name: { color: '#FFFFFF', fontSize: 24, fontWeight: '700', textAlign: 'center' },
+  records: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+  },
+  recordsText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  stats: { flexDirection: 'row', marginBottom: spacing.xl },
+  stat: { flex: 1, alignItems: 'center', gap: 2 },
+  statValue: { color: '#FFFFFF', fontSize: 26, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  statLabel: { color: 'rgba(255, 255, 255, 0.72)', fontSize: 15 },
+  done: { height: 54, borderRadius: 27, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
+  doneText: { fontSize: 17, fontWeight: '700' },
+});

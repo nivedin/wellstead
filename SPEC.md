@@ -143,6 +143,7 @@ Shown full screen after Finish. Done goes to the history detail.
 - Solid burgundy background in both light and dark mode, white content.
 - The open ring from the app icon draws itself closed (~0.6 s), with a success haptic as it closes.
 - A large **#N** (your workout count) inside the ring, the workout name below it.
+- A PR pill under the name ("2 PRs") when exercises beat every earlier workout.
 - Three stats (duration, volume, sets) count up from zero.
 - No exercise list. One white Done button.
 - With Reduce Motion on, the ring shows closed and the numbers show their final values.

@@ -35,6 +35,7 @@ import {
   deleteWorkout,
   finishWorkout,
   getActiveWorkout,
+  getFinishSummary,
   getPreviousSets,
   getWorkoutDetail,
   listHistory,
@@ -263,6 +264,23 @@ describe('workouts', () => {
     await addExercisesToWorkout(db, active, ['deadlift-barbell']);
     const ids = (await listRecentExercises(db)).map((e) => e.id);
     assert.deepEqual(ids, ['bench-press-barbell', 'squat-barbell']);
+  });
+
+  it('sums up a finished workout: its number, volume, sets and records', async () => {
+    const db = await openTestDb();
+    const first = await logWorkout(db, 'bench-press-barbell', [{ weight: 80, reps: 5 }]);
+    const second = await logWorkout(db, 'bench-press-barbell', [
+      { weight: 40, reps: 10, tag: 'warmup' },
+      { weight: 85, reps: 5 },
+    ]);
+    const a = await getFinishSummary(db, first);
+    assert.equal(a?.number, 1);
+    assert.equal(a?.record_count, 0);
+    const b = await getFinishSummary(db, second);
+    assert.equal(b?.number, 2);
+    assert.equal(b?.set_count, 2);
+    assert.equal(b?.volume_kg, 425);
+    assert.equal(b?.record_count, 1);
   });
 
   it('deleted workouts leave history and previous values', async () => {

@@ -2,6 +2,7 @@ import '@/lib/polyfills';
 
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
 import { SQLiteProvider } from 'expo-sqlite';
 import { useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -18,6 +19,8 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
+      {/* The finish screen sets light content; this restores the default when it closes. */}
+      <StatusBar style="auto" />
       <SQLiteProvider
         databaseName="dailygoals.db"
         options={{ enableChangeListener: true }}
@@ -48,6 +51,15 @@ export default function RootLayout() {
             }}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false, presentation: 'card' }} />
             <Stack.Screen name="exercise/[id]" options={{ presentation: 'card' }} />
+            <Stack.Screen
+              name="workout-finish"
+              options={{
+                headerShown: false,
+                presentation: 'fullScreenModal',
+                animation: 'fade',
+                gestureEnabled: false,
+              }}
+            />
             <Stack.Screen name="folder" options={{ presentation: 'formSheet', sheetAllowedDetents: 'fitToContents' }} />
           </Stack>
         </ThemeProvider>

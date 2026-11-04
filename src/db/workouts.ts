@@ -1,3 +1,5 @@
+import { recordSetId, setScore } from '../lib/progress';
+import { getEarlierSets } from './exercises';
 import { newId } from './id';
 import { patchRow } from './patch';
 import type {
@@ -410,6 +412,47 @@ export async function getWorkoutDetail(db: Db, id: string): Promise<WorkoutDetai
   };
 }
 
+export type FinishSummary = {
+  name: string;
+  /** Counts finished workouts: this was your Nth. */
+  number: number;
+  seconds: number;
+  volume_kg: number;
+  set_count: number;
+  /** Exercises whose best set beat every earlier workout. */
+  record_count: number;
+};
+
+export async function getFinishSummary(db: Db, id: string): Promise<FinishSummary | null> {
+  const workout = await getWorkoutDetail(db, id);
+  if (!workout || workout.ended_at == null) return null;
+  const count = await db.getFirstAsync<{ number: number }>(
+    `SELECT COUNT(*) AS number FROM workout
+     WHERE ended_at IS NOT NULL AND ${live}
+       AND (started_at, rowid) <= (SELECT started_at, rowid FROM workout WHERE id = ?)`,
+    id,
+  );
+  const sets = workout.exercises.flatMap((e) => e.sets);
+  let volume = 0;
+  for (const s of sets) if (s.tag !== 'warmup') volume += Math.max(s.weight_kg ?? 0, 0) * (s.reps ?? 0);
+
+  let records = 0;
+  for (const exercise of new Map(workout.exercises.map((e) => [e.exercise_id, e.exercise])).values()) {
+    const mine = workout.exercises.filter((e) => e.exercise_id === exercise.id).flatMap((e) => e.sets);
+    const earlier = (await getEarlierSets(db, exercise.id, id)).map((s) => setScore(s, exercise.kind));
+    if (recordSetId(mine, earlier.length > 0 ? Math.max(...earlier) : null, exercise.kind)) records++;
+  }
+
+  return {
+    name: workout.name,
+    number: count?.number ?? 1,
+    seconds: Math.round((workout.ended_at - workout.started_at) / 1000),
+    volume_kg: volume,
+    set_count: sets.length,
+    record_count: records,
+  };
+}
+
 export async function listHistory(db: Db): Promise<WorkoutSummary[]> {
   return db.getAllAsync<WorkoutSummary>(
     `SELECT w.*,
@@ -428,7 +471,6 @@ export async function listHistory(db: Db): Promise<WorkoutSummary[]> {
   );
 }
 
-/** Sets of the exercise from the most recent finished workout that included it. */
 /** Sets from the last finished workout before `workoutId` that included the exercise. */
 export async function getPreviousSets(db: Db, exerciseId: string, workoutId: string): Promise<WorkoutSet[]> {
   return db.getAllAsync<WorkoutSet>(

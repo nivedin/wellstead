@@ -1,4 +1,3 @@
-import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
@@ -89,8 +88,7 @@ export default function WorkoutScreen() {
   const finish = async () => {
     await finishWorkout(db, workout.id);
     await cancelRestAlert();
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    router.replace({ pathname: '/history/[id]', params: { id: workout.id } });
+    router.replace({ pathname: '/workout-finish', params: { id: workout.id } });
   };
 
   const discard = async () => {
