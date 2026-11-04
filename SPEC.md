@@ -207,9 +207,9 @@ Each step ends with tests, typecheck and lint passing, its flows checked on the 
 1. Switch to the Android development build (`npx expo run:android`), replacing Expo Go.
 2. The sheet and confirmations, replacing `@expo/ui` menus and `Alert`.
 3. The Workout tab: halo hero, template deck and flip card.
-4. Progress and import: the exercise screen's chart and records, live PR, Hevy/Strong import, CSV export. The Exercises tab goes; exercises open from workouts.
+4. Progress and import: the exercise screen's chart and records, live PR, Hevy/Strong import, CSV export. The Exercises tab goes; exercises open from workouts. Long-press reorder of exercises, in the workout and the template editor.
 5. The custom keypad.
-6. Swipe to delete sets, and long-press reorder.
+6. Swipe to delete sets.
 7. Exercise picker: Recent section and filters.
 8. Finish screen (with the PR count), then the icon and splash.
 9. A motion and haptics pass across the app.

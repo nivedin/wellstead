@@ -7,6 +7,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 're
 import { Button } from '@/components/button';
 import { useConfirm } from '@/components/confirm';
 import { Icon } from '@/components/icon';
+import { ReorderArea } from '@/components/reorder';
 import { RestBar } from '@/components/rest-bar';
 import { WorkoutExercise } from '@/components/workout-exercise';
 import { spacing, useColors } from '@/constants/theme';
@@ -21,6 +22,7 @@ import {
   getActiveWorkout,
   getPreviousSets,
   getWorkoutDetail,
+  moveWorkoutExercise,
   updateWorkout,
 } from '@/db/workouts';
 import { pickExercises } from '@/lib/exercise-pick';
@@ -125,47 +127,51 @@ export default function WorkoutScreen() {
             ) : null,
         }}
       />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        automaticallyAdjustKeyboardInsets
-        keyboardDismissMode="interactive"
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={styles.content}>
-        <TextInput
-          defaultValue={workout.name}
-          onEndEditing={(e) => updateWorkout(db, workout.id, { name: e.nativeEvent.text })}
-          style={[styles.name, { color: c.text }]}
-        />
-        <TextInput
-          defaultValue={workout.notes}
-          placeholder="Notes"
-          placeholderTextColor={c.textSecondary}
-          multiline
-          onChangeText={(notes) => updateWorkout(db, workout.id, { notes })}
-          style={[styles.notes, { color: c.text }]}
-        />
-
-        {workout.exercises.map((entry, index) => (
-          <WorkoutExercise
-            key={entry.id}
-            workout={workout}
-            entry={entry}
-            index={index}
-            supersetLabel={labels.get(entry.id)}
-            previous={previous?.get(entry.exercise_id) ?? []}
-            earlierBest={earlierBest?.get(entry.exercise_id) ?? null}
-            settings={settings}
-            live={live}
+      <ReorderArea
+        items={workout.exercises.map((e) => ({ id: e.id, title: e.exercise.name, badge: labels.get(e.id) }))}
+        onMove={(exerciseId, to) => moveWorkoutExercise(db, exerciseId, to)}>
+        <ScrollView
+          contentInsetAdjustmentBehavior="automatic"
+          automaticallyAdjustKeyboardInsets
+          keyboardDismissMode="interactive"
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.content}>
+          <TextInput
+            defaultValue={workout.name}
+            onEndEditing={(e) => updateWorkout(db, workout.id, { name: e.nativeEvent.text })}
+            style={[styles.name, { color: c.text }]}
           />
-        ))}
+          <TextInput
+            defaultValue={workout.notes}
+            placeholder="Notes"
+            placeholderTextColor={c.textSecondary}
+            multiline
+            onChangeText={(notes) => updateWorkout(db, workout.id, { notes })}
+            style={[styles.notes, { color: c.text }]}
+          />
 
-        <Button
-          title="Add Exercises"
-          variant="tinted"
-          onPress={() => pickExercises((ids) => addExercisesToWorkout(db, workout.id, ids))}
-        />
-        {live && <Button title="Discard Workout" variant="destructive" onPress={discard} />}
-      </ScrollView>
+          {workout.exercises.map((entry, index) => (
+            <WorkoutExercise
+              key={entry.id}
+              workout={workout}
+              entry={entry}
+              index={index}
+              supersetLabel={labels.get(entry.id)}
+              previous={previous?.get(entry.exercise_id) ?? []}
+              earlierBest={earlierBest?.get(entry.exercise_id) ?? null}
+              settings={settings}
+              live={live}
+            />
+          ))}
+
+          <Button
+            title="Add Exercises"
+            variant="tinted"
+            onPress={() => pickExercises((ids) => addExercisesToWorkout(db, workout.id, ids))}
+          />
+          {live && <Button title="Discard Workout" variant="destructive" onPress={discard} />}
+        </ScrollView>
+      </ReorderArea>
       {live && <RestBar workout={workout} />}
       {confirmSheet}
     </View>

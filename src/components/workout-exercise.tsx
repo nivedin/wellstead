@@ -7,6 +7,7 @@ import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
 import { Menu, type MenuAction, type MenuProps } from '@/components/menu';
+import { ReorderHandle } from '@/components/reorder';
 import { SetInput } from '@/components/set-input';
 import { radius, spacing, useColors } from '@/constants/theme';
 import type { Settings } from '@/db/settings';
@@ -18,7 +19,6 @@ import {
   deleteSet,
   leaveSuperset,
   matchPrevious,
-  moveWorkoutExercise,
   removeWorkoutExercise,
   startRest,
   uncompleteSet,
@@ -139,16 +139,6 @@ export function WorkoutExercise({
           { single: true },
         ),
     },
-    index > 0 && {
-      title: 'Move Up',
-      icon: { ios: 'arrow.up', android: 'arrow_upward' },
-      onPress: () => moveWorkoutExercise(db, entry.id, index - 1),
-    },
-    index < workout.exercises.length - 1 && {
-      title: 'Move Down',
-      icon: { ios: 'arrow.down', android: 'arrow_downward' },
-      onPress: () => moveWorkoutExercise(db, entry.id, index + 1),
-    },
     {
       title: 'Remove Exercise',
       icon: { ios: 'trash', android: 'delete' },
@@ -159,19 +149,21 @@ export function WorkoutExercise({
 
   return (
     <View style={[styles.card, { backgroundColor: c.surface }]}>
-      <Menu actions={actions} title={entry.exercise.name} fill>
-        <View style={styles.header}>
-          {supersetLabel && (
-            <View style={[styles.badge, { backgroundColor: c.accentTint }]}>
-              <Text style={[styles.badgeText, { color: c.accent }]}>{supersetLabel}</Text>
-            </View>
-          )}
-          <Text style={[styles.name, { color: c.accent }]} numberOfLines={2}>
-            {entry.exercise.name}
-          </Text>
-          <Icon ios="ellipsis" android="more_horiz" color={c.textSecondary} />
-        </View>
-      </Menu>
+      <ReorderHandle index={index}>
+        <Menu actions={actions} title={entry.exercise.name} fill>
+          <View style={styles.header}>
+            {supersetLabel && (
+              <View style={[styles.badge, { backgroundColor: c.accentTint }]}>
+                <Text style={[styles.badgeText, { color: c.accent }]}>{supersetLabel}</Text>
+              </View>
+            )}
+            <Text style={[styles.name, { color: c.accent }]} numberOfLines={2}>
+              {entry.exercise.name}
+            </Text>
+            <Icon ios="ellipsis" android="more_horiz" color={c.textSecondary} />
+          </View>
+        </Menu>
+      </ReorderHandle>
 
       {noteOpen && (
         <TextInput

@@ -8,6 +8,7 @@ import { useConfirm } from '@/components/confirm';
 import { FormGroup, FormRow } from '@/components/form';
 import { Icon } from '@/components/icon';
 import { Menu, type MenuProps } from '@/components/menu';
+import { ReorderArea, ReorderHandle } from '@/components/reorder';
 import { SetInput } from '@/components/set-input';
 import { restChoices, restTitle } from '@/components/workout-exercise';
 import { radius, spacing, useColors } from '@/constants/theme';
@@ -111,290 +112,293 @@ export default function TemplateEditor() {
 
   const folderName = folders.find((f) => f.id === draft.folder_id)?.name ?? 'None';
 
+  const move = (exerciseId: string, to: number) => {
+    const entry = draft.exercises.find((e) => e.id === exerciseId);
+    if (!entry) return;
+    const list = draft.exercises.filter((e) => e.id !== exerciseId);
+    list.splice(to, 0, entry);
+    update({ exercises: list });
+  };
+
   return (
-    <ScrollView
-      style={{ backgroundColor: c.background }}
-      contentInsetAdjustmentBehavior="automatic"
-      automaticallyAdjustKeyboardInsets
-      keyboardShouldPersistTaps="handled"
-      contentContainerStyle={styles.content}>
-      <Stack.Screen
-        options={{
-          title: isNew ? 'New Template' : 'Edit Template',
-          headerLeft: () => <Button title="Cancel" variant="plain" size="small" onPress={() => router.back()} />,
-          headerRight: () => <Button title="Save" size="small" disabled={!draft.name.trim()} onPress={save} />,
-        }}
-      />
+    <ReorderArea
+      items={draft.exercises.map((e) => ({
+        id: e.id,
+        title: byId.get(e.exercise_id)?.name ?? '',
+        badge: labels.get(e.id),
+      }))}
+      onMove={move}>
+      <ScrollView
+        style={{ backgroundColor: c.background }}
+        contentInsetAdjustmentBehavior="automatic"
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.content}>
+        <Stack.Screen
+          options={{
+            title: isNew ? 'New Template' : 'Edit Template',
+            headerLeft: () => <Button title="Cancel" variant="plain" size="small" onPress={() => router.back()} />,
+            headerRight: () => <Button title="Save" size="small" disabled={!draft.name.trim()} onPress={save} />,
+          }}
+        />
 
-      <TextInput
-        value={draft.name}
-        onChangeText={(name) => update({ name })}
-        placeholder="Template Name"
-        placeholderTextColor={c.textSecondary}
-        autoFocus={isNew}
-        style={[styles.name, { color: c.text }]}
-      />
-      <TextInput
-        value={draft.notes}
-        onChangeText={(notes) => update({ notes })}
-        placeholder="Notes"
-        placeholderTextColor={c.textSecondary}
-        multiline
-        style={[styles.notes, { color: c.text }]}
-      />
+        <TextInput
+          value={draft.name}
+          onChangeText={(name) => update({ name })}
+          placeholder="Template Name"
+          placeholderTextColor={c.textSecondary}
+          autoFocus={isNew}
+          style={[styles.name, { color: c.text }]}
+        />
+        <TextInput
+          value={draft.notes}
+          onChangeText={(notes) => update({ notes })}
+          placeholder="Notes"
+          placeholderTextColor={c.textSecondary}
+          multiline
+          style={[styles.notes, { color: c.text }]}
+        />
 
-      <FormGroup>
-        <Menu
-          fill
-          title="Folder"
-          actions={[
-            {
-              title: 'None',
-              selected: !draft.folder_id,
-              onPress: () => update({ folder_id: null }),
-            },
-            ...folders.map((f) => ({
-              title: f.name,
-              selected: f.id === draft.folder_id,
-              onPress: () => update({ folder_id: f.id }),
-            })),
-          ]}>
-          <FormRow label="Folder" value={folderName} />
-        </Menu>
-      </FormGroup>
-
-      {draft.exercises.map((entry, index) => {
-        const exercise = byId.get(entry.exercise_id);
-        if (!exercise) return null;
-        const kind = exercise.kind;
-        const others = draft.exercises.filter((e) => e.id !== entry.id);
-        const rest = entry.rest_seconds ?? exercise.rest_seconds ?? settings.default_rest_seconds;
-        const move = (to: number) => {
-          const list = draft.exercises.filter((e) => e.id !== entry.id);
-          list.splice(to, 0, entry);
-          update({ exercises: list });
-        };
-        const actions: MenuProps['actions'] = [
-          {
-            title: 'Rest Timer',
-            value: restTitle(rest),
-            icon: { ios: 'timer', android: 'timer' },
-            actions: [
+        <FormGroup>
+          <Menu
+            fill
+            title="Folder"
+            actions={[
               {
-                title: 'Default',
-                selected: entry.rest_seconds == null,
-                onPress: () => updateExercise(entry.id, { rest_seconds: null }),
+                title: 'None',
+                selected: !draft.folder_id,
+                onPress: () => update({ folder_id: null }),
               },
-              ...restChoices.map((s) => ({
-                title: restTitle(s),
-                selected: entry.rest_seconds === s,
-                onPress: () => updateExercise(entry.id, { rest_seconds: s }),
+              ...folders.map((f) => ({
+                title: f.name,
+                selected: f.id === draft.folder_id,
+                onPress: () => update({ folder_id: f.id }),
               })),
-            ],
-          },
-          others.length > 0 && {
-            title: 'Superset With',
-            icon: { ios: 'link', android: 'link' },
-            actions: others.map((o) => ({
-              title: byId.get(o.exercise_id)?.name ?? '',
-              selected: !!entry.superset_id && o.superset_id === entry.superset_id,
+            ]}>
+            <FormRow label="Folder" value={folderName} />
+          </Menu>
+        </FormGroup>
+
+        {draft.exercises.map((entry, index) => {
+          const exercise = byId.get(entry.exercise_id);
+          if (!exercise) return null;
+          const kind = exercise.kind;
+          const others = draft.exercises.filter((e) => e.id !== entry.id);
+          const rest = entry.rest_seconds ?? exercise.rest_seconds ?? settings.default_rest_seconds;
+          const actions: MenuProps['actions'] = [
+            {
+              title: 'Rest Timer',
+              value: restTitle(rest),
+              icon: { ios: 'timer', android: 'timer' },
+              actions: [
+                {
+                  title: 'Default',
+                  selected: entry.rest_seconds == null,
+                  onPress: () => updateExercise(entry.id, { rest_seconds: null }),
+                },
+                ...restChoices.map((s) => ({
+                  title: restTitle(s),
+                  selected: entry.rest_seconds === s,
+                  onPress: () => updateExercise(entry.id, { rest_seconds: s }),
+                })),
+              ],
+            },
+            others.length > 0 && {
+              title: 'Superset With',
+              icon: { ios: 'link', android: 'link' },
+              actions: others.map((o) => ({
+                title: byId.get(o.exercise_id)?.name ?? '',
+                selected: !!entry.superset_id && o.superset_id === entry.superset_id,
+                onPress: () => {
+                  const group = entry.superset_id ?? newId();
+                  update({
+                    exercises: draft.exercises.map((e) =>
+                      e.id === entry.id || e.id === o.id || (o.superset_id && e.superset_id === o.superset_id)
+                        ? { ...e, superset_id: group }
+                        : e,
+                    ),
+                  });
+                },
+              })),
+            },
+            !!entry.superset_id && {
+              title: 'Remove From Superset',
               onPress: () => {
-                const group = entry.superset_id ?? newId();
+                const rest = draft.exercises.map((e) => (e.id === entry.id ? { ...e, superset_id: null } : e));
+                const lone = rest.filter((e) => e.superset_id === entry.superset_id).length < 2;
                 update({
-                  exercises: draft.exercises.map((e) =>
-                    e.id === entry.id || e.id === o.id || (o.superset_id && e.superset_id === o.superset_id)
-                      ? { ...e, superset_id: group }
-                      : e,
-                  ),
+                  exercises: lone
+                    ? rest.map((e) => (e.superset_id === entry.superset_id ? { ...e, superset_id: null } : e))
+                    : rest,
                 });
               },
-            })),
-          },
-          !!entry.superset_id && {
-            title: 'Remove From Superset',
-            onPress: () => {
-              const rest = draft.exercises.map((e) => (e.id === entry.id ? { ...e, superset_id: null } : e));
-              const lone = rest.filter((e) => e.superset_id === entry.superset_id).length < 2;
-              update({
-                exercises: lone
-                  ? rest.map((e) => (e.superset_id === entry.superset_id ? { ...e, superset_id: null } : e))
-                  : rest,
-              });
             },
-          },
-          {
-            title: 'Replace Exercise',
-            icon: { ios: 'arrow.left.arrow.right', android: 'swap_horiz' },
-            onPress: () =>
-              pickExercises(([exerciseId]) => exerciseId && updateExercise(entry.id, { exercise_id: exerciseId }), {
-                single: true,
-              }),
-          },
-          index > 0 && {
-            title: 'Move Up',
-            icon: { ios: 'arrow.up', android: 'arrow_upward' },
-            onPress: () => move(index - 1),
-          },
-          index < draft.exercises.length - 1 && {
-            title: 'Move Down',
-            icon: { ios: 'arrow.down', android: 'arrow_downward' },
-            onPress: () => move(index + 1),
-          },
-          {
-            title: 'Remove Exercise',
-            icon: { ios: 'trash', android: 'delete' },
-            destructive: true,
-            onPress: () =>
-              update({
-                exercises: draft.exercises.filter((e) => e.id !== entry.id),
-              }),
-          },
-        ];
-        const setLabelList = setLabels(entry.sets);
-        const updateSet = (setId: string, patch: Partial<DraftExercise['sets'][number]>) =>
-          updateExercise(entry.id, {
-            sets: entry.sets.map((s) => (s.id === setId ? { ...s, ...patch } : s)),
-          });
+            {
+              title: 'Replace Exercise',
+              icon: { ios: 'arrow.left.arrow.right', android: 'swap_horiz' },
+              onPress: () =>
+                pickExercises(([exerciseId]) => exerciseId && updateExercise(entry.id, { exercise_id: exerciseId }), {
+                  single: true,
+                }),
+            },
+            {
+              title: 'Remove Exercise',
+              icon: { ios: 'trash', android: 'delete' },
+              destructive: true,
+              onPress: () =>
+                update({
+                  exercises: draft.exercises.filter((e) => e.id !== entry.id),
+                }),
+            },
+          ];
+          const setLabelList = setLabels(entry.sets);
+          const updateSet = (setId: string, patch: Partial<DraftExercise['sets'][number]>) =>
+            updateExercise(entry.id, {
+              sets: entry.sets.map((s) => (s.id === setId ? { ...s, ...patch } : s)),
+            });
 
-        return (
-          <View key={entry.id} style={[styles.card, { backgroundColor: c.surface }]}>
-            <Menu actions={actions} title={exercise.name} fill>
-              <View style={styles.header}>
-                {labels.get(entry.id) && (
-                  <View style={[styles.badge, { backgroundColor: c.accentTint }]}>
-                    <Text style={[styles.badgeText, { color: c.accent }]}>{labels.get(entry.id)}</Text>
+          return (
+            <View key={entry.id} style={[styles.card, { backgroundColor: c.surface }]}>
+              <ReorderHandle index={index}>
+                <Menu actions={actions} title={exercise.name} fill>
+                  <View style={styles.header}>
+                    {labels.get(entry.id) && (
+                      <View style={[styles.badge, { backgroundColor: c.accentTint }]}>
+                        <Text style={[styles.badgeText, { color: c.accent }]}>{labels.get(entry.id)}</Text>
+                      </View>
+                    )}
+                    <Text style={[styles.exerciseName, { color: c.accent }]}>{exercise.name}</Text>
+                    <Icon ios="ellipsis" android="more_horiz" color={c.textSecondary} />
                   </View>
-                )}
-                <Text style={[styles.exerciseName, { color: c.accent }]}>{exercise.name}</Text>
-                <Icon ios="ellipsis" android="more_horiz" color={c.textSecondary} />
-              </View>
-            </Menu>
+                </Menu>
+              </ReorderHandle>
 
-            <View style={styles.row}>
-              <Text style={[styles.column, styles.setCol, { color: c.textSecondary }]}>SET</Text>
-              <View style={styles.flex} />
-              {kind === 'duration' ? (
-                <Text style={[styles.column, styles.timeCol, { color: c.textSecondary }]}>TIME</Text>
-              ) : (
-                <>
-                  <Text style={[styles.column, styles.valueCol, { color: c.textSecondary }]}>
-                    {kind === 'bodyweight_reps' ? `+${unit.toUpperCase()}` : unit.toUpperCase()}
-                  </Text>
-                  <Text style={[styles.column, styles.valueCol, { color: c.textSecondary }]}>REPS</Text>
-                </>
-              )}
-            </View>
-
-            {entry.sets.map((set, i) => (
-              <View key={set.id} style={[styles.row, styles.setRow]}>
-                <View style={styles.setCol}>
-                  <Menu
-                    title={`Set ${setLabelList[i]}`}
-                    actions={[
-                      ...(['warmup', 'normal', 'drop', 'failure'] as SetTag[]).map((tag) => ({
-                        title: tagTitles[tag],
-                        selected: set.tag === tag,
-                        onPress: () => updateSet(set.id, { tag }),
-                      })),
-                      {
-                        title: 'Delete Set',
-                        icon: { ios: 'trash', android: 'delete' },
-                        destructive: true,
-                        onPress: () =>
-                          updateExercise(entry.id, {
-                            sets: entry.sets.filter((s) => s.id !== set.id),
-                          }),
-                      },
-                    ]}>
-                    <View style={styles.setLabel}>
-                      <Text
-                        style={[
-                          styles.setLabelText,
-                          {
-                            color: set.tag === 'normal' ? c.text : set.tag === 'warmup' ? c.textSecondary : c.accent,
-                          },
-                        ]}>
-                        {setLabelList[i]}
-                      </Text>
-                    </View>
-                  </Menu>
-                </View>
+              <View style={styles.row}>
+                <Text style={[styles.column, styles.setCol, { color: c.textSecondary }]}>SET</Text>
                 <View style={styles.flex} />
                 {kind === 'duration' ? (
-                  <SetInput
-                    value={set.seconds == null ? '' : formatDuration(set.seconds)}
-                    keyboardType="numbers-and-punctuation"
-                    onChange={(t) => updateSet(set.id, { seconds: parseDuration(t) })}
-                    style={styles.timeCol}
-                  />
+                  <Text style={[styles.column, styles.timeCol, { color: c.textSecondary }]}>TIME</Text>
                 ) : (
                   <>
-                    <SetInput
-                      value={set.weight_kg == null ? '' : String(toDisplayWeight(set.weight_kg, unit))}
-                      keyboardType={kind === 'bodyweight_reps' ? 'numbers-and-punctuation' : 'decimal-pad'}
-                      onChange={(t) => {
-                        const v = parseNumber(t);
-                        updateSet(set.id, {
-                          weight_kg: v == null ? null : fromDisplayWeight(v, unit),
-                        });
-                      }}
-                      style={styles.valueCol}
-                    />
-                    <SetInput
-                      value={set.reps == null ? '' : String(set.reps)}
-                      keyboardType="number-pad"
-                      onChange={(t) => {
-                        const v = parseNumber(t);
-                        updateSet(set.id, {
-                          reps: v == null ? null : Math.round(v),
-                        });
-                      }}
-                      style={styles.valueCol}
-                    />
+                    <Text style={[styles.column, styles.valueCol, { color: c.textSecondary }]}>
+                      {kind === 'bodyweight_reps' ? `+${unit.toUpperCase()}` : unit.toUpperCase()}
+                    </Text>
+                    <Text style={[styles.column, styles.valueCol, { color: c.textSecondary }]}>REPS</Text>
                   </>
                 )}
               </View>
-            ))}
 
-            <Button
-              title="Add Set"
-              variant="plain"
-              size="small"
-              style={styles.addSet}
-              onPress={() => {
-                const last = entry.sets.at(-1);
-                updateExercise(entry.id, {
-                  sets: [
-                    ...entry.sets,
-                    {
-                      id: newId(),
-                      tag: 'normal',
-                      weight_kg: last?.weight_kg ?? null,
-                      reps: last?.reps ?? null,
-                      seconds: last?.seconds ?? null,
-                    },
-                  ],
-                });
-              }}
-            />
-          </View>
-        );
-      })}
+              {entry.sets.map((set, i) => (
+                <View key={set.id} style={[styles.row, styles.setRow]}>
+                  <View style={styles.setCol}>
+                    <Menu
+                      title={`Set ${setLabelList[i]}`}
+                      actions={[
+                        ...(['warmup', 'normal', 'drop', 'failure'] as SetTag[]).map((tag) => ({
+                          title: tagTitles[tag],
+                          selected: set.tag === tag,
+                          onPress: () => updateSet(set.id, { tag }),
+                        })),
+                        {
+                          title: 'Delete Set',
+                          icon: { ios: 'trash', android: 'delete' },
+                          destructive: true,
+                          onPress: () =>
+                            updateExercise(entry.id, {
+                              sets: entry.sets.filter((s) => s.id !== set.id),
+                            }),
+                        },
+                      ]}>
+                      <View style={styles.setLabel}>
+                        <Text
+                          style={[
+                            styles.setLabelText,
+                            {
+                              color: set.tag === 'normal' ? c.text : set.tag === 'warmup' ? c.textSecondary : c.accent,
+                            },
+                          ]}>
+                          {setLabelList[i]}
+                        </Text>
+                      </View>
+                    </Menu>
+                  </View>
+                  <View style={styles.flex} />
+                  {kind === 'duration' ? (
+                    <SetInput
+                      value={set.seconds == null ? '' : formatDuration(set.seconds)}
+                      keyboardType="numbers-and-punctuation"
+                      onChange={(t) => updateSet(set.id, { seconds: parseDuration(t) })}
+                      style={styles.timeCol}
+                    />
+                  ) : (
+                    <>
+                      <SetInput
+                        value={set.weight_kg == null ? '' : String(toDisplayWeight(set.weight_kg, unit))}
+                        keyboardType={kind === 'bodyweight_reps' ? 'numbers-and-punctuation' : 'decimal-pad'}
+                        onChange={(t) => {
+                          const v = parseNumber(t);
+                          updateSet(set.id, {
+                            weight_kg: v == null ? null : fromDisplayWeight(v, unit),
+                          });
+                        }}
+                        style={styles.valueCol}
+                      />
+                      <SetInput
+                        value={set.reps == null ? '' : String(set.reps)}
+                        keyboardType="number-pad"
+                        onChange={(t) => {
+                          const v = parseNumber(t);
+                          updateSet(set.id, {
+                            reps: v == null ? null : Math.round(v),
+                          });
+                        }}
+                        style={styles.valueCol}
+                      />
+                    </>
+                  )}
+                </View>
+              ))}
 
-      <Button title="Add Exercises" variant="tinted" onPress={addExercises} />
-      {!isNew && (
-        <Button
-          title="Delete Template"
-          variant="destructive"
-          onPress={async () => {
-            if (!(await confirm({ title: `Delete “${draft.name}”?`, action: 'Delete Template' }))) return;
-            await deleteTemplate(db, draft.id);
-            setLeaving(true);
-          }}
-        />
-      )}
+              <Button
+                title="Add Set"
+                variant="plain"
+                size="small"
+                style={styles.addSet}
+                onPress={() => {
+                  const last = entry.sets.at(-1);
+                  updateExercise(entry.id, {
+                    sets: [
+                      ...entry.sets,
+                      {
+                        id: newId(),
+                        tag: 'normal',
+                        weight_kg: last?.weight_kg ?? null,
+                        reps: last?.reps ?? null,
+                        seconds: last?.seconds ?? null,
+                      },
+                    ],
+                  });
+                }}
+              />
+            </View>
+          );
+        })}
+
+        <Button title="Add Exercises" variant="tinted" onPress={addExercises} />
+        {!isNew && (
+          <Button
+            title="Delete Template"
+            variant="destructive"
+            onPress={async () => {
+              if (!(await confirm({ title: `Delete “${draft.name}”?`, action: 'Delete Template' }))) return;
+              await deleteTemplate(db, draft.id);
+              setLeaving(true);
+            }}
+          />
+        )}
+      </ScrollView>
       {confirmSheet}
-    </ScrollView>
+    </ReorderArea>
   );
 }
 
