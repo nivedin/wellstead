@@ -10,6 +10,7 @@ import {
   getExercise,
   getExerciseHistory,
   listExercises,
+  listRecentExercises,
 } from './exercises';
 import { migrate } from './migrations';
 import { getSettings, updateSetting } from './settings';
@@ -249,6 +250,19 @@ describe('workouts', () => {
     assert.equal(summary.set_count, 3);
     assert.equal(summary.volume_kg, 800);
     assert.equal(summary.exercise_names, 'Bench Press (Barbell)');
+  });
+
+  it('lists recent exercises, last logged first', async () => {
+    const db = await openTestDb();
+    await logWorkout(db, 'bench-press-barbell', [{ weight: 80, reps: 5 }]);
+    await logWorkout(db, 'squat-barbell', [{ weight: 100, reps: 5 }]);
+    const dropped = await logWorkout(db, 'pull-up', [{ weight: 0, reps: 8 }]);
+    await deleteWorkout(db, dropped);
+    await logWorkout(db, 'bench-press-barbell', [{ weight: 80, reps: 5 }]);
+    const active = await startWorkout(db);
+    await addExercisesToWorkout(db, active, ['deadlift-barbell']);
+    const ids = (await listRecentExercises(db)).map((e) => e.id);
+    assert.deepEqual(ids, ['bench-press-barbell', 'squat-barbell']);
   });
 
   it('deleted workouts leave history and previous values', async () => {

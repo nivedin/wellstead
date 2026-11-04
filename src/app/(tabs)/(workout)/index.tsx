@@ -3,6 +3,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { Chip } from '@/components/chip';
 import { useConfirm } from '@/components/confirm';
 import { Icon } from '@/components/icon';
 import { Menu } from '@/components/menu';
@@ -112,7 +113,7 @@ export default function WorkoutTab() {
                         },
                       },
                     ]}>
-                    <Chip title={f.name} selected more />
+                    <Chip title={f.name} selected icon={{ ios: 'ellipsis', android: 'more_horiz' }} />
                   </Menu>
                 ) : (
                   <Chip key={f.id} title={f.name} selected={false} onPress={() => setFolderId(f.id)} />
@@ -156,35 +157,6 @@ export default function WorkoutTab() {
   );
 }
 
-function Chip({
-  title,
-  selected,
-  more,
-  onPress,
-}: {
-  title: string;
-  selected: boolean;
-  /** Shows an ellipsis: tapping opens the folder's menu. */
-  more?: boolean;
-  onPress?: () => void;
-}) {
-  const c = useColors();
-  const body = (
-    <View style={[styles.chip, { backgroundColor: selected ? c.accentFill : c.surface }]}>
-      <Text style={[styles.chipTitle, { color: selected ? c.onAccent : c.text }]} numberOfLines={1}>
-        {title}
-      </Text>
-      {more && <Icon ios="ellipsis" android="more_horiz" size={16} color={c.onAccent} />}
-    </View>
-  );
-  if (!onPress) return body;
-  return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress}>
-      {body}
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   content: { padding: spacing.md, gap: spacing.lg, paddingBottom: spacing.xl },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
@@ -193,13 +165,4 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 22, fontWeight: '700', letterSpacing: -0.2 },
   chipsScroll: { marginHorizontal: -spacing.md },
   chips: { paddingHorizontal: spacing.md, gap: spacing.sm },
-  chip: {
-    height: 34,
-    borderRadius: 17,
-    paddingHorizontal: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
-  chipTitle: { fontSize: 15, fontWeight: '600' },
 });

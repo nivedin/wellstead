@@ -22,6 +22,21 @@ export async function listExercises(db: Db, filter: ExerciseFilter = {}): Promis
   );
 }
 
+/** Exercises from finished workouts, the last logged first. */
+export async function listRecentExercises(db: Db, limit = 8): Promise<Exercise[]> {
+  return db.getAllAsync<Exercise>(
+    `SELECT e.* FROM exercise e
+     JOIN workout_exercise we ON we.exercise_id = e.id
+     JOIN workout w ON w.id = we.workout_id
+     WHERE e.deleted_at IS NULL AND we.deleted_at IS NULL
+       AND w.deleted_at IS NULL AND w.ended_at IS NOT NULL
+     GROUP BY e.id
+     ORDER BY MAX(w.ended_at) DESC, MAX(w.rowid) DESC
+     LIMIT ?`,
+    limit,
+  );
+}
+
 export async function getExercise(db: Db, id: string): Promise<Exercise | null> {
   return db.getFirstAsync<Exercise>('SELECT * FROM exercise WHERE id = ?', id);
 }
