@@ -173,7 +173,7 @@ Shown full screen after Finish. Done goes to the history detail.
 
 ### Icon and splash
 
-The icon is a white open ring (nearly closed) on burgundy. Nivedin picks from 3 drafts. The splash shows the same mark centered, with no app name.
+The icon is a white open ring on burgundy: the stroke is 13% of the ring's diameter, 86% of the ring is drawn, and the gap sits at about half past one. The splash shows the same mark centered on burgundy in both modes, with no app name.
 
 ### Progress and import
 

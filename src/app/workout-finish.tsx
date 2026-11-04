@@ -16,14 +16,20 @@ import { useQuery } from '@/db/use-query';
 import { getFinishSummary, type FinishSummary } from '@/db/workouts';
 import { formatDuration, toDisplayWeight } from '@/lib/units';
 
+// The app icon's mark: stroke 13% of the diameter, 86% drawn, the gap centred at 40° past 12 o'clock.
 const RING = 220;
-const STROKE = 14;
-// How much of the ring is drawn before it closes: the open ring of the app icon.
-const OPEN = 0.82;
+const STROKE = Math.round(RING * 0.13);
+const OPEN = 0.86;
+const GAP_AT = 40;
 
-// A full circle starting just past the gap, which is centred at the top.
+// The circle, starting where the drawn part begins just past the gap (Skia's 0° is 3 o'clock). It sweeps
+// just under a full turn: from an angle off the quarter marks, Skia can reduce 360° to a single point.
 const ring = Skia.PathBuilder.Make()
-  .addArc({ x: STROKE / 2, y: STROKE / 2, width: RING - STROKE, height: RING - STROKE }, -90 + 180 * (1 - OPEN), 360)
+  .addArc(
+    { x: STROKE / 2, y: STROKE / 2, width: RING - STROKE, height: RING - STROKE },
+    GAP_AT - 90 + 180 * (1 - OPEN),
+    359.9,
+  )
   .build();
 
 /** Lands on the workout in History, with the list underneath to go back to. */
@@ -164,7 +170,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: -1,
     fontVariant: ['tabular-nums'],
-    maxWidth: RING - STROKE * 4,
+    maxWidth: RING - STROKE * 2 - spacing.lg,
   },
   name: { color: '#FFFFFF', fontSize: 24, fontWeight: '700', textAlign: 'center' },
   records: {
