@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import Animated, { FadeIn, FadeOut, LinearTransition, ZoomIn } from 'react-native-reanimated';
 
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
@@ -149,7 +150,12 @@ export function WorkoutExercise({
   ];
 
   return (
-    <View style={[styles.card, { backgroundColor: c.surface }]}>
+    <Animated.View
+      // Fades in once what's below has slid out of its way.
+      entering={FadeIn.delay(200).duration(220)}
+      exiting={FadeOut.duration(160)}
+      layout={LinearTransition.duration(220)}
+      style={[styles.card, { backgroundColor: c.surface }]}>
       <ReorderHandle index={index}>
         <Menu actions={actions} title={entry.exercise.name} fill>
           <View style={styles.header}>
@@ -214,8 +220,16 @@ export function WorkoutExercise({
         />
       ))}
 
-      <Button title="Add Set" variant="plain" size="small" onPress={() => addSet(db, entry.id)} style={styles.addSet} />
-    </View>
+      <Animated.View layout={LinearTransition.duration(200)}>
+        <Button
+          title="Add Set"
+          variant="plain"
+          size="small"
+          onPress={() => addSet(db, entry.id)}
+          style={styles.addSet}
+        />
+      </Animated.View>
+    </Animated.View>
   );
 }
 
@@ -271,6 +285,7 @@ function SetRow({
 
   const toggle = async () => {
     if (done) {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       await uncompleteSet(db, set.id);
       return;
     }
@@ -285,7 +300,7 @@ function SetRow({
       return;
     }
     Keyboard.dismiss();
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     await completeSet(db, set.id, filled);
     onCompleted();
   };
@@ -368,7 +383,13 @@ function SetRow({
           accessibilityState={{ checked: done }}
           onPress={toggle}
           hitSlop={8}
-          style={[styles.checkCol, styles.check, { backgroundColor: done ? c.accentFill : c.background }]}>
+          style={[styles.checkCol, styles.check, { backgroundColor: c.background }]}>
+          {done && (
+            <Animated.View
+              entering={ZoomIn.springify().damping(11).stiffness(320)}
+              style={[StyleSheet.absoluteFill, styles.checkFill, { backgroundColor: c.accentFill }]}
+            />
+          )}
           <Icon ios="checkmark" android="check" size={16} color={done ? c.onAccent : c.textSecondary} />
         </Pressable>
       </View>
@@ -398,6 +419,7 @@ const styles = StyleSheet.create({
   timeCol: { width: 136 },
   checkCol: { width: 34, alignItems: 'center' },
   check: { height: 34, borderRadius: radius.input, borderCurve: 'continuous', justifyContent: 'center' },
+  checkFill: { borderRadius: radius.input, borderCurve: 'continuous' },
   setLabel: { minWidth: 36, minHeight: 34, alignItems: 'center', justifyContent: 'center' },
   record: {
     fontSize: 10,

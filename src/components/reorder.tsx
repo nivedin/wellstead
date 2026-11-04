@@ -101,6 +101,7 @@ export function ReorderArea({
     if (index < 0) return;
     const to = target.get();
     released.set(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (to !== index) onMove(items[index].id, to);
     setTimeout(() => {
       from.set(-1);

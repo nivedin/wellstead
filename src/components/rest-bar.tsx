@@ -2,6 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import Animated, { SlideInDown, SlideOutDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
@@ -40,7 +41,9 @@ export function RestBar({ workout }: { workout: Workout }) {
   };
 
   return (
-    <View
+    <Animated.View
+      entering={SlideInDown.duration(240)}
+      exiting={SlideOutDown.duration(200)}
       style={[
         styles.bar,
         {
@@ -65,7 +68,7 @@ export function RestBar({ workout }: { workout: Workout }) {
           }}
         />
       </View>
-    </View>
+    </Animated.View>
   );
 }
 

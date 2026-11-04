@@ -1,10 +1,12 @@
 import * as Haptics from 'expo-haptics';
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
+  FadeIn,
   interpolate,
+  LinearTransition,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -18,7 +20,10 @@ import { useColors } from '@/constants/theme';
 // How far, as a share of the row's width, a swipe must go before letting go deletes.
 const THRESHOLD = 0.35;
 
-/** Swipe the row left to delete it. Letting go short of the threshold puts it back. */
+/**
+ * Swipe the row left to delete it. Letting go short of the threshold puts it back.
+ * A new row fades in; when one goes, the rows after it slide up into its place.
+ */
 export function SwipeToDelete({ onDelete, children }: { onDelete: () => void; children: ReactNode }) {
   const c = useColors();
   const [width, setWidth] = useState(0);
@@ -56,22 +61,29 @@ export function SwipeToDelete({ onDelete, children }: { onDelete: () => void; ch
   });
 
   const row = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
+  // Only there while swiping, so it never shows through a row that's fading in.
+  const behind = useAnimatedStyle(() => ({ opacity: x.get() < 0 ? 1 : 0 }));
   const icon = useAnimatedStyle(() => ({
     opacity: interpolate(-x.get(), [16, 56], [0, 1], 'clamp'),
     transform: [{ scale: armed.get() ? withSpring(1.15) : withSpring(1) }],
   }));
 
   return (
-    <View style={styles.clip} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-      <View style={[StyleSheet.absoluteFill, styles.behind, { backgroundColor: c.destructive }]}>
+    <Animated.View
+      // Fades in once the rows below have slid out of its way.
+      entering={FadeIn.delay(180).duration(200)}
+      layout={LinearTransition.duration(200)}
+      style={styles.clip}
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      <Animated.View style={[StyleSheet.absoluteFill, styles.behind, { backgroundColor: c.destructive }, behind]}>
         <Animated.View style={icon}>
           <Icon ios="trash" android="delete" color="#FFFFFF" />
         </Animated.View>
-      </View>
+      </Animated.View>
       <GestureDetector gesture={pan}>
         <Animated.View style={[{ backgroundColor: c.surface }, row]}>{children}</Animated.View>
       </GestureDetector>
-    </View>
+    </Animated.View>
   );
 }
 

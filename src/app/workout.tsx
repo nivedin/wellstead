@@ -2,6 +2,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import Animated, { LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
 
 import { Button } from '@/components/button';
 import { useConfirm } from '@/components/confirm';
@@ -76,7 +77,10 @@ export default function WorkoutScreen() {
 
   const gone = id !== undefined && workout === null;
   useEffect(() => {
-    if (gone && router.canGoBack()) router.back();
+    if (!gone) return;
+    // Opened straight to this screen (a link or a notification), there's nothing underneath to go back to.
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
   }, [gone]);
 
   if (!workout || !settings) return <Stack.Screen options={{ title: '' }} />;
@@ -126,59 +130,64 @@ export default function WorkoutScreen() {
             ) : null,
         }}
       />
-      <KeypadArea
-        order={workout.exercises.flatMap((e) =>
-          e.sets.flatMap((s) =>
-            e.exercise.kind === 'duration' ? [`${s.id}:time`] : [`${s.id}:weight`, `${s.id}:reps`],
-          ),
-        )}>
-        <ReorderArea
-          items={workout.exercises.map((e) => ({ id: e.id, title: e.exercise.name, badge: labels.get(e.id) }))}
-          onMove={(exerciseId, to) => moveWorkoutExercise(db, exerciseId, to)}>
-          <KeypadScrollView
-            contentInsetAdjustmentBehavior="automatic"
-            automaticallyAdjustKeyboardInsets
-            keyboardDismissMode="interactive"
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.content}>
-            <TextInput
-              defaultValue={workout.name}
-              onEndEditing={(e) => updateWorkout(db, workout.id, { name: e.nativeEvent.text })}
-              style={[styles.name, { color: c.text }]}
-            />
-            <TextInput
-              defaultValue={workout.notes}
-              placeholder="Notes"
-              placeholderTextColor={c.textSecondary}
-              multiline
-              onChangeText={(notes) => updateWorkout(db, workout.id, { notes })}
-              style={[styles.notes, { color: c.text }]}
-            />
-
-            {workout.exercises.map((entry, index) => (
-              <WorkoutExercise
-                key={entry.id}
-                workout={workout}
-                entry={entry}
-                index={index}
-                supersetLabel={labels.get(entry.id)}
-                previous={previous?.get(entry.exercise_id) ?? []}
-                earlierBest={earlierBest?.get(entry.exercise_id) ?? null}
-                settings={settings}
-                live={live}
+      {/* What's already there when the screen opens doesn't animate in; only what's added later. */}
+      <LayoutAnimationConfig skipEntering>
+        <KeypadArea
+          order={workout.exercises.flatMap((e) =>
+            e.sets.flatMap((s) =>
+              e.exercise.kind === 'duration' ? [`${s.id}:time`] : [`${s.id}:weight`, `${s.id}:reps`],
+            ),
+          )}>
+          <ReorderArea
+            items={workout.exercises.map((e) => ({ id: e.id, title: e.exercise.name, badge: labels.get(e.id) }))}
+            onMove={(exerciseId, to) => moveWorkoutExercise(db, exerciseId, to)}>
+            <KeypadScrollView
+              contentInsetAdjustmentBehavior="automatic"
+              automaticallyAdjustKeyboardInsets
+              keyboardDismissMode="interactive"
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.content}>
+              <TextInput
+                defaultValue={workout.name}
+                onEndEditing={(e) => updateWorkout(db, workout.id, { name: e.nativeEvent.text })}
+                style={[styles.name, { color: c.text }]}
               />
-            ))}
+              <TextInput
+                defaultValue={workout.notes}
+                placeholder="Notes"
+                placeholderTextColor={c.textSecondary}
+                multiline
+                onChangeText={(notes) => updateWorkout(db, workout.id, { notes })}
+                style={[styles.notes, { color: c.text }]}
+              />
 
-            <Button
-              title="Add Exercises"
-              variant="tinted"
-              onPress={() => pickExercises((ids) => addExercisesToWorkout(db, workout.id, ids))}
-            />
-            {live && <Button title="Discard Workout" variant="destructive" onPress={discard} />}
-          </KeypadScrollView>
-        </ReorderArea>
-        {live && <RestBar workout={workout} />}
-      </KeypadArea>
+              {workout.exercises.map((entry, index) => (
+                <WorkoutExercise
+                  key={entry.id}
+                  workout={workout}
+                  entry={entry}
+                  index={index}
+                  supersetLabel={labels.get(entry.id)}
+                  previous={previous?.get(entry.exercise_id) ?? []}
+                  earlierBest={earlierBest?.get(entry.exercise_id) ?? null}
+                  settings={settings}
+                  live={live}
+                />
+              ))}
+
+              <Animated.View layout={LinearTransition.duration(220)} style={styles.buttons}>
+                <Button
+                  title="Add Exercises"
+                  variant="tinted"
+                  onPress={() => pickExercises((ids) => addExercisesToWorkout(db, workout.id, ids))}
+                />
+                {live && <Button title="Discard Workout" variant="destructive" onPress={discard} />}
+              </Animated.View>
+            </KeypadScrollView>
+          </ReorderArea>
+          {live && <RestBar workout={workout} />}
+        </KeypadArea>
+      </LayoutAnimationConfig>
       {confirmSheet}
     </View>
   );
@@ -188,4 +197,5 @@ const styles = StyleSheet.create({
   content: { padding: spacing.md, gap: spacing.md, paddingBottom: 160 },
   name: { fontSize: 28, fontWeight: '700', paddingVertical: 0 },
   notes: { fontSize: 17, paddingVertical: 0, marginTop: -spacing.sm },
+  buttons: { gap: spacing.md },
 });
