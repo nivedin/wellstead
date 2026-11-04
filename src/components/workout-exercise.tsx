@@ -320,9 +320,11 @@ function SetRow({
 
       {kind === 'duration' ? (
         <SetInput
+          id={`${set.id}:time`}
+          kind="time"
+          unit={unit}
           value={set.seconds == null ? '' : formatDuration(set.seconds)}
           placeholder={previous?.seconds != null ? formatDuration(previous.seconds) : ''}
-          keyboardType="numbers-and-punctuation"
           done={done}
           onChange={(t) => updateSet(db, set.id, { seconds: parseDuration(t) })}
           style={styles.timeCol}
@@ -330,9 +332,12 @@ function SetRow({
       ) : (
         <>
           <SetInput
+            id={`${set.id}:weight`}
+            kind="weight"
+            unit={unit}
+            signed={kind === 'bodyweight_reps'}
             value={weightText(set.weight_kg)}
             placeholder={previous?.weight_kg != null ? weightText(previous.weight_kg) : ''}
-            keyboardType={kind === 'bodyweight_reps' ? 'numbers-and-punctuation' : 'decimal-pad'}
             done={done}
             onChange={(t) => {
               const value = parseNumber(t);
@@ -341,9 +346,11 @@ function SetRow({
             style={styles.valueCol}
           />
           <SetInput
+            id={`${set.id}:reps`}
+            kind="reps"
+            unit={unit}
             value={set.reps == null ? '' : String(set.reps)}
             placeholder={previous?.reps != null ? String(previous.reps) : ''}
-            keyboardType="number-pad"
             done={done}
             onChange={(t) => {
               const value = parseNumber(t);

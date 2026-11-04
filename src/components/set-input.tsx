@@ -1,55 +1,88 @@
-import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, TextInput, type StyleProp, type TextStyle } from 'react-native';
+import { useEffect, useRef, type ComponentRef } from 'react';
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { useKeypad } from '@/components/keypad';
 import { radius, useColors } from '@/constants/theme';
+import type { Unit } from '@/db/types';
+import { entryText, type FieldKind } from '@/lib/keypad';
 
 type Props = {
-  /** The stored value as text; the field follows it except while being edited. */
+  /** Unique on the page; Next walks fields in the order the page gives. */
+  id: string;
+  kind: FieldKind;
+  /** The stored value as text ("62.5", "8", "1:30"). */
   value: string;
   placeholder?: string;
-  keyboardType: 'decimal-pad' | 'number-pad' | 'numbers-and-punctuation';
+  unit: Unit;
+  /** Bodyweight's added weight, which goes negative for assisted sets. */
+  signed?: boolean;
   onChange: (text: string) => void;
   done?: boolean;
-  style?: StyleProp<TextStyle>;
+  style?: StyleProp<ViewStyle>;
 };
 
-export function SetInput({ value, placeholder, keyboardType, onChange, done, style }: Props) {
+/** A weight, reps or time field, typed into with the keypad. */
+export function SetInput({ id, kind, value, placeholder = '', unit, signed = false, onChange, done, style }: Props) {
   const c = useColors();
-  const [text, setText] = useState(value);
-  const focused = useRef(false);
+  const keypad = useKeypad();
+  const view = useRef<ComponentRef<typeof View>>(null);
+  const active = keypad.active?.id === id;
+  const { register, unregister } = keypad;
 
+  // The keypad reads the field's latest value and handler each time it's used.
   useEffect(() => {
-    if (!focused.current) setText(value);
-  }, [value]);
+    register(id, { kind, value, placeholder, unit, signed, onChange, view });
+  });
+  useEffect(() => () => unregister(id), [id, unregister]);
+
+  const shown = active ? entryText(kind, keypad.entry.text) : value;
+  const selected = active && keypad.entry.fresh && shown !== '';
 
   return (
-    <TextInput
-      value={text}
-      placeholder={placeholder}
-      placeholderTextColor={c.textSecondary}
-      keyboardType={keyboardType}
-      selectTextOnFocus
-      onFocus={() => (focused.current = true)}
-      onBlur={() => (focused.current = false)}
-      onChangeText={(t) => {
-        setText(t);
-        onChange(t);
-      }}
-      style={[styles.input, { color: c.text, backgroundColor: done ? 'transparent' : c.background }, style]}
-    />
+    <Pressable
+      ref={view}
+      accessibilityRole="button"
+      accessibilityLabel={`${kind === 'time' ? 'Time' : kind === 'reps' ? 'Reps' : 'Weight'}, ${shown || placeholder || 'empty'}`}
+      onPressIn={keypad.touchField}
+      onPress={() => keypad.activate(id)}
+      style={[
+        styles.field,
+        {
+          backgroundColor: done && !active ? 'transparent' : c.background,
+          borderColor: active ? c.accent : 'transparent',
+        },
+        style,
+      ]}>
+      <Text
+        maxFontSizeMultiplier={1.3}
+        numberOfLines={1}
+        style={[
+          styles.text,
+          { color: shown ? c.text : c.textSecondary },
+          selected && { backgroundColor: c.accentTint },
+        ]}>
+        {shown || placeholder}
+      </Text>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  input: {
+  field: {
     height: 34,
     borderRadius: radius.input,
     borderCurve: 'continuous',
-    textAlign: 'center',
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 2,
+  },
+  text: {
     fontSize: 17,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
-    paddingVertical: 0,
-    paddingHorizontal: 4,
+    borderRadius: 4,
+    paddingHorizontal: 2,
+    overflow: 'hidden',
   },
 });

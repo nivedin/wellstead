@@ -1,0 +1,314 @@
+import * as Haptics from 'expo-haptics';
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewProps } from 'react-native';
+import Animated, { SlideInDown } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { Icon } from '@/components/icon';
+import { radius, spacing, useColors } from '@/constants/theme';
+import type { Unit } from '@/db/types';
+import { entryText, pressKey, startEntry, stepEntry, type Entry, type FieldKind, type Key } from '@/lib/keypad';
+
+export type KeypadField = {
+  kind: FieldKind;
+  /** What the field shows when it isn't being edited. */
+  value: string;
+  /** Last time's value, shown in grey; − / + step from it when the field is empty. */
+  placeholder: string;
+  unit: Unit;
+  signed: boolean;
+  onChange: (text: string) => void;
+  view: RefObject<ComponentRef<typeof View> | null>;
+};
+
+type Keypad = {
+  /** The field being typed into. */
+  active: { id: string; kind: FieldKind } | null;
+  entry: Entry;
+  register: (id: string, field: KeypadField) => void;
+  unregister: (id: string) => void;
+  activate: (id: string) => void;
+  close: () => void;
+  /** A touch landed on a field, so the touch shouldn't also close the keypad. */
+  touchField: () => void;
+  /** A touch on the page ended: a tap anywhere but a field closes the keypad. */
+  touchEnded: (moved: boolean) => void;
+  scrollView: (view: ComponentRef<typeof ScrollView> | null) => void;
+  scrolled: (offset: number) => void;
+};
+
+const KeypadContext = createContext<Keypad | null>(null);
+
+export function useKeypad() {
+  const keypad = use(KeypadContext);
+  if (!keypad) throw new Error('Set fields must be inside a KeypadArea');
+  return keypad;
+}
+
+/** Whether the keypad is open, for things docked above it. */
+export function useKeypadOpen() {
+  return use(KeypadContext)?.active != null;
+}
+
+// Room left under an edited field for the rest bar, which floats above the keypad.
+const REVEAL_MARGIN = 104;
+
+/**
+ * Hosts the keypad for the set fields inside it. `order` lists field ids in the order Next walks
+ * them: weight, reps, then the next set's weight.
+ */
+export function KeypadArea({ order, children }: { order: string[]; children: ReactNode }) {
+  const [active, setActive] = useState<Keypad['active']>(null);
+  const [entry, setEntry] = useState<Entry>({ text: '', fresh: true });
+  const fields = useRef(new Map<string, KeypadField>());
+  const fieldTouched = useRef(false);
+  const scroll = useRef<{ view: ComponentRef<typeof ScrollView> | null; offset: number }>({ view: null, offset: 0 });
+
+  // Keep the edited field in view, above the keypad and the rest bar. Runs after the keypad lays out.
+  const activeId = active?.id;
+  useEffect(() => {
+    if (!activeId) return;
+    const timer = setTimeout(() => {
+      const target = fields.current.get(activeId)?.view.current;
+      const list = scroll.current.view;
+      if (!target || !list) return;
+      target.measureInWindow((_x, y, _w, h) => {
+        list.measureInWindow((_lx, listY, _lw, listHeight) => {
+          const below = y + h - (listY + listHeight - REVEAL_MARGIN);
+          const above = listY + spacing.md - y;
+          if (below > 0) list.scrollTo({ y: scroll.current.offset + below });
+          else if (above > 0) list.scrollTo({ y: Math.max(0, scroll.current.offset - above) });
+        });
+      });
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [activeId]);
+
+  const activate = (id: string) => {
+    const next = fields.current.get(id);
+    if (!next) return;
+    Keyboard.dismiss();
+    setActive({ id, kind: next.kind });
+    setEntry(startEntry(next.kind, next.value));
+  };
+
+  const close = () => setActive(null);
+
+  const register = useCallback((id: string, field: KeypadField) => {
+    fields.current.set(id, field);
+  }, []);
+  // Stable, so a field's cleanup runs only when it goes away (a deleted set closes the keypad).
+  const unregister = useCallback((id: string) => {
+    fields.current.delete(id);
+    setActive((current) => (current?.id === id ? null : current));
+  }, []);
+
+  const touchField = () => {
+    fieldTouched.current = true;
+  };
+  const touchEnded = (moved: boolean) => {
+    // Let a field's own press run first: it opens or moves the keypad instead.
+    setTimeout(() => {
+      if (!fieldTouched.current && !moved) close();
+      fieldTouched.current = false;
+    }, 0);
+  };
+  const scrollView = (view: ComponentRef<typeof ScrollView> | null) => {
+    scroll.current.view = view;
+  };
+  const scrolled = (offset: number) => {
+    scroll.current.offset = offset;
+  };
+
+  const apply = (next: Entry) => {
+    const field = active && fields.current.get(active.id);
+    if (!field) return;
+    Haptics.selectionAsync();
+    setEntry(next);
+    field.onChange(entryText(field.kind, next.text));
+  };
+
+  const goNext = () => {
+    Haptics.selectionAsync();
+    const nextId = order.slice(order.indexOf(active?.id ?? '') + 1).find((id) => fields.current.has(id));
+    if (nextId) activate(nextId);
+    else close();
+  };
+
+  return (
+    <KeypadContext
+      value={{ active, entry, register, unregister, activate, close, touchField, touchEnded, scrollView, scrolled }}>
+      <View style={styles.area}>
+        <View style={styles.area}>{children}</View>
+        {active && (
+          <KeypadKeys
+            kind={active.kind}
+            onKey={(key) => apply(pressKey(active.kind, entry, key))}
+            onStep={(direction) => {
+              const field = fields.current.get(active.id);
+              if (field) apply(stepEntry(field.kind, entry, field.placeholder, direction, field.unit, field.signed));
+            }}
+            onNext={goNext}
+            onHide={close}
+          />
+        )}
+      </View>
+    </KeypadContext>
+  );
+}
+
+/** The page's scroll view: keeps the edited field in view, and closes the keypad on a tap elsewhere. */
+export function KeypadScrollView({ children, ...props }: ScrollViewProps & { children: ReactNode }) {
+  const keypad = useKeypad();
+  const start = useRef({ x: 0, y: 0 });
+
+  return (
+    <ScrollView
+      {...props}
+      ref={(view) => keypad.scrollView(view)}
+      scrollEventThrottle={16}
+      onScroll={(e) => {
+        keypad.scrolled(e.nativeEvent.contentOffset.y);
+        props.onScroll?.(e);
+      }}
+      onTouchStart={(e) => {
+        start.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
+      }}
+      onTouchEnd={(e) => {
+        const moved =
+          Math.abs(e.nativeEvent.pageX - start.current.x) > 10 || Math.abs(e.nativeEvent.pageY - start.current.y) > 10;
+        keypad.touchEnded(moved);
+      }}>
+      {children}
+    </ScrollView>
+  );
+}
+
+const digits: Key[][] = [
+  ['1', '2', '3'],
+  ['4', '5', '6'],
+  ['7', '8', '9'],
+  ['.', '0', 'back'],
+];
+
+function KeypadKeys({
+  kind,
+  onKey,
+  onStep,
+  onNext,
+  onHide,
+}: {
+  kind: FieldKind;
+  onKey: (key: Key) => void;
+  onStep: (direction: 1 | -1) => void;
+  onNext: () => void;
+  onHide: () => void;
+}) {
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+
+  return (
+    <Animated.View
+      entering={SlideInDown.duration(220)}
+      style={[
+        styles.keypad,
+        { backgroundColor: c.background, borderTopColor: c.separator, paddingBottom: insets.bottom + spacing.xs },
+      ]}>
+      <View style={styles.grid}>
+        {digits.map((row, i) => (
+          <View key={i} style={styles.row}>
+            {row.map((key) =>
+              key === '.' && kind !== 'weight' ? (
+                <View key={key} style={styles.key} />
+              ) : (
+                <KeyButton
+                  key={key}
+                  label={key}
+                  onPress={() => onKey(key)}
+                  accessibilityLabel={key === 'back' ? 'Delete' : key}>
+                  {key === 'back' ? <Icon ios="delete.left" android="backspace" color={c.text} /> : undefined}
+                </KeyButton>
+              ),
+            )}
+          </View>
+        ))}
+      </View>
+      <View style={styles.side}>
+        <KeyButton accessibilityLabel="Hide Keypad" onPress={onHide}>
+          <Icon ios="keyboard.chevron.compact.down" android="keyboard_hide" color={c.text} />
+        </KeyButton>
+        <KeyButton label="−" accessibilityLabel="Less" onPress={() => onStep(-1)} />
+        <KeyButton label="+" accessibilityLabel="More" onPress={() => onStep(1)} />
+        <KeyButton label="Next" accessibilityLabel="Next" onPress={onNext} primary />
+      </View>
+    </Animated.View>
+  );
+}
+
+function KeyButton({
+  label,
+  accessibilityLabel,
+  onPress,
+  primary,
+  children,
+}: {
+  label?: string;
+  accessibilityLabel: string;
+  onPress: () => void;
+  primary?: boolean;
+  children?: ReactNode;
+}) {
+  const c = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.key,
+        { backgroundColor: primary ? c.accentFill : c.surface, opacity: pressed ? 0.6 : 1 },
+      ]}>
+      {children ?? (
+        <Text
+          maxFontSizeMultiplier={1.3}
+          style={[primary ? styles.primaryLabel : styles.label, { color: primary ? c.onAccent : c.text }]}>
+          {label}
+        </Text>
+      )}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  area: { flex: 1 },
+  keypad: {
+    flexDirection: 'row',
+    gap: spacing.xs + 2,
+    paddingHorizontal: spacing.xs + 2,
+    paddingTop: spacing.xs + 2,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  grid: { flex: 3, gap: spacing.xs + 2 },
+  row: { flexDirection: 'row', gap: spacing.xs + 2 },
+  side: { flex: 1, gap: spacing.xs + 2 },
+  key: {
+    flex: 1,
+    height: 50,
+    borderRadius: radius.input,
+    borderCurve: 'continuous',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  label: { fontSize: 24, fontWeight: '500', fontVariant: ['tabular-nums'] },
+  primaryLabel: { fontSize: 17, fontWeight: '600' },
+});

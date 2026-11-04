@@ -2,11 +2,12 @@ import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { useConfirm } from '@/components/confirm';
 import { Icon } from '@/components/icon';
+import { KeypadArea, KeypadScrollView } from '@/components/keypad';
 import { ReorderArea } from '@/components/reorder';
 import { RestBar } from '@/components/rest-bar';
 import { WorkoutExercise } from '@/components/workout-exercise';
@@ -127,52 +128,59 @@ export default function WorkoutScreen() {
             ) : null,
         }}
       />
-      <ReorderArea
-        items={workout.exercises.map((e) => ({ id: e.id, title: e.exercise.name, badge: labels.get(e.id) }))}
-        onMove={(exerciseId, to) => moveWorkoutExercise(db, exerciseId, to)}>
-        <ScrollView
-          contentInsetAdjustmentBehavior="automatic"
-          automaticallyAdjustKeyboardInsets
-          keyboardDismissMode="interactive"
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.content}>
-          <TextInput
-            defaultValue={workout.name}
-            onEndEditing={(e) => updateWorkout(db, workout.id, { name: e.nativeEvent.text })}
-            style={[styles.name, { color: c.text }]}
-          />
-          <TextInput
-            defaultValue={workout.notes}
-            placeholder="Notes"
-            placeholderTextColor={c.textSecondary}
-            multiline
-            onChangeText={(notes) => updateWorkout(db, workout.id, { notes })}
-            style={[styles.notes, { color: c.text }]}
-          />
-
-          {workout.exercises.map((entry, index) => (
-            <WorkoutExercise
-              key={entry.id}
-              workout={workout}
-              entry={entry}
-              index={index}
-              supersetLabel={labels.get(entry.id)}
-              previous={previous?.get(entry.exercise_id) ?? []}
-              earlierBest={earlierBest?.get(entry.exercise_id) ?? null}
-              settings={settings}
-              live={live}
+      <KeypadArea
+        order={workout.exercises.flatMap((e) =>
+          e.sets.flatMap((s) =>
+            e.exercise.kind === 'duration' ? [`${s.id}:time`] : [`${s.id}:weight`, `${s.id}:reps`],
+          ),
+        )}>
+        <ReorderArea
+          items={workout.exercises.map((e) => ({ id: e.id, title: e.exercise.name, badge: labels.get(e.id) }))}
+          onMove={(exerciseId, to) => moveWorkoutExercise(db, exerciseId, to)}>
+          <KeypadScrollView
+            contentInsetAdjustmentBehavior="automatic"
+            automaticallyAdjustKeyboardInsets
+            keyboardDismissMode="interactive"
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.content}>
+            <TextInput
+              defaultValue={workout.name}
+              onEndEditing={(e) => updateWorkout(db, workout.id, { name: e.nativeEvent.text })}
+              style={[styles.name, { color: c.text }]}
             />
-          ))}
+            <TextInput
+              defaultValue={workout.notes}
+              placeholder="Notes"
+              placeholderTextColor={c.textSecondary}
+              multiline
+              onChangeText={(notes) => updateWorkout(db, workout.id, { notes })}
+              style={[styles.notes, { color: c.text }]}
+            />
 
-          <Button
-            title="Add Exercises"
-            variant="tinted"
-            onPress={() => pickExercises((ids) => addExercisesToWorkout(db, workout.id, ids))}
-          />
-          {live && <Button title="Discard Workout" variant="destructive" onPress={discard} />}
-        </ScrollView>
-      </ReorderArea>
-      {live && <RestBar workout={workout} />}
+            {workout.exercises.map((entry, index) => (
+              <WorkoutExercise
+                key={entry.id}
+                workout={workout}
+                entry={entry}
+                index={index}
+                supersetLabel={labels.get(entry.id)}
+                previous={previous?.get(entry.exercise_id) ?? []}
+                earlierBest={earlierBest?.get(entry.exercise_id) ?? null}
+                settings={settings}
+                live={live}
+              />
+            ))}
+
+            <Button
+              title="Add Exercises"
+              variant="tinted"
+              onPress={() => pickExercises((ids) => addExercisesToWorkout(db, workout.id, ids))}
+            />
+            {live && <Button title="Discard Workout" variant="destructive" onPress={discard} />}
+          </KeypadScrollView>
+        </ReorderArea>
+        {live && <RestBar workout={workout} />}
+      </KeypadArea>
       {confirmSheet}
     </View>
   );
