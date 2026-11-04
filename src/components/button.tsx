@@ -16,7 +16,7 @@ export function Button({ title, onPress, variant = 'primary', size = 'large', di
   const background = { primary: c.accentFill, tinted: c.accentTint, plain: 'transparent', destructive: 'transparent' }[
     variant
   ];
-  const color = { primary: c.onAccent, tinted: c.accent, plain: c.accent, destructive: '#E5484D' }[variant];
+  const color = { primary: c.onAccent, tinted: c.accent, plain: c.accent, destructive: c.destructive }[variant];
 
   return (
     <Pressable

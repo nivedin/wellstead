@@ -17,6 +17,7 @@ import {
   createFolder,
   deleteFolder,
   getTemplateDraft,
+  getTemplatePreview,
   listTemplates,
   newTemplateDraft,
   saveTemplate,
@@ -298,6 +299,25 @@ describe('workouts', () => {
 });
 
 describe('templates', () => {
+  it('previews a template with exercise names and kinds, in order', async () => {
+    const db = await openTestDb();
+    const draft = newTemplateDraft();
+    draft.name = 'Pull';
+    draft.exercises = [
+      { id: 'a', exercise_id: 'pull-up', superset_id: null, rest_seconds: null, notes: '', sets: [] },
+      { id: 'b', exercise_id: 'bench-press-barbell', superset_id: null, rest_seconds: null, notes: '', sets: [] },
+    ];
+    await saveTemplate(db, draft);
+    const preview = (await getTemplatePreview(db, draft.id))!;
+    assert.deepEqual(
+      preview.exercises.map((e) => [e.name, e.kind]),
+      [
+        ['Pull-Up', 'bodyweight_reps'],
+        ['Bench Press (Barbell)', 'weight_reps'],
+      ],
+    );
+  });
+
   it('saves a draft, edits it, and starts a workout from it', async () => {
     const db = await openTestDb();
     const draft = newTemplateDraft();

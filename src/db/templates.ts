@@ -1,5 +1,5 @@
 import { newId } from './id';
-import type { Db, SetTag, Template, TemplateExercise, TemplateFolder, TemplateSet } from './types';
+import type { Db, Exercise, SetTag, Template, TemplateExercise, TemplateFolder, TemplateSet } from './types';
 import { getWorkoutDetail } from './workouts';
 
 const live = 'deleted_at IS NULL';
@@ -100,6 +100,29 @@ export async function getTemplateDraft(db: Db, id: string): Promise<TemplateDraf
       sets: sets
         .filter((s) => s.template_exercise_id === te.id)
         .map(({ id, tag, weight_kg, reps, seconds }) => ({ id, tag, weight_kg, reps, seconds })),
+    })),
+  };
+}
+
+export type TemplatePreview = Omit<TemplateDraft, 'exercises'> & {
+  exercises: (TemplateDraft['exercises'][number] & Pick<Exercise, 'name' | 'kind'>)[];
+};
+
+/** The template with exercise names and kinds, for showing it before starting. */
+export async function getTemplatePreview(db: Db, id: string): Promise<TemplatePreview | null> {
+  const draft = await getTemplateDraft(db, id);
+  if (!draft) return null;
+  const rows = await db.getAllAsync<Pick<Exercise, 'id' | 'name' | 'kind'>>(
+    'SELECT id, name, kind FROM exercise WHERE id IN (SELECT exercise_id FROM template_exercise WHERE template_id = ?)',
+    id,
+  );
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return {
+    ...draft,
+    exercises: draft.exercises.map((e) => ({
+      ...e,
+      name: byId.get(e.exercise_id)?.name ?? '',
+      kind: byId.get(e.exercise_id)?.kind ?? 'weight_reps',
     })),
   };
 }

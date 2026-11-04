@@ -4,6 +4,8 @@ import type { ColorValue } from 'react-native';
 type Names = Exclude<SymbolViewProps['name'], string>;
 export type IosSymbol = NonNullable<Names['ios']>;
 export type AndroidSymbol = NonNullable<Names['android']>;
+/** The same icon named for both platforms. */
+export type IconName = { ios: IosSymbol; android: AndroidSymbol };
 
 /** SF Symbol on iOS, Material Symbol on Android. */
 export function Icon({

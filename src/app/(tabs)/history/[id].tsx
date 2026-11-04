@@ -1,7 +1,8 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { useConfirm } from '@/components/confirm';
 import { Icon } from '@/components/icon';
 import { Menu } from '@/components/menu';
 import { radius, spacing, useColors } from '@/constants/theme';
@@ -18,6 +19,7 @@ export default function WorkoutDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const workout = useQuery((db) => getWorkoutDetail(db, id), [id]);
   const settings = useQuery(getSettings, []);
+  const [confirm, confirmSheet] = useConfirm();
 
   if (!workout || !settings) return null;
 
@@ -36,12 +38,12 @@ export default function WorkoutDetailScreen() {
               actions={[
                 {
                   title: 'Edit Workout',
-                  icon: 'pencil',
+                  icon: { ios: 'pencil', android: 'edit' },
                   onPress: () => router.push({ pathname: '/workout', params: { id: workout.id } }),
                 },
                 {
                   title: 'Save as Template',
-                  icon: 'doc.badge.plus',
+                  icon: { ios: 'doc.badge.plus', android: 'note_add' },
                   onPress: async () => {
                     const templateId = await saveWorkoutAsTemplate(db, workout.id);
                     if (templateId) router.push({ pathname: '/template/[id]', params: { id: templateId } });
@@ -49,20 +51,13 @@ export default function WorkoutDetailScreen() {
                 },
                 {
                   title: 'Delete Workout',
-                  icon: 'trash',
+                  icon: { ios: 'trash', android: 'delete' },
                   destructive: true,
-                  onPress: () =>
-                    Alert.alert('Delete workout?', undefined, [
-                      { text: 'Cancel', style: 'cancel' },
-                      {
-                        text: 'Delete',
-                        style: 'destructive',
-                        onPress: async () => {
-                          await deleteWorkout(db, workout.id);
-                          router.back();
-                        },
-                      },
-                    ]),
+                  onPress: async () => {
+                    if (!(await confirm({ title: 'Delete workout?', action: 'Delete Workout' }))) return;
+                    await deleteWorkout(db, workout.id);
+                    router.back();
+                  },
                 },
               ]}>
               <View style={styles.headerButton}>
@@ -114,6 +109,7 @@ export default function WorkoutDetailScreen() {
           </View>
         );
       })}
+      {confirmSheet}
     </ScrollView>
   );
 }

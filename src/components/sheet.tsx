@@ -1,0 +1,258 @@
+import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
+import { Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
+import Animated, {
+  Easing,
+  interpolate,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
+
+import { Icon, type IconName } from '@/components/icon';
+import { radius, spacing, useColors } from '@/constants/theme';
+
+const spring = { damping: 30, stiffness: 320, mass: 0.9, overshootClamping: true };
+
+type SheetProps = {
+  visible: boolean;
+  /** Called when the user dismisses the sheet; set `visible` to false in response. */
+  onClose: () => void;
+  /** Called once the closing animation has finished. */
+  onClosed?: () => void;
+  title?: string;
+  /** Shows a back chevron before the title, for nested lists. */
+  onBack?: () => void;
+  children: ReactNode;
+};
+
+/**
+ * A bottom sheet used for every menu, picker and confirmation.
+ * Closes on swipe down, tapping outside, or Android back.
+ */
+export function Sheet({ visible, onClose, onClosed, title, onBack, children }: SheetProps) {
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+  const { height: screenHeight } = useWindowDimensions();
+  const [mounted, setMounted] = useState(visible);
+  if (visible && !mounted) setMounted(true);
+
+  const panelHeight = useSharedValue(screenHeight);
+  const translateY = useSharedValue(screenHeight);
+  const atTop = useSharedValue(true);
+
+  // An effect event, so a parent re-rendering mid-animation never restarts it.
+  const finish = useEffectEvent(() => {
+    setMounted(false);
+    onClosed?.();
+  });
+
+  useEffect(() => {
+    if (!mounted) return;
+    if (visible) {
+      translateY.set(withSpring(0, spring));
+      return;
+    }
+    translateY.set(
+      withTiming(panelHeight.get(), { duration: 200, easing: Easing.in(Easing.quad) }, (finished) => {
+        if (finished) scheduleOnRN(finish);
+      }),
+    );
+  }, [visible, mounted, translateY, panelHeight]);
+
+  const pan = usePanGesture({
+    activeOffsetY: 8,
+    failOffsetX: [-24, 24],
+    enabled: atTop,
+    onUpdate: (e) => {
+      'worklet';
+      translateY.set(Math.max(0, e.translationY));
+    },
+    onDeactivate: (e) => {
+      'worklet';
+      if (e.translationY > panelHeight.get() * 0.3 || e.velocityY > 900) scheduleOnRN(onClose);
+      else translateY.set(withSpring(0, spring));
+    },
+  });
+
+  const onScroll = useAnimatedScrollHandler((e) => {
+    atTop.set(e.contentOffset.y <= 0);
+  });
+
+  const backdropStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(translateY.get(), [0, panelHeight.get()], [1, 0], 'clamp'),
+  }));
+  const panelStyle = useAnimatedStyle(() => ({ transform: [{ translateY: translateY.get() }] }));
+
+  if (!mounted) return null;
+
+  return (
+    <Modal
+      transparent
+      visible
+      animationType="none"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onClose}>
+      <GestureHandlerRootView style={styles.fill}>
+        <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, backdropStyle]}>
+          <Pressable style={styles.fill} onPress={onClose} accessibilityLabel="Close" />
+        </Animated.View>
+        <GestureDetector gesture={pan}>
+          <Animated.View
+            onLayout={(e) => {
+              panelHeight.set(e.nativeEvent.layout.height);
+            }}
+            style={[
+              styles.panel,
+              {
+                backgroundColor: c.sheet,
+                paddingBottom: insets.bottom + spacing.sm,
+                maxHeight: screenHeight * 0.7 + insets.bottom,
+              },
+              panelStyle,
+            ]}>
+            <View style={[styles.grabber, { backgroundColor: c.textSecondary }]} />
+            {title !== undefined && (
+              <View style={styles.header}>
+                {onBack && (
+                  <Pressable onPress={onBack} hitSlop={12} accessibilityLabel="Back">
+                    <Icon ios="chevron.left" android="chevron_left" size={20} color={c.accent} />
+                  </Pressable>
+                )}
+                <Text style={[styles.title, { color: c.text }]} numberOfLines={1}>
+                  {title}
+                </Text>
+              </View>
+            )}
+            <Animated.ScrollView
+              onScroll={onScroll}
+              scrollEventThrottle={16}
+              bounces={false}
+              contentContainerStyle={styles.content}>
+              {children}
+            </Animated.ScrollView>
+          </Animated.View>
+        </GestureDetector>
+      </GestureHandlerRootView>
+    </Modal>
+  );
+}
+
+/** A rounded block of rows inside a sheet. */
+export function SheetGroup({ children }: { children: ReactNode }) {
+  const c = useColors();
+  return <View style={[styles.group, { backgroundColor: c.sheetGroup }]}>{children}</View>;
+}
+
+type SheetRowProps = {
+  title: string;
+  value?: string;
+  icon?: IconName;
+  destructive?: boolean;
+  selected?: boolean;
+  /** Shows a chevron: the row opens a nested list. */
+  nested?: boolean;
+  separator?: boolean;
+  onPress: () => void;
+};
+
+export function SheetRow({ title, value, icon, destructive, selected, nested, separator, onPress }: SheetRowProps) {
+  const c = useColors();
+  const color = destructive ? c.destructive : c.text;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, pressed && { backgroundColor: c.separator }]}>
+      {icon && <Icon ios={icon.ios} android={icon.android} size={20} color={color} />}
+      <View
+        style={[
+          styles.rowBody,
+          separator && { borderTopColor: c.separator, borderTopWidth: StyleSheet.hairlineWidth },
+        ]}>
+        <Text style={[styles.rowTitle, { color }]} numberOfLines={1}>
+          {title}
+        </Text>
+        {value !== undefined && <Text style={[styles.rowValue, { color: c.textSecondary }]}>{value}</Text>}
+        {selected && <Icon ios="checkmark" android="check" size={18} color={c.accent} />}
+        {nested && <Icon ios="chevron.right" android="chevron_right" size={16} color={c.textSecondary} />}
+      </View>
+    </Pressable>
+  );
+}
+
+/** A full-width text button for confirmations: red for destructive, burgundy otherwise. */
+export function SheetButton({
+  title,
+  onPress,
+  tone,
+}: {
+  title: string;
+  onPress: () => void;
+  tone: 'destructive' | 'accent' | 'cancel';
+}) {
+  const c = useColors();
+  const color = { destructive: c.destructive, accent: c.accent, cancel: c.text }[tone];
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.button,
+        tone !== 'cancel' && { backgroundColor: c.sheetGroup },
+        { opacity: pressed ? 0.6 : 1 },
+      ]}>
+      <Text style={[styles.buttonTitle, { color }]}>{title}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  backdrop: { backgroundColor: 'rgba(0, 0, 0, 0.4)' },
+  panel: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+    borderCurve: 'continuous',
+  },
+  grabber: { alignSelf: 'center', width: 36, height: 5, borderRadius: 3, opacity: 0.3, marginTop: spacing.sm },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md + spacing.xs,
+    paddingTop: spacing.md,
+  },
+  title: { flex: 1, fontSize: 17, fontWeight: '600' },
+  content: { padding: spacing.md, gap: spacing.md },
+  group: { borderRadius: radius.group, borderCurve: 'continuous', overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.md },
+  rowBody: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minHeight: 52,
+    paddingRight: spacing.md,
+  },
+  rowTitle: { flex: 1, fontSize: 17 },
+  rowValue: { fontSize: 17, fontVariant: ['tabular-nums'] },
+  button: {
+    height: 52,
+    borderRadius: radius.group,
+    borderCurve: 'continuous',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  buttonTitle: { fontSize: 17, fontWeight: '600' },
+});

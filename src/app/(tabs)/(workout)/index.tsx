@@ -1,10 +1,13 @@
 import { router, Stack } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/button';
+import { useConfirm } from '@/components/confirm';
 import { Icon } from '@/components/icon';
 import { Menu } from '@/components/menu';
+import { TemplatePreview } from '@/components/template-preview';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { deleteFolder, listFolders, listTemplates, type TemplateSummary } from '@/db/templates';
 import type { TemplateFolder } from '@/db/types';
@@ -20,6 +23,16 @@ export default function WorkoutTab() {
   const folders = useQuery(listFolders, []);
   const templates = useQuery(listTemplates, []);
   const now = useNow(!!active);
+  const [confirm, confirmSheet] = useConfirm();
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  // Runs once the preview has closed, so navigation never overlaps the closing sheet.
+  const afterPreview = useRef<(() => void) | undefined>(undefined);
+
+  const closePreview = (then?: () => void) => {
+    afterPreview.current = then;
+    setPreviewOpen(false);
+  };
 
   const start = async (templateId: string | null) => {
     if (active) return router.push('/workout');
@@ -46,10 +59,14 @@ export default function WorkoutTab() {
                 actions={[
                   {
                     title: 'New Template',
-                    icon: 'doc.badge.plus',
+                    icon: { ios: 'doc.badge.plus', android: 'note_add' },
                     onPress: () => router.push({ pathname: '/template/[id]', params: { id: 'new' } }),
                   },
-                  { title: 'New Folder', icon: 'folder.badge.plus', onPress: () => router.push('/folder') },
+                  {
+                    title: 'New Folder',
+                    icon: { ios: 'folder.badge.plus', android: 'create_new_folder' },
+                    onPress: () => router.push('/folder'),
+                  },
                 ]}>
                 <View style={styles.headerButton} accessibilityLabel="New">
                   <Icon ios="plus" android="add" color={c.accent} />
@@ -85,20 +102,21 @@ export default function WorkoutTab() {
               actions={[
                 {
                   title: 'Rename',
-                  icon: 'pencil',
+                  icon: { ios: 'pencil', android: 'edit' },
                   onPress: () => router.push({ pathname: '/folder', params: { id: folder.id } }),
                 },
                 {
                   title: 'Delete Folder',
-                  icon: 'trash',
+                  icon: { ios: 'trash', android: 'delete' },
                   destructive: true,
-                  onPress: () =>
-                    Alert.alert(`Delete “${folder.name}”?`, undefined, [
-                      { text: 'Cancel', style: 'cancel' },
-                      { text: 'Delete', style: 'destructive', onPress: () => deleteFolder(db, folder.id) },
-                    ]),
+                  onPress: async () => {
+                    if (await confirm({ title: `Delete “${folder.name}”?`, action: 'Delete Folder' })) {
+                      deleteFolder(db, folder.id);
+                    }
+                  },
                 },
-              ]}>
+              ]}
+              title={folder.name}>
               <View style={styles.sectionHeader}>
                 <Text style={[styles.sectionTitle, { color: c.text }]}>{folder.name}</Text>
                 <Icon ios="ellipsis" android="more_horiz" size={18} color={c.textSecondary} />
@@ -111,19 +129,19 @@ export default function WorkoutTab() {
           {templates.map((t) => (
             <Pressable
               key={t.id}
-              onPress={() => router.push({ pathname: '/template/[id]', params: { id: t.id } })}
+              onPress={() => {
+                setPreviewId(t.id);
+                setPreviewOpen(true);
+              }}
               style={({ pressed }) => [styles.card, { backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 }]}>
-              <View style={styles.cardText}>
-                <Text style={[styles.cardTitle, { color: c.text }]} numberOfLines={1}>
-                  {t.name}
+              <Text style={[styles.cardTitle, { color: c.text }]} numberOfLines={1}>
+                {t.name}
+              </Text>
+              {t.exercise_names && (
+                <Text style={[styles.cardMeta, { color: c.textSecondary }]} numberOfLines={2}>
+                  {t.exercise_names}
                 </Text>
-                {t.exercise_names && (
-                  <Text style={[styles.cardMeta, { color: c.textSecondary }]} numberOfLines={2}>
-                    {t.exercise_names}
-                  </Text>
-                )}
-              </View>
-              <Button title="Start" variant="tinted" size="small" disabled={!!active} onPress={() => start(t.id)} />
+              )}
             </Pressable>
           ))}
 
@@ -136,6 +154,23 @@ export default function WorkoutTab() {
           )}
         </View>
       ))}
+
+      <TemplatePreview
+        templateId={previewId}
+        open={previewOpen}
+        onClose={() => closePreview()}
+        onClosed={() => {
+          const then = afterPreview.current;
+          afterPreview.current = undefined;
+          then?.();
+        }}
+        onStart={() => closePreview(() => previewId && start(previewId))}
+        onEdit={() =>
+          closePreview(() => previewId && router.push({ pathname: '/template/[id]', params: { id: previewId } }))
+        }
+        startDisabled={!!active}
+      />
+      {confirmSheet}
     </ScrollView>
   );
 }
@@ -157,15 +192,7 @@ const styles = StyleSheet.create({
   section: { gap: spacing.sm },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xs },
   sectionTitle: { fontSize: 20, fontWeight: '700' },
-  card: {
-    borderRadius: radius.group,
-    borderCurve: 'continuous',
-    padding: spacing.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-  },
-  cardText: { flex: 1, gap: 2 },
+  card: { borderRadius: radius.group, borderCurve: 'continuous', padding: spacing.md, gap: 2 },
   cardTitle: { fontSize: 17, fontWeight: '600' },
   cardMeta: { fontSize: 15 },
 });

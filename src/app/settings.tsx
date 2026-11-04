@@ -35,6 +35,7 @@ export default function SettingsScreen() {
       <FormGroup>
         <Menu
           fill
+          title="Weight Unit"
           actions={(['kg', 'lb'] as Unit[]).map((unit) => ({
             title: unit,
             selected: settings.unit === unit,
@@ -44,6 +45,7 @@ export default function SettingsScreen() {
         </Menu>
         <Menu
           fill
+          title="Default Rest Timer"
           actions={restChoices.map((s) => ({
             title: restTitle(s),
             selected: settings.default_rest_seconds === s,

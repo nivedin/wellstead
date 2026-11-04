@@ -11,6 +11,10 @@ const light = {
   background: ios ? Color.ios.systemGroupedBackground : '#F2F2F7',
   surface: ios ? Color.ios.secondarySystemGroupedBackground : '#FFFFFF',
   separator: ios ? Color.ios.separator : '#DCDCE0',
+  /** Sheets sit above the page, so they use the next elevation up. */
+  sheet: ios ? Color.ios.secondarySystemBackground : '#F2F2F7',
+  sheetGroup: ios ? Color.ios.tertiarySystemBackground : '#FFFFFF',
+  destructive: ios ? Color.ios.systemRed : '#D92D32',
   accent: burgundy,
   accentFill: burgundy,
   accentTint: 'rgba(140, 29, 64, 0.12)',
@@ -23,6 +27,9 @@ const dark: typeof light = {
   background: ios ? Color.ios.systemGroupedBackground : '#000000',
   surface: ios ? Color.ios.secondarySystemGroupedBackground : '#1C1C1E',
   separator: ios ? Color.ios.separator : '#323236',
+  sheet: ios ? Color.ios.secondarySystemBackground : '#1C1C1E',
+  sheetGroup: ios ? Color.ios.tertiarySystemBackground : '#2C2C2E',
+  destructive: ios ? Color.ios.systemRed : '#FF6961',
   accent: '#E0607E',
   accentFill: burgundy,
   accentTint: 'rgba(224, 96, 126, 0.18)',
@@ -50,5 +57,6 @@ export const spacing = {
 export const radius = {
   input: 8,
   group: 12,
+  sheet: 16,
   pill: 999,
 } as const;

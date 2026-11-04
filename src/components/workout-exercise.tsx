@@ -69,15 +69,16 @@ export function WorkoutExercise({ workout, entry, index, supersetLabel, previous
   const actions: MenuProps['actions'] = [
     {
       title: noteOpen ? 'Remove Note' : 'Add Note',
-      icon: 'note.text',
+      icon: { ios: 'note.text', android: 'sticky_note_2' },
       onPress: () => {
         if (noteOpen) updateWorkoutExercise(db, entry.id, { notes: '' });
         setNoteOpen(!noteOpen);
       },
     },
     {
-      title: `Rest Timer: ${restTitle(rest)}`,
-      icon: 'timer',
+      title: 'Rest Timer',
+      value: restTitle(rest),
+      icon: { ios: 'timer', android: 'timer' },
       actions: [
         {
           title: `Default (${restTitle(defaultRest)})`,
@@ -93,7 +94,7 @@ export function WorkoutExercise({ workout, entry, index, supersetLabel, previous
     },
     others.length > 0 && {
       title: 'Superset With',
-      icon: 'link',
+      icon: { ios: 'link', android: 'link' },
       actions: others.map((o) => ({
         title: o.exercise.name,
         selected: !!entry.superset_id && o.superset_id === entry.superset_id,
@@ -107,30 +108,39 @@ export function WorkoutExercise({ workout, entry, index, supersetLabel, previous
     },
     !!entry.superset_id && {
       title: 'Remove From Superset',
-      icon: 'link.badge.plus',
+      icon: { ios: 'link.badge.plus', android: 'link_off' },
       onPress: () => leaveSuperset(db, entry.id),
     },
     {
       title: 'Replace Exercise',
-      icon: 'arrow.left.arrow.right',
+      icon: { ios: 'arrow.left.arrow.right', android: 'swap_horiz' },
       onPress: () =>
         pickExercises(
           ([exerciseId]) => exerciseId && updateWorkoutExercise(db, entry.id, { exercise_id: exerciseId }),
           { single: true },
         ),
     },
-    index > 0 && { title: 'Move Up', icon: 'arrow.up', onPress: () => moveWorkoutExercise(db, entry.id, index - 1) },
+    index > 0 && {
+      title: 'Move Up',
+      icon: { ios: 'arrow.up', android: 'arrow_upward' },
+      onPress: () => moveWorkoutExercise(db, entry.id, index - 1),
+    },
     index < workout.exercises.length - 1 && {
       title: 'Move Down',
-      icon: 'arrow.down',
+      icon: { ios: 'arrow.down', android: 'arrow_downward' },
       onPress: () => moveWorkoutExercise(db, entry.id, index + 1),
     },
-    { title: 'Remove Exercise', icon: 'trash', destructive: true, onPress: () => removeWorkoutExercise(db, entry.id) },
+    {
+      title: 'Remove Exercise',
+      icon: { ios: 'trash', android: 'delete' },
+      destructive: true,
+      onPress: () => removeWorkoutExercise(db, entry.id),
+    },
   ];
 
   return (
     <View style={[styles.card, { backgroundColor: c.surface }]}>
-      <Menu actions={actions} fill>
+      <Menu actions={actions} title={entry.exercise.name} fill>
         <View style={styles.header}>
           {supersetLabel && (
             <View style={[styles.badge, { backgroundColor: c.accentTint }]}>
@@ -224,8 +234,8 @@ function SetRow({
       onPress: () => updateSet(db, set.id, { tag }),
     })),
     {
-      title: set.rpe != null ? `RPE ${set.rpe}` : 'RPE',
-      icon: 'gauge.with.dots.needle.67percent',
+      title: 'RPE',
+      value: set.rpe != null ? String(set.rpe) : undefined,
       actions: [
         ...[6, 7, 7.5, 8, 8.5, 9, 9.5, 10].map((rpe) => ({
           title: String(rpe),
@@ -235,7 +245,12 @@ function SetRow({
         ...(set.rpe != null ? [{ title: 'Clear', onPress: () => updateSet(db, set.id, { rpe: null }) }] : []),
       ],
     },
-    { title: 'Delete Set', icon: 'trash', destructive: true, onPress: () => deleteSet(db, set.id) },
+    {
+      title: 'Delete Set',
+      icon: { ios: 'trash', android: 'delete' },
+      destructive: true,
+      onPress: () => deleteSet(db, set.id),
+    },
   ];
 
   const toggle = async () => {
@@ -264,7 +279,7 @@ function SetRow({
   return (
     <View style={[styles.row, styles.setRow, done && { backgroundColor: c.accentTint }]}>
       <View style={styles.setCol}>
-        <Menu actions={tagActions}>
+        <Menu actions={tagActions} title={`Set ${label}`}>
           <View style={styles.setLabel}>
             <Text style={[styles.setLabelText, { color: labelColor }]}>{label}</Text>
             {set.rpe != null && <Text style={[styles.rpe, { color: c.textSecondary }]}>@{set.rpe}</Text>}

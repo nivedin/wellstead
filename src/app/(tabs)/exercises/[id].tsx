@@ -1,8 +1,9 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/button';
+import { useConfirm } from '@/components/confirm';
 import { FormGroup, FormRow } from '@/components/form';
 import { Menu } from '@/components/menu';
 import { restChoices, restTitle } from '@/components/workout-exercise';
@@ -20,6 +21,7 @@ export default function ExerciseDetail() {
   const exercise = useQuery((db) => getExercise(db, id), [id]);
   const history = useQuery((db) => getExerciseHistory(db, id), [id]);
   const settings = useQuery(getSettings, []);
+  const [confirm, confirmSheet] = useConfirm();
 
   if (!exercise || !history || !settings) return null;
 
@@ -34,6 +36,7 @@ export default function ExerciseDetail() {
       <FormGroup>
         <Menu
           fill
+          title="Rest Timer"
           actions={[
             {
               title: `Default (${restTitle(settings.default_rest_seconds)})`,
@@ -78,21 +81,14 @@ export default function ExerciseDetail() {
         <Button
           title="Delete Exercise"
           variant="destructive"
-          onPress={() =>
-            Alert.alert(`Delete “${exercise.name}”?`, undefined, [
-              { text: 'Cancel', style: 'cancel' },
-              {
-                text: 'Delete',
-                style: 'destructive',
-                onPress: async () => {
-                  await deleteExercise(db, exercise.id);
-                  router.back();
-                },
-              },
-            ])
-          }
+          onPress={async () => {
+            if (!(await confirm({ title: `Delete “${exercise.name}”?`, action: 'Delete Exercise' }))) return;
+            await deleteExercise(db, exercise.id);
+            router.back();
+          }}
         />
       )}
+      {confirmSheet}
     </ScrollView>
   );
 }

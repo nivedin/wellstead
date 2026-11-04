@@ -1,9 +1,10 @@
 import { router, Stack } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, TextInput } from 'react-native';
+import { ScrollView, StyleSheet, TextInput } from 'react-native';
 
 import { Button } from '@/components/button';
+import { useConfirm } from '@/components/confirm';
 import { FormGroup, FormRow } from '@/components/form';
 import { Menu } from '@/components/menu';
 import { spacing, useColors } from '@/constants/theme';
@@ -18,10 +19,14 @@ export default function NewExercise() {
   const [kind, setKind] = useState<ExerciseKind>('weight_reps');
   const [muscle, setMuscle] = useState<Muscle>('chest');
   const [equipment, setEquipment] = useState<Equipment>('barbell');
+  const [confirm, confirmSheet] = useConfirm();
 
   const save = async () => {
     const existing = await findExerciseByName(db, name);
-    if (existing) return Alert.alert(`“${existing.name}” already exists`);
+    if (existing) {
+      await confirm({ title: `“${existing.name}” already exists`, action: 'OK', destructive: false, cancel: false });
+      return;
+    }
     await createExercise(db, { name, kind, muscle, equipment });
     router.back();
   };
@@ -52,6 +57,7 @@ export default function NewExercise() {
       <FormGroup>
         <Menu
           fill
+          title="Type"
           actions={(Object.keys(kindLabel) as ExerciseKind[]).map((k) => ({
             title: kindLabel[k],
             selected: k === kind,
@@ -61,6 +67,7 @@ export default function NewExercise() {
         </Menu>
         <Menu
           fill
+          title="Muscle"
           actions={muscles.map((m) => ({
             title: muscleLabel[m],
             selected: m === muscle,
@@ -70,6 +77,7 @@ export default function NewExercise() {
         </Menu>
         <Menu
           fill
+          title="Equipment"
           actions={equipments.map((e) => ({
             title: equipmentLabel[e],
             selected: e === equipment,
@@ -78,6 +86,7 @@ export default function NewExercise() {
           <FormRow label="Equipment" value={equipmentLabel[equipment]} separator />
         </Menu>
       </FormGroup>
+      {confirmSheet}
     </ScrollView>
   );
 }

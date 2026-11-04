@@ -30,7 +30,7 @@ export function FormRow({
   const c = useColors();
   return (
     <View style={[styles.row, separator && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }]}>
-      <Text style={[styles.label, { color: destructive ? '#E5484D' : c.text }]}>{label}</Text>
+      <Text style={[styles.label, { color: destructive ? c.destructive : c.text }]}>{label}</Text>
       {value !== undefined && (
         <>
           <Text style={[styles.value, { color: c.textSecondary }]}>{value}</Text>

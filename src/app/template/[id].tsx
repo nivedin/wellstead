@@ -1,9 +1,10 @@
-import { router, Stack, useLocalSearchParams, useNavigation, usePreventRemove } from 'expo-router';
+import { router, Stack, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button } from '@/components/button';
+import { useConfirm } from '@/components/confirm';
 import { FormGroup, FormRow } from '@/components/form';
 import { Icon } from '@/components/icon';
 import { Menu, type MenuProps } from '@/components/menu';
@@ -32,7 +33,6 @@ type DraftExercise = TemplateDraft['exercises'][number];
 export default function TemplateEditor() {
   const db = useSQLiteContext();
   const c = useColors();
-  const navigation = useNavigation();
   const { id, folder } = useLocalSearchParams<{
     id: string;
     folder?: string;
@@ -44,6 +44,7 @@ export default function TemplateEditor() {
   const exercises = useQuery((db) => listExercises(db), []);
   const folders = useQuery(listFolders, []);
   const settings = useQuery(getSettings, []);
+  const [confirm, confirmSheet] = useConfirm();
 
   useEffect(() => {
     if (!isNew) getTemplateDraft(db, id).then(setDraft);
@@ -54,15 +55,8 @@ export default function TemplateEditor() {
     if (leaving) router.back();
   }, [leaving]);
 
-  usePreventRemove(dirty && !leaving, ({ data }) => {
-    Alert.alert('Discard changes?', undefined, [
-      { text: 'Keep Editing', style: 'cancel' },
-      {
-        text: 'Discard',
-        style: 'destructive',
-        onPress: () => navigation.dispatch(data.action),
-      },
-    ]);
+  usePreventRemove(dirty && !leaving, async () => {
+    if (await confirm({ title: 'Discard changes?', action: 'Discard', cancel: 'Keep Editing' })) setLeaving(true);
   });
 
   if (!draft || !exercises || !folders || !settings) return null;
@@ -152,6 +146,7 @@ export default function TemplateEditor() {
       <FormGroup>
         <Menu
           fill
+          title="Folder"
           actions={[
             {
               title: 'None',
@@ -181,8 +176,9 @@ export default function TemplateEditor() {
         };
         const actions: MenuProps['actions'] = [
           {
-            title: `Rest Timer: ${restTitle(rest)}`,
-            icon: 'timer',
+            title: 'Rest Timer',
+            value: restTitle(rest),
+            icon: { ios: 'timer', android: 'timer' },
             actions: [
               {
                 title: 'Default',
@@ -198,7 +194,7 @@ export default function TemplateEditor() {
           },
           others.length > 0 && {
             title: 'Superset With',
-            icon: 'link',
+            icon: { ios: 'link', android: 'link' },
             actions: others.map((o) => ({
               title: byId.get(o.exercise_id)?.name ?? '',
               selected: !!entry.superset_id && o.superset_id === entry.superset_id,
@@ -228,7 +224,7 @@ export default function TemplateEditor() {
           },
           {
             title: 'Replace Exercise',
-            icon: 'arrow.left.arrow.right',
+            icon: { ios: 'arrow.left.arrow.right', android: 'swap_horiz' },
             onPress: () =>
               pickExercises(([exerciseId]) => exerciseId && updateExercise(entry.id, { exercise_id: exerciseId }), {
                 single: true,
@@ -236,17 +232,17 @@ export default function TemplateEditor() {
           },
           index > 0 && {
             title: 'Move Up',
-            icon: 'arrow.up',
+            icon: { ios: 'arrow.up', android: 'arrow_upward' },
             onPress: () => move(index - 1),
           },
           index < draft.exercises.length - 1 && {
             title: 'Move Down',
-            icon: 'arrow.down',
+            icon: { ios: 'arrow.down', android: 'arrow_downward' },
             onPress: () => move(index + 1),
           },
           {
             title: 'Remove Exercise',
-            icon: 'trash',
+            icon: { ios: 'trash', android: 'delete' },
             destructive: true,
             onPress: () =>
               update({
@@ -262,7 +258,7 @@ export default function TemplateEditor() {
 
         return (
           <View key={entry.id} style={[styles.card, { backgroundColor: c.surface }]}>
-            <Menu actions={actions} fill>
+            <Menu actions={actions} title={exercise.name} fill>
               <View style={styles.header}>
                 {labels.get(entry.id) && (
                   <View style={[styles.badge, { backgroundColor: c.accentTint }]}>
@@ -293,6 +289,7 @@ export default function TemplateEditor() {
               <View key={set.id} style={[styles.row, styles.setRow]}>
                 <View style={styles.setCol}>
                   <Menu
+                    title={`Set ${setLabelList[i]}`}
                     actions={[
                       ...(['warmup', 'normal', 'drop', 'failure'] as SetTag[]).map((tag) => ({
                         title: tagTitles[tag],
@@ -301,7 +298,7 @@ export default function TemplateEditor() {
                       })),
                       {
                         title: 'Delete Set',
-                        icon: 'trash',
+                        icon: { ios: 'trash', android: 'delete' },
                         destructive: true,
                         onPress: () =>
                           updateExercise(entry.id, {
@@ -389,21 +386,14 @@ export default function TemplateEditor() {
         <Button
           title="Delete Template"
           variant="destructive"
-          onPress={() =>
-            Alert.alert(`Delete “${draft.name}”?`, undefined, [
-              { text: 'Cancel', style: 'cancel' },
-              {
-                text: 'Delete',
-                style: 'destructive',
-                onPress: async () => {
-                  await deleteTemplate(db, draft.id);
-                  setLeaving(true);
-                },
-              },
-            ])
-          }
+          onPress={async () => {
+            if (!(await confirm({ title: `Delete “${draft.name}”?`, action: 'Delete Template' }))) return;
+            await deleteTemplate(db, draft.id);
+            setLeaving(true);
+          }}
         />
       )}
+      {confirmSheet}
     </ScrollView>
   );
 }

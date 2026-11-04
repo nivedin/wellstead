@@ -2,9 +2,10 @@ import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { Button } from '@/components/button';
+import { useConfirm } from '@/components/confirm';
 import { Icon } from '@/components/icon';
 import { RestBar } from '@/components/rest-bar';
 import { WorkoutExercise } from '@/components/workout-exercise';
@@ -52,6 +53,7 @@ export default function WorkoutScreen() {
   );
   const live = workout?.ended_at == null;
   const now = useNow(live);
+  const [confirm, confirmSheet] = useConfirm();
 
   const gone = id !== undefined && workout === null;
   useEffect(() => {
@@ -71,26 +73,17 @@ export default function WorkoutScreen() {
     router.replace({ pathname: '/history/[id]', params: { id: workout.id } });
   };
 
-  const discard = () =>
-    Alert.alert('Discard workout?', undefined, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Discard',
-        style: 'destructive',
-        onPress: async () => {
-          await cancelRestAlert();
-          await deleteWorkout(db, workout.id);
-        },
-      },
-    ]);
+  const discard = async () => {
+    if (!(await confirm({ title: 'Discard workout?', action: 'Discard' }))) return;
+    await cancelRestAlert();
+    await deleteWorkout(db, workout.id);
+  };
 
-  const onFinish = () => {
+  const onFinish = async () => {
     if (doneCount === 0) return discard();
     if (doneCount < sets.length) {
-      return Alert.alert('Discard unchecked sets?', undefined, [
-        { text: 'Keep Logging', style: 'cancel' },
-        { text: 'Finish', onPress: finish },
-      ]);
+      const confirmed = await confirm({ title: 'Discard unchecked sets?', action: 'Finish', cancel: 'Keep Logging' });
+      if (!confirmed) return;
     }
     finish();
   };
@@ -156,6 +149,7 @@ export default function WorkoutScreen() {
         {live && <Button title="Discard Workout" variant="destructive" onPress={discard} />}
       </ScrollView>
       {live && <RestBar workout={workout} />}
+      {confirmSheet}
     </View>
   );
 }
