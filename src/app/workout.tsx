@@ -10,8 +10,9 @@ import { Icon } from '@/components/icon';
 import { RestBar } from '@/components/rest-bar';
 import { WorkoutExercise } from '@/components/workout-exercise';
 import { spacing, useColors } from '@/constants/theme';
+import { getEarlierSets } from '@/db/exercises';
 import { getSettings } from '@/db/settings';
-import type { WorkoutSet } from '@/db/types';
+import type { ExerciseKind, WorkoutSet } from '@/db/types';
 import { useQuery } from '@/db/use-query';
 import {
   addExercisesToWorkout,
@@ -23,6 +24,7 @@ import {
   updateWorkout,
 } from '@/db/workouts';
 import { pickExercises } from '@/lib/exercise-pick';
+import { setScore } from '@/lib/progress';
 import { cancelRestAlert } from '@/lib/rest-alert';
 import { supersetLabels } from '@/lib/set-format';
 import { formatDuration } from '@/lib/units';
@@ -50,6 +52,21 @@ export default function WorkoutScreen() {
       return map;
     },
     [id, exerciseIds],
+  );
+  const kinds = workout?.exercises.map((e) => `${e.exercise_id}:${e.exercise.kind}`).join(',') ?? '';
+  // The best set from earlier workouts, per exercise, for marking a new record.
+  const earlierBest = useQuery(
+    async (db) => {
+      const map = new Map<string, number | null>();
+      if (!id) return map;
+      for (const pair of new Set(kinds.split(',').filter(Boolean))) {
+        const [exerciseId, kind] = pair.split(':') as [string, ExerciseKind];
+        const scores = (await getEarlierSets(db, exerciseId, id)).map((s) => setScore(s, kind));
+        map.set(exerciseId, scores.length > 0 ? Math.max(...scores) : null);
+      }
+      return map;
+    },
+    [id, kinds],
   );
   const live = workout?.ended_at == null;
   const now = useNow(live);
@@ -136,6 +153,7 @@ export default function WorkoutScreen() {
             index={index}
             supersetLabel={labels.get(entry.id)}
             previous={previous?.get(entry.exercise_id) ?? []}
+            earlierBest={earlierBest?.get(entry.exercise_id) ?? null}
             settings={settings}
             live={live}
           />

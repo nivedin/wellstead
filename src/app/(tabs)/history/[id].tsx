@@ -86,7 +86,7 @@ export default function WorkoutDetailScreen() {
               )}
               <Text
                 style={[styles.exercise, { color: c.accent }]}
-                onPress={() => router.push({ pathname: '/exercises/[id]', params: { id: entry.exercise_id } })}>
+                onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: entry.exercise_id } })}>
                 {entry.exercise.name}
               </Text>
             </View>

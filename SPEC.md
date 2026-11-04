@@ -67,20 +67,19 @@ setting            key, value          (unit, default_rest_seconds)
 
 ## Screens
 
-Tabs: **Workout · History · Exercises**. Tabs keep their own stacks and never animate between each other.
+Tabs: **Workout · History**. Tabs keep their own stacks and never animate between each other.
 
 | Route | Presentation | Content |
 |---|---|---|
 | `(tabs)/index` | tab root | Start empty workout; templates grouped by folder; settings in header |
 | `(tabs)/history/index` | tab root | Finished workouts grouped by month |
 | `(tabs)/history/[id]` | push | Workout detail, edit, save as template |
-| `(tabs)/exercises/index` | tab root | Search, filter by muscle/equipment, add custom |
-| `(tabs)/exercises/[id]` | push | Exercise history |
+| `exercise/[id]` | push | Progress and History; opened from an exercise's menu in a workout, or its name in a finished one |
 | `workout` | modal, swipe down to minimize | Active workout |
 | `workout-finish` | replace (one-way) | Summary → lands on history detail |
 | `exercise-picker` | form sheet | Search + multi-select; used by workout and template editor |
 | `template/[id]` | modal, Cancel/Done | Create/edit template |
-| `settings` | modal | Units, default rest |
+| `settings` | modal | Units, default rest, import, export |
 
 While a workout is active and minimized, the Workout tab replaces "Start Empty Workout" with a card showing its name and elapsed time; tapping it reopens the workout.
 
@@ -175,6 +174,32 @@ Shown full screen after Finish. Done goes to the history detail.
 
 The icon is a white open ring (nearly closed) on burgundy. Nivedin picks from 3 drafts. The splash shows the same mark centered, with no app name.
 
+### Progress and import
+
+**Exercise screen.** Two tabs: Progress and History (the session list).
+
+Progress shows one measure at a time, picked from a menu:
+- weight exercises: Est. 1RM (default), Heaviest Weight, Volume
+- bodyweight: Most Reps (default), Total Reps
+- timed: Longest Hold (default), Total Time
+
+Under the picker:
+- The big number is the best in the window, with a green or red change against the window before.
+- 1M / 6M / 1Y switch, with arrows to step back by whole windows.
+- A Skia bar chart, one gradient bar per workout, growing in on change. Drag to scrub: the bar lights up, the headline shows its value and date, and each bar gives a selection tick. Tapping a bar opens that workout.
+- Personal Records: the top 3 workouts by their best working set (Est. 1RM; reps for bodyweight; seconds for timed), with gold, silver and bronze medals and the date. A record expands to link its workout.
+
+**Live PR.** During a workout, the best completed set that beats every earlier workout shows a PR pill under its set number.
+
+**Import** (Settings → Import Workouts). Reads Hevy and Strong CSV exports, recognised by their header row. A sheet reviews the file before anything is written:
+- New Workouts, and Already Logged (same name, same start minute; skipped)
+- Weights In (kg/lb), only for Strong files that don't name a unit; defaults to the app setting
+- Each exercise name that doesn't match one here: create it (default), or map it to a suggested exercise
+
+Imported workouts go to History. Templates aren't imported.
+
+**Export** (Settings → Export CSV) writes every finished workout in Hevy's layout, weights in kg, and opens the share sheet.
+
 ### Build order
 
 Each step ends with tests, typecheck and lint passing, its flows checked on the emulator in light and dark mode, and a commit.
@@ -182,12 +207,13 @@ Each step ends with tests, typecheck and lint passing, its flows checked on the 
 1. Switch to the Android development build (`npx expo run:android`), replacing Expo Go.
 2. The sheet and confirmations, replacing `@expo/ui` menus and `Alert`.
 3. The Workout tab: halo hero, template deck and flip card.
-4. The custom keypad.
-5. Swipe to delete sets, and long-press reorder.
-6. Exercise picker: Recent section and filters.
-7. Finish screen, then the icon and splash.
-8. A motion and haptics pass across the app.
-9. A light/dark sweep of every screen.
+4. Progress and import: the exercise screen's chart and records, live PR, Hevy/Strong import, CSV export. The Exercises tab goes; exercises open from workouts.
+5. The custom keypad.
+6. Swipe to delete sets, and long-press reorder.
+7. Exercise picker: Recent section and filters.
+8. Finish screen (with the PR count), then the icon and splash.
+9. A motion and haptics pass across the app.
+10. A light/dark sweep of every screen.
 
 ## Development
 

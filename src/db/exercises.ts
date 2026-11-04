@@ -101,3 +101,18 @@ export async function getExerciseHistory(db: Db, exerciseId: string): Promise<Ex
   }
   return sessions;
 }
+
+/** Every set of the exercise from finished workouts that started before `workoutId`. */
+export async function getEarlierSets(db: Db, exerciseId: string, workoutId: string): Promise<WorkoutSet[]> {
+  return db.getAllAsync<WorkoutSet>(
+    `SELECT ws.* FROM workout_set ws
+     JOIN workout_exercise we ON we.id = ws.workout_exercise_id
+     JOIN workout w ON w.id = we.workout_id
+     WHERE we.exercise_id = ?1
+       AND w.ended_at IS NOT NULL AND w.deleted_at IS NULL AND we.deleted_at IS NULL AND ws.deleted_at IS NULL
+       AND w.id != ?2
+       AND (w.started_at, w.rowid) < (SELECT started_at, rowid FROM workout WHERE id = ?2)`,
+    exerciseId,
+    workoutId,
+  );
+}

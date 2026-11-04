@@ -158,7 +158,8 @@ type SheetRowProps = {
   /** Shows a chevron: the row opens a nested list. */
   nested?: boolean;
   separator?: boolean;
-  onPress: () => void;
+  /** Without one, the row only shows information. */
+  onPress?: () => void;
 };
 
 export function SheetRow({ title, value, icon, destructive, selected, nested, separator, onPress }: SheetRowProps) {
@@ -168,6 +169,7 @@ export function SheetRow({ title, value, icon, destructive, selected, nested, se
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected }}
+      disabled={!onPress}
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: c.separator }]}>
       {icon && <Icon ios={icon.ios} android={icon.android} size={20} color={color} />}
@@ -179,7 +181,11 @@ export function SheetRow({ title, value, icon, destructive, selected, nested, se
         <Text style={[styles.rowTitle, { color }]} numberOfLines={1}>
           {title}
         </Text>
-        {value !== undefined && <Text style={[styles.rowValue, { color: c.textSecondary }]}>{value}</Text>}
+        {value !== undefined && (
+          <Text style={[styles.rowValue, { color: c.textSecondary }]} numberOfLines={1}>
+            {value}
+          </Text>
+        )}
         {selected && <Icon ios="checkmark" android="check" size={18} color={c.accent} />}
         {nested && <Icon ios="chevron.right" android="chevron_right" size={16} color={c.textSecondary} />}
       </View>
@@ -246,7 +252,7 @@ const styles = StyleSheet.create({
     paddingRight: spacing.md,
   },
   rowTitle: { flex: 1, fontSize: 17 },
-  rowValue: { fontSize: 17, fontVariant: ['tabular-nums'] },
+  rowValue: { flexShrink: 1, maxWidth: '55%', fontSize: 17, fontVariant: ['tabular-nums'] },
   button: {
     height: 52,
     borderRadius: radius.group,

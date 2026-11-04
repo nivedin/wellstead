@@ -1,0 +1,269 @@
+import type { ExerciseKind, SetTag, Unit } from '@/db/types';
+
+import { csvField, parseCsv } from './csv';
+import { fromDisplayWeight } from './units';
+
+export type ImportedSet = {
+  tag: SetTag;
+  weight_kg: number | null;
+  reps: number | null;
+  seconds: number | null;
+  rpe: number | null;
+};
+
+export type ImportedExercise = {
+  name: string;
+  notes: string;
+  /** Exercises in the same workout with the same key form a superset. */
+  superset: string | null;
+  sets: ImportedSet[];
+};
+
+export type ImportedWorkout = {
+  name: string;
+  notes: string;
+  started_at: number;
+  ended_at: number;
+  exercises: ImportedExercise[];
+};
+
+export type Source = 'hevy' | 'strong';
+
+export type ParsedFile = {
+  source: Source;
+  /** Strong's file doesn't say whether weights are kg or lb, so the unit has to be chosen. */
+  unitKnown: boolean;
+  workouts: ImportedWorkout[];
+};
+
+const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+/**
+ * Reads the date formats these apps write, in local time:
+ * "2024-06-28 18:05:00", "2024-06-28T18:05", "28 Jun 2024, 18:05", "Jun 28, 2024, 6:05 PM".
+ */
+export function parseDate(text: string): number | null {
+  const t = text.trim();
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(t);
+  if (m) return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] ?? 0)).getTime();
+
+  const time = (h: string, min: string, ampm?: string) => {
+    let hour = +h % 24;
+    if (ampm?.toLowerCase() === 'pm' && hour < 12) hour += 12;
+    if (ampm?.toLowerCase() === 'am' && hour === 12) hour = 0;
+    return [hour, +min] as const;
+  };
+
+  m = /^(\d{1,2}) ([A-Za-z]{3})[a-z]* (\d{4}),? (\d{1,2}):(\d{2})(?:\s*([AaPp][Mm]))?/.exec(t);
+  if (m) {
+    const month = months.indexOf(m[2].toLowerCase());
+    if (month >= 0) return new Date(+m[3], month, +m[1], ...time(m[4], m[5], m[6])).getTime();
+  }
+
+  m = /^([A-Za-z]{3})[a-z]* (\d{1,2}),? (\d{4}),? (\d{1,2}):(\d{2})(?:\s*([AaPp][Mm]))?/.exec(t);
+  if (m) {
+    const month = months.indexOf(m[1].toLowerCase());
+    if (month >= 0) return new Date(+m[3], month, +m[2], ...time(m[4], m[5], m[6])).getTime();
+  }
+  return null;
+}
+
+/** Strong's durations: "1h 5m", "45m", "50s", or plain seconds. */
+export function parseStrongDuration(text: string): number {
+  const t = text.trim();
+  if (/^\d+$/.test(t)) return +t;
+  let seconds = 0;
+  for (const [, n, u] of t.matchAll(/(\d+)\s*([hms])/g)) seconds += +n * { h: 3600, m: 60, s: 1 }[u as 'h' | 'm' | 's'];
+  return seconds;
+}
+
+const number = (text: string | undefined) => {
+  if (text == null || text.trim() === '') return null;
+  const value = Number(text.replace(',', '.'));
+  return Number.isNaN(value) ? null : value;
+};
+
+/** Recognises a Hevy or Strong export by its header row. Null when it's neither. */
+export function parseWorkoutCsv(text: string, strongUnit: Unit = 'kg'): ParsedFile | null {
+  const [header, ...rows] = parseCsv(text);
+  if (!header) return null;
+  const names = header.map((h) => h.trim().toLowerCase());
+  const col = (name: string) => names.indexOf(name);
+
+  if (col('exercise_title') >= 0 && col('start_time') >= 0)
+    return { source: 'hevy', unitKnown: true, workouts: hevy(rows, col) };
+  if (col('exercise name') >= 0 && col('workout name') >= 0) {
+    const unitColumn = col('weight unit');
+    return { source: 'strong', unitKnown: unitColumn >= 0, workouts: strong(rows, col, strongUnit) };
+  }
+  return null;
+}
+
+type Col = (name: string) => number;
+
+/** Rows grouped into workouts and exercises, in file order. */
+function group(
+  rows: string[][],
+  read: (row: string[]) => {
+    workoutKey: string;
+    workout: Omit<ImportedWorkout, 'exercises'>;
+    exercise: Omit<ImportedExercise, 'sets'>;
+    set: ImportedSet | null;
+  } | null,
+): ImportedWorkout[] {
+  const workouts = new Map<string, ImportedWorkout>();
+  for (const row of rows) {
+    const r = read(row);
+    if (!r) continue;
+    let workout = workouts.get(r.workoutKey);
+    if (!workout) {
+      workout = { ...r.workout, exercises: [] };
+      workouts.set(r.workoutKey, workout);
+    }
+    // A new block starts whenever the exercise changes; the same exercise later is a new block.
+    let exercise = workout.exercises.at(-1);
+    if (!exercise || exercise.name !== r.exercise.name) {
+      exercise = { ...r.exercise, sets: [] };
+      workout.exercises.push(exercise);
+    }
+    if (r.set) exercise.sets.push(r.set);
+  }
+  return [...workouts.values()]
+    .map((w) => ({ ...w, exercises: w.exercises.filter((e) => e.sets.length > 0) }))
+    .filter((w) => w.exercises.length > 0);
+}
+
+const hasValue = (s: ImportedSet) => (s.weight_kg ?? 0) !== 0 || (s.reps ?? 0) > 0 || (s.seconds ?? 0) > 0;
+
+function hevy(rows: string[][], col: Col): ImportedWorkout[] {
+  const lbs = col('weight_lbs') >= 0;
+  const weightCol = lbs ? col('weight_lbs') : col('weight_kg');
+  const tags: Record<string, SetTag> = { warmup: 'warmup', dropset: 'drop', failure: 'failure' };
+  return group(rows, (row) => {
+    const get = (name: string) => row[col(name)]?.trim() ?? '';
+    const started = parseDate(get('start_time'));
+    if (started == null || !get('exercise_title')) return null;
+    const weight = number(row[weightCol]);
+    const set: ImportedSet = {
+      tag: tags[get('set_type').toLowerCase()] ?? 'normal',
+      weight_kg: weight == null ? null : fromDisplayWeight(weight, lbs ? 'lb' : 'kg'),
+      reps: number(get('reps')),
+      seconds: number(get('duration_seconds')),
+      rpe: number(get('rpe')),
+    };
+    return {
+      workoutKey: `${get('title')}\u0000${get('start_time')}`,
+      workout: {
+        name: get('title') || 'Workout',
+        notes: get('description'),
+        started_at: started,
+        ended_at: parseDate(get('end_time')) ?? started,
+      },
+      exercise: {
+        name: get('exercise_title'),
+        notes: get('exercise_notes'),
+        superset: get('superset_id') || null,
+      },
+      set: hasValue(set) ? set : null,
+    };
+  });
+}
+
+function strong(rows: string[][], col: Col, unit: Unit): ImportedWorkout[] {
+  const tags: Record<string, SetTag> = { w: 'warmup', d: 'drop', f: 'failure' };
+  return group(rows, (row) => {
+    const get = (name: string) => (col(name) >= 0 ? (row[col(name)]?.trim() ?? '') : '');
+    const started = parseDate(get('date'));
+    if (started == null || !get('exercise name')) return null;
+    // Set Order is a number, W/D/F for tagged sets, or "Rest Timer" rows that aren't sets.
+    const order = get('set order').toLowerCase();
+    const isSet = /^\d+$/.test(order) || order in tags;
+    const weight = number(get('weight'));
+    const rowUnit = /^lb/i.test(get('weight unit')) ? 'lb' : get('weight unit') ? 'kg' : unit;
+    const set: ImportedSet = {
+      tag: tags[order] ?? 'normal',
+      weight_kg: weight == null ? null : fromDisplayWeight(weight, rowUnit),
+      reps: number(get('reps')),
+      seconds: number(get('seconds')),
+      rpe: number(get('rpe')),
+    };
+    return {
+      workoutKey: `${get('workout name')}\u0000${get('date')}`,
+      workout: {
+        name: get('workout name') || 'Workout',
+        notes: get('workout notes'),
+        started_at: started,
+        ended_at: started + parseStrongDuration(get('duration')) * 1000,
+      },
+      exercise: { name: get('exercise name'), notes: '', superset: null },
+      set: isSet && hasValue(set) ? set : null,
+    };
+  });
+}
+
+/** The kind an unknown exercise most likely is, judging by what its sets record. */
+export function inferKind(sets: ImportedSet[]): ExerciseKind {
+  if (sets.some((s) => (s.weight_kg ?? 0) > 0) && sets.some((s) => (s.reps ?? 0) > 0)) return 'weight_reps';
+  if (sets.some((s) => (s.reps ?? 0) > 0)) return 'bodyweight_reps';
+  return 'duration';
+}
+
+/** "28 Jun 2024, 18:05", the way Hevy writes dates. */
+function hevyDate(ms: number): string {
+  const d = new Date(ms);
+  const month = months[d.getMonth()];
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${d.getDate()} ${month[0].toUpperCase()}${month.slice(1)} ${d.getFullYear()}, ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+const exportTags: Record<SetTag, string> = { normal: 'normal', warmup: 'warmup', drop: 'dropset', failure: 'failure' };
+
+/** Workouts as a CSV in Hevy's layout, weights in kg, so other apps (and this one) can read it. */
+export function toHevyCsv(workouts: ImportedWorkout[]): string {
+  const header = [
+    'title',
+    'start_time',
+    'end_time',
+    'description',
+    'exercise_title',
+    'superset_id',
+    'exercise_notes',
+    'set_index',
+    'set_type',
+    'weight_kg',
+    'reps',
+    'distance_km',
+    'duration_seconds',
+    'rpe',
+  ];
+  const lines = [header.join(',')];
+  for (const w of workouts) {
+    const supersets = new Map<string, number>();
+    for (const e of w.exercises) {
+      if (e.superset && !supersets.has(e.superset)) supersets.set(e.superset, supersets.size);
+      e.sets.forEach((s, i) => {
+        lines.push(
+          [
+            w.name,
+            hevyDate(w.started_at),
+            hevyDate(w.ended_at),
+            w.notes,
+            e.name,
+            e.superset ? supersets.get(e.superset)! : null,
+            e.notes,
+            i,
+            exportTags[s.tag],
+            s.weight_kg == null ? null : Math.round(s.weight_kg * 100) / 100,
+            s.reps,
+            null,
+            s.seconds,
+            s.rpe,
+          ]
+            .map(csvField)
+            .join(','),
+        );
+      });
+    }
+  }
+  return lines.join('\n') + '\n';
+}

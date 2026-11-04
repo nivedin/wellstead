@@ -1,13 +1,19 @@
 import { router, Stack } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Platform, ScrollView, StyleSheet } from 'react-native';
+import { File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
+import { useState } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/button';
+import { useConfirm } from '@/components/confirm';
 import { FormGroup, FormRow } from '@/components/form';
+import { ImportSheet } from '@/components/import-sheet';
 import { Menu } from '@/components/menu';
 import { restChoices, restTitle } from '@/components/workout-exercise';
 import { spacing, useColors } from '@/constants/theme';
 import { getSettings, updateSetting } from '@/db/settings';
+import { exportCsv } from '@/db/transfer';
 import type { Unit } from '@/db/types';
 import { useQuery } from '@/db/use-query';
 
@@ -15,7 +21,24 @@ export default function SettingsScreen() {
   const db = useSQLiteContext();
   const c = useColors();
   const settings = useQuery(getSettings, []);
+  const [confirm, confirmSheet] = useConfirm();
+  const [importText, setImportText] = useState<string | null>(null);
   if (!settings) return null;
+
+  const pickImport = async () => {
+    const picked = await File.pickFileAsync({
+      mimeTypes: ['text/csv', 'text/comma-separated-values', 'text/plain', '*/*'],
+    });
+    if (picked.canceled) return;
+    setImportText(await picked.result.text());
+  };
+
+  const exportAll = async () => {
+    const file = new File(Paths.cache, 'dailygoals-workouts.csv');
+    file.create({ overwrite: true });
+    await file.write(await exportCsv(db));
+    await Sharing.shareAsync(file.uri, { mimeType: 'text/csv', UTI: 'public.comma-separated-values-text' });
+  };
 
   return (
     <ScrollView
@@ -54,6 +77,49 @@ export default function SettingsScreen() {
           <FormRow label="Default Rest Timer" value={restTitle(settings.default_rest_seconds)} separator />
         </Menu>
       </FormGroup>
+
+      <FormGroup>
+        <Pressable accessibilityRole="button" onPress={pickImport}>
+          {({ pressed }) => (
+            <View style={{ opacity: pressed ? 0.6 : 1 }}>
+              <FormRow label="Import Workouts" />
+            </View>
+          )}
+        </Pressable>
+        <Pressable accessibilityRole="button" onPress={exportAll}>
+          {({ pressed }) => (
+            <View style={{ opacity: pressed ? 0.6 : 1 }}>
+              <FormRow label="Export CSV" separator />
+            </View>
+          )}
+        </Pressable>
+      </FormGroup>
+
+      <ImportSheet
+        text={importText}
+        unit={settings.unit}
+        onClose={() => setImportText(null)}
+        onUnreadable={async () => {
+          setImportText(null);
+          await confirm({
+            title: 'This file isn’t a Hevy or Strong export.',
+            action: 'OK',
+            destructive: false,
+            cancel: false,
+          });
+        }}
+        onDone={async (imported) => {
+          if (imported === 0) return;
+          const go = await confirm({
+            title: imported === 1 ? '1 workout imported' : `${imported} workouts imported`,
+            action: 'View History',
+            destructive: false,
+            cancel: 'Done',
+          });
+          if (go) router.navigate('/history');
+        }}
+      />
+      {confirmSheet}
     </ScrollView>
   );
 }

@@ -4,6 +4,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider } from 'expo-sqlite';
 import { useColorScheme } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { hex } from '@/constants/theme';
 import { migrate } from '@/db/migrations';
@@ -16,38 +17,41 @@ export default function RootLayout() {
   const c = hex[scheme];
 
   return (
-    <SQLiteProvider
-      databaseName="dailygoals.db"
-      options={{ enableChangeListener: true }}
-      onInit={async (db) => {
-        await migrate(db);
-        await SplashScreen.hideAsync();
-      }}>
-      <ThemeProvider
-        value={{
-          ...base,
-          colors: {
-            ...base.colors,
-            primary: c.accent,
-            background: c.background,
-            card: c.surface,
-            text: c.text,
-            border: c.separator,
-          },
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SQLiteProvider
+        databaseName="dailygoals.db"
+        options={{ enableChangeListener: true }}
+        onInit={async (db) => {
+          await migrate(db);
+          await SplashScreen.hideAsync();
         }}>
-        <Stack
-          screenOptions={{
-            presentation: 'modal',
-            headerShadowVisible: false,
-            headerTintColor: c.accent,
-            headerTitleStyle: { color: c.text },
-            headerStyle: { backgroundColor: c.background },
-            contentStyle: { backgroundColor: c.background },
+        <ThemeProvider
+          value={{
+            ...base,
+            colors: {
+              ...base.colors,
+              primary: c.accent,
+              background: c.background,
+              card: c.surface,
+              text: c.text,
+              border: c.separator,
+            },
           }}>
-          <Stack.Screen name="(tabs)" options={{ headerShown: false, presentation: 'card' }} />
-          <Stack.Screen name="folder" options={{ presentation: 'formSheet', sheetAllowedDetents: 'fitToContents' }} />
-        </Stack>
-      </ThemeProvider>
-    </SQLiteProvider>
+          <Stack
+            screenOptions={{
+              presentation: 'modal',
+              headerShadowVisible: false,
+              headerTintColor: c.accent,
+              headerTitleStyle: { color: c.text },
+              headerStyle: { backgroundColor: c.background },
+              contentStyle: { backgroundColor: c.background },
+            }}>
+            <Stack.Screen name="(tabs)" options={{ headerShown: false, presentation: 'card' }} />
+            <Stack.Screen name="exercise/[id]" options={{ presentation: 'card' }} />
+            <Stack.Screen name="folder" options={{ presentation: 'formSheet', sheetAllowedDetents: 'fitToContents' }} />
+          </Stack>
+        </ThemeProvider>
+      </SQLiteProvider>
+    </GestureHandlerRootView>
   );
 }

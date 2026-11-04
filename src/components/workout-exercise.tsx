@@ -1,4 +1,5 @@
 import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -26,6 +27,7 @@ import {
   type WorkoutDetail,
 } from '@/db/workouts';
 import { pickExercises } from '@/lib/exercise-pick';
+import { recordSetId } from '@/lib/progress';
 import { scheduleRestAlert } from '@/lib/rest-alert';
 import { formatSet, parseDuration, parseNumber, setLabels, tagTitles } from '@/lib/set-format';
 import { formatDuration, fromDisplayWeight, toDisplayWeight } from '@/lib/units';
@@ -38,6 +40,8 @@ type Props = {
   index: number;
   supersetLabel?: string;
   previous: WorkoutSet[];
+  /** The best set from earlier workouts, scored; a set that beats it is a record. */
+  earlierBest: number | null;
   settings: Settings;
   /** Finished workouts are edited without the rest timer. */
   live: boolean;
@@ -49,13 +53,23 @@ export function restTitle(seconds: number) {
   return seconds === 0 ? 'Off' : formatDuration(seconds);
 }
 
-export function WorkoutExercise({ workout, entry, index, supersetLabel, previous, settings, live }: Props) {
+export function WorkoutExercise({
+  workout,
+  entry,
+  index,
+  supersetLabel,
+  previous,
+  earlierBest,
+  settings,
+  live,
+}: Props) {
   const db = useSQLiteContext();
   const c = useColors();
   const [noteOpen, setNoteOpen] = useState(entry.notes !== '');
   const kind = entry.exercise.kind;
   const labels = setLabels(entry.sets);
   const matches = matchPrevious(entry.sets, previous);
+  const recordId = recordSetId(entry.sets, earlierBest, kind);
   const others = workout.exercises.filter((e) => e.id !== entry.id);
   const defaultRest = entry.exercise.rest_seconds ?? settings.default_rest_seconds;
   const rest = entry.rest_seconds ?? defaultRest;
@@ -67,6 +81,11 @@ export function WorkoutExercise({ workout, entry, index, supersetLabel, previous
   };
 
   const actions: MenuProps['actions'] = [
+    {
+      title: 'Progress',
+      icon: { ios: 'chart.bar', android: 'bar_chart' },
+      onPress: () => router.push({ pathname: '/exercise/[id]', params: { id: entry.exercise_id } }),
+    },
     {
       title: noteOpen ? 'Remove Note' : 'Add Note',
       icon: { ios: 'note.text', android: 'sticky_note_2' },
@@ -191,6 +210,7 @@ export function WorkoutExercise({ workout, entry, index, supersetLabel, previous
           label={labels[i]}
           kind={kind}
           previous={matches.get(set.id)}
+          record={set.id === recordId}
           settings={settings}
           onCompleted={async () => {
             const seconds = restAfter();
@@ -211,6 +231,7 @@ function SetRow({
   label,
   kind,
   previous,
+  record,
   settings,
   onCompleted,
 }: {
@@ -218,6 +239,8 @@ function SetRow({
   label: string;
   kind: ExerciseKind;
   previous?: WorkoutSet;
+  /** This set beats every earlier workout. */
+  record: boolean;
   settings: Settings;
   onCompleted: () => void;
 }) {
@@ -282,7 +305,11 @@ function SetRow({
         <Menu actions={tagActions} title={`Set ${label}`}>
           <View style={styles.setLabel}>
             <Text style={[styles.setLabelText, { color: labelColor }]}>{label}</Text>
-            {set.rpe != null && <Text style={[styles.rpe, { color: c.textSecondary }]}>@{set.rpe}</Text>}
+            {record ? (
+              <Text style={[styles.record, { color: c.onAccent, backgroundColor: c.accentFill }]}>PR</Text>
+            ) : (
+              set.rpe != null && <Text style={[styles.rpe, { color: c.textSecondary }]}>@{set.rpe}</Text>
+            )}
           </View>
         </Menu>
       </View>
@@ -369,7 +396,16 @@ const styles = StyleSheet.create({
   timeCol: { width: 136 },
   checkCol: { width: 34, alignItems: 'center' },
   check: { height: 34, borderRadius: radius.input, borderCurve: 'continuous', justifyContent: 'center' },
-  setLabel: { minWidth: 36, height: 34, alignItems: 'center', justifyContent: 'center' },
+  setLabel: { minWidth: 36, minHeight: 34, alignItems: 'center', justifyContent: 'center' },
+  record: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 4,
+    overflow: 'hidden',
+  },
   setLabelText: { fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums'] },
   rpe: { fontSize: 11, fontVariant: ['tabular-nums'] },
   previous: { fontSize: 15, textAlign: 'center', fontVariant: ['tabular-nums'] },
