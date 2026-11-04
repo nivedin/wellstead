@@ -11,6 +11,7 @@ import { Menu, type MenuProps } from '@/components/menu';
 import { KeypadArea, KeypadScrollView } from '@/components/keypad';
 import { ReorderArea, ReorderHandle } from '@/components/reorder';
 import { SetInput } from '@/components/set-input';
+import { SwipeToDelete } from '@/components/swipe-to-delete';
 import { restChoices, restTitle } from '@/components/workout-exercise';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { listExercises } from '@/db/exercises';
@@ -297,82 +298,86 @@ export default function TemplateEditor() {
                 </View>
 
                 {entry.sets.map((set, i) => (
-                  <View key={set.id} style={[styles.row, styles.setRow]}>
-                    <View style={styles.setCol}>
-                      <Menu
-                        title={`Set ${setLabelList[i]}`}
-                        actions={[
-                          ...(['warmup', 'normal', 'drop', 'failure'] as SetTag[]).map((tag) => ({
-                            title: tagTitles[tag],
-                            selected: set.tag === tag,
-                            onPress: () => updateSet(set.id, { tag }),
-                          })),
-                          {
-                            title: 'Delete Set',
-                            icon: { ios: 'trash', android: 'delete' },
-                            destructive: true,
-                            onPress: () =>
-                              updateExercise(entry.id, {
-                                sets: entry.sets.filter((s) => s.id !== set.id),
-                              }),
-                          },
-                        ]}>
-                        <View style={styles.setLabel}>
-                          <Text
-                            style={[
-                              styles.setLabelText,
-                              {
-                                color:
-                                  set.tag === 'normal' ? c.text : set.tag === 'warmup' ? c.textSecondary : c.accent,
-                              },
-                            ]}>
-                            {setLabelList[i]}
-                          </Text>
-                        </View>
-                      </Menu>
+                  <SwipeToDelete
+                    key={set.id}
+                    onDelete={() => updateExercise(entry.id, { sets: entry.sets.filter((s) => s.id !== set.id) })}>
+                    <View style={[styles.row, styles.setRow]}>
+                      <View style={styles.setCol}>
+                        <Menu
+                          title={`Set ${setLabelList[i]}`}
+                          actions={[
+                            ...(['warmup', 'normal', 'drop', 'failure'] as SetTag[]).map((tag) => ({
+                              title: tagTitles[tag],
+                              selected: set.tag === tag,
+                              onPress: () => updateSet(set.id, { tag }),
+                            })),
+                            {
+                              title: 'Delete Set',
+                              icon: { ios: 'trash', android: 'delete' },
+                              destructive: true,
+                              onPress: () =>
+                                updateExercise(entry.id, {
+                                  sets: entry.sets.filter((s) => s.id !== set.id),
+                                }),
+                            },
+                          ]}>
+                          <View style={styles.setLabel}>
+                            <Text
+                              style={[
+                                styles.setLabelText,
+                                {
+                                  color:
+                                    set.tag === 'normal' ? c.text : set.tag === 'warmup' ? c.textSecondary : c.accent,
+                                },
+                              ]}>
+                              {setLabelList[i]}
+                            </Text>
+                          </View>
+                        </Menu>
+                      </View>
+                      <View style={styles.flex} />
+                      {kind === 'duration' ? (
+                        <SetInput
+                          id={`${set.id}:time`}
+                          kind="time"
+                          unit={unit}
+                          value={set.seconds == null ? '' : formatDuration(set.seconds)}
+                          onChange={(t) => updateSet(set.id, { seconds: parseDuration(t) })}
+                          style={styles.timeCol}
+                        />
+                      ) : (
+                        <>
+                          <SetInput
+                            id={`${set.id}:weight`}
+                            kind="weight"
+                            unit={unit}
+                            signed={kind === 'bodyweight_reps'}
+                            value={set.weight_kg == null ? '' : String(toDisplayWeight(set.weight_kg, unit))}
+                            onChange={(t) => {
+                              const v = parseNumber(t);
+                              updateSet(set.id, {
+                                weight_kg: v == null ? null : fromDisplayWeight(v, unit),
+                              });
+                            }}
+                            style={styles.valueCol}
+                          />
+                          <SetInput
+                            id={`${set.id}:reps`}
+                            kind="reps"
+                            unit={unit}
+                            value={set.reps == null ? '' : String(set.reps)}
+                            onChange={(t) => {
+                              const v = parseNumber(t);
+                              updateSet(set.id, {
+                                reps: v == null ? null : Math.round(v),
+                              });
+                            }}
+                            style={styles.valueCol}
+                          />
+                        </>
+                      )}
                     </View>
-                    <View style={styles.flex} />
-                    {kind === 'duration' ? (
-                      <SetInput
-                        id={`${set.id}:time`}
-                        kind="time"
-                        unit={unit}
-                        value={set.seconds == null ? '' : formatDuration(set.seconds)}
-                        onChange={(t) => updateSet(set.id, { seconds: parseDuration(t) })}
-                        style={styles.timeCol}
-                      />
-                    ) : (
-                      <>
-                        <SetInput
-                          id={`${set.id}:weight`}
-                          kind="weight"
-                          unit={unit}
-                          signed={kind === 'bodyweight_reps'}
-                          value={set.weight_kg == null ? '' : String(toDisplayWeight(set.weight_kg, unit))}
-                          onChange={(t) => {
-                            const v = parseNumber(t);
-                            updateSet(set.id, {
-                              weight_kg: v == null ? null : fromDisplayWeight(v, unit),
-                            });
-                          }}
-                          style={styles.valueCol}
-                        />
-                        <SetInput
-                          id={`${set.id}:reps`}
-                          kind="reps"
-                          unit={unit}
-                          value={set.reps == null ? '' : String(set.reps)}
-                          onChange={(t) => {
-                            const v = parseNumber(t);
-                            updateSet(set.id, {
-                              reps: v == null ? null : Math.round(v),
-                            });
-                          }}
-                          style={styles.valueCol}
-                        />
-                      </>
-                    )}
-                  </View>
+                  </SwipeToDelete>
                 ))}
 
                 <Button

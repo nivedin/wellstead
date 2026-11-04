@@ -9,6 +9,7 @@ import { Icon } from '@/components/icon';
 import { Menu, type MenuAction, type MenuProps } from '@/components/menu';
 import { ReorderHandle } from '@/components/reorder';
 import { SetInput } from '@/components/set-input';
+import { SwipeToDelete } from '@/components/swipe-to-delete';
 import { radius, spacing, useColors } from '@/constants/theme';
 import type { Settings } from '@/db/settings';
 import type { ExerciseKind, SetTag, WorkoutSet } from '@/db/types';
@@ -292,84 +293,86 @@ function SetRow({
   const labelColor = set.tag === 'normal' ? c.text : set.tag === 'warmup' ? c.textSecondary : c.accent;
 
   return (
-    <View style={[styles.row, styles.setRow, done && { backgroundColor: c.accentTint }]}>
-      <View style={styles.setCol}>
-        <Menu actions={tagActions} title={`Set ${label}`}>
-          <View style={styles.setLabel}>
-            <Text style={[styles.setLabelText, { color: labelColor }]}>{label}</Text>
-            {record ? (
-              <Text style={[styles.record, { color: c.onAccent, backgroundColor: c.accentFill }]}>PR</Text>
-            ) : (
-              set.rpe != null && <Text style={[styles.rpe, { color: c.textSecondary }]}>@{set.rpe}</Text>
-            )}
-          </View>
-        </Menu>
+    <SwipeToDelete onDelete={() => deleteSet(db, set.id)}>
+      <View style={[styles.row, styles.setRow, done && { backgroundColor: c.accentTint }]}>
+        <View style={styles.setCol}>
+          <Menu actions={tagActions} title={`Set ${label}`}>
+            <View style={styles.setLabel}>
+              <Text style={[styles.setLabelText, { color: labelColor }]}>{label}</Text>
+              {record ? (
+                <Text style={[styles.record, { color: c.onAccent, backgroundColor: c.accentFill }]}>PR</Text>
+              ) : (
+                set.rpe != null && <Text style={[styles.rpe, { color: c.textSecondary }]}>@{set.rpe}</Text>
+              )}
+            </View>
+          </Menu>
+        </View>
+
+        <Pressable
+          style={styles.prevCol}
+          disabled={!previous || done}
+          onPress={() =>
+            previous &&
+            updateSet(db, set.id, { weight_kg: previous.weight_kg, reps: previous.reps, seconds: previous.seconds })
+          }>
+          <Text style={[styles.previous, { color: c.textSecondary }]} numberOfLines={1}>
+            {previous ? formatSet(previous, kind, unit) : '–'}
+          </Text>
+        </Pressable>
+
+        {kind === 'duration' ? (
+          <SetInput
+            id={`${set.id}:time`}
+            kind="time"
+            unit={unit}
+            value={set.seconds == null ? '' : formatDuration(set.seconds)}
+            placeholder={previous?.seconds != null ? formatDuration(previous.seconds) : ''}
+            done={done}
+            onChange={(t) => updateSet(db, set.id, { seconds: parseDuration(t) })}
+            style={styles.timeCol}
+          />
+        ) : (
+          <>
+            <SetInput
+              id={`${set.id}:weight`}
+              kind="weight"
+              unit={unit}
+              signed={kind === 'bodyweight_reps'}
+              value={weightText(set.weight_kg)}
+              placeholder={previous?.weight_kg != null ? weightText(previous.weight_kg) : ''}
+              done={done}
+              onChange={(t) => {
+                const value = parseNumber(t);
+                updateSet(db, set.id, { weight_kg: value == null ? null : fromDisplayWeight(value, unit) });
+              }}
+              style={styles.valueCol}
+            />
+            <SetInput
+              id={`${set.id}:reps`}
+              kind="reps"
+              unit={unit}
+              value={set.reps == null ? '' : String(set.reps)}
+              placeholder={previous?.reps != null ? String(previous.reps) : ''}
+              done={done}
+              onChange={(t) => {
+                const value = parseNumber(t);
+                updateSet(db, set.id, { reps: value == null ? null : Math.round(value) });
+              }}
+              style={styles.valueCol}
+            />
+          </>
+        )}
+
+        <Pressable
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: done }}
+          onPress={toggle}
+          hitSlop={8}
+          style={[styles.checkCol, styles.check, { backgroundColor: done ? c.accentFill : c.background }]}>
+          <Icon ios="checkmark" android="check" size={16} color={done ? c.onAccent : c.textSecondary} />
+        </Pressable>
       </View>
-
-      <Pressable
-        style={styles.prevCol}
-        disabled={!previous || done}
-        onPress={() =>
-          previous &&
-          updateSet(db, set.id, { weight_kg: previous.weight_kg, reps: previous.reps, seconds: previous.seconds })
-        }>
-        <Text style={[styles.previous, { color: c.textSecondary }]} numberOfLines={1}>
-          {previous ? formatSet(previous, kind, unit) : '–'}
-        </Text>
-      </Pressable>
-
-      {kind === 'duration' ? (
-        <SetInput
-          id={`${set.id}:time`}
-          kind="time"
-          unit={unit}
-          value={set.seconds == null ? '' : formatDuration(set.seconds)}
-          placeholder={previous?.seconds != null ? formatDuration(previous.seconds) : ''}
-          done={done}
-          onChange={(t) => updateSet(db, set.id, { seconds: parseDuration(t) })}
-          style={styles.timeCol}
-        />
-      ) : (
-        <>
-          <SetInput
-            id={`${set.id}:weight`}
-            kind="weight"
-            unit={unit}
-            signed={kind === 'bodyweight_reps'}
-            value={weightText(set.weight_kg)}
-            placeholder={previous?.weight_kg != null ? weightText(previous.weight_kg) : ''}
-            done={done}
-            onChange={(t) => {
-              const value = parseNumber(t);
-              updateSet(db, set.id, { weight_kg: value == null ? null : fromDisplayWeight(value, unit) });
-            }}
-            style={styles.valueCol}
-          />
-          <SetInput
-            id={`${set.id}:reps`}
-            kind="reps"
-            unit={unit}
-            value={set.reps == null ? '' : String(set.reps)}
-            placeholder={previous?.reps != null ? String(previous.reps) : ''}
-            done={done}
-            onChange={(t) => {
-              const value = parseNumber(t);
-              updateSet(db, set.id, { reps: value == null ? null : Math.round(value) });
-            }}
-            style={styles.valueCol}
-          />
-        </>
-      )}
-
-      <Pressable
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: done }}
-        onPress={toggle}
-        hitSlop={8}
-        style={[styles.checkCol, styles.check, { backgroundColor: done ? c.accentFill : c.background }]}>
-        <Icon ios="checkmark" android="check" size={16} color={done ? c.onAccent : c.textSecondary} />
-      </Pressable>
-    </View>
+    </SwipeToDelete>
   );
 }
 
