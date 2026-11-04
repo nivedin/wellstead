@@ -1,0 +1,471 @@
+import { newId } from './id';
+import { patchRow } from './patch';
+import type {
+  Db,
+  Exercise,
+  SetTag,
+  SetValues,
+  TemplateExercise,
+  TemplateSet,
+  Workout,
+  WorkoutExercise,
+  WorkoutSet,
+} from './types';
+
+export type WorkoutDetail = Workout & {
+  exercises: (WorkoutExercise & { exercise: Exercise; sets: WorkoutSet[] })[];
+};
+
+export type WorkoutSummary = Workout & {
+  exercise_names: string | null;
+  set_count: number;
+  volume_kg: number;
+};
+
+const live = 'deleted_at IS NULL';
+
+export async function getActiveWorkout(db: Db): Promise<Workout | null> {
+  return db.getFirstAsync<Workout>(
+    `SELECT * FROM workout WHERE ended_at IS NULL AND ${live} ORDER BY started_at DESC LIMIT 1`,
+  );
+}
+
+function defaultName(date: Date): string {
+  const hour = date.getHours();
+  if (hour < 5) return 'Night Workout';
+  if (hour < 12) return 'Morning Workout';
+  if (hour < 17) return 'Afternoon Workout';
+  if (hour < 21) return 'Evening Workout';
+  return 'Night Workout';
+}
+
+export async function startWorkout(db: Db, templateId: string | null = null): Promise<string> {
+  if (await getActiveWorkout(db)) throw new Error('A workout is already in progress');
+
+  const id = newId();
+  const now = Date.now();
+  await db.withTransactionAsync(async () => {
+    const template = templateId
+      ? await db.getFirstAsync<{ name: string; notes: string }>(
+          'SELECT name, notes FROM template WHERE id = ?',
+          templateId,
+        )
+      : null;
+    await db.runAsync(
+      `INSERT INTO workout (id, template_id, name, notes, started_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      id,
+      template ? templateId : null,
+      template?.name ?? defaultName(new Date(now)),
+      template?.notes ?? '',
+      now,
+      now,
+      now,
+    );
+    if (!template || !templateId) return;
+
+    const exercises = await db.getAllAsync<TemplateExercise>(
+      `SELECT * FROM template_exercise WHERE template_id = ? AND ${live} ORDER BY position`,
+      templateId,
+    );
+    const supersets = new Map<string, string>();
+    for (const te of exercises) {
+      const weId = newId();
+      if (te.superset_id && !supersets.has(te.superset_id)) supersets.set(te.superset_id, newId());
+      const supersetId = te.superset_id ? supersets.get(te.superset_id)! : null;
+      await db.runAsync(
+        `INSERT INTO workout_exercise (id, workout_id, exercise_id, position, superset_id, rest_seconds, notes, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        weId,
+        id,
+        te.exercise_id,
+        te.position,
+        supersetId,
+        te.rest_seconds,
+        te.notes,
+        now,
+        now,
+      );
+      const sets = await db.getAllAsync<TemplateSet>(
+        `SELECT * FROM template_set WHERE template_exercise_id = ? AND ${live} ORDER BY position`,
+        te.id,
+      );
+      for (const s of sets) {
+        await insertSet(db, weId, s.position, s.tag, s, now);
+      }
+    }
+  });
+  return id;
+}
+
+async function insertSet(
+  db: Db,
+  workoutExerciseId: string,
+  position: number,
+  tag: SetTag,
+  values: SetValues,
+  now: number,
+): Promise<string> {
+  const id = newId();
+  await db.runAsync(
+    `INSERT INTO workout_set (id, workout_exercise_id, position, tag, weight_kg, reps, seconds, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    id,
+    workoutExerciseId,
+    position,
+    tag,
+    values.weight_kg,
+    values.reps,
+    values.seconds,
+    now,
+    now,
+  );
+  return id;
+}
+
+const empty: SetValues = { weight_kg: null, reps: null, seconds: null };
+
+export async function addExercisesToWorkout(db: Db, workoutId: string, exerciseIds: string[]): Promise<void> {
+  const now = Date.now();
+  await db.withTransactionAsync(async () => {
+    const last = await db.getFirstAsync<{ position: number | null }>(
+      `SELECT MAX(position) AS position FROM workout_exercise WHERE workout_id = ? AND ${live}`,
+      workoutId,
+    );
+    let position = (last?.position ?? -1) + 1;
+    for (const exerciseId of exerciseIds) {
+      const weId = newId();
+      await db.runAsync(
+        `INSERT INTO workout_exercise (id, workout_id, exercise_id, position, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        weId,
+        workoutId,
+        exerciseId,
+        position++,
+        now,
+        now,
+      );
+      await insertSet(db, weId, 0, 'normal', empty, now);
+    }
+  });
+}
+
+export async function updateWorkoutExercise(
+  db: Db,
+  id: string,
+  patch: Partial<Pick<WorkoutExercise, 'exercise_id' | 'notes' | 'rest_seconds'>>,
+): Promise<void> {
+  await patchRow(db, 'workout_exercise', id, patch);
+}
+
+export async function removeWorkoutExercise(db: Db, id: string): Promise<void> {
+  const now = Date.now();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      `UPDATE workout_set SET deleted_at = ?, updated_at = ? WHERE workout_exercise_id = ? AND ${live}`,
+      now,
+      now,
+      id,
+    );
+    await db.runAsync('UPDATE workout_exercise SET deleted_at = ?, updated_at = ? WHERE id = ?', now, now, id);
+    await dissolveLoneSupersets(db, await workoutIdOf(db, id), now);
+  });
+}
+
+/** Moves an exercise to `toIndex` among the workout's exercises. */
+export async function moveWorkoutExercise(db: Db, id: string, toIndex: number): Promise<void> {
+  const now = Date.now();
+  await db.withTransactionAsync(async () => {
+    const rows = await db.getAllAsync<{ id: string }>(
+      `SELECT id FROM workout_exercise
+       WHERE workout_id = (SELECT workout_id FROM workout_exercise WHERE id = ?) AND ${live}
+       ORDER BY position`,
+      id,
+    );
+    const ids = rows.map((r) => r.id).filter((x) => x !== id);
+    ids.splice(Math.max(0, Math.min(toIndex, ids.length)), 0, id);
+    for (const [position, rowId] of ids.entries()) {
+      await db.runAsync('UPDATE workout_exercise SET position = ?, updated_at = ? WHERE id = ?', position, now, rowId);
+    }
+  });
+}
+
+/** Groups exercises into one superset. Exercises already in a superset join the new one. */
+export async function createSuperset(db: Db, workoutExerciseIds: string[]): Promise<void> {
+  if (workoutExerciseIds.length < 2) return;
+  const supersetId = newId();
+  const now = Date.now();
+  await db.withTransactionAsync(async () => {
+    for (const id of workoutExerciseIds) {
+      await db.runAsync(
+        'UPDATE workout_exercise SET superset_id = ?, updated_at = ? WHERE id = ?',
+        supersetId,
+        now,
+        id,
+      );
+    }
+  });
+}
+
+export async function leaveSuperset(db: Db, workoutExerciseId: string): Promise<void> {
+  const now = Date.now();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      'UPDATE workout_exercise SET superset_id = NULL, updated_at = ? WHERE id = ?',
+      now,
+      workoutExerciseId,
+    );
+    await dissolveLoneSupersets(db, await workoutIdOf(db, workoutExerciseId), now);
+  });
+}
+
+async function dissolveLoneSupersets(db: Db, workoutId: string, now: number): Promise<void> {
+  await db.runAsync(
+    `UPDATE workout_exercise SET superset_id = NULL, updated_at = ?
+     WHERE workout_id = ? AND ${live} AND superset_id IN (
+       SELECT superset_id FROM workout_exercise WHERE workout_id = ? AND ${live}
+       GROUP BY superset_id HAVING COUNT(*) < 2
+     )`,
+    now,
+    workoutId,
+    workoutId,
+  );
+}
+
+async function workoutIdOf(db: Db, workoutExerciseId: string): Promise<string> {
+  const row = await db.getFirstAsync<{ workout_id: string }>(
+    'SELECT workout_id FROM workout_exercise WHERE id = ?',
+    workoutExerciseId,
+  );
+  return row?.workout_id ?? '';
+}
+
+/** Adds a set with the values of the exercise's last set, which is usually what comes next. */
+export async function addSet(db: Db, workoutExerciseId: string): Promise<string> {
+  const last = await db.getFirstAsync<WorkoutSet>(
+    `SELECT * FROM workout_set WHERE workout_exercise_id = ? AND ${live} ORDER BY position DESC LIMIT 1`,
+    workoutExerciseId,
+  );
+  return insertSet(db, workoutExerciseId, (last?.position ?? -1) + 1, 'normal', last ?? empty, Date.now());
+}
+
+export async function updateSet(
+  db: Db,
+  id: string,
+  patch: Partial<Pick<WorkoutSet, 'tag' | 'weight_kg' | 'reps' | 'seconds' | 'rpe'>>,
+): Promise<void> {
+  await patchRow(db, 'workout_set', id, patch);
+}
+
+/** Marks a set done. Empty fields take the value from `fill` (usually the previous workout's set). */
+export async function completeSet(db: Db, id: string, fill: SetValues = empty): Promise<void> {
+  const now = Date.now();
+  await db.runAsync(
+    `UPDATE workout_set SET
+       weight_kg = COALESCE(weight_kg, ?), reps = COALESCE(reps, ?), seconds = COALESCE(seconds, ?),
+       completed_at = ?, updated_at = ?
+     WHERE id = ?`,
+    fill.weight_kg,
+    fill.reps,
+    fill.seconds,
+    now,
+    now,
+    id,
+  );
+}
+
+export async function uncompleteSet(db: Db, id: string): Promise<void> {
+  await db.runAsync('UPDATE workout_set SET completed_at = NULL, updated_at = ? WHERE id = ?', Date.now(), id);
+}
+
+export async function deleteSet(db: Db, id: string): Promise<void> {
+  const now = Date.now();
+  await db.runAsync('UPDATE workout_set SET deleted_at = ?, updated_at = ? WHERE id = ?', now, now, id);
+}
+
+export async function updateWorkout(
+  db: Db,
+  id: string,
+  patch: Partial<Pick<Workout, 'name' | 'notes' | 'started_at' | 'ended_at'>>,
+): Promise<void> {
+  await patchRow(db, 'workout', id, { ...patch, name: patch.name?.trim() || undefined });
+}
+
+export async function startRest(db: Db, workoutId: string, seconds: number): Promise<void> {
+  const now = Date.now();
+  await db.runAsync(
+    'UPDATE workout SET rest_ends_at = ?, rest_seconds = ?, updated_at = ? WHERE id = ?',
+    now + seconds * 1000,
+    seconds,
+    now,
+    workoutId,
+  );
+}
+
+/** Shifts the running rest timer by `deltaSeconds`; the timer ends if no time is left. */
+export async function adjustRest(db: Db, workoutId: string, deltaSeconds: number): Promise<void> {
+  const now = Date.now();
+  await db.runAsync(
+    `UPDATE workout SET
+       rest_ends_at = CASE WHEN rest_ends_at + ? > ? THEN rest_ends_at + ? END,
+       rest_seconds = CASE WHEN rest_ends_at + ? > ? THEN MAX(rest_seconds + ?, 1) END,
+       updated_at = ?
+     WHERE id = ? AND rest_ends_at IS NOT NULL`,
+    deltaSeconds * 1000,
+    now,
+    deltaSeconds * 1000,
+    deltaSeconds * 1000,
+    now,
+    deltaSeconds,
+    now,
+    workoutId,
+  );
+}
+
+export async function endRest(db: Db, workoutId: string): Promise<void> {
+  await db.runAsync(
+    'UPDATE workout SET rest_ends_at = NULL, rest_seconds = NULL, updated_at = ? WHERE id = ?',
+    Date.now(),
+    workoutId,
+  );
+}
+
+/** Ends the workout, dropping unchecked sets and exercises left with none. */
+export async function finishWorkout(db: Db, id: string): Promise<void> {
+  const now = Date.now();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      `UPDATE workout_set SET deleted_at = ?, updated_at = ?
+       WHERE completed_at IS NULL AND ${live}
+         AND workout_exercise_id IN (SELECT id FROM workout_exercise WHERE workout_id = ?)`,
+      now,
+      now,
+      id,
+    );
+    await db.runAsync(
+      `UPDATE workout_exercise SET deleted_at = ?, updated_at = ?
+       WHERE workout_id = ? AND ${live}
+         AND NOT EXISTS (SELECT 1 FROM workout_set ws WHERE ws.workout_exercise_id = workout_exercise.id AND ws.deleted_at IS NULL)`,
+      now,
+      now,
+      id,
+    );
+    await dissolveLoneSupersets(db, id, now);
+    await db.runAsync(
+      'UPDATE workout SET ended_at = ?, rest_ends_at = NULL, rest_seconds = NULL, updated_at = ? WHERE id = ?',
+      now,
+      now,
+      id,
+    );
+  });
+}
+
+/** Deletes a workout, finished or in progress, with everything in it. */
+export async function deleteWorkout(db: Db, id: string): Promise<void> {
+  const now = Date.now();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      `UPDATE workout_set SET deleted_at = ?, updated_at = ?
+       WHERE ${live} AND workout_exercise_id IN (SELECT id FROM workout_exercise WHERE workout_id = ?)`,
+      now,
+      now,
+      id,
+    );
+    await db.runAsync(
+      `UPDATE workout_exercise SET deleted_at = ?, updated_at = ? WHERE workout_id = ? AND ${live}`,
+      now,
+      now,
+      id,
+    );
+    await db.runAsync('UPDATE workout SET deleted_at = ?, updated_at = ? WHERE id = ?', now, now, id);
+  });
+}
+
+export async function getWorkoutDetail(db: Db, id: string): Promise<WorkoutDetail | null> {
+  const workout = await db.getFirstAsync<Workout>(`SELECT * FROM workout WHERE id = ? AND ${live}`, id);
+  if (!workout) return null;
+
+  const exercises = await db.getAllAsync<WorkoutExercise>(
+    `SELECT * FROM workout_exercise WHERE workout_id = ? AND ${live} ORDER BY position`,
+    id,
+  );
+  const catalog = await db.getAllAsync<Exercise>(
+    `SELECT * FROM exercise WHERE id IN (SELECT exercise_id FROM workout_exercise WHERE workout_id = ? AND ${live})`,
+    id,
+  );
+  const sets = await db.getAllAsync<WorkoutSet>(
+    `SELECT * FROM workout_set
+     WHERE ${live} AND workout_exercise_id IN (SELECT id FROM workout_exercise WHERE workout_id = ? AND ${live})
+     ORDER BY position`,
+    id,
+  );
+  const byId = new Map(catalog.map((e) => [e.id, e]));
+  return {
+    ...workout,
+    exercises: exercises.map((we) => ({
+      ...we,
+      exercise: byId.get(we.exercise_id)!,
+      sets: sets.filter((s) => s.workout_exercise_id === we.id),
+    })),
+  };
+}
+
+export async function listHistory(db: Db): Promise<WorkoutSummary[]> {
+  return db.getAllAsync<WorkoutSummary>(
+    `SELECT w.*,
+       (SELECT group_concat(name, ', ') FROM (
+          SELECT e.name FROM workout_exercise we JOIN exercise e ON e.id = we.exercise_id
+          WHERE we.workout_id = w.id AND we.deleted_at IS NULL ORDER BY we.position
+       )) AS exercise_names,
+       COUNT(ws.id) AS set_count,
+       COALESCE(SUM(CASE WHEN ws.tag != 'warmup' THEN MAX(COALESCE(ws.weight_kg, 0), 0) * COALESCE(ws.reps, 0) END), 0) AS volume_kg
+     FROM workout w
+     LEFT JOIN workout_exercise we ON we.workout_id = w.id AND we.deleted_at IS NULL
+     LEFT JOIN workout_set ws ON ws.workout_exercise_id = we.id AND ws.deleted_at IS NULL
+     WHERE w.ended_at IS NOT NULL AND w.deleted_at IS NULL
+     GROUP BY w.id
+     ORDER BY w.started_at DESC, w.rowid DESC`,
+  );
+}
+
+/** Sets of the exercise from the most recent finished workout that included it. */
+/** Sets from the last finished workout before `workoutId` that included the exercise. */
+export async function getPreviousSets(db: Db, exerciseId: string, workoutId: string): Promise<WorkoutSet[]> {
+  return db.getAllAsync<WorkoutSet>(
+    `SELECT ws.* FROM workout_set ws
+     WHERE ws.deleted_at IS NULL AND ws.workout_exercise_id = (
+       SELECT we.id FROM workout_exercise we JOIN workout w ON w.id = we.workout_id
+       WHERE we.exercise_id = ?1 AND we.deleted_at IS NULL
+         AND w.ended_at IS NOT NULL AND w.deleted_at IS NULL
+         AND (w.started_at, w.rowid) < (SELECT started_at, rowid FROM workout WHERE id = ?2)
+       ORDER BY w.started_at DESC, w.rowid DESC, we.position
+       LIMIT 1
+     )
+     ORDER BY ws.position`,
+    exerciseId,
+    workoutId,
+  );
+}
+
+/**
+ * Pairs each set with the previous workout's set that has the same tag and the same
+ * position among sets with that tag: the 2nd warm-up matches the previous 2nd warm-up.
+ */
+export function matchPrevious<T extends Pick<WorkoutSet, 'id' | 'tag'>>(
+  sets: T[],
+  previous: WorkoutSet[],
+): Map<string, WorkoutSet> {
+  const pools = new Map<SetTag, WorkoutSet[]>();
+  for (const p of previous) {
+    pools.set(p.tag, [...(pools.get(p.tag) ?? []), p]);
+  }
+  const seen = new Map<SetTag, number>();
+  const matches = new Map<string, WorkoutSet>();
+  for (const s of sets) {
+    const index = seen.get(s.tag) ?? 0;
+    seen.set(s.tag, index + 1);
+    const match = pools.get(s.tag)?.[index];
+    if (match) matches.set(s.id, match);
+  }
+  return matches;
+}

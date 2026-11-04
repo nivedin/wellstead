@@ -1,0 +1,136 @@
+import { exerciseLibrary } from './exercise-library';
+import type { Db } from './types';
+
+const timestamps = `
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  deleted_at INTEGER`;
+
+const setTag = `tag TEXT NOT NULL DEFAULT 'normal' CHECK (tag IN ('normal', 'warmup', 'drop', 'failure'))`;
+
+const v1 = `
+CREATE TABLE exercise (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('weight_reps', 'bodyweight_reps', 'duration')),
+  equipment TEXT NOT NULL,
+  muscle TEXT NOT NULL,
+  rest_seconds INTEGER,
+  is_custom INTEGER NOT NULL DEFAULT 0,${timestamps}
+);
+
+CREATE TABLE template_folder (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  position INTEGER NOT NULL,${timestamps}
+);
+
+CREATE TABLE template (
+  id TEXT PRIMARY KEY,
+  folder_id TEXT REFERENCES template_folder (id),
+  name TEXT NOT NULL,
+  notes TEXT NOT NULL DEFAULT '',
+  position INTEGER NOT NULL,${timestamps}
+);
+
+CREATE TABLE template_exercise (
+  id TEXT PRIMARY KEY,
+  template_id TEXT NOT NULL REFERENCES template (id),
+  exercise_id TEXT NOT NULL REFERENCES exercise (id),
+  position INTEGER NOT NULL,
+  superset_id TEXT,
+  rest_seconds INTEGER,
+  notes TEXT NOT NULL DEFAULT '',${timestamps}
+);
+CREATE INDEX template_exercise_template ON template_exercise (template_id);
+
+CREATE TABLE template_set (
+  id TEXT PRIMARY KEY,
+  template_exercise_id TEXT NOT NULL REFERENCES template_exercise (id),
+  position INTEGER NOT NULL,
+  ${setTag},
+  weight_kg REAL,
+  reps INTEGER,
+  seconds INTEGER,${timestamps}
+);
+CREATE INDEX template_set_exercise ON template_set (template_exercise_id);
+
+CREATE TABLE workout (
+  id TEXT PRIMARY KEY,
+  template_id TEXT REFERENCES template (id),
+  name TEXT NOT NULL,
+  notes TEXT NOT NULL DEFAULT '',
+  started_at INTEGER NOT NULL,
+  ended_at INTEGER,
+  rest_ends_at INTEGER,
+  rest_seconds INTEGER,${timestamps}
+);
+CREATE INDEX workout_ended ON workout (ended_at);
+
+CREATE TABLE workout_exercise (
+  id TEXT PRIMARY KEY,
+  workout_id TEXT NOT NULL REFERENCES workout (id),
+  exercise_id TEXT NOT NULL REFERENCES exercise (id),
+  position INTEGER NOT NULL,
+  superset_id TEXT,
+  rest_seconds INTEGER,
+  notes TEXT NOT NULL DEFAULT '',${timestamps}
+);
+CREATE INDEX workout_exercise_workout ON workout_exercise (workout_id);
+CREATE INDEX workout_exercise_exercise ON workout_exercise (exercise_id);
+
+CREATE TABLE workout_set (
+  id TEXT PRIMARY KEY,
+  workout_exercise_id TEXT NOT NULL REFERENCES workout_exercise (id),
+  position INTEGER NOT NULL,
+  ${setTag},
+  weight_kg REAL,
+  reps INTEGER,
+  seconds INTEGER,
+  rpe REAL,
+  completed_at INTEGER,${timestamps}
+);
+CREATE INDEX workout_set_exercise ON workout_set (workout_exercise_id);
+
+CREATE TABLE setting (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+`;
+
+const migrations: ((db: Db) => Promise<void>)[] = [
+  async (db) => {
+    await db.execAsync(v1);
+    const now = Date.now();
+    for (const e of exerciseLibrary) {
+      await db.runAsync(
+        `INSERT INTO exercise (id, name, kind, equipment, muscle, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        e.id,
+        e.name,
+        e.kind,
+        e.equipment,
+        e.muscle,
+        now,
+        now,
+      );
+    }
+    await db.runAsync(
+      `INSERT INTO setting (key, value, updated_at) VALUES ('unit', 'kg', ?), ('default_rest_seconds', '90', ?)`,
+      now,
+      now,
+    );
+  },
+];
+
+export async function migrate(db: Db): Promise<void> {
+  await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+  const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+  for (let version = row?.user_version ?? 0; version < migrations.length; version++) {
+    await db.withTransactionAsync(async () => {
+      await migrations[version](db);
+      await db.execAsync(`PRAGMA user_version = ${version + 1}`);
+    });
+  }
+}

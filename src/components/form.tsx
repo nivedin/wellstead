@@ -1,0 +1,51 @@
+import type { ReactNode } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+
+import { Icon } from '@/components/icon';
+import { radius, spacing, useColors } from '@/constants/theme';
+
+/** A rounded group of rows, as in Settings. */
+export function FormGroup({ title, children }: { title?: string; children: ReactNode }) {
+  const c = useColors();
+  return (
+    <View style={styles.wrap}>
+      {title && <Text style={[styles.title, { color: c.textSecondary }]}>{title}</Text>}
+      <View style={[styles.group, { backgroundColor: c.surface }]}>{children}</View>
+    </View>
+  );
+}
+
+/** A label on the left and the current value on the right, opening a menu. */
+export function FormRow({
+  label,
+  value,
+  separator,
+  destructive,
+}: {
+  label: string;
+  value?: string;
+  separator?: boolean;
+  destructive?: boolean;
+}) {
+  const c = useColors();
+  return (
+    <View style={[styles.row, separator && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }]}>
+      <Text style={[styles.label, { color: destructive ? '#E5484D' : c.text }]}>{label}</Text>
+      {value !== undefined && (
+        <>
+          <Text style={[styles.value, { color: c.textSecondary }]}>{value}</Text>
+          <Icon ios="chevron.up.chevron.down" android="unfold_more" size={14} color={c.textSecondary} />
+        </>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { gap: spacing.sm },
+  title: { fontSize: 13, fontWeight: '600', marginLeft: spacing.md, textTransform: 'uppercase' },
+  group: { borderRadius: radius.group, borderCurve: 'continuous', overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 48, paddingHorizontal: spacing.md },
+  label: { flex: 1, fontSize: 17 },
+  value: { fontSize: 17 },
+});

@@ -1,0 +1,373 @@
+/// <reference types="node" />
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import { exerciseLibrary } from './exercise-library';
+import {
+  createExercise,
+  deleteExercise,
+  findExerciseByName,
+  getExercise,
+  getExerciseHistory,
+  listExercises,
+} from './exercises';
+import { migrate } from './migrations';
+import { getSettings, updateSetting } from './settings';
+import {
+  createFolder,
+  deleteFolder,
+  getTemplateDraft,
+  listTemplates,
+  newTemplateDraft,
+  saveTemplate,
+  saveWorkoutAsTemplate,
+} from './templates';
+import { openTestDb } from './test-db';
+import type { Db, WorkoutSet } from './types';
+import {
+  addExercisesToWorkout,
+  addSet,
+  adjustRest,
+  completeSet,
+  createSuperset,
+  deleteWorkout,
+  finishWorkout,
+  getActiveWorkout,
+  getPreviousSets,
+  getWorkoutDetail,
+  listHistory,
+  matchPrevious,
+  moveWorkoutExercise,
+  removeWorkoutExercise,
+  startRest,
+  startWorkout,
+  updateSet,
+} from './workouts';
+
+async function logWorkout(
+  db: Db,
+  exerciseId: string,
+  sets: { weight: number; reps: number; tag?: WorkoutSet['tag'] }[],
+) {
+  const id = await startWorkout(db);
+  await addExercisesToWorkout(db, id, [exerciseId]);
+  const [we] = (await getWorkoutDetail(db, id))!.exercises;
+  for (let i = 1; i < sets.length; i++) await addSet(db, we.id);
+  const detail = (await getWorkoutDetail(db, id))!;
+  for (const [i, s] of detail.exercises[0].sets.entries()) {
+    await updateSet(db, s.id, { weight_kg: sets[i].weight, reps: sets[i].reps, tag: sets[i].tag ?? 'normal' });
+    await completeSet(db, s.id);
+  }
+  await finishWorkout(db, id);
+  return id;
+}
+
+describe('migrations', () => {
+  it('seeds the exercise library and default settings', async () => {
+    const db = await openTestDb();
+    assert.equal((await listExercises(db)).length, exerciseLibrary.length);
+    assert.deepEqual(await getSettings(db), { unit: 'kg', default_rest_seconds: 90 });
+  });
+
+  it('is safe to run again', async () => {
+    const db = await openTestDb();
+    await migrate(db);
+    assert.equal((await listExercises(db)).length, exerciseLibrary.length);
+  });
+
+  it('gives every library exercise a unique id', () => {
+    assert.equal(new Set(exerciseLibrary.map((e) => e.id)).size, exerciseLibrary.length);
+  });
+});
+
+describe('settings', () => {
+  it('updates unit and rest', async () => {
+    const db = await openTestDb();
+    await updateSetting(db, 'unit', 'lb');
+    await updateSetting(db, 'default_rest_seconds', 120);
+    assert.deepEqual(await getSettings(db), { unit: 'lb', default_rest_seconds: 120 });
+  });
+});
+
+describe('exercises', () => {
+  it('filters by search, muscle and equipment', async () => {
+    const db = await openTestDb();
+    const names = (await listExercises(db, { search: 'bench', equipment: 'dumbbell', muscle: 'chest' })).map(
+      (e) => e.name,
+    );
+    assert.deepEqual(names, [
+      'Bench Press (Dumbbell)',
+      'Decline Bench Press (Dumbbell)',
+      'Incline Bench Press (Dumbbell)',
+    ]);
+  });
+
+  it('creates and deletes custom exercises, never built-ins', async () => {
+    const db = await openTestDb();
+    const id = await createExercise(db, {
+      name: ' Zercher Squat ',
+      kind: 'weight_reps',
+      equipment: 'barbell',
+      muscle: 'quads',
+    });
+    assert.equal((await listExercises(db, { search: 'zercher' }))[0].name, 'Zercher Squat');
+    await deleteExercise(db, id);
+    await deleteExercise(db, 'squat-barbell');
+    assert.equal((await listExercises(db, { search: 'zercher' })).length, 0);
+    assert.equal((await getExercise(db, 'squat-barbell'))?.deleted_at, null);
+  });
+
+  it('finds an existing name regardless of case, ignoring deleted ones', async () => {
+    const db = await openTestDb();
+    assert.equal((await findExerciseByName(db, ' landmine press '))?.id, 'landmine-press');
+    const id = await createExercise(db, {
+      name: 'Zercher Squat',
+      kind: 'weight_reps',
+      equipment: 'barbell',
+      muscle: 'quads',
+    });
+    await deleteExercise(db, id);
+    assert.equal(await findExerciseByName(db, 'zercher squat'), null);
+  });
+});
+
+describe('workouts', () => {
+  it('allows only one workout in progress', async () => {
+    const db = await openTestDb();
+    await startWorkout(db);
+    await assert.rejects(startWorkout(db));
+  });
+
+  it('finishing drops unchecked sets and empty exercises', async () => {
+    const db = await openTestDb();
+    const id = await startWorkout(db);
+    await addExercisesToWorkout(db, id, ['squat-barbell', 'leg-press-machine']);
+    const [squat] = (await getWorkoutDetail(db, id))!.exercises;
+    await addSet(db, squat.id);
+    await completeSet(db, squat.sets[0].id, { weight_kg: 100, reps: 5, seconds: null });
+    await finishWorkout(db, id);
+
+    const detail = (await getWorkoutDetail(db, id))!;
+    assert.ok(detail.ended_at);
+    assert.equal(detail.exercises.length, 1);
+    assert.deepEqual(
+      detail.exercises[0].sets.map((s) => [s.weight_kg, s.reps]),
+      [[100, 5]],
+    );
+    assert.equal(await getActiveWorkout(db), null);
+  });
+
+  it('concurrent edits to one set keep every column', async () => {
+    const db = await openTestDb();
+    const id = await startWorkout(db);
+    await addExercisesToWorkout(db, id, ['squat-barbell']);
+    const set = (await getWorkoutDetail(db, id))!.exercises[0].sets[0];
+    await Promise.all([updateSet(db, set.id, { weight_kg: 60 }), updateSet(db, set.id, { reps: 8 })]);
+    const saved = (await getWorkoutDetail(db, id))!.exercises[0].sets[0];
+    assert.deepEqual([saved.weight_kg, saved.reps], [60, 8]);
+  });
+
+  it('a new set copies the values of the last one', async () => {
+    const db = await openTestDb();
+    const id = await startWorkout(db);
+    await addExercisesToWorkout(db, id, ['squat-barbell']);
+    const first = (await getWorkoutDetail(db, id))!.exercises[0].sets[0];
+    await updateSet(db, first.id, { weight_kg: 100, reps: 5, tag: 'warmup' });
+    await completeSet(db, first.id);
+    await addSet(db, first.workout_exercise_id);
+    const second = (await getWorkoutDetail(db, id))!.exercises[0].sets[1];
+    assert.deepEqual([second.weight_kg, second.reps, second.tag, second.completed_at], [100, 5, 'normal', null]);
+  });
+
+  it('completing keeps typed values and fills empty ones', async () => {
+    const db = await openTestDb();
+    const id = await startWorkout(db);
+    await addExercisesToWorkout(db, id, ['squat-barbell']);
+    const set = (await getWorkoutDetail(db, id))!.exercises[0].sets[0];
+    await updateSet(db, set.id, { reps: 3 });
+    await completeSet(db, set.id, { weight_kg: 100, reps: 5, seconds: null });
+    const done = (await getWorkoutDetail(db, id))!.exercises[0].sets[0];
+    assert.deepEqual([done.weight_kg, done.reps], [100, 3]);
+    assert.ok(done.completed_at);
+  });
+
+  it('previous sets come from the latest finished workout', async () => {
+    const db = await openTestDb();
+    await logWorkout(db, 'squat-barbell', [{ weight: 100, reps: 5 }]);
+    await logWorkout(db, 'squat-barbell', [
+      { weight: 60, reps: 8, tag: 'warmup' },
+      { weight: 110, reps: 5 },
+    ]);
+    const previous = await getPreviousSets(db, 'squat-barbell', await startWorkout(db));
+    assert.deepEqual(
+      previous.map((s) => [s.tag, s.weight_kg]),
+      [
+        ['warmup', 60],
+        ['normal', 110],
+      ],
+    );
+  });
+
+  it('previous sets for a past workout come from the one before it, not itself', async () => {
+    const db = await openTestDb();
+    await logWorkout(db, 'squat-barbell', [{ weight: 100, reps: 5 }]);
+    const second = await logWorkout(db, 'squat-barbell', [{ weight: 110, reps: 5 }]);
+    await logWorkout(db, 'squat-barbell', [{ weight: 120, reps: 5 }]);
+    const previous = await getPreviousSets(db, 'squat-barbell', second);
+    assert.deepEqual(
+      previous.map((s) => s.weight_kg),
+      [100],
+    );
+  });
+
+  it('matches previous sets by tag and position within the tag', () => {
+    const prev = (id: string, tag: WorkoutSet['tag']) => ({ id, tag }) as WorkoutSet;
+    const previous = [prev('pw1', 'warmup'), prev('p1', 'normal'), prev('p2', 'normal')];
+    const sets = [
+      { id: 'a', tag: 'warmup' as const },
+      { id: 'b', tag: 'warmup' as const },
+      { id: 'c', tag: 'normal' as const },
+      { id: 'd', tag: 'normal' as const },
+      { id: 'e', tag: 'drop' as const },
+    ];
+    const match = matchPrevious(sets, previous);
+    assert.deepEqual(
+      sets.map((s) => match.get(s.id)?.id ?? null),
+      ['pw1', null, 'p1', 'p2', null],
+    );
+  });
+
+  it('summarises history, excluding warm-ups from volume', async () => {
+    const db = await openTestDb();
+    await logWorkout(db, 'bench-press-barbell', [
+      { weight: 40, reps: 10, tag: 'warmup' },
+      { weight: 80, reps: 5 },
+      { weight: 80, reps: 5 },
+    ]);
+    const [summary] = await listHistory(db);
+    assert.equal(summary.set_count, 3);
+    assert.equal(summary.volume_kg, 800);
+    assert.equal(summary.exercise_names, 'Bench Press (Barbell)');
+  });
+
+  it('deleted workouts leave history and previous values', async () => {
+    const db = await openTestDb();
+    const id = await logWorkout(db, 'squat-barbell', [{ weight: 100, reps: 5 }]);
+    await deleteWorkout(db, id);
+    assert.equal((await listHistory(db)).length, 0);
+    assert.equal((await getPreviousSets(db, 'squat-barbell', await startWorkout(db))).length, 0);
+    assert.equal((await getExerciseHistory(db, 'squat-barbell')).length, 0);
+  });
+
+  it('dissolves a superset left with one exercise', async () => {
+    const db = await openTestDb();
+    const id = await startWorkout(db);
+    await addExercisesToWorkout(db, id, ['bench-press-barbell', 'pull-up']);
+    const [a, b] = (await getWorkoutDetail(db, id))!.exercises;
+    await createSuperset(db, [a.id, b.id]);
+    const grouped = (await getWorkoutDetail(db, id))!.exercises;
+    assert.ok(grouped[0].superset_id && grouped[0].superset_id === grouped[1].superset_id);
+    await removeWorkoutExercise(db, b.id);
+    assert.equal((await getWorkoutDetail(db, id))!.exercises[0].superset_id, null);
+  });
+
+  it('reorders exercises', async () => {
+    const db = await openTestDb();
+    const id = await startWorkout(db);
+    await addExercisesToWorkout(db, id, ['squat-barbell', 'leg-press-machine', 'leg-extension-machine']);
+    const [, , last] = (await getWorkoutDetail(db, id))!.exercises;
+    await moveWorkoutExercise(db, last.id, 0);
+    assert.deepEqual(
+      (await getWorkoutDetail(db, id))!.exercises.map((e) => e.exercise_id),
+      ['leg-extension-machine', 'squat-barbell', 'leg-press-machine'],
+    );
+  });
+
+  it('rest timer adjusts and ends when no time is left', async () => {
+    const db = await openTestDb();
+    const id = await startWorkout(db);
+    await startRest(db, id, 90);
+    await adjustRest(db, id, 15);
+    let w = (await getActiveWorkout(db))!;
+    assert.equal(w.rest_seconds, 105);
+    assert.ok(w.rest_ends_at! - Date.now() > 100_000);
+    await adjustRest(db, id, -200);
+    w = (await getActiveWorkout(db))!;
+    assert.equal(w.rest_ends_at, null);
+  });
+});
+
+describe('templates', () => {
+  it('saves a draft, edits it, and starts a workout from it', async () => {
+    const db = await openTestDb();
+    const draft = newTemplateDraft();
+    draft.name = 'Push';
+    draft.exercises = [
+      {
+        id: 'te1',
+        exercise_id: 'bench-press-barbell',
+        superset_id: 'ss',
+        rest_seconds: 120,
+        notes: '',
+        sets: [
+          { id: 's1', tag: 'warmup', weight_kg: 40, reps: 10, seconds: null },
+          { id: 's2', tag: 'normal', weight_kg: 80, reps: 5, seconds: null },
+        ],
+      },
+      { id: 'te2', exercise_id: 'triceps-pushdown-cable', superset_id: 'ss', rest_seconds: null, notes: '', sets: [] },
+    ];
+    await saveTemplate(db, draft);
+
+    const edited = (await getTemplateDraft(db, draft.id))!;
+    edited.exercises[0].sets = edited.exercises[0].sets.slice(1);
+    edited.exercises.reverse();
+    await saveTemplate(db, edited);
+
+    const saved = (await getTemplateDraft(db, draft.id))!;
+    assert.deepEqual(
+      saved.exercises.map((e) => [e.exercise_id, e.sets.map((s) => s.id)]),
+      [
+        ['triceps-pushdown-cable', []],
+        ['bench-press-barbell', ['s2']],
+      ],
+    );
+    assert.equal((await listTemplates(db))[0].exercise_names, 'Triceps Pushdown (Cable), Bench Press (Barbell)');
+
+    const workoutId = await startWorkout(db, draft.id);
+    const workout = (await getWorkoutDetail(db, workoutId))!;
+    assert.equal(workout.name, 'Push');
+    assert.deepEqual(
+      workout.exercises.map((e) => e.exercise_id),
+      ['triceps-pushdown-cable', 'bench-press-barbell'],
+    );
+    assert.equal(workout.exercises[1].rest_seconds, 120);
+    assert.equal(workout.exercises[1].sets[0].weight_kg, 80);
+    assert.ok(workout.exercises[0].superset_id);
+    assert.notEqual(workout.exercises[0].superset_id, 'ss');
+    assert.equal(workout.exercises[0].superset_id, workout.exercises[1].superset_id);
+  });
+
+  it('saves a finished workout as a template', async () => {
+    const db = await openTestDb();
+    const workoutId = await logWorkout(db, 'squat-barbell', [
+      { weight: 100, reps: 5 },
+      { weight: 100, reps: 5 },
+    ]);
+    const templateId = (await saveWorkoutAsTemplate(db, workoutId))!;
+    const draft = (await getTemplateDraft(db, templateId))!;
+    assert.equal(draft.exercises[0].exercise_id, 'squat-barbell');
+    assert.equal(draft.exercises[0].sets.length, 2);
+  });
+
+  it('deleting a folder keeps its templates', async () => {
+    const db = await openTestDb();
+    const folderId = await createFolder(db, 'PPL');
+    const draft = newTemplateDraft(folderId);
+    draft.name = 'Legs';
+    await saveTemplate(db, draft);
+    await deleteFolder(db, folderId);
+    const [template] = await listTemplates(db);
+    assert.equal(template.name, 'Legs');
+    assert.equal(template.folder_id, null);
+  });
+});

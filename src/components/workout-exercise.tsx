@@ -1,0 +1,362 @@
+import * as Haptics from 'expo-haptics';
+import { useSQLiteContext } from 'expo-sqlite';
+import { useState } from 'react';
+import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+
+import { Button } from '@/components/button';
+import { Icon } from '@/components/icon';
+import { Menu, type MenuAction, type MenuProps } from '@/components/menu';
+import { SetInput } from '@/components/set-input';
+import { radius, spacing, useColors } from '@/constants/theme';
+import type { Settings } from '@/db/settings';
+import type { ExerciseKind, SetTag, WorkoutSet } from '@/db/types';
+import {
+  addSet,
+  completeSet,
+  createSuperset,
+  deleteSet,
+  leaveSuperset,
+  matchPrevious,
+  moveWorkoutExercise,
+  removeWorkoutExercise,
+  startRest,
+  uncompleteSet,
+  updateSet,
+  updateWorkoutExercise,
+  type WorkoutDetail,
+} from '@/db/workouts';
+import { pickExercises } from '@/lib/exercise-pick';
+import { scheduleRestAlert } from '@/lib/rest-alert';
+import { formatSet, parseDuration, parseNumber, setLabels, tagTitles } from '@/lib/set-format';
+import { formatDuration, fromDisplayWeight, toDisplayWeight } from '@/lib/units';
+
+type Entry = WorkoutDetail['exercises'][number];
+
+type Props = {
+  workout: WorkoutDetail;
+  entry: Entry;
+  index: number;
+  supersetLabel?: string;
+  previous: WorkoutSet[];
+  settings: Settings;
+  /** Finished workouts are edited without the rest timer. */
+  live: boolean;
+};
+
+export const restChoices = [0, 30, 60, 90, 120, 150, 180, 240, 300];
+
+export function restTitle(seconds: number) {
+  return seconds === 0 ? 'Off' : formatDuration(seconds);
+}
+
+export function WorkoutExercise({ workout, entry, index, supersetLabel, previous, settings, live }: Props) {
+  const db = useSQLiteContext();
+  const c = useColors();
+  const [noteOpen, setNoteOpen] = useState(entry.notes !== '');
+  const kind = entry.exercise.kind;
+  const labels = setLabels(entry.sets);
+  const matches = matchPrevious(entry.sets, previous);
+  const others = workout.exercises.filter((e) => e.id !== entry.id);
+  const defaultRest = entry.exercise.rest_seconds ?? settings.default_rest_seconds;
+  const rest = entry.rest_seconds ?? defaultRest;
+
+  const restAfter = () => {
+    if (!entry.superset_id) return rest;
+    const group = workout.exercises.filter((e) => e.superset_id === entry.superset_id);
+    return group.at(-1)?.id === entry.id ? rest : 0;
+  };
+
+  const actions: MenuProps['actions'] = [
+    {
+      title: noteOpen ? 'Remove Note' : 'Add Note',
+      icon: 'note.text',
+      onPress: () => {
+        if (noteOpen) updateWorkoutExercise(db, entry.id, { notes: '' });
+        setNoteOpen(!noteOpen);
+      },
+    },
+    {
+      title: `Rest Timer: ${restTitle(rest)}`,
+      icon: 'timer',
+      actions: [
+        {
+          title: `Default (${restTitle(defaultRest)})`,
+          selected: entry.rest_seconds == null,
+          onPress: () => updateWorkoutExercise(db, entry.id, { rest_seconds: null }),
+        },
+        ...restChoices.map((s) => ({
+          title: restTitle(s),
+          selected: entry.rest_seconds === s,
+          onPress: () => updateWorkoutExercise(db, entry.id, { rest_seconds: s }),
+        })),
+      ],
+    },
+    others.length > 0 && {
+      title: 'Superset With',
+      icon: 'link',
+      actions: others.map((o) => ({
+        title: o.exercise.name,
+        selected: !!entry.superset_id && o.superset_id === entry.superset_id,
+        onPress: () => {
+          const group = entry.superset_id
+            ? workout.exercises.filter((e) => e.superset_id === entry.superset_id).map((e) => e.id)
+            : [entry.id];
+          createSuperset(db, [...group, o.id]);
+        },
+      })),
+    },
+    !!entry.superset_id && {
+      title: 'Remove From Superset',
+      icon: 'link.badge.plus',
+      onPress: () => leaveSuperset(db, entry.id),
+    },
+    {
+      title: 'Replace Exercise',
+      icon: 'arrow.left.arrow.right',
+      onPress: () =>
+        pickExercises(
+          ([exerciseId]) => exerciseId && updateWorkoutExercise(db, entry.id, { exercise_id: exerciseId }),
+          { single: true },
+        ),
+    },
+    index > 0 && { title: 'Move Up', icon: 'arrow.up', onPress: () => moveWorkoutExercise(db, entry.id, index - 1) },
+    index < workout.exercises.length - 1 && {
+      title: 'Move Down',
+      icon: 'arrow.down',
+      onPress: () => moveWorkoutExercise(db, entry.id, index + 1),
+    },
+    { title: 'Remove Exercise', icon: 'trash', destructive: true, onPress: () => removeWorkoutExercise(db, entry.id) },
+  ];
+
+  return (
+    <View style={[styles.card, { backgroundColor: c.surface }]}>
+      <Menu actions={actions} fill>
+        <View style={styles.header}>
+          {supersetLabel && (
+            <View style={[styles.badge, { backgroundColor: c.accentTint }]}>
+              <Text style={[styles.badgeText, { color: c.accent }]}>{supersetLabel}</Text>
+            </View>
+          )}
+          <Text style={[styles.name, { color: c.accent }]} numberOfLines={2}>
+            {entry.exercise.name}
+          </Text>
+          <Icon ios="ellipsis" android="more_horiz" color={c.textSecondary} />
+        </View>
+      </Menu>
+
+      {noteOpen && (
+        <TextInput
+          defaultValue={entry.notes}
+          placeholder="Note"
+          placeholderTextColor={c.textSecondary}
+          multiline
+          autoFocus={entry.notes === ''}
+          onChangeText={(notes) => updateWorkoutExercise(db, entry.id, { notes })}
+          style={[styles.note, { color: c.text }]}
+        />
+      )}
+
+      <View style={styles.row}>
+        <Text style={[styles.column, styles.setCol, { color: c.textSecondary }]}>SET</Text>
+        <Text style={[styles.column, styles.prevCol, { color: c.textSecondary }]}>PREVIOUS</Text>
+        {kind === 'duration' ? (
+          <Text style={[styles.column, styles.timeCol, { color: c.textSecondary }]}>TIME</Text>
+        ) : (
+          <>
+            <Text style={[styles.column, styles.valueCol, { color: c.textSecondary }]}>
+              {kind === 'bodyweight_reps' ? `+${settings.unit.toUpperCase()}` : settings.unit.toUpperCase()}
+            </Text>
+            <Text style={[styles.column, styles.valueCol, { color: c.textSecondary }]}>REPS</Text>
+          </>
+        )}
+        <View style={styles.checkCol}>
+          <Icon ios="checkmark" android="check" size={15} color={c.textSecondary} />
+        </View>
+      </View>
+
+      {entry.sets.map((set, i) => (
+        <SetRow
+          key={set.id}
+          set={set}
+          label={labels[i]}
+          kind={kind}
+          previous={matches.get(set.id)}
+          settings={settings}
+          onCompleted={async () => {
+            const seconds = restAfter();
+            if (!live || seconds <= 0) return;
+            await startRest(db, workout.id, seconds);
+            scheduleRestAlert(Date.now() + seconds * 1000);
+          }}
+        />
+      ))}
+
+      <Button title="Add Set" variant="plain" size="small" onPress={() => addSet(db, entry.id)} style={styles.addSet} />
+    </View>
+  );
+}
+
+function SetRow({
+  set,
+  label,
+  kind,
+  previous,
+  settings,
+  onCompleted,
+}: {
+  set: WorkoutSet;
+  label: string;
+  kind: ExerciseKind;
+  previous?: WorkoutSet;
+  settings: Settings;
+  onCompleted: () => void;
+}) {
+  const db = useSQLiteContext();
+  const c = useColors();
+  const { unit } = settings;
+  const done = set.completed_at != null;
+  const weightText = (kg: number | null) => (kg == null ? '' : String(toDisplayWeight(kg, unit)));
+
+  const tagActions: MenuAction[] = [
+    ...(['warmup', 'normal', 'drop', 'failure'] as SetTag[]).map((tag) => ({
+      title: tagTitles[tag],
+      selected: set.tag === tag,
+      onPress: () => updateSet(db, set.id, { tag }),
+    })),
+    {
+      title: set.rpe != null ? `RPE ${set.rpe}` : 'RPE',
+      icon: 'gauge.with.dots.needle.67percent',
+      actions: [
+        ...[6, 7, 7.5, 8, 8.5, 9, 9.5, 10].map((rpe) => ({
+          title: String(rpe),
+          selected: set.rpe === rpe,
+          onPress: () => updateSet(db, set.id, { rpe }),
+        })),
+        ...(set.rpe != null ? [{ title: 'Clear', onPress: () => updateSet(db, set.id, { rpe: null }) }] : []),
+      ],
+    },
+    { title: 'Delete Set', icon: 'trash', destructive: true, onPress: () => deleteSet(db, set.id) },
+  ];
+
+  const toggle = async () => {
+    if (done) {
+      await uncompleteSet(db, set.id);
+      return;
+    }
+    const filled = {
+      weight_kg: set.weight_kg ?? previous?.weight_kg ?? null,
+      reps: set.reps ?? previous?.reps ?? null,
+      seconds: set.seconds ?? previous?.seconds ?? null,
+    };
+    const missing = kind === 'duration' ? filled.seconds == null : filled.reps == null;
+    if (missing) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      return;
+    }
+    Keyboard.dismiss();
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    await completeSet(db, set.id, filled);
+    onCompleted();
+  };
+
+  const labelColor = set.tag === 'normal' ? c.text : set.tag === 'warmup' ? c.textSecondary : c.accent;
+
+  return (
+    <View style={[styles.row, styles.setRow, done && { backgroundColor: c.accentTint }]}>
+      <View style={styles.setCol}>
+        <Menu actions={tagActions}>
+          <View style={styles.setLabel}>
+            <Text style={[styles.setLabelText, { color: labelColor }]}>{label}</Text>
+            {set.rpe != null && <Text style={[styles.rpe, { color: c.textSecondary }]}>@{set.rpe}</Text>}
+          </View>
+        </Menu>
+      </View>
+
+      <Pressable
+        style={styles.prevCol}
+        disabled={!previous || done}
+        onPress={() =>
+          previous &&
+          updateSet(db, set.id, { weight_kg: previous.weight_kg, reps: previous.reps, seconds: previous.seconds })
+        }>
+        <Text style={[styles.previous, { color: c.textSecondary }]} numberOfLines={1}>
+          {previous ? formatSet(previous, kind, unit) : '–'}
+        </Text>
+      </Pressable>
+
+      {kind === 'duration' ? (
+        <SetInput
+          value={set.seconds == null ? '' : formatDuration(set.seconds)}
+          placeholder={previous?.seconds != null ? formatDuration(previous.seconds) : ''}
+          keyboardType="numbers-and-punctuation"
+          done={done}
+          onChange={(t) => updateSet(db, set.id, { seconds: parseDuration(t) })}
+          style={styles.timeCol}
+        />
+      ) : (
+        <>
+          <SetInput
+            value={weightText(set.weight_kg)}
+            placeholder={previous?.weight_kg != null ? weightText(previous.weight_kg) : ''}
+            keyboardType={kind === 'bodyweight_reps' ? 'numbers-and-punctuation' : 'decimal-pad'}
+            done={done}
+            onChange={(t) => {
+              const value = parseNumber(t);
+              updateSet(db, set.id, { weight_kg: value == null ? null : fromDisplayWeight(value, unit) });
+            }}
+            style={styles.valueCol}
+          />
+          <SetInput
+            value={set.reps == null ? '' : String(set.reps)}
+            placeholder={previous?.reps != null ? String(previous.reps) : ''}
+            keyboardType="number-pad"
+            done={done}
+            onChange={(t) => {
+              const value = parseNumber(t);
+              updateSet(db, set.id, { reps: value == null ? null : Math.round(value) });
+            }}
+            style={styles.valueCol}
+          />
+        </>
+      )}
+
+      <Pressable
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: done }}
+        onPress={toggle}
+        hitSlop={8}
+        style={[styles.checkCol, styles.check, { backgroundColor: done ? c.accentFill : c.background }]}>
+        <Icon ios="checkmark" android="check" size={16} color={done ? c.onAccent : c.textSecondary} />
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: { borderRadius: radius.group, borderCurve: 'continuous', paddingVertical: spacing.sm },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  badge: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
+  badgeText: { fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  name: { flex: 1, fontSize: 17, fontWeight: '600' },
+  note: { fontSize: 15, paddingHorizontal: spacing.md, paddingVertical: spacing.xs },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md },
+  setRow: { minHeight: 44 },
+  column: { fontSize: 12, fontWeight: '600', textAlign: 'center', paddingVertical: spacing.xs },
+  setCol: { width: 36, alignItems: 'center' },
+  prevCol: { flex: 1 },
+  valueCol: { width: 64 },
+  timeCol: { width: 136 },
+  checkCol: { width: 34, alignItems: 'center' },
+  check: { height: 34, borderRadius: radius.input, borderCurve: 'continuous', justifyContent: 'center' },
+  setLabel: { minWidth: 36, height: 34, alignItems: 'center', justifyContent: 'center' },
+  setLabelText: { fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  rpe: { fontSize: 11, fontVariant: ['tabular-nums'] },
+  previous: { fontSize: 15, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  addSet: { alignSelf: 'center', marginTop: spacing.xs },
+});
