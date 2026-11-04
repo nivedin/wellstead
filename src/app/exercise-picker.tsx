@@ -78,6 +78,8 @@ export default function ExercisePicker() {
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
+        // The list is replaced whenever Recent loads or a filter changes; it starts at the top each time.
+        maintainVisibleContentPosition={{ disabled: true }}
         ListHeaderComponent={
           <View style={styles.filters}>
             <Menu
