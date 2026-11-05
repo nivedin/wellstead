@@ -73,7 +73,7 @@ Tabs: **Workout · History**. Tabs keep their own stacks and never animate betwe
 |---|---|---|
 | `(tabs)/index` | tab root | Start empty workout; templates grouped by folder; settings in header |
 | `(tabs)/history/index` | tab root | The title on a short band of the Workout tab's grainy gradient, then finished workouts grouped by month. Each card: name, date; Time, Volume and Records; the first three exercises with their set counts, then how many more. A ⋯ on each card opens the workout menu |
-| `(tabs)/history/[id]` | push | Workout detail. Its ⋯ and each History card's open the workout menu: Share Workout (as text), Save as Template, Copy Workout (starts it again with the same sets, unchecked; hidden while a workout is in progress), Edit Workout, Delete Workout |
+| `(tabs)/history/[id]` | push | Workout detail: date and start time, name, notes; Time, Volume, Sets and Records; Muscle Split (each main muscle's share of the working sets, three shown, then Show N more); each exercise as a table of sets with units, warm-ups in gold, a trophy on the set that set a record. Its ⋯ and each History card's open the workout menu: Share Workout (as text), Save as Template, Copy Workout (starts it again with the same sets, unchecked; hidden while a workout is in progress), Edit Workout, Delete Workout |
 | `exercise/[id]` | push | Progress and History; opened from an exercise's menu in a workout, or its name in a finished one |
 | `workout` | modal, swipe down to minimize | Active workout |
 | `workout-finish` | replace (one-way) | Summary → lands on history detail |

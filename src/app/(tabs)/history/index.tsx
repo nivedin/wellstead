@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { GradientHeader, StatusBarCover, useScrolledPast } from '@/components/gradient-header';
 import { Icon } from '@/components/icon';
+import { Stat } from '@/components/stat';
 import { WorkoutMenu } from '@/components/workout-menu';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { getSettings } from '@/db/settings';
@@ -112,22 +113,6 @@ function WorkoutCard({ workout: w, unit, canCopy }: { workout: WorkoutSummary; u
   );
 }
 
-function Stat({ label, value, trophy }: { label: string; value: string; trophy?: boolean }) {
-  const c = useColors();
-  return (
-    <View style={styles.stat}>
-      <Text style={[styles.statLabel, { color: c.textSecondary }]}>{label}</Text>
-      <View style={styles.statValueRow}>
-        {trophy && <Icon ios="trophy.fill" android="emoji_events" size={18} color={GOLD} />}
-        <Text style={[styles.statValue, { color: c.text }]}>{value}</Text>
-      </View>
-    </View>
-  );
-}
-
-/** The gold of the first-place medal on the exercise screen. */
-const GOLD = '#D9A53A';
-
 const styles = StyleSheet.create({
   content: { paddingBottom: spacing.xl },
   month: {
@@ -152,10 +137,6 @@ const styles = StyleSheet.create({
   name: { fontSize: 20, fontWeight: '700' },
   date: { fontSize: 15, marginTop: 2 },
   stats: { flexDirection: 'row', gap: spacing.xl },
-  stat: { gap: 2 },
-  statLabel: { fontSize: 13 },
-  statValueRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  statValue: { fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums'] },
   exercises: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: spacing.md, gap: spacing.sm },
   exercise: { fontSize: 16 },
   seeMore: { fontSize: 15, textAlign: 'center', marginTop: spacing.xs },

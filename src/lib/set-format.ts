@@ -15,6 +15,16 @@ export function formatSet(
   return kind === 'bodyweight_reps' && set.weight_kg > 0 ? `+${weight} × ${reps}` : `${weight} × ${reps}`;
 }
 
+/** `formatSet` with the unit after the weight, for where the reader may not know which: "60 kg × 8". */
+export function formatSetWithUnit(
+  set: Pick<WorkoutSet, 'weight_kg' | 'reps' | 'seconds'>,
+  kind: ExerciseKind,
+  unit: Unit,
+): string {
+  const text = formatSet(set, kind, unit);
+  return set.weight_kg ? text.replace(' × ', ` ${unit} × `) : text;
+}
+
 /** Labels for a list of sets: warm-ups "W", drop sets "D", failure "F", the rest numbered. */
 export function setLabels(sets: { tag: SetTag }[]): string[] {
   let n = 0;

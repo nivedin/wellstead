@@ -301,6 +301,8 @@ describe('workouts', () => {
     assert.equal(b?.set_count, 2);
     assert.equal(b?.volume_kg, 425);
     assert.equal(b?.record_count, 1);
+    const heavy = (await getWorkoutDetail(db, second))!.exercises[0].sets[1];
+    assert.deepEqual(b?.record_set_ids, [heavy.id]);
   });
 
   it('copies a past workout as a new one in progress, sets unchecked', async () => {

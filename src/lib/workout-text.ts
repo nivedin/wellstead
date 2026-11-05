@@ -1,6 +1,6 @@
 import type { ExerciseKind, SetTag, Unit, WorkoutSet } from '@/db/types';
 
-import { formatSet, setLabels } from './set-format';
+import { formatSetWithUnit, setLabels } from './set-format';
 import { formatHoursMinutes } from './units';
 
 type Workout = {
@@ -24,13 +24,11 @@ export function workoutText(workout: Workout, unit: Unit): string {
   const lines = [workout.name, `${date} · ${time}`];
   for (const { exercise, sets } of workout.exercises) {
     const labels = setLabels(sets);
-    lines.push('', exercise.name, ...sets.map((set, i) => `${labels[i]}  ${setText(set, exercise.kind, unit)}`));
+    lines.push(
+      '',
+      exercise.name,
+      ...sets.map((set, i) => `${labels[i]}  ${formatSetWithUnit(set, exercise.kind, unit)}`),
+    );
   }
   return lines.join('\n');
-}
-
-/** The app's set text, with the unit after the weight: whoever reads it may not know which. */
-function setText(set: Workout['exercises'][number]['sets'][number], kind: ExerciseKind, unit: Unit): string {
-  const text = formatSet(set, kind, unit);
-  return set.weight_kg ? text.replace(' × ', ` ${unit} × `) : text;
 }

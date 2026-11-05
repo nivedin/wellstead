@@ -461,6 +461,8 @@ export type FinishSummary = {
   set_count: number;
   /** Exercises whose best set beat every earlier workout. */
   record_count: number;
+  /** Those best sets, one per exercise that set a record. */
+  record_set_ids: string[];
 };
 
 export async function getFinishSummary(db: Db, id: string): Promise<FinishSummary | null> {
@@ -476,11 +478,12 @@ export async function getFinishSummary(db: Db, id: string): Promise<FinishSummar
   let volume = 0;
   for (const s of sets) if (s.tag !== 'warmup') volume += Math.max(s.weight_kg ?? 0, 0) * (s.reps ?? 0);
 
-  let records = 0;
+  const records: string[] = [];
   for (const exercise of new Map(workout.exercises.map((e) => [e.exercise_id, e.exercise])).values()) {
     const mine = workout.exercises.filter((e) => e.exercise_id === exercise.id).flatMap((e) => e.sets);
     const earlier = (await getEarlierSets(db, exercise.id, id)).map((s) => setScore(s, exercise.kind));
-    if (recordSetId(mine, earlier.length > 0 ? Math.max(...earlier) : null, exercise.kind)) records++;
+    const record = recordSetId(mine, earlier.length > 0 ? Math.max(...earlier) : null, exercise.kind);
+    if (record) records.push(record);
   }
 
   return {
@@ -489,7 +492,8 @@ export async function getFinishSummary(db: Db, id: string): Promise<FinishSummar
     seconds: Math.round((workout.ended_at - workout.started_at) / 1000),
     volume_kg: volume,
     set_count: sets.length,
-    record_count: records,
+    record_count: records.length,
+    record_set_ids: records,
   };
 }
 
