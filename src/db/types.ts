@@ -122,3 +122,8 @@ export type Water = Row & {
   ml: number;
   logged_at: number;
 };
+
+export type BodyWeight = Row & {
+  kg: number;
+  logged_at: number;
+};

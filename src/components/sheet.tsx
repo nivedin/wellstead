@@ -27,6 +27,8 @@ type SheetProps = {
   title?: string;
   /** Shows a back chevron before the title, for nested lists. */
   onBack?: () => void;
+  /** For content with its own vertical drags, such as wheels: no swipe to close and no scrolling. */
+  fixed?: boolean;
   children: ReactNode;
 };
 
@@ -34,7 +36,7 @@ type SheetProps = {
  * A bottom sheet used for every menu, picker and confirmation.
  * Closes on swipe down, tapping outside, or Android back.
  */
-export function Sheet({ visible, onClose, onClosed, title, onBack, children }: SheetProps) {
+export function Sheet({ visible, onClose, onClosed, title, onBack, fixed, children }: SheetProps) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
@@ -67,7 +69,7 @@ export function Sheet({ visible, onClose, onClosed, title, onBack, children }: S
   const pan = usePanGesture({
     activeOffsetY: 8,
     failOffsetX: [-24, 24],
-    enabled: atTop,
+    enabled: fixed ? false : atTop,
     onUpdate: (e) => {
       'worklet';
       translateY.set(Math.max(0, e.translationY));
@@ -116,7 +118,7 @@ export function Sheet({ visible, onClose, onClosed, title, onBack, children }: S
               },
               panelStyle,
             ]}>
-            <View style={[styles.grabber, { backgroundColor: c.textSecondary }]} />
+            {!fixed && <View style={[styles.grabber, { backgroundColor: c.textSecondary }]} />}
             {title !== undefined && (
               <View style={styles.header}>
                 {onBack && (
@@ -129,13 +131,17 @@ export function Sheet({ visible, onClose, onClosed, title, onBack, children }: S
                 </Text>
               </View>
             )}
-            <Animated.ScrollView
-              onScroll={onScroll}
-              scrollEventThrottle={16}
-              bounces={false}
-              contentContainerStyle={styles.content}>
-              {children}
-            </Animated.ScrollView>
+            {fixed ? (
+              <View style={styles.content}>{children}</View>
+            ) : (
+              <Animated.ScrollView
+                onScroll={onScroll}
+                scrollEventThrottle={16}
+                bounces={false}
+                contentContainerStyle={styles.content}>
+                {children}
+              </Animated.ScrollView>
+            )}
           </Animated.View>
         </GestureDetector>
       </GestureHandlerRootView>

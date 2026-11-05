@@ -27,6 +27,7 @@ import {
   saveWorkoutAsTemplate,
 } from './templates';
 import { openTestDb } from './test-db';
+import { deleteBodyWeight, listBodyWeight, logBodyWeight } from './body-weight';
 import { deleteWater, listWater, logWater, waterByDay } from './water';
 import type { Db, WorkoutSet } from './types';
 import {
@@ -130,6 +131,48 @@ describe('water', () => {
     assert.deepEqual(
       week.map((d) => d.ml),
       [0, 0, 0, 0, 0, 300, 250],
+    );
+  });
+});
+
+describe('body weight', () => {
+  const today = startOfDay(new Date(2026, 10, 5, 12).getTime());
+  const at = (day: number, hour: number) => addDays(today, day) + hour * 3_600_000;
+
+  it('lists newest first and deletes', async () => {
+    const db = await openTestDb();
+    await logBodyWeight(db, 82, at(-2, 8));
+    const mistake = await logBodyWeight(db, 28, at(-1, 8));
+    await logBodyWeight(db, 81.5, at(0, 8));
+    await deleteBodyWeight(db, mistake);
+    assert.deepEqual(
+      (await listBodyWeight(db)).map((w) => w.kg),
+      [81.5, 82],
+    );
+  });
+
+  it('keeps one weight a day: logging again replaces it', async () => {
+    const db = await openTestDb();
+    const first = await logBodyWeight(db, 82, at(0, 7));
+    const second = await logBodyWeight(db, 81.2, at(0, 21));
+    await logBodyWeight(db, 80, at(1, 0.1));
+    assert.equal(second, first);
+    assert.deepEqual(
+      (await listBodyWeight(db)).map((w) => [w.kg, w.logged_at]),
+      [
+        [80, at(1, 0.1)],
+        [81.2, at(0, 21)],
+      ],
+    );
+  });
+
+  it('logs again on a day whose weight was deleted', async () => {
+    const db = await openTestDb();
+    await deleteBodyWeight(db, await logBodyWeight(db, 82, at(0, 7)));
+    await logBodyWeight(db, 81, at(0, 8));
+    assert.deepEqual(
+      (await listBodyWeight(db)).map((w) => w.kg),
+      [81],
     );
   });
 });

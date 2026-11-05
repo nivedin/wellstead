@@ -12,7 +12,9 @@ import { GoalProgress } from '@/components/goal';
 import { Stat } from '@/components/stat';
 import { UpNext } from '@/components/up-next';
 import { useWaterLog } from '@/components/water-log';
+import { useWeightLog } from '@/components/weight-log';
 import { radius, spacing, useColors } from '@/constants/theme';
+import { listBodyWeight } from '@/db/body-weight';
 import { getSettings } from '@/db/settings';
 import { lastDoneByTemplate, listTemplates } from '@/db/templates';
 import { useQuery } from '@/db/use-query';
@@ -21,9 +23,10 @@ import { countWorkouts, getActiveWorkout, startWorkout } from '@/db/workouts';
 import { startOfDay } from '@/lib/days';
 import { nextTemplate } from '@/lib/next-template';
 import { stepsSource } from '@/lib/steps';
-import { glassMl, toDisplayWater, waterUnit } from '@/lib/units';
+import { formatWeight, glassMl, toDisplayWater, waterUnit } from '@/lib/units';
 import { useNow } from '@/lib/use-now';
 import { useSteps } from '@/lib/use-steps';
+import { formatWeightChange, weightChange } from '@/lib/weight-change';
 
 function greeting(hour: number): string {
   if (hour >= 5 && hour < 12) return 'Good morning';
@@ -43,15 +46,20 @@ export default function TodayTab() {
   const active = useQuery(getActiveWorkout, []);
   const templates = useQuery(listTemplates, []);
   const lastDone = useQuery(lastDoneByTemplate, []);
+  const weights = useQuery(listBodyWeight, []);
   const steps = useSteps(today);
   const { scrolledPast, onLayout, onScroll } = useScrolledPast();
   const pagePadding = useTabPagePadding();
   const pressed = useSharedValue(0);
   const water = useWaterLog(settings?.unit ?? 'kg');
+  const weightLog = useWeightLog(settings?.unit ?? 'kg', weights?.[0]?.kg);
 
-  if (!settings || !week || !workouts || active === undefined || !templates || !lastDone) return null;
+  if (!settings || !week || !workouts || active === undefined || !templates || !lastDone || !weights) {
+    return null;
+  }
 
   const unit = settings.unit;
+  const change = weightChange(weights, 30);
   const template = nextTemplate(templates, lastDone, now);
   const next = template && { template, index: templates.indexOf(template) };
 
@@ -132,10 +140,33 @@ export default function TodayTab() {
               <Button title={`Connect ${stepsSource}`} variant="tinted" onPress={steps.connect} />
             </View>
           )}
+
+          {weights.length > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push('/weight')}
+              style={({ pressed }) => [styles.card, { backgroundColor: c.surface, opacity: pressed ? 0.6 : 1 }]}>
+              <CardHeading title="Body Weight" />
+              <View style={styles.stats}>
+                <Stat style={styles.stat} label="Latest" value={`${formatWeight(weights[0].kg, unit)} ${unit}`} />
+                <Stat
+                  style={styles.stat}
+                  label="30 Days"
+                  value={change == null ? '–' : formatWeightChange(change, unit)}
+                />
+              </View>
+            </Pressable>
+          ) : (
+            <View style={[styles.card, { backgroundColor: c.surface }]}>
+              <Text style={[styles.cardTitle, { color: c.text }]}>Body Weight</Text>
+              <Button title="Log Weight" variant="tinted" onPress={weightLog.open} />
+            </View>
+          )}
         </View>
       </ScrollView>
       <StatusBarCover scrolledPast={scrolledPast} />
       {water.amountSheet}
+      {weightLog.sheet}
     </>
   );
 }

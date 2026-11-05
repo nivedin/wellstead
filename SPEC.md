@@ -7,10 +7,10 @@ The fastest way to log a workout, and later, the rest of your daily goals.
 | Phase | Scope |
 |---|---|
 | **1a** | Workout logging, templates, rest timer, history. On-device only. |
-| 1b | Live Activity / lock-screen timer, interval timer, PRs, charts, body weight, weekly schedule, sign-in backup. |
+| 1b | Live Activity / lock-screen timer, interval timer, PRs, charts, body weight, weekly schedule, sign-in backup. Specified below. |
 | 2+ | Water intake, steps (Apple Health, Health Connect, Samsung). |
 
-This document specifies **1a**, then **phase 2** (below). 1b comes after phase 2.
+This document specifies **1a**, then **phase 2** and **1b** (below).
 
 ## 1a features
 
@@ -58,6 +58,7 @@ workout_set        id, workout_exercise_id, position, tag (normal | warmup | dro
                    weight_kg?, reps?, seconds?, rpe?, completed_at?
 
 water              id, ml, logged_at
+body_weight        id, kg, logged_at
 setting            key, value          (unit, default_rest_seconds,
                                         water_goal_ml, step_goal, water_reminders)
 ```
@@ -271,6 +272,24 @@ Each step ends with tests, typecheck and lint passing, its flows checked on the 
 3. Water reminders.
 4. Steps through Health Connect: the emulator with sample data, then the phone with Samsung Health.
 5. Steps through Apple Health, checked in the iOS Simulator only. It needs Xcode 26.4+ (Expo SDK 58), which needs macOS 15.6+.
+
+## Phase 1b
+
+PRs and charts shipped with 1a's polish. The rest, in build order:
+
+1. Body weight
+2. Weekly schedule
+3. Interval timer
+4. Lock-screen timer
+5. Sign-in and backup
+
+### Body weight
+
+One weight a day; logging again that day replaces it. Stored in kg, shown in the app's unit. Entries stay on the device.
+
+- **Today card:** Latest and 30 Days (the change since the closest weight at least 30 days before the latest, or the oldest there is). It opens the Body Weight page. Until the first weight, the card holds **Log Weight**.
+- **Body Weight page:** the latest weight and its 30-day change, **Log Weight**, then **Last 90 Days**: a line scaled to the range and each day's weight, swiped away to delete.
+- **Log Weight:** a sheet with wheels like the iOS Timer's, one for the whole number and one for the tenth, starting from the last weight (70 kg or 154.3 lb before the first). Each step ticks. The wheels cover 20 to 300 kg, or 44 to 660 lb.
 
 ## Development
 
