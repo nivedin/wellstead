@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useMemo, useRef, useState } from 'react';
+import { StyleSheet, Text, View, type ColorValue } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Sheet } from '@/components/sheet';
@@ -14,7 +14,7 @@ import { fromDisplayWeight, toDisplayWeight } from '@/lib/units';
 /** Whole numbers the wheel offers, by unit. */
 const range = { kg: { from: 20, to: 300 }, lb: { from: 44, to: 660 } };
 /** Where the wheels start before the first weight. */
-const startingKg = 70;
+export const startingKg = 70;
 const tenths = Array.from({ length: 10 }, (_, i) => String(i));
 
 /** Logging today's weight, starting from `lastKg`: call `open`, and render `sheet`. */
@@ -23,15 +23,45 @@ export function useWeightLog(unit: Unit, lastKg: number | undefined) {
 
   const sheet = (
     <Sheet visible={visible} onClose={() => setVisible(false)} title="Log Weight" fixed>
-      <WeightWheels unit={unit} startKg={lastKg ?? startingKg} onSaved={() => setVisible(false)} />
+      <LogWeight unit={unit} startKg={lastKg ?? startingKg} onSaved={() => setVisible(false)} />
     </Sheet>
   );
 
   return { open: () => setVisible(true), sheet };
 }
 
-function WeightWheels({ unit, startKg, onSaved }: { unit: Unit; startKg: number; onSaved: () => void }) {
+function LogWeight({ unit, startKg, onSaved }: { unit: Unit; startKg: number; onSaved: () => void }) {
   const db = useSQLiteContext();
+  const c = useColors();
+  const kg = useRef(startKg);
+
+  const save = async () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    await logBodyWeight(db, kg.current);
+    onSaved();
+  };
+
+  return (
+    <>
+      <WeightWheels unit={unit} startKg={startKg} band={c.sheetGroup} onChange={(value) => (kg.current = value)} />
+      <Button title="Save" onPress={save} />
+    </>
+  );
+}
+
+/** Two wheels for a weight. `onChange` gets kg, and only once a wheel has moved. */
+export function WeightWheels({
+  unit,
+  startKg,
+  band,
+  onChange,
+}: {
+  unit: Unit;
+  startKg: number;
+  /** The strip behind the selected row. */
+  band: ColorValue;
+  onChange: (kg: number) => void;
+}) {
   const c = useColors();
   const { from, to } = range[unit];
   const wholes = useMemo(() => Array.from({ length: to - from + 1 }, (_, i) => String(from + i)), [from, to]);
@@ -41,23 +71,35 @@ function WeightWheels({ unit, startKg, onSaved }: { unit: Unit; startKg: number;
   const [whole, setWhole] = useState(startWhole - from);
   const [tenth, setTenth] = useState(startTenths % 10);
 
-  const save = async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    await logBodyWeight(db, fromDisplayWeight(from + whole + tenth / 10, unit));
-    onSaved();
+  const report = (wholeIndex: number, tenthIndex: number) => {
+    setWhole(wholeIndex);
+    setTenth(tenthIndex);
+    onChange(fromDisplayWeight(from + wholeIndex + tenthIndex / 10, unit));
   };
 
   return (
-    <>
-      <View style={styles.wheels}>
-        <View style={[styles.band, { backgroundColor: c.sheetGroup }]} />
-        <Wheel label="Whole Number" values={wholes} index={whole} onChange={setWhole} color={c.text} width={96} />
-        <Text style={[styles.mark, { color: c.text }]}>.</Text>
-        <Wheel label="Tenths" values={tenths} index={tenth} onChange={setTenth} color={c.text} width={40} align="left" />
-        <Text style={[styles.unit, { color: c.text }]}>{unit}</Text>
-      </View>
-      <Button title="Save" onPress={save} />
-    </>
+    <View style={styles.wheels}>
+      <View style={[styles.band, { backgroundColor: band }]} />
+      <Wheel
+        label="Whole Number"
+        values={wholes}
+        index={whole}
+        onChange={(i) => report(i, tenth)}
+        color={c.text}
+        width={96}
+      />
+      <Text style={[styles.mark, { color: c.text }]}>.</Text>
+      <Wheel
+        label="Tenths"
+        values={tenths}
+        index={tenth}
+        onChange={(i) => report(whole, i)}
+        color={c.text}
+        width={40}
+        align="left"
+      />
+      <Text style={[styles.unit, { color: c.text }]}>{unit}</Text>
+    </View>
   );
 }
 

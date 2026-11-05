@@ -1,5 +1,6 @@
 import { addDays, startOfWeek } from '../lib/days';
 import { recordSetId, setScore } from '../lib/progress';
+import type { TrainingEntry } from '../lib/training';
 import { getEarlierSets } from './exercises';
 import { newId } from './id';
 import { patchRow } from './patch';
@@ -508,6 +509,21 @@ export async function countWorkouts(db: Db, dayStart: number): Promise<{ today: 
     addDays(dayStart, 1),
   );
   return { today: row?.today ?? 0, week: row?.week ?? 0 };
+}
+
+/** Every finished workout with its totals, for stats and the calendar. Warm-ups don't count. */
+export async function listTrainingLog(db: Db): Promise<TrainingEntry[]> {
+  return db.getAllAsync<TrainingEntry>(
+    `SELECT w.id, w.name, w.started_at, w.ended_at,
+       COALESCE(SUM(CASE WHEN ws.tag != 'warmup' THEN MAX(COALESCE(ws.weight_kg, 0), 0) * COALESCE(ws.reps, 0) END), 0) AS volume_kg,
+       COALESCE(SUM(CASE WHEN ws.tag != 'warmup' THEN COALESCE(ws.reps, 0) END), 0) AS reps
+     FROM workout w
+     LEFT JOIN workout_exercise we ON we.workout_id = w.id AND we.deleted_at IS NULL
+     LEFT JOIN workout_set ws ON ws.workout_exercise_id = we.id AND ws.deleted_at IS NULL
+     WHERE w.ended_at IS NOT NULL AND w.deleted_at IS NULL
+     GROUP BY w.id
+     ORDER BY w.started_at`,
+  );
 }
 
 export async function listHistory(db: Db): Promise<WorkoutSummary[]> {

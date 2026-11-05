@@ -62,7 +62,8 @@ body_weight        id, kg, logged_at
 schedule           id, weekday, template_id
 setting            key, value          (unit, default_rest_seconds,
                                         water_goal_ml, step_goal, water_reminders,
-                                        interval_work, interval_rest, interval_rounds)
+                                        interval_work, interval_rest, interval_rounds,
+                                        accent, health_connected, name, onboarded)
 ```
 
 - **Active workout:** the single `workout` with `ended_at` null.
@@ -82,12 +83,15 @@ Tabs: **Today · Workout**. History is a section of the Workout tab. Tabs keep t
 | `(tabs)/train/index` | tab root | The Workout tab, one scrolling list: start empty workout; templates grouped by folder; settings in header; then History |
 | History (in `(tabs)/train/index`) | section | Below the templates: finished workouts grouped by month, newest first. Each card: name, date; Time, Volume and Records; the first three exercises with their set counts, then how many more. A ⋯ on each card opens the workout menu |
 | `(tabs)/train/history/[id]` | push | Workout detail: date and start time, name, notes; Time, Volume, Sets and Records; Muscle Split (each main muscle's share of the working sets, three shown, then Show N more); each exercise as a table of sets with units, warm-ups in gold, a trophy on the set that set a record. Its ⋯ and each History card's open the workout menu: Share Workout (as text), Save as Template, Copy Workout (starts it again with the same sets, unchecked; hidden while a workout is in progress), Edit Workout, Delete Workout |
+| `(tabs)/profile/index` | tab root | The Profile tab: Workouts, Week Streak and Hours on the gradient; a chart of each week's Duration, Volume or Reps over the last 3, 6 or 12 months; Calendar and Body Weight |
+| `(tabs)/profile/calendar` | push | Every month since the first workout, ending on this one, Monday first. Training days are filled with the accent and named; tapping one opens the workout, or a list if there were several. Above it, the week streak and days since the last workout |
 | `exercise/[id]` | push | Progress and History; opened from an exercise's menu in a workout, or its name in a finished one |
 | `workout` | modal, swipe down to minimize | Active workout |
 | `workout-finish` | replace (one-way) | Summary → lands on history detail |
 | `exercise-picker` | form sheet | Search + multi-select; used by workout and template editor |
 | `template/[id]` | modal, Cancel/Done | Create/edit template |
-| `settings` | modal | Units, default rest, water goal, step goal, water reminders, import, export |
+| `onboarding` | one-way door | First run: welcome, name, weight, daily goals, color (see Phase 1b) |
+| `settings` | modal | Name, units, default rest, water goal, step goal, water reminders, import, export |
 
 While a workout is active and minimized, the Start Empty Workout pill shows its name and elapsed time instead; tapping it reopens the workout.
 
@@ -140,7 +144,7 @@ Decided before phase 1b, to make 1a's UI best in class. Phase 1b waits until thi
 - **Reorder:** long-press an exercise's name row. You feel a haptic, every card collapses to its name, you drag, and on release the cards expand again. This replaces Move Up/Down.
 - **Exercise picker:** a Recent section at the top (exercises you've logged, newest first, ~8), plus Muscle and Equipment filters under search.
 - **Workout tab:**
-  - **Hero:** the top of the tab, from behind the status bar down, is burgundy light leaks on near-black finished with film grain (a Skia shader), fading into the page. On it sit the title with New and Settings, and a white Start Empty Workout pill; the lights drift and swell under the finger. During a workout the pill shows the workout's name and clock, and tapping it reopens the workout. The lights drift only while the tab is focused, and stay still under Reduce Motion.
+  - **Hero:** the top of the tab, from behind the status bar down, is light leaks in the accent colour on near-black finished with film grain (a Skia shader), fading into the page. On it sit the title with New and Settings, and a white Start Empty Workout pill; the lights drift and swell under the finger. During a workout the pill shows the workout's name and clock, and tapping it reopens the workout. The lights drift only while the tab is focused, and stay still under Reduce Motion.
   - **Templates:** a horizontal deck of cards in the same grainy gradient, in five colourways (burgundy, ember, plum, rose, wine) whose lights hold still; neighbours never share one. Neighbours tilt away in 3D, and a sheen slides across a card's face as it moves. Folder chips (All, then each folder) filter the deck. Tapping the selected folder chip opens its menu. With no templates, a dashed New Template card stands in the deck.
   - **Template card:** tapping a side card brings it to the centre. Tapping the centre card lifts it out and flips it over. The back lists its exercises and sets, with a white Start and an Edit. Tapping outside or Android back flips it home; Start and Edit fade it away. The card has no Start button on its face.
   - **Stack:** Skia for moving light and Reanimated for motion. Static gradients and shadows use React Native's own `backgroundImage` and `boxShadow`.
@@ -300,6 +304,26 @@ While it runs, the screen shows the phase, a ring counting down, the time and th
 ### Lock-screen timer
 
 On Android, rest shows as a silent notification counting down, on the lock screen too (`modules/rest-countdown`, a local Expo module). It goes when rest ends or is skipped, and "Rest over" still sounds. iOS needs a Live Activity, so it comes later.
+
+### Onboarding
+
+Shown once, before anything else, and to existing users too; their data stays as it was. Five steps on one screen (`src/app/onboarding.tsx`): Welcome, Name, Weight, Daily Goals and Color. Art sits on the accent's gradient above a curved panel, with the step, the title, an arrow and step ticks. Every step can be passed untouched: a blank name stays blank, and untouched weight wheels log nothing. Back goes to the previous step.
+
+It's a one-way door: `onboarded` in `setting` guards the routes with `Stack.Protected`, so once it's set the screen is gone and back can't reach it. The name shows in Today's greeting and as the Profile title, and can be changed in Settings. The illustrations are transparent images in `assets/images/onboarding`, in a neutral palette that sits on any accent. The two with people have a flat bottom edge that hides behind the curved panel. The last step ends in Slide to start: the app's ring rolls along a ridged track and closes, with a haptic at each ridge, firmer toward the end, and a success haptic when it lands. Screen readers get it as a Start button.
+
+### Profile
+
+A third tab, next to Today and Workout. A week counts towards the streak if it has a workout, and this week only adds to it, so an empty Monday doesn't break a streak. The title is your name, or Profile without one. There's no photo. Nothing here is stored: it's all worked out from finished workouts, and warm-ups don't count towards Volume or Reps.
+
+### Accent colour
+
+Settings has one row of swatches: Burgundy (the default), Ember, Amber, Forest, Teal, Ocean, Indigo and Plum, listed in `src/constants/accents.ts`. The choice is the `accent` setting and applies at once, to everything that was burgundy: buttons, tabs, charts, gradients, template cards and the rest notification. The splash screen and app icon stay burgundy, because they're fixed at build time.
+
+### Connecting health
+
+Settings has a switch named after the steps source: Apple Health on iPhone, Samsung Health on Samsung phones, Health Connect on other Android phones. Samsung Health still reaches the app through Health Connect.
+
+Turning it off sets `health_connected` to false and the app stops reading steps, so Today shows the Connect button again. The system's permission stays as it is: Health Connect's revoke only takes effect after an app restart, and HealthKit has no revoke. Turning it back on, or tapping Connect, asks the system only if it needs to.
 
 ### Body weight
 

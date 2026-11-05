@@ -1,9 +1,10 @@
 import { Color } from 'expo-router';
+import { createContext, useContext } from 'react';
 import { useColorScheme, type ColorValue } from 'react-native';
 
-const ios = process.env.EXPO_OS === 'ios';
+import { accents, type AccentId } from './accents';
 
-const burgundy = '#8C1D40';
+const ios = process.env.EXPO_OS === 'ios';
 
 const light = {
   text: ios ? Color.ios.label : '#111114',
@@ -17,9 +18,6 @@ const light = {
   sheet: ios ? Color.ios.secondarySystemBackground : '#F2F2F7',
   sheetGroup: ios ? Color.ios.tertiarySystemBackground : '#FFFFFF',
   destructive: ios ? Color.ios.systemRed : '#D92D32',
-  accent: burgundy,
-  accentFill: burgundy,
-  accentTint: 'rgba(140, 29, 64, 0.12)',
   onAccent: '#FFFFFF',
 } satisfies Record<string, ColorValue>;
 
@@ -33,20 +31,41 @@ const dark: typeof light = {
   sheet: ios ? Color.ios.secondarySystemBackground : '#1C1C1E',
   sheetGroup: ios ? Color.ios.tertiarySystemBackground : '#2C2C2E',
   destructive: ios ? Color.ios.systemRed : '#FF6961',
-  accent: '#E0607E',
-  accentFill: burgundy,
-  accentTint: 'rgba(224, 96, 126, 0.18)',
   onAccent: '#FFFFFF',
 };
 
 /** Plain hex values for places that need strings, such as navigation themes and animated styles. */
 export const hex = {
-  light: { accent: burgundy, background: '#F2F2F7', surface: '#FFFFFF', text: '#000000', separator: '#C6C6C8' },
-  dark: { accent: '#E0607E', background: '#000000', surface: '#1C1C1E', text: '#FFFFFF', separator: '#38383A' },
+  light: { background: '#F2F2F7', surface: '#FFFFFF', text: '#000000', separator: '#C6C6C8' },
+  dark: { background: '#000000', surface: '#1C1C1E', text: '#FFFFFF', separator: '#38383A' },
 };
 
+const tint = (color: string, alpha: number) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+};
+
+const withAccent = (id: AccentId) => {
+  const { light: onLight, dark: onDark, gradient } = accents[id];
+  return {
+    light: { ...light, accent: onLight, accentFill: onLight, accentBright: onDark, accentTint: tint(onLight, 0.12), gradient },
+    dark: { ...dark, accent: onDark, accentFill: onLight, accentBright: onDark, accentTint: tint(onDark, 0.18), gradient },
+  };
+};
+
+const palettes = Object.fromEntries((Object.keys(accents) as AccentId[]).map((id) => [id, withAccent(id)])) as Record<
+  AccentId,
+  ReturnType<typeof withAccent>
+>;
+
+const AccentContext = createContext<AccentId>('burgundy');
+
+/** Set once at the root, from settings. */
+export const AccentProvider = AccentContext.Provider;
+
 export function useColors() {
-  return useColorScheme() === 'dark' ? dark : light;
+  const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
+  return palettes[useContext(AccentContext)][scheme];
 }
 
 export const spacing = {

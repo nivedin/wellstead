@@ -5,12 +5,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
 import { FormGroup, FormRow } from '@/components/form';
-import { burgundy, GrainyGradient } from '@/components/grainy-gradient';
+import { GrainyGradient } from '@/components/grainy-gradient';
 import { Icon } from '@/components/icon';
 import { SetRows } from '@/components/set-rows';
 import { Sheet, SheetGroup, SheetRow } from '@/components/sheet';
 import { Stat } from '@/components/stat';
 import { radius, spacing, useColors } from '@/constants/theme';
+import { dimmed } from '@/lib/colors';
 import { importKey, nameKey, summarize, type ImportPlan, type Unmatched } from '@/db/transfer';
 import type { Unit } from '@/db/types';
 import { formatHoursMinutes, toDisplayWeight } from '@/lib/units';
@@ -46,9 +47,6 @@ const monthRange = (first: number, last: number) => {
   const format = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
   return format(first) === format(last) ? format(first) : `${format(first)} – ${format(last)}`;
 };
-
-/** Stats sit where the pale low light would be, so it's dimmed to keep them readable. */
-const heroColors = { ...burgundy, low: '#6F313E' };
 
 const volumeText = (kg: number, unit: Unit) => `${Math.round(toDisplayWeight(kg, unit)).toLocaleString()} ${unit}`;
 
@@ -126,7 +124,8 @@ export function ImportReview({
 
   const hero = (
     <View style={styles.hero}>
-      <GrainyGradient colors={heroColors} still />
+      {/* Stats sit where the pale low light would be, so the right light stands in for it, dimmed. */}
+      <GrainyGradient colors={{ ...c.gradient, low: dimmed(c.gradient.right, 0.5) }} still />
       <Text style={styles.heroSource}>{file.source}</Text>
       <Text style={styles.heroTitle}>{nothingNew ? 'Nothing New' : plural(kept.length, 'Workout')}</Text>
       {summary.first != null && (

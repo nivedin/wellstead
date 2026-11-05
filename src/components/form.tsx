@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import { StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
 import { radius, spacing, useColors } from '@/constants/theme';
@@ -41,6 +41,35 @@ export function FormRow({
   );
 }
 
+/** A label with text to edit on the right, saved when editing ends. */
+export function FormText({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const c = useColors();
+  return (
+    <View style={styles.row}>
+      <Text style={[styles.label, { color: c.text }]}>{label}</Text>
+      <TextInput
+        accessibilityLabel={label}
+        defaultValue={value}
+        autoCapitalize="words"
+        autoCorrect={false}
+        maxLength={40}
+        returnKeyType="done"
+        selectionColor={c.accent}
+        onEndEditing={(e) => onChange(e.nativeEvent.text.trim())}
+        style={[styles.text, { color: c.textSecondary }]}
+      />
+    </View>
+  );
+}
+
 /** A label with an on/off switch. */
 export function FormSwitch({
   label,
@@ -78,4 +107,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 48, paddingHorizontal: spacing.md },
   label: { flex: 1, fontSize: 17 },
   value: { fontSize: 17 },
+  text: { flex: 1, fontSize: 17, textAlign: 'right', paddingVertical: spacing.sm },
 });

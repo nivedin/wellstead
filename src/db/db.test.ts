@@ -46,6 +46,7 @@ import {
   getPreviousSets,
   getWorkoutDetail,
   listHistory,
+  listTrainingLog,
   matchPrevious,
   moveWorkoutExercise,
   removeWorkoutExercise,
@@ -85,6 +86,10 @@ describe('migrations', () => {
       interval_work: 40,
       interval_rest: 20,
       interval_rounds: 8,
+      accent: 'burgundy',
+      health_connected: true,
+      name: '',
+      onboarded: false,
     });
   });
 
@@ -100,6 +105,27 @@ describe('migrations', () => {
 });
 
 describe('settings', () => {
+  it('falls back to burgundy for an accent it no longer knows', async () => {
+    const db = await openTestDb();
+    await updateSetting(db, 'accent', 'teal');
+    assert.equal((await getSettings(db)).accent, 'teal');
+    await db.runAsync("UPDATE setting SET value = 'neon' WHERE key = 'accent'");
+    assert.equal((await getSettings(db)).accent, 'burgundy');
+  });
+  it('totals finished workouts for the training log, without warm-ups', async () => {
+    const db = await openTestDb();
+    const [exercise] = await listExercises(db);
+    await logWorkout(db, exercise.id, [
+      { weight: 40, reps: 10, tag: 'warmup' },
+      { weight: 100, reps: 5 },
+      { weight: 100, reps: 3 },
+    ]);
+    await startWorkout(db);
+    const log = await listTrainingLog(db);
+    assert.equal(log.length, 1);
+    assert.equal(log[0].volume_kg, 800);
+    assert.equal(log[0].reps, 8);
+  });
   it('updates unit and rest', async () => {
     const db = await openTestDb();
     await updateSetting(db, 'unit', 'lb');
@@ -114,6 +140,10 @@ describe('settings', () => {
       interval_work: 40,
       interval_rest: 20,
       interval_rounds: 8,
+      accent: 'burgundy',
+      health_connected: true,
+      name: '',
+      onboarded: false,
     });
   });
 });

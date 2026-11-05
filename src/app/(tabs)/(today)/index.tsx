@@ -88,7 +88,10 @@ export default function TodayTab() {
             colors={[c.accentFill]}
           />
         }>
-        <GradientHeader title={greeting(new Date(now).getHours())} pressed={pressed} onLayout={onLayout}>
+        <GradientHeader
+          title={[greeting(new Date(now).getHours()), settings.name].filter(Boolean).join(', ')}
+          pressed={pressed}
+          onLayout={onLayout}>
           <Text style={styles.date}>
             {new Date(today).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
           </Text>

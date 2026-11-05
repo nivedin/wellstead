@@ -4,8 +4,10 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { AccentPicker } from '@/components/accent-picker';
 import { Button } from '@/components/button';
-import { FormGroup, FormRow, FormSwitch } from '@/components/form';
+import { FormGroup, FormRow, FormSwitch, FormText } from '@/components/form';
+import { GoalRows } from '@/components/goal-rows';
 import { Menu } from '@/components/menu';
 import { restChoices, restTitle } from '@/components/workout-exercise';
 import { spacing, useColors } from '@/constants/theme';
@@ -13,19 +15,19 @@ import { getSettings, updateSetting } from '@/db/settings';
 import { exportCsv } from '@/db/transfer';
 import type { Unit } from '@/db/types';
 import { useQuery } from '@/db/use-query';
+import { startOfDay } from '@/lib/days';
 import { pickWorkoutFile } from '@/lib/pick-workout-file';
-import { fromDisplayWater, toDisplayWater, waterUnit } from '@/lib/units';
+import { stepsSource } from '@/lib/steps';
+import { useNow } from '@/lib/use-now';
+import { useSteps } from '@/lib/use-steps';
 import { scheduleWaterReminders } from '@/lib/water-reminders';
-
-const waterGoals = { ml: [1500, 2000, 2500, 3000, 3500, 4000], 'fl oz': [48, 64, 80, 96, 112, 128] };
-const stepGoals = [5000, 6000, 7000, 8000, 9000, 10000, 12000, 15000, 20000];
 
 export default function SettingsScreen() {
   const db = useSQLiteContext();
   const c = useColors();
   const settings = useQuery(getSettings, []);
+  const steps = useSteps(startOfDay(useNow(true, 60_000)));
   if (!settings) return null;
-  const water = waterUnit(settings.unit);
 
   const pickImport = async () => {
     const picked = await pickWorkoutFile();
@@ -55,6 +57,10 @@ export default function SettingsScreen() {
         }}
       />
       <FormGroup>
+        <FormText label="Name" value={settings.name} onChange={(name) => updateSetting(db, 'name', name)} />
+      </FormGroup>
+
+      <FormGroup>
         <Menu
           fill
           title="Weight Unit"
@@ -81,32 +87,7 @@ export default function SettingsScreen() {
       </FormGroup>
 
       <FormGroup>
-        <Menu
-          fill
-          title="Water Goal"
-          actions={waterGoals[water].map((goal) => ({
-            title: `${goal.toLocaleString()} ${water}`,
-            selected: toDisplayWater(settings.water_goal_ml, settings.unit) === goal,
-            onPress: async () => {
-              await updateSetting(db, 'water_goal_ml', fromDisplayWater(goal, settings.unit));
-              scheduleWaterReminders(db);
-            },
-          }))}>
-          <FormRow
-            label="Water Goal"
-            value={`${toDisplayWater(settings.water_goal_ml, settings.unit).toLocaleString()} ${water}`}
-          />
-        </Menu>
-        <Menu
-          fill
-          title="Step Goal"
-          actions={stepGoals.map((goal) => ({
-            title: goal.toLocaleString(),
-            selected: settings.step_goal === goal,
-            onPress: () => updateSetting(db, 'step_goal', goal),
-          }))}>
-          <FormRow label="Step Goal" value={settings.step_goal.toLocaleString()} separator />
-        </Menu>
+        <GoalRows settings={settings} />
         <FormSwitch
           label="Water Reminders"
           value={settings.water_reminders}
@@ -117,6 +98,21 @@ export default function SettingsScreen() {
           }}
         />
       </FormGroup>
+
+      <FormGroup>
+        <FormRow label="Accent Color" />
+        <AccentPicker value={settings.accent} onChange={(id) => updateSetting(db, 'accent', id)} />
+      </FormGroup>
+
+      {steps.access != null && (
+        <FormGroup>
+          <FormSwitch
+            label={stepsSource}
+            value={steps.access === 'connected'}
+            onChange={(on) => (on ? steps.connect() : steps.disconnect())}
+          />
+        </FormGroup>
+      )}
 
       <FormGroup>
         <Pressable accessibilityRole="button" onPress={pickImport}>

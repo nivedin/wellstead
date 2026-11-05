@@ -10,28 +10,39 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 
-import { GrainyGradient, type GradientColors } from '@/components/grainy-gradient';
+import { GrainyGradient } from '@/components/grainy-gradient';
 import { Icon } from '@/components/icon';
 import { PressScale } from '@/components/press-scale';
 import { spacing, useColors } from '@/constants/theme';
 import type { TemplateSummary } from '@/db/templates';
+import { dimmed, hueShifted, mixed } from '@/lib/colors';
 
 export type Rect = { x: number; y: number; width: number; height: number };
 
 export const CARD_RADIUS = 24;
 
-// Dimmer low lights than the header's, so the names along the bottom stay readable.
-const palettes: GradientColors[] = [
-  { base: '#14050B', left: '#B0244F', right: '#D9506F', low: '#C77A8C' },
-  { base: '#160607', left: '#C24A3A', right: '#E07A4F', low: '#C98A78' },
-  { base: '#10051A', left: '#7A2E7C', right: '#A64E9A', low: '#B07FB0' },
-  { base: '#170610', left: '#B23A66', right: '#E0709A', low: '#C9879E' },
-  { base: '#0D0407', left: '#6E2840', right: '#9A3F5E', low: '#A07080' },
+/** How each card turns from the accent's gradient: neighbours on the wheel, then a darker one. */
+const cards = [
+  { hue: 0, brightness: 1 },
+  { hue: 30, brightness: 1 },
+  { hue: -40, brightness: 0.85 },
+  { hue: 12, brightness: 1 },
+  { hue: 0, brightness: 0.65 },
 ];
 
 /** A card's grainy gradient, set by its place in the deck. Neighbours never share colours or layout. */
 export function CardGradient({ index }: { index: number }) {
-  return <GrainyGradient colors={palettes[index % palettes.length]} seed={4 + index * 9} still />;
+  const { gradient } = useColors();
+  const { hue, brightness } = cards[index % cards.length];
+  const light = (color: string) => dimmed(hueShifted(color, hue), brightness);
+  const colors = {
+    base: gradient.base,
+    left: light(gradient.left),
+    right: light(gradient.right),
+    // Dimmer than the header's, so the names along the bottom stay readable.
+    low: dimmed(light(mixed(gradient.low, gradient.right, 0.5)), 0.85),
+  };
+  return <GrainyGradient colors={colors} seed={4 + index * 9} still />;
 }
 
 export function useCardSize() {

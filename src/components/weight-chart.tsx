@@ -44,8 +44,8 @@ export function WeightChart({ points }: { points: Point[] }) {
               strokeWidth={StyleSheet.hairlineWidth * 2}
             />
           ))}
-          <Path path={line} style="stroke" strokeWidth={2.5} strokeJoin="round" strokeCap="round" color={colors.accent} />
-          <Circle cx={x(last)} cy={y(values[values.length - 1])} r={4.5} color={colors.accent} />
+          <Path path={line} style="stroke" strokeWidth={2.5} strokeJoin="round" strokeCap="round" color={c.accent} />
+          <Circle cx={x(last)} cy={y(values[values.length - 1])} r={4.5} color={c.accent} />
         </Canvas>
       )}
       {ticks.map((tick) => (

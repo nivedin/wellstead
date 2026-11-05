@@ -1,9 +1,9 @@
-import { ActivityIndicator, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
 import { Ring } from '@/components/ring';
-import { hex, spacing, useColors } from '@/constants/theme';
+import { spacing, useColors } from '@/constants/theme';
 
 /** A step of the import with nothing to do but wait or leave: centred, one thing at a time. */
 function Centered({ children, footer }: { children: React.ReactNode; footer?: React.ReactNode }) {
@@ -33,7 +33,7 @@ export function ImportReading({ name }: { name?: string }) {
 
 export function ImportProgress({ done, total }: { done: number; total: number }) {
   const c = useColors();
-  const accent = hex[useColorScheme() === 'dark' ? 'dark' : 'light'].accent;
+  const accent = c.accent;
   return (
     <Centered>
       <Ring progress={total ? done / total : 0} size={176} color={accent} track={c.accentTint}>
@@ -55,7 +55,7 @@ export function ImportDone({
   onDone: () => void;
 }) {
   const c = useColors();
-  const accent = hex[useColorScheme() === 'dark' ? 'dark' : 'light'].accent;
+  const accent = c.accent;
   return (
     <Centered
       footer={

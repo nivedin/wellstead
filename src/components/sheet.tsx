@@ -199,7 +199,7 @@ export function SheetRow({ title, value, icon, destructive, selected, nested, se
   );
 }
 
-/** A full-width text button for confirmations: red for destructive, burgundy otherwise. */
+/** A full-width text button for confirmations: red for destructive, the accent otherwise. */
 export function SheetButton({
   title,
   onPress,

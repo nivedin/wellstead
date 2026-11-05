@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon, type IconName } from '@/components/icon';
 import { spacing, useColors } from '@/constants/theme';
 
-/** A pill that filters a list. Selected is filled burgundy. `icon` trails the title. */
+/** A pill that filters a list. Selected is filled with the accent. `icon` trails the title. */
 export function Chip({
   title,
   selected,

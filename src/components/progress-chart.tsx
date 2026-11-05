@@ -28,7 +28,8 @@ type Props = {
   formatAxis: (value: number) => string;
   /** The point under the finger while scrubbing, or null. */
   onSelect: (point: Point | null) => void;
-  onOpen: (point: Point) => void;
+  /** Tapping a bar. Left out where a bar has nothing to open. */
+  onOpen?: (point: Point) => void;
 };
 
 /** 0, 30, 60, 90, 120: a round step that fits the highest value in four lines. */
@@ -41,7 +42,7 @@ function niceMax(value: number): number {
 }
 
 /**
- * Bars for one workout each, placed by date. Drag across to inspect a bar; tap one to open it.
+ * Bars placed by date, such as one per workout. Drag across to inspect a bar; tap one to open it.
  * Bars grow in from the baseline whenever the data changes.
  */
 export function ProgressChart({ points, bounds, formatAxis, onSelect, onOpen }: Props) {
@@ -70,7 +71,7 @@ export function ProgressChart({ points, bounds, formatAxis, onSelect, onOpen }: 
     onSelect(index >= 0 ? points[index] : null);
   };
   const clear = () => onSelect(null);
-  const open = (index: number) => onOpen(points[index]);
+  const open = (index: number) => onOpen?.(points[index]);
 
   const nearest = (x: number) => {
     'worklet';
@@ -156,6 +157,7 @@ export function ProgressChart({ points, bounds, formatAxis, onSelect, onOpen }: 
             <Group transform={transform}>
               {points.map((p, i) => (
                 <Bar
+                  colors={[c.accentBright, c.accentFill]}
                   key={p.workout_id}
                   index={i}
                   x={xs[i] - barWidth / 2}
@@ -191,6 +193,7 @@ export function ProgressChart({ points, bounds, formatAxis, onSelect, onOpen }: 
 }
 
 function Bar({
+  colors,
   index,
   x,
   width,
@@ -198,6 +201,7 @@ function Bar({
   baseline,
   selected,
 }: {
+  colors: string[];
   index: number;
   x: number;
   width: number;
@@ -210,7 +214,7 @@ function Bar({
   const h = Math.max(height, width);
   return (
     <RoundedRect x={x} y={baseline - h} width={width} height={h} r={width / 2} opacity={opacity}>
-      <LinearGradient start={vec(0, baseline - h)} end={vec(0, baseline)} colors={['#EE6F86', '#8C1D40']} />
+      <LinearGradient start={vec(0, baseline - h)} end={vec(0, baseline)} colors={colors} />
     </RoundedRect>
   );
 }

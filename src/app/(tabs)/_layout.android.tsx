@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/icon';
 import { useColors } from '@/constants/theme';
 
-/** Android's native tab bar is a fixed 80dp, too tall for two tabs. iOS keeps its native bar in `_layout.tsx`. */
+/** Android's native tab bar is a fixed 80dp, too tall here. iOS keeps its native bar in `_layout.tsx`. */
 export default function TabsLayout() {
   const c = useColors();
   const insets = useSafeAreaInsets();
@@ -39,6 +39,13 @@ export default function TabsLayout() {
         options={{
           title: 'Workout',
           tabBarIcon: ({ color }) => <Icon ios="dumbbell.fill" android="fitness_center" color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="profile"
+        options={{
+          title: 'Profile',
+          tabBarIcon: ({ color }) => <Icon ios="person.fill" android="person" color={color} />,
         }}
       />
     </Tabs>

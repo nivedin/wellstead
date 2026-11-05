@@ -114,7 +114,7 @@ function Running({
 }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const theme = hex[useColorScheme() === 'dark' ? 'dark' : 'light'];
+  const separator = hex[useColorScheme() === 'dark' ? 'dark' : 'light'].separator;
   useKeepAwake();
 
   const [pausedAt, setPausedAt] = useState<number | null>(null);
@@ -156,7 +156,7 @@ function Running({
         <Ring
           progress={done ? 1 : state.remaining / state.length}
           size={280}
-          color={state.phase === 'rest' ? theme.separator : theme.accent}
+          color={state.phase === 'rest' ? separator : c.accent}
           track={c.accentTint}>
           {done ? (
             <Text style={[styles.time, { color: c.text }]}>Done</Text>

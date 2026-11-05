@@ -2,3 +2,5 @@
 export function showRestCountdown(_endsAt: number): void {}
 
 export function hideRestCountdown(): void {}
+
+export function setRestCountdownColor(_color: string): void {}

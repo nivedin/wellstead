@@ -32,7 +32,7 @@ Run tests, lint and typecheck before declaring any task done.
 - Schema changes go in a new entry in `src/db/migrations.ts`; never edit a shipped migration.
 - Rows are soft-deleted (`deleted_at`) and keyed by UUID for future sync. Weights are stored in kg.
 - Screens read with `useQuery` (`src/db/use-query.ts`), which re-runs on any database change. There is no other state store.
-- Colors come from `useColors()` in `src/constants/theme.ts`; the burgundy accent is the only accent.
+- Colors come from `useColors()` in `src/constants/theme.ts`. One accent at a time: the user picks it in Settings from `src/constants/accents.ts`, and burgundy is the default. Never hard-code an accent colour.
 
 ## Navigation & Routing
 

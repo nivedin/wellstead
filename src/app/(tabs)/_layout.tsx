@@ -3,7 +3,7 @@ import { NativeTabs } from 'expo-router/native-tabs';
 import { useColors } from '@/constants/theme';
 
 // Android has its own bar in `_layout.android.tsx`.
-// Both tab pages run under the status bar and pad themselves, so they opt out of the automatic insets.
+// The tab pages run under the status bar and pad themselves, so they opt out of the automatic insets.
 export default function TabsLayout() {
   const c = useColors();
 
@@ -16,6 +16,10 @@ export default function TabsLayout() {
       <NativeTabs.Trigger name="train" disableAutomaticContentInsets>
         <NativeTabs.Trigger.Label>Workout</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="dumbbell.fill" />
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="profile" disableAutomaticContentInsets>
+        <NativeTabs.Trigger.Label>Profile</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="person.fill" />
       </NativeTabs.Trigger>
     </NativeTabs>
   );

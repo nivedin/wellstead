@@ -2,6 +2,7 @@ package expo.modules.restcountdown
 
 import android.app.PendingIntent
 import android.content.Context
+import android.graphics.Color
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -11,10 +12,11 @@ import expo.modules.kotlin.modules.ModuleDefinition
 
 private const val CHANNEL = "rest-countdown"
 private const val NOTIFICATION = 1
-private const val BURGUNDY = 0xFF8C1D40.toInt()
 
 /** A silent notification that counts down to the end of rest, including on the lock screen. */
 class RestCountdownModule : Module() {
+  private var color = Color.parseColor("#8C1D40")
+
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
@@ -24,6 +26,8 @@ class RestCountdownModule : Module() {
     Function("show") { endsAt: Double -> show(endsAt.toLong()) }
 
     Function("hide") { NotificationManagerCompat.from(context).cancel(NOTIFICATION) }
+
+    Function("setColor") { hex: String -> color = Color.parseColor(hex) }
   }
 
   private fun show(endsAt: Long) {
@@ -42,7 +46,7 @@ class RestCountdownModule : Module() {
     val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
     val notification = NotificationCompat.Builder(context, CHANNEL)
       .setSmallIcon(R.drawable.rest_countdown_icon)
-      .setColor(BURGUNDY)
+      .setColor(color)
       .setContentTitle("Rest")
       .setContentIntent(
         PendingIntent.getActivity(

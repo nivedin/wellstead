@@ -1,4 +1,4 @@
-import { Linking } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import {
   aggregateRecord,
   getGrantedPermissions,
@@ -14,7 +14,9 @@ import { addDays } from './days';
 /** Where steps stand: readable, waiting for permission, or Health Connect missing. */
 export type StepsAccess = 'connected' | 'disconnected' | 'install';
 
-export const stepsSource = 'Health Connect';
+// Samsung phones read Samsung Health through Health Connect, and Samsung Health is the name people know.
+export const stepsSource =
+  (Platform.constants as { Brand?: string }).Brand?.toLowerCase() === 'samsung' ? 'Samsung Health' : 'Health Connect';
 
 const readSteps = { accessType: 'read', recordType: 'Steps' } as const;
 

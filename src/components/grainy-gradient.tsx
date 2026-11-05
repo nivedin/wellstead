@@ -10,8 +10,11 @@ import {
   type SharedValue,
 } from 'react-native-reanimated';
 
+import type { GradientColors } from '@/constants/accents';
+import { useColors } from '@/constants/theme';
+
 /**
- * Light leaks on a near-black burgundy, finished with film grain. One shader pass: three soft lights
+ * Light leaks on a near-black shade of the accent, finished with film grain. One shader pass: three soft lights
  * screened over the base, per-pixel grain that's strongest where it's bright, then a fade into the page.
  */
 const effect = Skia.RuntimeEffect.Make(`
@@ -67,13 +70,8 @@ const rgb = (hex: string) => [
 /** On a dark page a pale light turns to grey haze: the low light takes the right light's hue, dimmed. */
 const nightLow = (low: number[], right: number[]) => low.map((v, i) => (v + (right[i] - v) * 0.85) * 0.5);
 
-/** The lights and the near-black they sit on, as hex. */
-export type GradientColors = { base: string; left: string; right: string; low: string };
-
-/** The app's own: burgundy light leaks. */
-export const burgundy: GradientColors = { base: '#14050B', left: '#B0244F', right: '#D9506F', low: '#FFC9D3' };
-
 type Props = {
+  /** The accent's own when left out. */
   colors?: GradientColors;
   /** The page colour the bottom edge fades into, as hex. No fade when left out. */
   fadeTo?: string;
@@ -86,7 +84,9 @@ type Props = {
 };
 
 /** Fills its parent. Drifts only while the screen is focused and Reduce Motion is off. */
-export function GrainyGradient({ colors = burgundy, fadeTo, still = false, seed = 4, pressed }: Props) {
+export function GrainyGradient({ colors: given, fadeTo, still = false, seed = 4, pressed }: Props) {
+  const accentGradient = useColors().gradient;
+  const colors = given ?? accentGradient;
   const base = rgb(colors.base);
   const left = rgb(colors.left);
   const right = rgb(colors.right);
