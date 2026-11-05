@@ -1,0 +1,1 @@
+int drawable rest_countdown_icon 0x0

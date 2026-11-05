@@ -20,7 +20,8 @@
       "predictiveBackGestureEnabled": false,
       "package": "com.nivedin.dailygoals",
       "permissions": [
-        "android.permission.health.READ_STEPS"
+        "android.permission.health.READ_STEPS",
+        "android.permission.USE_EXACT_ALARM"
       ]
     },
     "plugins": [
@@ -52,7 +53,16 @@
           }
         }
       ],
-      "./plugins/gradle-heap"
+      "./plugins/gradle-heap",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true,

@@ -82,6 +82,9 @@ describe('migrations', () => {
       water_goal_ml: 2500,
       step_goal: 10000,
       water_reminders: true,
+      interval_work: 40,
+      interval_rest: 20,
+      interval_rounds: 8,
     });
   });
 
@@ -108,6 +111,9 @@ describe('settings', () => {
       water_goal_ml: 2500,
       step_goal: 10000,
       water_reminders: false,
+      interval_work: 40,
+      interval_rest: 20,
+      interval_rounds: 8,
     });
   });
 });

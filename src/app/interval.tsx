@@ -1,0 +1,195 @@
+import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
+import * as Haptics from 'expo-haptics';
+import { useKeepAwake } from 'expo-keep-awake';
+import { router, Stack } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { useEffect, useRef, useState } from 'react';
+import { Platform, ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { Button } from '@/components/button';
+import { FormGroup, FormRow } from '@/components/form';
+import { Menu } from '@/components/menu';
+import { Ring } from '@/components/ring';
+import { hex, spacing, useColors } from '@/constants/theme';
+import { getSettings, updateSetting } from '@/db/settings';
+import { useQuery } from '@/db/use-query';
+import { intervalAt, type IntervalPlan } from '@/lib/interval';
+import { cancelIntervalAlerts, scheduleIntervalAlerts } from '@/lib/interval-alerts';
+import { formatDuration } from '@/lib/units';
+import { useNow } from '@/lib/use-now';
+
+const workChoices = [10, 15, 20, 30, 40, 45, 60, 90, 120, 180, 240, 300];
+const restChoices = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180];
+const roundChoices = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30];
+
+const beep = createAudioPlayer(require('../../assets/sounds/beep.wav'));
+
+const secondsTitle = (seconds: number) => (seconds === 0 ? 'None' : formatDuration(seconds));
+
+/** Work and rest in rounds, chosen here and then run on one screen. */
+export default function IntervalScreen() {
+  const db = useSQLiteContext();
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+  const settings = useQuery(getSettings, []);
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+
+  if (!settings) return null;
+
+  const plan: IntervalPlan = {
+    work: settings.interval_work,
+    rest: settings.interval_rest,
+    rounds: settings.interval_rounds,
+  };
+
+  if (startedAt != null) return <Running plan={plan} startedAt={startedAt} onStartedAt={setStartedAt} />;
+
+  return (
+    <View style={[styles.page, { backgroundColor: c.background, paddingBottom: insets.bottom + spacing.md }]}>
+      <Stack.Screen
+        options={{
+          headerRight:
+            Platform.OS === 'ios'
+              ? () => <Button title="Done" size="small" onPress={() => router.back()} />
+              : undefined,
+        }}
+      />
+      <ScrollView contentInsetAdjustmentBehavior="automatic" style={styles.fill}>
+        <FormGroup>
+          <Menu
+            fill
+            title="Work"
+            actions={workChoices.map((seconds) => ({
+              title: secondsTitle(seconds),
+              selected: seconds === plan.work,
+              onPress: () => updateSetting(db, 'interval_work', seconds),
+            }))}>
+            <FormRow label="Work" value={secondsTitle(plan.work)} />
+          </Menu>
+          <Menu
+            fill
+            title="Rest"
+            actions={restChoices.map((seconds) => ({
+              title: secondsTitle(seconds),
+              selected: seconds === plan.rest,
+              onPress: () => updateSetting(db, 'interval_rest', seconds),
+            }))}>
+            <FormRow label="Rest" value={secondsTitle(plan.rest)} separator />
+          </Menu>
+          <Menu
+            fill
+            title="Rounds"
+            actions={roundChoices.map((rounds) => ({
+              title: String(rounds),
+              selected: rounds === plan.rounds,
+              onPress: () => updateSetting(db, 'interval_rounds', rounds),
+            }))}>
+            <FormRow label="Rounds" value={String(plan.rounds)} separator />
+          </Menu>
+        </FormGroup>
+      </ScrollView>
+      <Button
+        title="Start"
+        onPress={() => {
+          const now = Date.now();
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+          setAudioModeAsync({ playsInSilentMode: true, interruptionMode: 'mixWithOthers' });
+          setStartedAt(now);
+          scheduleIntervalAlerts(plan, now);
+        }}
+      />
+    </View>
+  );
+}
+
+function Running({
+  plan,
+  startedAt,
+  onStartedAt,
+}: {
+  plan: IntervalPlan;
+  startedAt: number;
+  onStartedAt: (at: number | null) => void;
+}) {
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+  const theme = hex[useColorScheme() === 'dark' ? 'dark' : 'light'];
+  useKeepAwake();
+
+  const [pausedAt, setPausedAt] = useState<number | null>(null);
+  const now = useNow(pausedAt == null, 200);
+  const state = intervalAt(plan, (pausedAt ?? now) - startedAt);
+  const done = state.phase === 'done';
+
+  // Each change of phase beeps and buzzes, once.
+  const change = `${state.phase}-${state.round}`;
+  const lastChange = useRef(change);
+  useEffect(() => {
+    if (change === lastChange.current) return;
+    lastChange.current = change;
+    beep.seekTo(0);
+    beep.play();
+    if (done) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+  }, [change, done]);
+
+  useEffect(() => () => void cancelIntervalAlerts(), []);
+
+  const pause = () => {
+    setPausedAt(Date.now());
+    cancelIntervalAlerts();
+  };
+  const resume = () => {
+    const resumedFrom = Date.now() - (pausedAt ?? Date.now());
+    onStartedAt(startedAt + resumedFrom);
+    scheduleIntervalAlerts(plan, startedAt + resumedFrom);
+    setPausedAt(null);
+  };
+
+  return (
+    <View style={[styles.page, { backgroundColor: c.background, paddingBottom: insets.bottom + spacing.md }]}>
+      <Stack.Screen
+        options={{ headerRight: undefined, headerBackVisible: false, gestureEnabled: false }}
+      />
+      <View style={[styles.fill, styles.center]}>
+        <Ring
+          progress={done ? 1 : state.remaining / state.length}
+          size={280}
+          color={state.phase === 'rest' ? theme.separator : theme.accent}
+          track={c.accentTint}>
+          {done ? (
+            <Text style={[styles.time, { color: c.text }]}>Done</Text>
+          ) : (
+            <>
+              <Text style={[styles.phase, { color: c.textSecondary }]}>{state.phase === 'work' ? 'Work' : 'Rest'}</Text>
+              <Text style={[styles.time, { color: c.text }]}>{formatDuration(Math.ceil(state.remaining))}</Text>
+            </>
+          )}
+        </Ring>
+        {!done && (
+          <Text style={[styles.round, { color: c.textSecondary }]}>
+            Round {state.round} of {plan.rounds}
+          </Text>
+        )}
+      </View>
+      {done ? (
+        <Button title="Close" onPress={() => router.back()} />
+      ) : (
+        <>
+          <Button title={pausedAt == null ? 'Pause' : 'Resume'} onPress={pausedAt == null ? pause : resume} />
+          <Button title="End" variant="plain" onPress={() => onStartedAt(null)} />
+        </>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, paddingHorizontal: spacing.md, gap: spacing.sm },
+  fill: { flex: 1 },
+  center: { alignItems: 'center', justifyContent: 'center', gap: spacing.lg },
+  phase: { fontSize: 20, fontWeight: '600' },
+  time: { fontSize: 64, fontWeight: '700', letterSpacing: -1, fontVariant: ['tabular-nums'] },
+  round: { fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums'] },
+});

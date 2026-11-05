@@ -1,5 +1,7 @@
 import * as Notifications from 'expo-notifications';
 
+import { hideRestCountdown, showRestCountdown } from './rest-countdown';
+
 // In the foreground the rest bar and haptics already signal the end of rest.
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -18,6 +20,7 @@ export async function scheduleRestAlert(endsAt: number): Promise<void> {
   try {
     const { granted } = await Notifications.getPermissionsAsync();
     if (!granted && !(await Notifications.requestPermissionsAsync()).granted) return;
+    showRestCountdown(endsAt);
     scheduledId = await Notifications.scheduleNotificationAsync({
       content: { title: 'Rest over', sound: true },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: endsAt },
@@ -28,6 +31,7 @@ export async function scheduleRestAlert(endsAt: number): Promise<void> {
 }
 
 export async function cancelRestAlert(): Promise<void> {
+  hideRestCountdown();
   if (!scheduledId) return;
   const id = scheduledId;
   scheduledId = null;

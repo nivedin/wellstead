@@ -62,6 +62,7 @@ function RootStack() {
         }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false, presentation: 'card' }} />
         <Stack.Screen name="exercise/[id]" options={{ presentation: 'card', headerBackButtonDisplayMode: 'minimal' }} />
+        <Stack.Screen name="interval" options={{ title: 'Interval Timer' }} />
         <Stack.Screen
           name="workout-finish"
           options={{

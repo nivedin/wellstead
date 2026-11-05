@@ -61,7 +61,8 @@ water              id, ml, logged_at
 body_weight        id, kg, logged_at
 schedule           id, weekday, template_id
 setting            key, value          (unit, default_rest_seconds,
-                                        water_goal_ml, step_goal, water_reminders)
+                                        water_goal_ml, step_goal, water_reminders,
+                                        interval_work, interval_rest, interval_rounds)
 ```
 
 - **Active workout:** the single `workout` with `ended_at` null.
@@ -289,6 +290,16 @@ PRs and charts shipped with 1a's polish. The rest, in build order:
 One template or rest for each day of the week, set from the calendar button on the Workout tab. **Weekly Schedule** lists Monday to Sunday; a day opens a choice of Rest and every template.
 
 With anything planned, Up Next follows the plan instead of the rotation: today's template until it's done today, then the next planned day's, labelled **Today**, **Tomorrow** or the weekday. A plan is a suggestion: any template can still be started on any day, and a missed day doesn't carry over. Deleting a template makes its days rest days.
+
+### Interval timer
+
+From the Workout tab's **+** menu. Work (40 seconds), Rest (20 seconds, or None) and Rounds (8) are remembered in `setting`. There's no rest after the last round. It stands alone: nothing is logged.
+
+While it runs, the screen shows the phase, a ring counting down, the time and the round, with Pause and End, and stays awake. Each change beeps and buzzes in the app; in the background, a scheduled notification sounds instead, on time because Android holds `USE_EXACT_ALARM`. Those notifications clear when the timer ends. Timing comes from the start timestamp, so it survives the background, and pausing moves that timestamp on.
+
+### Lock-screen timer
+
+On Android, rest shows as a silent notification counting down, on the lock screen too (`modules/rest-countdown`, a local Expo module). It goes when rest ends or is skipped, and "Rest over" still sounds. iOS needs a Live Activity, so it comes later.
 
 ### Body weight
 

@@ -122,6 +122,11 @@ export default function WorkoutTab() {
                         icon: { ios: 'folder.badge.plus', android: 'create_new_folder' },
                         onPress: () => router.push('/folder'),
                       },
+                      {
+                        title: 'Interval Timer',
+                        icon: { ios: 'timer', android: 'timer' },
+                        onPress: () => router.push('/interval'),
+                      },
                     ]}>
                     <View style={styles.headerButton} accessibilityLabel="New">
                       <Icon ios="plus" android="add" color="#FFFFFF" />

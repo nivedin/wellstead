@@ -6,6 +6,9 @@ export type Settings = {
   water_goal_ml: number;
   step_goal: number;
   water_reminders: boolean;
+  interval_work: number;
+  interval_rest: number;
+  interval_rounds: number;
 };
 
 export async function getSettings(db: Db): Promise<Settings> {
@@ -17,6 +20,9 @@ export async function getSettings(db: Db): Promise<Settings> {
     water_goal_ml: Number(map.water_goal_ml ?? 2500),
     step_goal: Number(map.step_goal ?? 10000),
     water_reminders: map.water_reminders !== 'false',
+    interval_work: Number(map.interval_work ?? 40),
+    interval_rest: Number(map.interval_rest ?? 20),
+    interval_rounds: Number(map.interval_rounds ?? 8),
   };
 }
 
