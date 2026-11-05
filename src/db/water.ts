@@ -1,19 +1,9 @@
+import { addDays } from '../lib/days';
+
 import { newId } from './id';
 import type { Db, Water } from './types';
 
 const live = 'deleted_at IS NULL';
-
-/** Local midnight on the day of `at`. */
-export function startOfDay(at: number): number {
-  const d = new Date(at);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-}
-
-/** Local midnight `days` days after `dayStart`; safe across daylight-saving changes. */
-export function addDays(dayStart: number, days: number): number {
-  const d = new Date(dayStart);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days).getTime();
-}
 
 export async function logWater(db: Db, ml: number, at = Date.now()): Promise<string> {
   const id = newId();

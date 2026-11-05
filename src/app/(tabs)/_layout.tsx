@@ -7,7 +7,11 @@ export default function TabsLayout() {
 
   return (
     <NativeTabs tintColor={c.accent} backgroundColor={c.background} indicatorColor={c.accentTint}>
-      <NativeTabs.Trigger name="(workout)">
+      <NativeTabs.Trigger name="(today)">
+        <NativeTabs.Trigger.Label>Today</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="sun.max.fill" md="wb_sunny" />
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="train">
         <NativeTabs.Trigger.Label>Workout</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="dumbbell.fill" md="fitness_center" />
       </NativeTabs.Trigger>

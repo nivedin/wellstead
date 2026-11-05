@@ -1,3 +1,4 @@
+import { addDays, startOfWeek } from '../lib/days';
 import { recordSetId, setScore } from '../lib/progress';
 import { getEarlierSets } from './exercises';
 import { newId } from './id';
@@ -495,6 +496,18 @@ export async function getFinishSummary(db: Db, id: string): Promise<FinishSummar
     record_count: records.length,
     record_set_ids: records,
   };
+}
+
+/** Finished workouts started on the day beginning `dayStart`, and since that week's Monday. */
+export async function countWorkouts(db: Db, dayStart: number): Promise<{ today: number; week: number }> {
+  const row = await db.getFirstAsync<{ today: number | null; week: number }>(
+    `SELECT SUM(started_at >= ?) AS today, COUNT(*) AS week FROM workout
+     WHERE ended_at IS NOT NULL AND deleted_at IS NULL AND started_at >= ? AND started_at < ?`,
+    dayStart,
+    startOfWeek(dayStart),
+    addDays(dayStart, 1),
+  );
+  return { today: row?.today ?? 0, week: row?.week ?? 0 };
 }
 
 export async function listHistory(db: Db): Promise<WorkoutSummary[]> {

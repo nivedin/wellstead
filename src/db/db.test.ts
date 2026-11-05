@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
+import { addDays, startOfDay } from '../lib/days';
 import { exerciseLibrary } from './exercise-library';
 import {
   createExercise,
@@ -25,7 +26,7 @@ import {
   saveWorkoutAsTemplate,
 } from './templates';
 import { openTestDb } from './test-db';
-import { addDays, deleteWater, listWater, logWater, startOfDay, waterByDay } from './water';
+import { deleteWater, listWater, logWater, waterByDay } from './water';
 import type { Db, WorkoutSet } from './types';
 import {
   addExercisesToWorkout,
@@ -33,6 +34,7 @@ import {
   adjustRest,
   completeSet,
   copyWorkout,
+  countWorkouts,
   createSuperset,
   deleteWorkout,
   finishWorkout,
@@ -174,6 +176,17 @@ describe('exercises', () => {
 });
 
 describe('workouts', () => {
+  it('counts finished workouts today and since Monday', async () => {
+    const db = await openTestDb();
+    const thursday = startOfDay(new Date(2026, 10, 5, 12).getTime());
+    for (const day of [0, -3, -4]) {
+      const id = await logWorkout(db, 'squat-barbell', [{ weight: 100, reps: 5 }]);
+      await db.runAsync('UPDATE workout SET started_at = ? WHERE id = ?', addDays(thursday, day) + 3_600_000, id);
+    }
+    await startWorkout(db); // in progress: not counted
+    assert.deepEqual(await countWorkouts(db, thursday), { today: 1, week: 2 });
+  });
+
   it('allows only one workout in progress', async () => {
     const db = await openTestDb();
     await startWorkout(db);
