@@ -1,7 +1,7 @@
 import { Canvas, Fill, Shader, Skia } from '@shopify/react-native-skia';
 import { useIsFocused } from 'expo-router';
 import { useEffect } from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, useColorScheme } from 'react-native';
 import {
   useDerivedValue,
   useFrameCallback,
@@ -64,6 +64,9 @@ const rgb = (hex: string) => [
   parseInt(hex.slice(5, 7), 16) / 255,
 ];
 
+/** On a dark page a pale light turns to grey haze: the low light takes the right light's hue, dimmed. */
+const nightLow = (low: number[], right: number[]) => low.map((v, i) => (v + (right[i] - v) * 0.85) * 0.5);
+
 /** The lights and the near-black they sit on, as hex. */
 export type GradientColors = { base: string; left: string; right: string; low: string };
 
@@ -87,7 +90,7 @@ export function GrainyGradient({ colors = burgundy, fadeTo, still = false, seed 
   const base = rgb(colors.base);
   const left = rgb(colors.left);
   const right = rgb(colors.right);
-  const low = rgb(colors.low);
+  const low = useColorScheme() === 'dark' ? nightLow(rgb(colors.low), right) : rgb(colors.low);
   const page = rgb(fadeTo ?? colors.base);
   const fade = fadeTo ? 1 : 0;
   const reduceMotion = useReducedMotion();
@@ -100,7 +103,12 @@ export function GrainyGradient({ colors = burgundy, fadeTo, still = false, seed 
   }, false);
 
   useEffect(() => {
-    clock.setActive(focused && !reduceMotion && !still);
+    const moving = focused && !reduceMotion && !still;
+    // On iOS a canvas inside a modal that's still sliding in loses its first frame, and a still one has no second.
+    clock.setActive(true);
+    if (moving) return;
+    const settle = setTimeout(() => clock.setActive(false), 600);
+    return () => clearTimeout(settle);
   }, [clock, focused, reduceMotion, still]);
 
   const uniforms = useDerivedValue(() => {

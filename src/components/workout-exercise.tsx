@@ -383,7 +383,7 @@ function SetRow({
           accessibilityState={{ checked: done }}
           onPress={toggle}
           hitSlop={8}
-          style={[styles.checkCol, styles.check, { backgroundColor: c.background }]}>
+          style={[styles.checkCol, styles.check, { backgroundColor: c.inset }]}>
           {done && (
             <Animated.View
               entering={ZoomIn.springify().damping(11).stiffness(320)}

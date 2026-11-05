@@ -48,7 +48,7 @@ export function SetInput({ id, kind, value, placeholder = '', unit, signed = fal
       style={[
         styles.field,
         {
-          backgroundColor: done && !active ? 'transparent' : c.background,
+          backgroundColor: done && !active ? 'transparent' : c.inset,
           borderColor: active ? c.accent : 'transparent',
         },
         style,
