@@ -5,6 +5,7 @@ import { patchRow } from './patch';
 import type {
   Db,
   Exercise,
+  ExerciseKind,
   SetTag,
   SetValues,
   TemplateExercise,
@@ -19,9 +20,12 @@ export type WorkoutDetail = Workout & {
 };
 
 export type WorkoutSummary = Workout & {
-  exercise_names: string | null;
+  /** Each entry with sets, in order. */
+  exercises: { name: string; set_count: number }[];
   set_count: number;
   volume_kg: number;
+  /** Exercises whose best set beat every earlier workout. */
+  record_count: number;
 };
 
 const live = 'deleted_at IS NULL';
@@ -454,12 +458,8 @@ export async function getFinishSummary(db: Db, id: string): Promise<FinishSummar
 }
 
 export async function listHistory(db: Db): Promise<WorkoutSummary[]> {
-  return db.getAllAsync<WorkoutSummary>(
+  const workouts = await db.getAllAsync<Workout & { set_count: number; volume_kg: number }>(
     `SELECT w.*,
-       (SELECT group_concat(name, ', ') FROM (
-          SELECT e.name FROM workout_exercise we JOIN exercise e ON e.id = we.exercise_id
-          WHERE we.workout_id = w.id AND we.deleted_at IS NULL ORDER BY we.position
-       )) AS exercise_names,
        COUNT(ws.id) AS set_count,
        COALESCE(SUM(CASE WHEN ws.tag != 'warmup' THEN MAX(COALESCE(ws.weight_kg, 0), 0) * COALESCE(ws.reps, 0) END), 0) AS volume_kg
      FROM workout w
@@ -469,6 +469,48 @@ export async function listHistory(db: Db): Promise<WorkoutSummary[]> {
      GROUP BY w.id
      ORDER BY w.started_at DESC, w.rowid DESC`,
   );
+  // Every set of every finished workout, oldest first, so records can be counted in one pass.
+  const sets = await db.getAllAsync<
+    WorkoutSet & { workout_id: string; entry_id: string; exercise_id: string; name: string; kind: ExerciseKind }
+  >(
+    `SELECT ws.*, w.id AS workout_id, we.id AS entry_id, e.id AS exercise_id, e.name, e.kind
+     FROM workout_set ws
+     JOIN workout_exercise we ON we.id = ws.workout_exercise_id
+     JOIN workout w ON w.id = we.workout_id
+     JOIN exercise e ON e.id = we.exercise_id
+     WHERE ws.deleted_at IS NULL AND we.deleted_at IS NULL AND w.ended_at IS NOT NULL AND w.deleted_at IS NULL
+     ORDER BY w.started_at, w.rowid, we.position, ws.position`,
+  );
+
+  const details = new Map<string, Pick<WorkoutSummary, 'exercises' | 'record_count'>>();
+  const earlierBest = new Map<string, number>();
+  for (const [workoutId, mine] of group(sets, (s) => s.workout_id)) {
+    const exercises = [...group(mine, (s) => s.entry_id).values()].map((entry) => ({
+      name: entry[0].name,
+      set_count: entry.length,
+    }));
+    let record_count = 0;
+    for (const [exerciseId, exerciseSets] of group(mine, (s) => s.exercise_id)) {
+      const kind = exerciseSets[0].kind;
+      const before = earlierBest.get(exerciseId) ?? null;
+      if (recordSetId(exerciseSets, before, kind)) record_count++;
+      earlierBest.set(exerciseId, Math.max(before ?? 0, ...exerciseSets.map((s) => setScore(s, kind))));
+    }
+    details.set(workoutId, { exercises, record_count });
+  }
+  return workouts.map((w) => ({ ...w, ...(details.get(w.id) ?? { exercises: [], record_count: 0 }) }));
+}
+
+/** Groups items by key, keeping the order each key first appears in. */
+function group<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const k = key(item);
+    const list = groups.get(k);
+    if (list) list.push(item);
+    else groups.set(k, [item]);
+  }
+  return groups;
 }
 
 /** Sets from the last finished workout before `workoutId` that included the exercise. */

@@ -28,3 +28,12 @@ export function formatDuration(totalSeconds: number): string {
   const seconds = String(s % 60).padStart(2, '0');
   return hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${seconds}` : `${minutes}:${seconds}`;
 }
+
+/** 1500 → "25min", 3600 → "1h", 5100 → "1h 25min" */
+export function formatHoursMinutes(totalSeconds: number): string {
+  const total = Math.round(Math.max(0, totalSeconds) / 60);
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  if (hours === 0) return `${minutes}min`;
+  return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}min`;
+}

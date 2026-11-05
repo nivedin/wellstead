@@ -2,11 +2,13 @@ import { FlashList } from '@shopify/flash-list';
 import { router, Stack } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { Icon } from '@/components/icon';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { getSettings } from '@/db/settings';
+import type { Unit } from '@/db/types';
 import { useQuery } from '@/db/use-query';
 import { listHistory, type WorkoutSummary } from '@/db/workouts';
-import { formatDuration, toDisplayWeight } from '@/lib/units';
+import { formatHoursMinutes, toDisplayWeight } from '@/lib/units';
 
 type Item = { type: 'month'; title: string } | { type: 'workout'; workout: WorkoutSummary };
 
@@ -36,41 +38,79 @@ export default function HistoryScreen() {
           if (item.type === 'month') {
             return <Text style={[styles.month, { color: c.text }]}>{item.title}</Text>;
           }
-          const w = item.workout;
-          const date = new Date(w.started_at).toLocaleDateString(undefined, {
-            weekday: 'short',
-            day: 'numeric',
-            month: 'short',
-          });
-          const duration = formatDuration(((w.ended_at ?? w.started_at) - w.started_at) / 1000);
-          return (
-            <Pressable
-              onPress={() => router.push({ pathname: '/history/[id]', params: { id: w.id } })}
-              style={({ pressed }) => [styles.card, { backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 }]}>
-              <View style={styles.cardTop}>
-                <Text style={[styles.name, { color: c.text }]} numberOfLines={1}>
-                  {w.name}
-                </Text>
-                <Text style={[styles.date, { color: c.textSecondary }]}>{date}</Text>
-              </View>
-              <Text style={[styles.stats, { color: c.textSecondary }]}>
-                {duration} · {w.set_count} sets
-                {w.volume_kg > 0 && settings
-                  ? ` · ${Math.round(toDisplayWeight(w.volume_kg, settings.unit)).toLocaleString()} ${settings.unit}`
-                  : ''}
-              </Text>
-              {w.exercise_names && (
-                <Text style={[styles.exercises, { color: c.text }]} numberOfLines={2}>
-                  {w.exercise_names}
-                </Text>
-              )}
-            </Pressable>
-          );
+          return settings ? <WorkoutCard workout={item.workout} unit={settings.unit} /> : null;
         }}
       />
     </>
   );
 }
+
+function WorkoutCard({ workout: w, unit }: { workout: WorkoutSummary; unit: Unit }) {
+  const c = useColors();
+  const date = new Date(w.started_at).toLocaleDateString(undefined, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
+  const shown = w.exercises.slice(0, 3);
+  const more = w.exercises.length - shown.length;
+
+  return (
+    <Pressable
+      onPress={() => router.push({ pathname: '/history/[id]', params: { id: w.id } })}
+      style={({ pressed }) => [styles.card, { backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 }]}>
+      <View>
+        <Text style={[styles.name, { color: c.text }]} numberOfLines={1}>
+          {w.name}
+        </Text>
+        <Text style={[styles.date, { color: c.textSecondary }]}>{date}</Text>
+      </View>
+
+      <View style={styles.stats}>
+        <Stat label="Time" value={formatHoursMinutes(((w.ended_at ?? w.started_at) - w.started_at) / 1000)} />
+        {w.volume_kg > 0 && (
+          <Stat label="Volume" value={`${Math.round(toDisplayWeight(w.volume_kg, unit)).toLocaleString()} ${unit}`} />
+        )}
+        {w.record_count > 0 && <Stat label="Records" value={String(w.record_count)} trophy />}
+      </View>
+
+      {shown.length > 0 && (
+        <View style={[styles.exercises, { borderTopColor: c.separator }]}>
+          {shown.map((e, i) => (
+            <Text key={i} style={[styles.exercise, { color: c.text }]} numberOfLines={1}>
+              <Text style={{ color: c.textSecondary }}>
+                {e.set_count} {e.set_count === 1 ? 'set' : 'sets'}
+              </Text>
+              {'  '}
+              {e.name}
+            </Text>
+          ))}
+          {more > 0 && (
+            <Text style={[styles.more, { color: c.textSecondary }]}>
+              See {more} more {more === 1 ? 'exercise' : 'exercises'}
+            </Text>
+          )}
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
+function Stat({ label, value, trophy }: { label: string; value: string; trophy?: boolean }) {
+  const c = useColors();
+  return (
+    <View style={styles.stat}>
+      <Text style={[styles.statLabel, { color: c.textSecondary }]}>{label}</Text>
+      <View style={styles.statValueRow}>
+        {trophy && <Icon ios="trophy.fill" android="emoji_events" size={18} color={GOLD} />}
+        <Text style={[styles.statValue, { color: c.text }]}>{value}</Text>
+      </View>
+    </View>
+  );
+}
+
+/** The gold of the first-place medal on the exercise screen. */
+const GOLD = '#D9A53A';
 
 const styles = StyleSheet.create({
   content: { padding: spacing.md, paddingBottom: spacing.xl },
@@ -79,12 +119,17 @@ const styles = StyleSheet.create({
     borderRadius: radius.group,
     borderCurve: 'continuous',
     padding: spacing.md,
-    gap: spacing.xs,
+    gap: spacing.md,
     marginBottom: spacing.sm,
   },
-  cardTop: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
-  name: { flex: 1, fontSize: 17, fontWeight: '600' },
-  date: { fontSize: 15 },
-  stats: { fontSize: 15, fontVariant: ['tabular-nums'] },
-  exercises: { fontSize: 15 },
+  name: { fontSize: 20, fontWeight: '700' },
+  date: { fontSize: 15, marginTop: 2 },
+  stats: { flexDirection: 'row', gap: spacing.xl },
+  stat: { gap: 2 },
+  statLabel: { fontSize: 13 },
+  statValueRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  statValue: { fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  exercises: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: spacing.md, gap: spacing.sm },
+  exercise: { fontSize: 16 },
+  more: { fontSize: 15, textAlign: 'center', marginTop: spacing.xs },
 });

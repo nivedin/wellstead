@@ -250,7 +250,26 @@ describe('workouts', () => {
     const [summary] = await listHistory(db);
     assert.equal(summary.set_count, 3);
     assert.equal(summary.volume_kg, 800);
-    assert.equal(summary.exercise_names, 'Bench Press (Barbell)');
+    assert.deepEqual(summary.exercises, [{ name: 'Bench Press (Barbell)', set_count: 3 }]);
+  });
+
+  it('counts records in history against earlier workouts only', async () => {
+    const db = await openTestDb();
+    const ids = [
+      await logWorkout(db, 'bench-press-barbell', [{ weight: 80, reps: 5 }]),
+      await logWorkout(db, 'bench-press-barbell', [{ weight: 85, reps: 5 }]),
+      await logWorkout(db, 'bench-press-barbell', [{ weight: 82.5, reps: 5 }]),
+    ];
+    const history = await listHistory(db);
+    // Newest first: the 82.5 doesn't beat 85; the 85 beats 80; the first has nothing to beat.
+    assert.deepEqual(
+      history.map((w) => w.record_count),
+      [0, 1, 0],
+    );
+    // The finish screen agrees.
+    for (const id of ids) {
+      assert.equal((await getFinishSummary(db, id))!.record_count, history.find((w) => w.id === id)!.record_count);
+    }
   });
 
   it('lists recent exercises, last logged first', async () => {

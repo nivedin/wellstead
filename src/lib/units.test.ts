@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { formatDuration, formatWeight, fromDisplayWeight, toDisplayWeight } from './units';
+import { formatDuration, formatHoursMinutes, formatWeight, fromDisplayWeight, toDisplayWeight } from './units';
 
 describe('units', () => {
   it('round-trips pounds without drift', () => {
@@ -22,5 +22,11 @@ describe('units', () => {
     assert.equal(formatDuration(0), '0:00');
     assert.equal(formatDuration(75), '1:15');
     assert.equal(formatDuration(3725), '1:02:05');
+  });
+
+  it('formats hours and minutes', () => {
+    assert.equal(formatHoursMinutes(1500), '25min');
+    assert.equal(formatHoursMinutes(5100), '1h 25min');
+    assert.equal(formatHoursMinutes(3600), '1h');
   });
 });
