@@ -23,6 +23,7 @@ uniform float3 left;
 uniform float3 right;
 uniform float3 low;
 uniform float3 page;
+uniform float fade;
 
 float glow(float2 uv, float2 center, float2 spread) {
   float2 d = (uv - center) / spread;
@@ -52,7 +53,7 @@ half4 main(float2 xy) {
   float n = hash(xy * 7.0) - 0.5;
   float light = dot(color, float3(0.299, 0.587, 0.114));
   color += n * (0.06 + 0.22 * light);
-  color = mix(color, page, smoothstep(0.68, 1.0, uv.y));
+  color = mix(color, page, fade * smoothstep(0.68, 1.0, uv.y));
   return half4(half3(clamp(color, 0.0, 1.0)), 1.0);
 }
 `)!;
@@ -63,34 +64,44 @@ const rgb = (hex: string) => [
   parseInt(hex.slice(5, 7), 16) / 255,
 ];
 
-const base = rgb('#14050B');
-const left = rgb('#B0244F');
-const right = rgb('#D9506F');
-const low = rgb('#FFC9D3');
+/** The lights and the near-black they sit on, as hex. */
+export type GradientColors = { base: string; left: string; right: string; low: string };
+
+/** The app's own: burgundy light leaks. */
+export const burgundy: GradientColors = { base: '#14050B', left: '#B0244F', right: '#D9506F', low: '#FFC9D3' };
 
 type Props = {
-  /** The page colour the bottom edge fades into, as hex. */
-  fadeTo: string;
+  colors?: GradientColors;
+  /** The page colour the bottom edge fades into, as hex. No fade when left out. */
+  fadeTo?: string;
+  /** The lights stay where they start: for many at once, such as cards in a deck. */
+  still?: boolean;
+  /** Where the lights start, so gradients side by side differ. */
+  seed?: number;
   /** 0 at rest, 1 while pressed: the lights swell. */
   pressed?: SharedValue<number>;
 };
 
 /** Fills its parent. Drifts only while the screen is focused and Reduce Motion is off. */
-export function GrainyGradient({ fadeTo, pressed }: Props) {
-  const page = rgb(fadeTo);
+export function GrainyGradient({ colors = burgundy, fadeTo, still = false, seed = 4, pressed }: Props) {
+  const base = rgb(colors.base);
+  const left = rgb(colors.left);
+  const right = rgb(colors.right);
+  const low = rgb(colors.low);
+  const page = rgb(fadeTo ?? colors.base);
+  const fade = fadeTo ? 1 : 0;
   const reduceMotion = useReducedMotion();
   const focused = useIsFocused();
   const size = useSharedValue({ width: 0, height: 0 });
-  // Start partway in so the lights are apart on first paint.
-  const time = useSharedValue(4);
+  const time = useSharedValue(seed);
 
   const clock = useFrameCallback((frame) => {
     time.set(time.get() + (frame.timeSincePreviousFrame ?? 16) / 1000);
   }, false);
 
   useEffect(() => {
-    clock.setActive(focused && !reduceMotion);
-  }, [clock, focused, reduceMotion]);
+    clock.setActive(focused && !reduceMotion && !still);
+  }, [clock, focused, reduceMotion, still]);
 
   const uniforms = useDerivedValue(() => {
     const { width, height } = size.get();
@@ -103,6 +114,7 @@ export function GrainyGradient({ fadeTo, pressed }: Props) {
       right,
       low,
       page,
+      fade,
     };
   });
 

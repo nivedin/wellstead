@@ -10,6 +10,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 
+import { GrainyGradient, type GradientColors } from '@/components/grainy-gradient';
 import { Icon } from '@/components/icon';
 import { PressScale } from '@/components/press-scale';
 import { spacing, useColors } from '@/constants/theme';
@@ -19,18 +20,18 @@ export type Rect = { x: number; y: number; width: number; height: number };
 
 export const CARD_RADIUS = 24;
 
-const palettes = [
-  ['#A1244C', '#4A0B21'],
-  ['#C24A3A', '#5E1420'],
-  ['#6C2A6E', '#26092B'],
-  ['#B23A66', '#4A0F2C'],
-  ['#5E2236', '#1C0910'],
+// Dimmer low lights than the header's, so the names along the bottom stay readable.
+const palettes: GradientColors[] = [
+  { base: '#14050B', left: '#B0244F', right: '#D9506F', low: '#C77A8C' },
+  { base: '#160607', left: '#C24A3A', right: '#E07A4F', low: '#C98A78' },
+  { base: '#10051A', left: '#7A2E7C', right: '#A64E9A', low: '#B07FB0' },
+  { base: '#170610', left: '#B23A66', right: '#E0709A', low: '#C9879E' },
+  { base: '#0D0407', left: '#6E2840', right: '#9A3F5E', low: '#A07080' },
 ];
 
-/** The gradient a card is painted with. Neighbours in the deck never share one. */
-export function cardBackground(index: number) {
-  const [from, to] = palettes[index % palettes.length];
-  return `radial-gradient(circle at 15% 0%, rgba(255, 255, 255, 0.2), transparent 55%), linear-gradient(160deg, ${from}, ${to})`;
+/** A card's grainy gradient, set by its place in the deck. Neighbours never share colours or layout. */
+export function CardGradient({ index }: { index: number }) {
+  return <GrainyGradient colors={palettes[index % palettes.length]} seed={4 + index * 9} still />;
 }
 
 export function useCardSize() {
@@ -66,7 +67,7 @@ type Props = {
   templates: TemplateSummary[];
   /** The card currently lifted out of the deck, drawn elsewhere. */
   liftedId: string | null;
-  onOpen: (template: TemplateSummary, rect: Rect, background: string) => void;
+  onOpen: (template: TemplateSummary, rect: Rect, index: number) => void;
   onNew: () => void;
 };
 
@@ -104,7 +105,7 @@ export function TemplateDeck({ templates, liftedId, onOpen, onNew }: Props) {
       return;
     }
     cards.current.get(template.id)?.measureInWindow((x, y, w, h) => {
-      onOpen(template, { x: x + (w - width) / 2, y: y + (h - height) / 2, width, height }, cardBackground(index));
+      onOpen(template, { x: x + (w - width) / 2, y: y + (h - height) / 2, width, height }, index);
     });
   };
 
@@ -136,7 +137,8 @@ export function TemplateDeck({ templates, liftedId, onOpen, onNew }: Props) {
               else cards.current.delete(t.id);
             }}
             collapsable={false}
-            style={[styles.card, { width, height, experimental_backgroundImage: cardBackground(i) }]}>
+            style={[styles.card, { width, height }]}>
+            <CardGradient index={i} />
             <CardFront template={t} />
           </View>
         </DeckCard>

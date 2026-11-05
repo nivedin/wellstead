@@ -27,7 +27,7 @@ export default function WorkoutTab() {
   const [confirm, confirmSheet] = useConfirm();
   const { scrolledPast, onLayout, onScroll } = useScrolledPast();
   const [folderId, setFolderId] = useState<string | null>(null);
-  const [card, setCard] = useState<{ template: TemplateSummary; origin: Rect; background: string } | null>(null);
+  const [card, setCard] = useState<{ template: TemplateSummary; origin: Rect; index: number } | null>(null);
   const [cardOpen, setCardOpen] = useState(false);
   // Runs once the card has gone, so navigation never overlaps it.
   const afterCard = useRef<(() => void) | undefined>(undefined);
@@ -128,8 +128,8 @@ export default function WorkoutTab() {
               key={folder?.id ?? 'all'}
               templates={shown}
               liftedId={card?.template.id ?? null}
-              onOpen={(template, origin, background) => {
-                setCard({ template, origin, background });
+              onOpen={(template, origin, index) => {
+                setCard({ template, origin, index });
                 setCardOpen(true);
               }}
               onNew={newTemplate}
@@ -140,7 +140,7 @@ export default function WorkoutTab() {
         <TemplateCard
           template={card?.template ?? null}
           origin={card?.origin ?? null}
-          background={card?.background ?? ''}
+          index={card?.index ?? 0}
           open={cardOpen}
           onClose={() => closeCard()}
           onClosed={() => {

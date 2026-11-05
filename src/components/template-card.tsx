@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { PressScale } from '@/components/press-scale';
-import { CARD_RADIUS, CardFront, type Rect } from '@/components/template-deck';
+import { CARD_RADIUS, CardFront, CardGradient, type Rect } from '@/components/template-deck';
 import { spacing } from '@/constants/theme';
 import { getSettings } from '@/db/settings';
 import { getTemplatePreview, type TemplateSummary } from '@/db/templates';
@@ -24,8 +24,8 @@ type Props = {
   template: TemplateSummary | null;
   /** Where the card sat in the deck; it flies out from and back to here. */
   origin: Rect | null;
-  /** The card's gradient, as it was in the deck. */
-  background: string;
+  /** Its place in the deck, which sets its gradient. */
+  index: number;
   open: boolean;
   /** Called when the user dismisses the card; set `open` to false in response. */
   onClose: () => void;
@@ -47,7 +47,7 @@ const flipOut = { duration: 340, easing: Easing.inOut(Easing.cubic) };
 export function TemplateCard({
   template,
   origin,
-  background,
+  index,
   open,
   onClose,
   onClosed,
@@ -153,13 +153,15 @@ export function TemplateCard({
       </Animated.View>
 
       <Animated.View style={[styles.frame, frame]} pointerEvents="box-none">
-        <Animated.View pointerEvents="none" style={[styles.face, { experimental_backgroundImage: background }, front]}>
+        <Animated.View pointerEvents="none" style={[styles.face, front]}>
+          <CardGradient index={index} />
           <View style={{ width: from.width, height: from.height }}>
             <CardFront template={template} />
           </View>
         </Animated.View>
 
-        <Animated.View style={[styles.face, { experimental_backgroundImage: background }, back]}>
+        <Animated.View style={[styles.face, back]}>
+          <CardGradient index={index} />
           <Text style={styles.title} numberOfLines={2}>
             {template.name}
           </Text>
