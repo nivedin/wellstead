@@ -31,6 +31,7 @@ import {
   addSet,
   adjustRest,
   completeSet,
+  copyWorkout,
   createSuperset,
   deleteWorkout,
   finishWorkout,
@@ -300,6 +301,27 @@ describe('workouts', () => {
     assert.equal(b?.set_count, 2);
     assert.equal(b?.volume_kg, 425);
     assert.equal(b?.record_count, 1);
+  });
+
+  it('copies a past workout as a new one in progress, sets unchecked', async () => {
+    const db = await openTestDb();
+    const pastId = await logWorkout(db, 'squat-barbell', [
+      { weight: 60, reps: 5, tag: 'warmup' },
+      { weight: 100, reps: 5 },
+    ]);
+    const id = (await copyWorkout(db, pastId))!;
+    assert.equal((await getActiveWorkout(db))?.id, id);
+    const [past, copy] = [(await getWorkoutDetail(db, pastId))!, (await getWorkoutDetail(db, id))!];
+    assert.equal(copy.name, past.name);
+    assert.equal(copy.ended_at, null);
+    assert.deepEqual(
+      copy.exercises[0].sets.map((s) => [s.tag, s.weight_kg, s.reps, s.completed_at]),
+      [
+        ['warmup', 60, 5, null],
+        ['normal', 100, 5, null],
+      ],
+    );
+    await assert.rejects(copyWorkout(db, pastId));
   });
 
   it('deleted workouts leave history and previous values', async () => {

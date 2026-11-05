@@ -4,11 +4,12 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { GradientHeader, StatusBarCover, useScrolledPast } from '@/components/gradient-header';
 import { Icon } from '@/components/icon';
+import { WorkoutMenu } from '@/components/workout-menu';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { getSettings } from '@/db/settings';
 import type { Unit } from '@/db/types';
 import { useQuery } from '@/db/use-query';
-import { listHistory, type WorkoutSummary } from '@/db/workouts';
+import { getActiveWorkout, listHistory, type WorkoutSummary } from '@/db/workouts';
 import { formatHoursMinutes, toDisplayWeight } from '@/lib/units';
 
 type Item = { type: 'month'; title: string } | { type: 'workout'; workout: WorkoutSummary };
@@ -17,6 +18,7 @@ export default function HistoryScreen() {
   const c = useColors();
   const history = useQuery(listHistory, []);
   const settings = useQuery(getSettings, []);
+  const active = useQuery(getActiveWorkout, []);
   const { scrolledPast, onLayout, onScroll } = useScrolledPast();
 
   const items: Item[] = [];
@@ -42,7 +44,9 @@ export default function HistoryScreen() {
           if (item.type === 'month') {
             return <Text style={[styles.month, { color: c.text }]}>{item.title}</Text>;
           }
-          return settings ? <WorkoutCard workout={item.workout} unit={settings.unit} /> : null;
+          return settings ? (
+            <WorkoutCard workout={item.workout} unit={settings.unit} canCopy={active === null} />
+          ) : null;
         }}
       />
       <StatusBarCover scrolledPast={scrolledPast} />
@@ -50,7 +54,7 @@ export default function HistoryScreen() {
   );
 }
 
-function WorkoutCard({ workout: w, unit }: { workout: WorkoutSummary; unit: Unit }) {
+function WorkoutCard({ workout: w, unit, canCopy }: { workout: WorkoutSummary; unit: Unit; canCopy: boolean }) {
   const c = useColors();
   const date = new Date(w.started_at).toLocaleDateString(undefined, {
     weekday: 'short',
@@ -64,11 +68,18 @@ function WorkoutCard({ workout: w, unit }: { workout: WorkoutSummary; unit: Unit
     <Pressable
       onPress={() => router.push({ pathname: '/history/[id]', params: { id: w.id } })}
       style={({ pressed }) => [styles.card, { backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 }]}>
-      <View>
-        <Text style={[styles.name, { color: c.text }]} numberOfLines={1}>
-          {w.name}
-        </Text>
-        <Text style={[styles.date, { color: c.textSecondary }]}>{date}</Text>
+      <View style={styles.heading}>
+        <View style={styles.title}>
+          <Text style={[styles.name, { color: c.text }]} numberOfLines={1}>
+            {w.name}
+          </Text>
+          <Text style={[styles.date, { color: c.textSecondary }]}>{date}</Text>
+        </View>
+        <WorkoutMenu workoutId={w.id} canCopy={canCopy}>
+          <View style={styles.more} accessibilityLabel="Options">
+            <Icon ios="ellipsis" android="more_horiz" color={c.textSecondary} />
+          </View>
+        </WorkoutMenu>
       </View>
 
       <View style={styles.stats}>
@@ -91,7 +102,7 @@ function WorkoutCard({ workout: w, unit }: { workout: WorkoutSummary; unit: Unit
             </Text>
           ))}
           {more > 0 && (
-            <Text style={[styles.more, { color: c.textSecondary }]}>
+            <Text style={[styles.seeMore, { color: c.textSecondary }]}>
               See {more} more {more === 1 ? 'exercise' : 'exercises'}
             </Text>
           )}
@@ -134,6 +145,10 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     marginBottom: spacing.sm,
   },
+  heading: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
+  title: { flex: 1 },
+  // A bigger target than the icon, pulled back so the icon lines up with the card's edge.
+  more: { padding: spacing.sm, margin: -spacing.sm },
   name: { fontSize: 20, fontWeight: '700' },
   date: { fontSize: 15, marginTop: 2 },
   stats: { flexDirection: 'row', gap: spacing.xl },
@@ -143,5 +158,5 @@ const styles = StyleSheet.create({
   statValue: { fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums'] },
   exercises: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: spacing.md, gap: spacing.sm },
   exercise: { fontSize: 16 },
-  more: { fontSize: 15, textAlign: 'center', marginTop: spacing.xs },
+  seeMore: { fontSize: 15, textAlign: 'center', marginTop: spacing.xs },
 });

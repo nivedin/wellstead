@@ -1,25 +1,21 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { useConfirm } from '@/components/confirm';
 import { Icon } from '@/components/icon';
-import { Menu } from '@/components/menu';
+import { WorkoutMenu } from '@/components/workout-menu';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { getSettings } from '@/db/settings';
-import { saveWorkoutAsTemplate } from '@/db/templates';
 import { useQuery } from '@/db/use-query';
-import { deleteWorkout, getWorkoutDetail } from '@/db/workouts';
+import { getActiveWorkout, getWorkoutDetail } from '@/db/workouts';
 import { formatSet, setLabels, supersetLabels } from '@/lib/set-format';
 import { formatDuration } from '@/lib/units';
 
 export default function WorkoutDetailScreen() {
-  const db = useSQLiteContext();
   const c = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
   const workout = useQuery((db) => getWorkoutDetail(db, id), [id]);
   const settings = useQuery(getSettings, []);
-  const [confirm, confirmSheet] = useConfirm();
+  const active = useQuery(getActiveWorkout, []);
 
   if (!workout || !settings) return null;
 
@@ -34,36 +30,11 @@ export default function WorkoutDetailScreen() {
           title: workout.name,
           headerLargeTitleEnabled: false,
           headerRight: () => (
-            <Menu
-              actions={[
-                {
-                  title: 'Edit Workout',
-                  icon: { ios: 'pencil', android: 'edit' },
-                  onPress: () => router.push({ pathname: '/workout', params: { id: workout.id } }),
-                },
-                {
-                  title: 'Save as Template',
-                  icon: { ios: 'doc.badge.plus', android: 'note_add' },
-                  onPress: async () => {
-                    const templateId = await saveWorkoutAsTemplate(db, workout.id);
-                    if (templateId) router.push({ pathname: '/template/[id]', params: { id: templateId } });
-                  },
-                },
-                {
-                  title: 'Delete Workout',
-                  icon: { ios: 'trash', android: 'delete' },
-                  destructive: true,
-                  onPress: async () => {
-                    if (!(await confirm({ title: 'Delete workout?', action: 'Delete Workout' }))) return;
-                    await deleteWorkout(db, workout.id);
-                    router.back();
-                  },
-                },
-              ]}>
+            <WorkoutMenu workoutId={workout.id} canCopy={active === null} onDeleted={() => router.back()}>
               <View style={styles.headerButton}>
                 <Icon ios="ellipsis.circle" android="more_vert" color={c.accent} />
               </View>
-            </Menu>
+            </WorkoutMenu>
           ),
         }}
       />
@@ -109,7 +80,6 @@ export default function WorkoutDetailScreen() {
           </View>
         );
       })}
-      {confirmSheet}
     </ScrollView>
   );
 }

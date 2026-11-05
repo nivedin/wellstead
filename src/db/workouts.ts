@@ -45,59 +45,95 @@ function defaultName(date: Date): string {
   return 'Night Workout';
 }
 
+/** What a new workout starts with: exercises in order, each with its sets. */
+type Plan = {
+  template_id: string | null;
+  name: string;
+  notes: string;
+  exercises: {
+    exercise_id: string;
+    superset_id: string | null;
+    rest_seconds: number | null;
+    notes: string;
+    sets: (SetValues & { tag: SetTag })[];
+  }[];
+};
+
+/** Starts an empty workout, or one filled from a template. */
 export async function startWorkout(db: Db, templateId: string | null = null): Promise<string> {
+  const template = templateId
+    ? await db.getFirstAsync<{ name: string; notes: string }>(
+        'SELECT name, notes FROM template WHERE id = ?',
+        templateId,
+      )
+    : null;
+  if (!template || !templateId) {
+    return insertWorkout(db, { template_id: null, name: defaultName(new Date()), notes: '', exercises: [] });
+  }
+  const exercises = await db.getAllAsync<TemplateExercise>(
+    `SELECT * FROM template_exercise WHERE template_id = ? AND ${live} ORDER BY position`,
+    templateId,
+  );
+  return insertWorkout(db, {
+    template_id: templateId,
+    name: template.name,
+    notes: template.notes,
+    exercises: await Promise.all(
+      exercises.map(async (te) => ({
+        ...te,
+        sets: await db.getAllAsync<TemplateSet>(
+          `SELECT * FROM template_set WHERE template_exercise_id = ? AND ${live} ORDER BY position`,
+          te.id,
+        ),
+      })),
+    ),
+  });
+}
+
+/** Starts a new workout with a past one's exercises and sets, none of them checked. */
+export async function copyWorkout(db: Db, workoutId: string): Promise<string | null> {
+  const workout = await getWorkoutDetail(db, workoutId);
+  if (!workout) return null;
+  return insertWorkout(db, workout);
+}
+
+async function insertWorkout(db: Db, plan: Plan): Promise<string> {
   if (await getActiveWorkout(db)) throw new Error('A workout is already in progress');
 
   const id = newId();
   const now = Date.now();
   await db.withTransactionAsync(async () => {
-    const template = templateId
-      ? await db.getFirstAsync<{ name: string; notes: string }>(
-          'SELECT name, notes FROM template WHERE id = ?',
-          templateId,
-        )
-      : null;
     await db.runAsync(
       `INSERT INTO workout (id, template_id, name, notes, started_at, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
       id,
-      template ? templateId : null,
-      template?.name ?? defaultName(new Date(now)),
-      template?.notes ?? '',
+      plan.template_id,
+      plan.name,
+      plan.notes,
       now,
       now,
       now,
     );
-    if (!template || !templateId) return;
-
-    const exercises = await db.getAllAsync<TemplateExercise>(
-      `SELECT * FROM template_exercise WHERE template_id = ? AND ${live} ORDER BY position`,
-      templateId,
-    );
+    // Supersets get fresh ids, so the new workout's groups are its own.
     const supersets = new Map<string, string>();
-    for (const te of exercises) {
+    for (const [position, e] of plan.exercises.entries()) {
       const weId = newId();
-      if (te.superset_id && !supersets.has(te.superset_id)) supersets.set(te.superset_id, newId());
-      const supersetId = te.superset_id ? supersets.get(te.superset_id)! : null;
+      if (e.superset_id && !supersets.has(e.superset_id)) supersets.set(e.superset_id, newId());
       await db.runAsync(
         `INSERT INTO workout_exercise (id, workout_id, exercise_id, position, superset_id, rest_seconds, notes, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         weId,
         id,
-        te.exercise_id,
-        te.position,
-        supersetId,
-        te.rest_seconds,
-        te.notes,
+        e.exercise_id,
+        position,
+        e.superset_id ? supersets.get(e.superset_id)! : null,
+        e.rest_seconds,
+        e.notes,
         now,
         now,
       );
-      const sets = await db.getAllAsync<TemplateSet>(
-        `SELECT * FROM template_set WHERE template_exercise_id = ? AND ${live} ORDER BY position`,
-        te.id,
-      );
-      for (const s of sets) {
-        await insertSet(db, weId, s.position, s.tag, s, now);
+      for (const [setPosition, set] of e.sets.entries()) {
+        await insertSet(db, weId, setPosition, set.tag, set, now);
       }
     }
   });
