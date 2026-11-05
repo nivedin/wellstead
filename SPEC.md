@@ -248,6 +248,8 @@ On by default; the notification permission is asked the first time you log water
 - Read only, from Health Connect on Android (a Galaxy Watch reaches it through Samsung Health's Health Connect sync) and Apple Health on iOS (Apple Watch). The app counts no steps itself and stores none.
 - Read when the Today tab opens, when the app returns to the foreground, and on pull to refresh. No background sync.
 - Goal: 10,000 by default, set in Settings.
+- Each day's total comes from Health Connect's aggregate, which merges counts reported by more than one source (a phone and a watch). Only read access to steps is requested.
+- Until permission is granted the card shows **Connect Health Connect**. Once Android stops showing the request (after two refusals), the button opens Health Connect's settings instead.
 
 ### Build order
 

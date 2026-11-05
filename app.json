@@ -18,7 +18,10 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.nivedin.dailygoals"
+      "package": "com.nivedin.dailygoals",
+      "permissions": [
+        "android.permission.health.READ_STEPS"
+      ]
     },
     "plugins": [
       "expo-router",
@@ -31,7 +34,17 @@
         }
       ],
       "expo-sqlite",
-      "expo-sharing"
+      "expo-sharing",
+      "react-native-health-connect",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26
+          }
+        }
+      ],
+      "./plugins/gradle-heap"
     ],
     "experiments": {
       "typedRoutes": true,

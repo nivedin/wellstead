@@ -2,9 +2,10 @@ import * as Haptics from 'expo-haptics';
 import { router, Stack } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSharedValue } from 'react-native-reanimated';
 
+import { Button } from '@/components/button';
 import { DayBars } from '@/components/day-bars';
 import { GradientHeader, StatusBarCover, useScrolledPast } from '@/components/gradient-header';
 import { Icon } from '@/components/icon';
@@ -22,9 +23,11 @@ import { deleteWater, listWater, logWater, waterByDay } from '@/db/water';
 import { countWorkouts, getActiveWorkout, startWorkout } from '@/db/workouts';
 import { startOfDay } from '@/lib/days';
 import { nextTemplate } from '@/lib/next-template';
+import { stepsSource } from '@/lib/steps';
 import { fromDisplayWater, glassMl, toDisplayWater, waterUnit } from '@/lib/units';
 import { scheduleWaterReminders } from '@/lib/water-reminders';
 import { useNow } from '@/lib/use-now';
+import { useSteps } from '@/lib/use-steps';
 
 /** The amounts a long-press on + Glass offers, in the display unit. */
 const amounts = { ml: [100, 200, 250, 330, 500, 750, 1000], 'fl oz': [4, 6, 8, 12, 16, 20, 24, 32] };
@@ -51,6 +54,7 @@ export default function TodayTab() {
   const active = useQuery(getActiveWorkout, []);
   const templates = useQuery(listTemplates, []);
   const lastDone = useQuery(lastDoneByTemplate, []);
+  const steps = useSteps(today);
   const { scrolledPast, onLayout, onScroll } = useScrolledPast();
   const pressed = useSharedValue(0);
   const [amountsOpen, setAmountsOpen] = useState(false);
@@ -82,7 +86,18 @@ export default function TodayTab() {
 
   return (
     <>
-      <ScrollView contentContainerStyle={styles.content} scrollEventThrottle={16} onScroll={onScroll}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        scrollEventThrottle={16}
+        onScroll={onScroll}
+        refreshControl={
+          <RefreshControl
+            refreshing={steps.refreshing}
+            onRefresh={steps.refresh}
+            tintColor={c.accent}
+            colors={[c.accentFill]}
+          />
+        }>
         <Stack.Screen options={{ headerShown: false }} />
         <GradientHeader title={greeting(new Date(now).getHours())} pressed={pressed} onLayout={onLayout}>
           <Text style={styles.date}>
@@ -163,6 +178,33 @@ export default function TodayTab() {
               </View>
             )}
           </View>
+
+          {steps.access && (
+            <View style={[styles.card, { backgroundColor: c.surface }]}>
+              <Text style={[styles.cardTitle, { color: c.text }]}>Steps</Text>
+              {steps.access === 'connected' ? (
+                steps.days && (
+                  <View style={styles.progress}>
+                    <Ring
+                      progress={steps.days[steps.days.length - 1].value / settings.step_goal}
+                      size={116}
+                      color={c.accent}
+                      track={c.accentTint}>
+                      <Text style={[styles.ringValue, { color: c.text }]}>
+                        {steps.days[steps.days.length - 1].value.toLocaleString()}
+                      </Text>
+                      <Text style={[styles.ringGoal, { color: c.textSecondary }]}>
+                        / {settings.step_goal.toLocaleString()}
+                      </Text>
+                    </Ring>
+                    <DayBars days={steps.days} goal={settings.step_goal} />
+                  </View>
+                )
+              ) : (
+                <Button title={`Connect ${stepsSource}`} variant="tinted" onPress={steps.connect} />
+              )}
+            </View>
+          )}
         </View>
       </ScrollView>
       <StatusBarCover scrolledPast={scrolledPast} />
