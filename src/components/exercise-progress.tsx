@@ -150,7 +150,7 @@ export function ExerciseProgress({ kind, history, unit }: Props) {
           bounds={bounds}
           formatAxis={(v) => formatAxis(v, metric, unit)}
           onSelect={setScrubbed}
-          onOpen={(p) => router.push({ pathname: '/history/[id]', params: { id: p.workout_id } })}
+          onOpen={(p) => router.push({ pathname: '/train/history/[id]', params: { id: p.workout_id } })}
         />
         {current.length === 0 && (
           <Text style={[styles.empty, { color: c.textSecondary }]} pointerEvents="none">
@@ -259,7 +259,7 @@ function RecordRow({
         <Animated.View entering={FadeIn.duration(180)}>
           <Pressable
             accessibilityRole="button"
-            onPress={() => router.push({ pathname: '/history/[id]', params: { id: record.workout_id } })}
+            onPress={() => router.push({ pathname: '/train/history/[id]', params: { id: record.workout_id } })}
             style={[styles.recordWorkout, { borderTopColor: c.separator }]}>
             <Text style={[styles.recordWorkoutName, { color: c.accent }]} numberOfLines={1}>
               {record.workout_name}

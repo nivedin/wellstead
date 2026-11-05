@@ -106,7 +106,7 @@ export default function ExerciseDetail() {
               <View key={session.workout_id} style={[styles.card, { backgroundColor: c.surface }]}>
                 <Text
                   style={[styles.session, { color: c.text }]}
-                  onPress={() => router.push({ pathname: '/history/[id]', params: { id: session.workout_id } })}>
+                  onPress={() => router.push({ pathname: '/train/history/[id]', params: { id: session.workout_id } })}>
                   {session.workout_name}
                   <Text style={{ color: c.textSecondary }}>
                     {'  '}

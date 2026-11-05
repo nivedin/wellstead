@@ -69,14 +69,14 @@ setting            key, value          (unit, default_rest_seconds,
 
 ## Screens
 
-Tabs: **Today · Workout · History**. Tabs keep their own stacks and never animate between each other.
+Tabs: **Today · Workout**. History is a section of the Workout tab. Tabs keep their own stacks and never animate between each other.
 
 | Route | Presentation | Content |
 |---|---|---|
 | `(tabs)/(today)/index` | tab root, `/` | Phase 2: the day's water, steps and workout (see Phase 2) |
-| `(tabs)/train/index` | tab root | The Workout tab: start empty workout; templates grouped by folder; settings in header |
-| `(tabs)/history/index` | tab root | The title on a short band of the Workout tab's grainy gradient, then finished workouts grouped by month. Each card: name, date; Time, Volume and Records; the first three exercises with their set counts, then how many more. A ⋯ on each card opens the workout menu |
-| `(tabs)/history/[id]` | push | Workout detail: date and start time, name, notes; Time, Volume, Sets and Records; Muscle Split (each main muscle's share of the working sets, three shown, then Show N more); each exercise as a table of sets with units, warm-ups in gold, a trophy on the set that set a record. Its ⋯ and each History card's open the workout menu: Share Workout (as text), Save as Template, Copy Workout (starts it again with the same sets, unchecked; hidden while a workout is in progress), Edit Workout, Delete Workout |
+| `(tabs)/train/index` | tab root | The Workout tab, one scrolling list: start empty workout; templates grouped by folder; settings in header; then History |
+| History (in `(tabs)/train/index`) | section | Below the templates: finished workouts grouped by month, newest first. Each card: name, date; Time, Volume and Records; the first three exercises with their set counts, then how many more. A ⋯ on each card opens the workout menu |
+| `(tabs)/train/history/[id]` | push | Workout detail: date and start time, name, notes; Time, Volume, Sets and Records; Muscle Split (each main muscle's share of the working sets, three shown, then Show N more); each exercise as a table of sets with units, warm-ups in gold, a trophy on the set that set a record. Its ⋯ and each History card's open the workout menu: Share Workout (as text), Save as Template, Copy Workout (starts it again with the same sets, unchecked; hidden while a workout is in progress), Edit Workout, Delete Workout |
 | `exercise/[id]` | push | Progress and History; opened from an exercise's menu in a workout, or its name in a finished one |
 | `workout` | modal, swipe down to minimize | Active workout |
 | `workout-finish` | replace (one-way) | Summary → lands on history detail |
@@ -200,7 +200,7 @@ Under the picker:
 - Weights In (kg/lb), only for Strong files that don't name a unit; defaults to the app setting
 - Each exercise name that doesn't match one here: create it (default), or map it to a suggested exercise
 
-Imported workouts go to History. Templates aren't imported.
+Imported workouts go to History; View History after an import scrolls the Workout tab to it. Templates aren't imported.
 
 **Export** (Settings → Export CSV) writes every finished workout in Hevy's layout, weights in kg, and opens the share sheet.
 

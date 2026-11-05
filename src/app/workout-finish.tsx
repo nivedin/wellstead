@@ -34,7 +34,7 @@ const ring = Skia.PathBuilder.Make()
 
 /** Lands on the workout in History, with the list underneath to go back to. */
 function leave(id: string) {
-  router.replace({ pathname: '/history/[id]', params: { id } }, { withAnchor: true });
+  router.replace({ pathname: '/train/history/[id]', params: { id } }, { withAnchor: true });
 }
 
 /** Shown once after Finish. Done, or Android back, lands on the workout in History. */

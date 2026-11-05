@@ -1,61 +1,16 @@
-import { FlashList } from '@shopify/flash-list';
-import { router, Stack } from 'expo-router';
+import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { GradientHeader, StatusBarCover, useScrolledPast } from '@/components/gradient-header';
 import { Icon } from '@/components/icon';
 import { Stat } from '@/components/stat';
 import { WorkoutMenu } from '@/components/workout-menu';
 import { radius, spacing, useColors } from '@/constants/theme';
-import { getSettings } from '@/db/settings';
 import type { Unit } from '@/db/types';
-import { useQuery } from '@/db/use-query';
-import { getActiveWorkout, listHistory, type WorkoutSummary } from '@/db/workouts';
+import type { WorkoutSummary } from '@/db/workouts';
 import { formatHoursMinutes, toDisplayWeight } from '@/lib/units';
 
-type Item = { type: 'month'; title: string } | { type: 'workout'; workout: WorkoutSummary };
-
-export default function HistoryScreen() {
-  const c = useColors();
-  const history = useQuery(listHistory, []);
-  const settings = useQuery(getSettings, []);
-  const active = useQuery(getActiveWorkout, []);
-  const { scrolledPast, onLayout, onScroll } = useScrolledPast();
-
-  const items: Item[] = [];
-  let month = '';
-  for (const workout of history ?? []) {
-    const title = new Date(workout.started_at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
-    if (title !== month) items.push({ type: 'month', title: (month = title) });
-    items.push({ type: 'workout', workout });
-  }
-
-  return (
-    <>
-      <Stack.Screen options={{ title: 'History', headerShown: false }} />
-      <FlashList
-        ListHeaderComponent={<GradientHeader title="History" onLayout={onLayout} />}
-        scrollEventThrottle={16}
-        onScroll={onScroll}
-        contentContainerStyle={styles.content}
-        data={items}
-        getItemType={(item) => item.type}
-        keyExtractor={(item) => (item.type === 'month' ? item.title : item.workout.id)}
-        renderItem={({ item }) => {
-          if (item.type === 'month') {
-            return <Text style={[styles.month, { color: c.text }]}>{item.title}</Text>;
-          }
-          return settings ? (
-            <WorkoutCard workout={item.workout} unit={settings.unit} canCopy={active === null} />
-          ) : null;
-        }}
-      />
-      <StatusBarCover scrolledPast={scrolledPast} />
-    </>
-  );
-}
-
-function WorkoutCard({ workout: w, unit, canCopy }: { workout: WorkoutSummary; unit: Unit; canCopy: boolean }) {
+/** A finished workout in the History list: name, date, its numbers and first exercises, and its menu. */
+export function HistoryCard({ workout: w, unit, canCopy }: { workout: WorkoutSummary; unit: Unit; canCopy: boolean }) {
   const c = useColors();
   const date = new Date(w.started_at).toLocaleDateString(undefined, {
     weekday: 'short',
@@ -67,7 +22,7 @@ function WorkoutCard({ workout: w, unit, canCopy }: { workout: WorkoutSummary; u
 
   return (
     <Pressable
-      onPress={() => router.push({ pathname: '/history/[id]', params: { id: w.id } })}
+      onPress={() => router.push({ pathname: '/train/history/[id]', params: { id: w.id } })}
       style={({ pressed }) => [styles.card, { backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 }]}>
       <View style={styles.heading}>
         <View style={styles.title}>
@@ -114,14 +69,6 @@ function WorkoutCard({ workout: w, unit, canCopy }: { workout: WorkoutSummary; u
 }
 
 const styles = StyleSheet.create({
-  content: { paddingBottom: spacing.xl },
-  month: {
-    fontSize: 20,
-    fontWeight: '700',
-    marginTop: spacing.md,
-    marginBottom: spacing.sm,
-    marginHorizontal: spacing.md,
-  },
   card: {
     marginHorizontal: spacing.md,
     borderRadius: radius.group,

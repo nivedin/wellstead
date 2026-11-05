@@ -163,7 +163,7 @@ export default function SettingsScreen() {
             destructive: false,
             cancel: 'Done',
           });
-          if (go) router.navigate('/history');
+          if (go) router.navigate({ pathname: '/train', params: { show: 'history' } });
         }}
       />
       {confirmSheet}
