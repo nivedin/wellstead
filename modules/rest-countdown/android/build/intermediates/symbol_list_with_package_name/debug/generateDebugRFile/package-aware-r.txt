@@ -1,2 +1,0 @@
-expo.modules.restcountdown
-drawable rest_countdown_icon

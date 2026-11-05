@@ -1,9 +1,0 @@
-expo.modules.restcountdown.rest-countdown-pngs-0 /Users/nivedin/Developer/Coding/Hobby/projects/dailygoals/modules/rest-countdown/android/build/generated/res/pngs/debug
-expo.modules.restcountdown.rest-countdown-updated_navigation_xml-1 /Users/nivedin/Developer/Coding/Hobby/projects/dailygoals/modules/rest-countdown/android/build/generated/updated_navigation_xml/debug
-expo.modules.restcountdown.rest-countdown-mergeDebugResources-2 /Users/nivedin/Developer/Coding/Hobby/projects/dailygoals/modules/rest-countdown/android/build/intermediates/incremental/debug/mergeDebugResources/merged.dir
-expo.modules.restcountdown.rest-countdown-mergeDebugResources-3 /Users/nivedin/Developer/Coding/Hobby/projects/dailygoals/modules/rest-countdown/android/build/intermediates/incremental/debug/mergeDebugResources/stripped.dir
-expo.modules.restcountdown.rest-countdown-debug-4 /Users/nivedin/Developer/Coding/Hobby/projects/dailygoals/modules/rest-countdown/android/build/intermediates/merged_res/debug/mergeDebugResources
-expo.modules.restcountdown.rest-countdown-debug-5 /Users/nivedin/Developer/Coding/Hobby/projects/dailygoals/modules/rest-countdown/android/build/intermediates/packaged_res/debug/packageDebugResources
-expo.modules.restcountdown.rest-countdown-debug-6 /Users/nivedin/Developer/Coding/Hobby/projects/dailygoals/modules/rest-countdown/android/src/debug/res
-expo.modules.restcountdown.rest-countdown-main-7 /Users/nivedin/Developer/Coding/Hobby/projects/dailygoals/modules/rest-countdown/android/src/main/res
-gradleHome-0 /Users/nivedin/.gradle
