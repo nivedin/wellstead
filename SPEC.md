@@ -131,7 +131,7 @@ Decided before phase 1b, to make 1a's UI best in class. Phase 1b waits until thi
 - **Reorder:** long-press an exercise's name row. You feel a haptic, every card collapses to its name, you drag, and on release the cards expand again. This replaces Move Up/Down.
 - **Exercise picker:** a Recent section at the top (exercises you've logged, newest first, ~8), plus Muscle and Equipment filters under search.
 - **Workout tab:**
-  - **Hero:** Start Empty Workout is a burgundy pill lit from below by two soft, drifting lights (a Skia shader). During a workout it becomes the resume card, showing the name and a large clock, with a streak of light circling its border. Both drift only while the tab is focused, and stay still under Reduce Motion.
+  - **Hero:** Start Empty Workout is a large card of burgundy light leaks on near-black, finished with film grain (a Skia shader); the lights drift and swell under the finger. During a workout the same card becomes the resume card, showing the name and a large clock, with a streak of light circling its border. Both drift only while the tab is focused, and stay still under Reduce Motion.
   - **Templates:** a horizontal deck of gradient cards. Neighbours tilt away in 3D, and a sheen slides across a card's face as it moves. Folder chips (All, then each folder) filter the deck. Tapping the selected folder chip opens its menu. With no templates, a dashed New Template card stands in the deck.
   - **Template card:** tapping a side card brings it to the centre. Tapping the centre card lifts it out and flips it over. The back lists its exercises and sets, with a white Start and an Edit. Tapping outside or Android back flips it home; Start and Edit fade it away. The card has no Start button on its face.
   - **Stack:** Skia for moving light and Reanimated for motion. Static gradients and shadows use React Native's own `backgroundImage` and `boxShadow`.
@@ -207,7 +207,7 @@ Each step ends with tests, typecheck and lint passing, its flows checked on the 
 
 1. Switch to the Android development build (`npx expo run:android`), replacing Expo Go.
 2. The sheet and confirmations, replacing `@expo/ui` menus and `Alert`.
-3. The Workout tab: halo hero, template deck and flip card.
+3. The Workout tab: grainy gradient hero, template deck and flip card.
 4. Progress and import: the exercise screen's chart and records, live PR, Hevy/Strong import, CSV export. The Exercises tab goes; exercises open from workouts. Long-press reorder of exercises, in the workout and the template editor.
 5. The custom keypad.
 6. Swipe to delete sets.

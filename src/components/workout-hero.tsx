@@ -11,7 +11,7 @@ import Animated, {
   useSharedValue,
 } from 'react-native-reanimated';
 
-import { Halo } from '@/components/halo';
+import { GrainyGradient } from '@/components/grainy-gradient';
 import { PressScale } from '@/components/press-scale';
 import { spacing } from '@/constants/theme';
 import { formatDuration } from '@/lib/units';
@@ -23,7 +23,7 @@ type Props = {
   onPress: () => void;
 };
 
-const RESUME_RADIUS = 24;
+const RADIUS = 24;
 
 /** Start Empty Workout, or the workout in progress with its clock. */
 export function WorkoutHero({ active, now, onPress }: Props) {
@@ -32,8 +32,8 @@ export function WorkoutHero({ active, now, onPress }: Props) {
   if (!active) {
     return (
       <Animated.View key="start" entering={FadeIn.duration(250)} exiting={FadeOut.duration(150)}>
-        <PressScale onPress={onPress} pressed={pressed} style={styles.start}>
-          <Halo pressed={pressed} />
+        <PressScale onPress={onPress} pressed={pressed} scale={0.98} style={styles.hero}>
+          <GrainyGradient pressed={pressed} />
           <Text style={styles.startTitle}>Start Empty Workout</Text>
         </PressScale>
       </Animated.View>
@@ -47,8 +47,8 @@ export function WorkoutHero({ active, now, onPress }: Props) {
         pressed={pressed}
         scale={0.98}
         accessibilityLabel={`Resume ${active.name}`}
-        style={styles.resume}>
-        <Halo pressed={pressed} />
+        style={styles.hero}>
+        <GrainyGradient pressed={pressed} />
         <Beam />
         <Text style={styles.resumeName} numberOfLines={1}>
           {active.name}
@@ -85,14 +85,7 @@ function Beam() {
   return (
     <Canvas style={StyleSheet.absoluteFill} onSize={size} pointerEvents="none">
       <Group>
-        <RoundedRect
-          x={0.75}
-          y={0.75}
-          width={width}
-          height={height}
-          r={RESUME_RADIUS - 0.75}
-          style="stroke"
-          strokeWidth={1.5}>
+        <RoundedRect x={0.75} y={0.75} width={width} height={height} r={RADIUS - 0.75} style="stroke" strokeWidth={1.5}>
           <SweepGradient
             c={center}
             origin={origin}
@@ -107,25 +100,18 @@ function Beam() {
 }
 
 const styles = StyleSheet.create({
-  start: {
-    height: 64,
-    borderRadius: 32,
+  hero: {
+    height: 168,
+    borderRadius: RADIUS,
     borderCurve: 'continuous',
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    boxShadow: '0 8px 24px -10px rgba(126, 24, 56, 0.55)',
-  },
-  startTitle: { color: '#FFFFFF', fontSize: 18, fontWeight: '600' },
-  resume: {
-    borderRadius: RESUME_RADIUS,
-    borderCurve: 'continuous',
-    overflow: 'hidden',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md + 2,
     gap: 2,
-    boxShadow: '0 10px 28px -12px rgba(126, 24, 56, 0.6)',
+    paddingHorizontal: spacing.lg,
+    boxShadow: '0 12px 28px -14px rgba(60, 8, 24, 0.7)',
   },
+  startTitle: { color: '#FFFFFF', fontSize: 26, fontWeight: '700', letterSpacing: -0.4 },
   resumeName: { color: 'rgba(255, 255, 255, 0.82)', fontSize: 15, fontWeight: '600' },
-  resumeTime: { color: '#FFFFFF', fontSize: 34, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  resumeTime: { color: '#FFFFFF', fontSize: 40, fontWeight: '700', fontVariant: ['tabular-nums'] },
 });
