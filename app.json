@@ -37,6 +37,14 @@
       "expo-sharing",
       "react-native-health-connect",
       [
+        "@kingstinct/react-native-healthkit",
+        {
+          "NSHealthShareUsageDescription": "Your daily steps are shown against your step goal.",
+          "NSHealthUpdateUsageDescription": false,
+          "background": false
+        }
+      ],
+      [
         "expo-build-properties",
         {
           "android": {

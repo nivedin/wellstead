@@ -256,6 +256,7 @@ On by default; the notification permission is asked the first time you log water
 - Goal: 10,000 by default, set in Settings.
 - Each day's total comes from Health Connect's aggregate, which merges counts reported by more than one source (a phone and a watch). Only read access to steps is requested.
 - Until permission is granted the card shows **Connect Health Connect**. Once Android stops showing the request (after two refusals), the button opens Health Connect's settings instead.
+- On iOS, HealthKit's statistics merge an iPhone's and an Apple Watch's counts the same way. HealthKit never says whether reading was refused, only whether it was asked, and asks only once: after the prompt the card shows steps, and a refusal reads as 0 until it's allowed under Settings › Health › Data Access. iPads, which have no Apple Health, show no Steps card. No write access and no background delivery.
 
 ### Build order
 
@@ -265,7 +266,7 @@ Each step ends with tests, typecheck and lint passing, its flows checked on the 
 2. The Today tab with water logging and the workout card.
 3. Water reminders.
 4. Steps through Health Connect: the emulator with sample data, then the phone with Samsung Health.
-5. Steps through Apple Health, checked in the iOS Simulator only.
+5. Steps through Apple Health, checked in the iOS Simulator only. It needs Xcode 26.4+ (Expo SDK 58), which needs macOS 15.6+.
 
 ## Development
 
