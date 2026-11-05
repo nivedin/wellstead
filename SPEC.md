@@ -81,7 +81,7 @@ Tabs: **Workout · History**. Tabs keep their own stacks and never animate betwe
 | `template/[id]` | modal, Cancel/Done | Create/edit template |
 | `settings` | modal | Units, default rest, import, export |
 
-While a workout is active and minimized, the Workout tab replaces "Start Empty Workout" with a card showing its name and elapsed time; tapping it reopens the workout.
+While a workout is active and minimized, the Start Empty Workout pill shows its name and elapsed time instead; tapping it reopens the workout.
 
 ### Active workout
 
