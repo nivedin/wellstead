@@ -2,13 +2,10 @@ import { router, Stack } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/button';
-import { useConfirm } from '@/components/confirm';
 import { FormGroup, FormRow, FormSwitch } from '@/components/form';
-import { ImportSheet } from '@/components/import-sheet';
 import { Menu } from '@/components/menu';
 import { restChoices, restTitle } from '@/components/workout-exercise';
 import { spacing, useColors } from '@/constants/theme';
@@ -16,6 +13,7 @@ import { getSettings, updateSetting } from '@/db/settings';
 import { exportCsv } from '@/db/transfer';
 import type { Unit } from '@/db/types';
 import { useQuery } from '@/db/use-query';
+import { pickWorkoutFile } from '@/lib/pick-workout-file';
 import { fromDisplayWater, toDisplayWater, waterUnit } from '@/lib/units';
 import { scheduleWaterReminders } from '@/lib/water-reminders';
 
@@ -26,17 +24,12 @@ export default function SettingsScreen() {
   const db = useSQLiteContext();
   const c = useColors();
   const settings = useQuery(getSettings, []);
-  const [confirm, confirmSheet] = useConfirm();
-  const [importText, setImportText] = useState<string | null>(null);
   if (!settings) return null;
   const water = waterUnit(settings.unit);
 
   const pickImport = async () => {
-    const picked = await File.pickFileAsync({
-      mimeTypes: ['text/csv', 'text/comma-separated-values', 'text/plain', '*/*'],
-    });
-    if (picked.canceled) return;
-    setImportText(await picked.result.text());
+    const picked = await pickWorkoutFile();
+    if (picked) router.push({ pathname: '/import', params: picked });
   };
 
   const exportAll = async () => {
@@ -142,31 +135,6 @@ export default function SettingsScreen() {
         </Pressable>
       </FormGroup>
 
-      <ImportSheet
-        text={importText}
-        unit={settings.unit}
-        onClose={() => setImportText(null)}
-        onUnreadable={async () => {
-          setImportText(null);
-          await confirm({
-            title: 'This file isn’t a Hevy or Strong export.',
-            action: 'OK',
-            destructive: false,
-            cancel: false,
-          });
-        }}
-        onDone={async (imported) => {
-          if (imported === 0) return;
-          const go = await confirm({
-            title: imported === 1 ? '1 workout imported' : `${imported} workouts imported`,
-            action: 'View History',
-            destructive: false,
-            cancel: 'Done',
-          });
-          if (go) router.navigate({ pathname: '/train', params: { show: 'history' } });
-        }}
-      />
-      {confirmSheet}
     </ScrollView>
   );
 }

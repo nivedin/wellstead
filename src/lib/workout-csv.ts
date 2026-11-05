@@ -27,13 +27,14 @@ export type ImportedWorkout = {
   exercises: ImportedExercise[];
 };
 
-export type Source = 'hevy' | 'strong';
-
 export type ParsedFile = {
-  source: Source;
+  /** The app it came from, as shown to the user. */
+  source: string;
   /** Strong's file doesn't say whether weights are kg or lb, so the unit has to be chosen. */
   unitKnown: boolean;
   workouts: ImportedWorkout[];
+  /** Rows that couldn't be read. */
+  skippedRows?: number;
 };
 
 const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -77,7 +78,7 @@ export function parseStrongDuration(text: string): number {
   return seconds;
 }
 
-const number = (text: string | undefined) => {
+export const number = (text: string | undefined) => {
   if (text == null || text.trim() === '') return null;
   const value = Number(text.replace(',', '.'));
   return Number.isNaN(value) ? null : value;
@@ -91,10 +92,10 @@ export function parseWorkoutCsv(text: string, strongUnit: Unit = 'kg'): ParsedFi
   const col = (name: string) => names.indexOf(name);
 
   if (col('exercise_title') >= 0 && col('start_time') >= 0)
-    return { source: 'hevy', unitKnown: true, workouts: hevy(rows, col) };
+    return { source: 'Hevy', unitKnown: true, workouts: hevy(rows, col) };
   if (col('exercise name') >= 0 && col('workout name') >= 0) {
     const unitColumn = col('weight unit');
-    return { source: 'strong', unitKnown: unitColumn >= 0, workouts: strong(rows, col, strongUnit) };
+    return { source: 'Strong', unitKnown: unitColumn >= 0, workouts: strong(rows, col, strongUnit) };
   }
   return null;
 }
@@ -102,7 +103,7 @@ export function parseWorkoutCsv(text: string, strongUnit: Unit = 'kg'): ParsedFi
 type Col = (name: string) => number;
 
 /** Rows grouped into workouts and exercises, in file order. */
-function group(
+export function group(
   rows: string[][],
   read: (row: string[]) => {
     workoutKey: string;
@@ -133,7 +134,7 @@ function group(
     .filter((w) => w.exercises.length > 0);
 }
 
-const hasValue = (s: ImportedSet) => (s.weight_kg ?? 0) !== 0 || (s.reps ?? 0) > 0 || (s.seconds ?? 0) > 0;
+export const hasValue = (s: ImportedSet) => (s.weight_kg ?? 0) !== 0 || (s.reps ?? 0) > 0 || (s.seconds ?? 0) > 0;
 
 function hevy(rows: string[][], col: Col): ImportedWorkout[] {
   const lbs = col('weight_lbs') >= 0;

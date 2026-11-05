@@ -19,7 +19,8 @@ export type Unmatched = {
 export type ImportPlan = {
   /** Workouts not already in the log. */
   workouts: ImportedWorkout[];
-  duplicates: number;
+  /** Workouts in the file that are already in the log. They're shown, never imported. */
+  logged: ImportedWorkout[];
   /** Exercise names in the file, by match key, that matched an exercise here. */
   matched: Map<string, string>;
   unmatched: Unmatched[];
@@ -39,9 +40,13 @@ export async function planImport(db: Db, file: ParsedFile): Promise<ImportPlan> 
   );
   const seen = new Set(existing.map((w) => workoutKey(w.name, w.started_at)));
   const workouts: ImportedWorkout[] = [];
+  const logged: ImportedWorkout[] = [];
   for (const w of file.workouts) {
     const key = workoutKey(w.name, w.started_at);
-    if (seen.has(key)) continue;
+    if (seen.has(key)) {
+      logged.push(w);
+      continue;
+    }
     seen.add(key);
     workouts.push(w);
   }
@@ -72,7 +77,41 @@ export async function planImport(db: Db, file: ParsedFile): Promise<ImportPlan> 
     return { name, kind, suggestions };
   });
 
-  return { workouts, duplicates: file.workouts.length - workouts.length, matched, unmatched };
+  return { workouts, logged, matched, unmatched };
+}
+
+/** Stable across re-reading the file, so leaving a workout out survives changing its unit. */
+export const importKey = (w: ImportedWorkout) => `${w.name}|${w.started_at}`;
+
+/** Totals for a list of workouts: sets, distinct exercises, weight × reps, and the date span. */
+export function summarize(workouts: ImportedWorkout[]) {
+  let sets = 0;
+  let volumeKg = 0;
+  const exercises = new Set<string>();
+  for (const w of workouts) {
+    for (const e of w.exercises) {
+      exercises.add(nameKey(e.name));
+      for (const s of e.sets) {
+        sets++;
+        if (s.tag !== 'warmup') volumeKg += (s.weight_kg ?? 0) * (s.reps ?? 0);
+      }
+    }
+  }
+  const starts = workouts.map((w) => w.started_at);
+  return {
+    sets,
+    volumeKg,
+    exercises: exercises.size,
+    first: starts.length ? Math.min(...starts) : null,
+    last: starts.length ? Math.max(...starts) : null,
+  };
+}
+
+/** The plan with only some workouts, and only the unknown exercises those use. */
+export function narrowPlan(plan: ImportPlan, keep: (workout: ImportedWorkout) => boolean): ImportPlan {
+  const workouts = plan.workouts.filter(keep);
+  const used = new Set(workouts.flatMap((w) => w.exercises.map((e) => nameKey(e.name))));
+  return { ...plan, workouts, unmatched: plan.unmatched.filter((u) => used.has(nameKey(u.name))) };
 }
 
 /** "Bench Press (Barbell)" → barbell. */
@@ -83,9 +122,15 @@ function equipmentFromName(name: string): Equipment {
 
 /**
  * Writes the planned workouts. `choices` maps an unmatched name's key to an existing exercise id,
- * or to null to create it as a new exercise. Returns how many workouts were added.
+ * or to null to create it as a new exercise. One transaction, so a failure writes nothing.
+ * Returns how many workouts were added.
  */
-export async function runImport(db: Db, plan: ImportPlan, choices: Map<string, string | null>): Promise<number> {
+export async function runImport(
+  db: Db,
+  plan: ImportPlan,
+  choices: Map<string, string | null>,
+  onProgress?: (done: number, total: number) => void,
+): Promise<number> {
   const now = Date.now();
   const ids = new Map(plan.matched);
   await db.withTransactionAsync(async () => {
@@ -110,7 +155,7 @@ export async function runImport(db: Db, plan: ImportPlan, choices: Map<string, s
       ids.set(key, id);
     }
 
-    for (const w of plan.workouts) {
+    for (const [done, w] of plan.workouts.entries()) {
       const workoutId = newId();
       await db.runAsync(
         `INSERT INTO workout (id, name, notes, started_at, ended_at, created_at, updated_at)
@@ -158,6 +203,7 @@ export async function runImport(db: Db, plan: ImportPlan, choices: Map<string, s
           );
         }
       }
+      onProgress?.(done + 1, plan.workouts.length);
     }
   });
   return plan.workouts.length;

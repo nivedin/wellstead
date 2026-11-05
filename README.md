@@ -135,7 +135,7 @@ Every database function takes the database as its first argument, so the tests r
 | | |
 |---|---|
 | ✅ **Phase 1a** | Workout logging, templates, rest timer, history, progress, import and export |
-| ✅ **Phase 2** | Today, water and reminders, steps from Health Connect. Apple Health is written and waiting for its Simulator check. |
+| ✅ **Phase 2** | Today, water and reminders, steps from Health Connect and Apple Health. |
 | ◻️ **Phase 1b** | Lock-screen timer, interval timer, body weight, weekly schedule, sign-in and backup |
 
 The full specification, decisions included, is in [SPEC.md](SPEC.md).

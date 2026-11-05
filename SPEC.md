@@ -69,7 +69,7 @@ setting            key, value          (unit, default_rest_seconds,
 
 ## Screens
 
-Tabs: **Today · Workout**. History is a section of the Workout tab. Tabs keep their own stacks and never animate between each other.
+Tabs: **Today · Workout**. History is a section of the Workout tab. Tabs keep their own stacks and never animate between each other. iOS uses the native tab bar. Android's native bar is a fixed 80dp, too tall for two tabs, so it has a compact docked bar instead: 52dp above the gesture area, icon and label, burgundy when selected, a hairline on top.
 
 | Route | Presentation | Content |
 |---|---|---|
@@ -105,6 +105,7 @@ While a workout is active and minimized, the Start Empty Workout pill shows its 
   - Dark: `#E0607E` for text and icons (6.1:1 on black). Filled buttons stay `#8C1D40` with white text.
 - Platform type ramp, tabular numerals for every number, continuous corners.
 - Shape rule: buttons are pills, groups 12, inputs 8.
+- In dark mode raised surfaces get lighter: rows and inputs set into a card use the `inset` colour. The gradient's pale low light takes on its right light's hue, dimmed, so it doesn't turn to grey haze against black.
 
 ## 1a polish
 
@@ -197,10 +198,13 @@ Under the picker:
 
 **Live PR.** During a workout, the best completed set that beats every earlier workout shows a PR pill under its set number.
 
-**Import** (Settings → Import Workouts). Reads Hevy and Strong CSV exports, recognised by their header row. A sheet reviews the file before anything is written:
-- New Workouts, and Already Logged (same name, same start minute; skipped)
-- Weights In (kg/lb), only for Strong files that don't name a unit; defaults to the app setting
-- Each exercise name that doesn't match one here: create it (default), or map it to a suggested exercise
+**Import** (Settings → Import Workouts). Picking a file opens the `import` modal, and nothing is written until Import is tapped.
+
+- Hevy, Strong, FitNotes, Fitbod, Lyfta, StrongLifts and GymRun exports are recognised by their header row and read with their own rules. Any other CSV goes to Match Columns, where its columns are guessed and can be changed; dates that could be day-first or month-first ask which.
+- JEFIT and Alpha Progression exports aren't tables, so they get a named "can't read" screen rather than column matching.
+- Review shows the workouts, sets, exercises and volume about to be imported, then each workout by month, which can be opened and unticked. Exercises not in the library are matched or created there. A file that doesn't name its unit asks for one.
+- Workouts already logged, by name and start minute, are shown and left out. Rows that can't be read are counted.
+- Import writes in one transaction with a progress ring; back is blocked while it runs, and a failure writes nothing.
 
 Imported workouts go to History; View History after an import scrolls the Workout tab to it. Templates aren't imported.
 

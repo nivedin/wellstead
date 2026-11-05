@@ -12,9 +12,8 @@ export function useQuery<T>(query: (db: SQLiteDatabase) => Promise<T>, deps: rea
 
   useEffect(() => {
     let cancelled = false;
-    let scheduled = false;
+    let timer: ReturnType<typeof setTimeout>;
     const run = () => {
-      scheduled = false;
       if (cancelled) return;
       query(db).then(
         (value) => {
@@ -28,13 +27,13 @@ export function useQuery<T>(query: (db: SQLiteDatabase) => Promise<T>, deps: rea
     };
     run();
     const subscription = addDatabaseChangeListener(() => {
-      // A transaction fires one event per row; run once after the burst.
-      if (scheduled) return;
-      scheduled = true;
-      setTimeout(run, 0);
+      // A transaction fires one event per row; run once the burst is over.
+      clearTimeout(timer);
+      timer = setTimeout(run, 30);
     });
     return () => {
       cancelled = true;
+      clearTimeout(timer);
       subscription.remove();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

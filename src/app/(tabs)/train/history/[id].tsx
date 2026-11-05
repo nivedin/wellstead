@@ -3,26 +3,20 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
-import { GOLD, Stat } from '@/components/stat';
+import { SetRows } from '@/components/set-rows';
+import { Stat } from '@/components/stat';
 import { WorkoutMenu } from '@/components/workout-menu';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { getSettings } from '@/db/settings';
-import type { ExerciseKind } from '@/db/types';
 import { useQuery } from '@/db/use-query';
 import { getActiveWorkout, getFinishSummary, getWorkoutDetail } from '@/db/workouts';
 import { muscleLabel } from '@/lib/labels';
 import { muscleSplit } from '@/lib/muscle-split';
-import { formatSetWithUnit, setLabels, supersetLabels } from '@/lib/set-format';
+import { supersetLabels } from '@/lib/set-format';
 import { formatHoursMinutes, toDisplayWeight } from '@/lib/units';
 
 /** Muscles shown before "Show more". */
 const SPLIT_SHOWN = 3;
-
-const columnTitle: Record<ExerciseKind, string> = {
-  weight_reps: 'Weight & Reps',
-  bodyweight_reps: 'Reps',
-  duration: 'Time',
-};
 
 export default function WorkoutDetailScreen() {
   const c = useColors();
@@ -108,7 +102,6 @@ export default function WorkoutDetailScreen() {
       <View style={styles.section}>
         <Text style={[styles.sectionTitle, { color: c.text }]}>Exercises</Text>
         {workout.exercises.map((entry) => {
-          const setLabelList = setLabels(entry.sets);
           return (
             <View key={entry.id} style={[styles.card, { backgroundColor: c.surface }]}>
               <Pressable
@@ -126,29 +119,13 @@ export default function WorkoutDetailScreen() {
               </Pressable>
               {entry.notes !== '' && <Text style={[styles.notes, { color: c.textSecondary }]}>{entry.notes}</Text>}
 
-              <View style={styles.setRow}>
-                <Text style={[styles.columnTitle, styles.setLabel, { color: c.textSecondary }]}>Set</Text>
-                <Text style={[styles.columnTitle, { color: c.textSecondary }]}>{columnTitle[entry.exercise.kind]}</Text>
-              </View>
-              {entry.sets.map((set, i) => (
-                <View
-                  key={set.id}
-                  style={[styles.setRow, styles.setRowFilled, i % 2 === 0 && { backgroundColor: c.background }]}>
-                  <Text
-                    style={[
-                      styles.setLabel,
-                      styles.setLabelText,
-                      { color: set.tag === 'normal' ? c.text : set.tag === 'warmup' ? GOLD : c.accent },
-                    ]}>
-                    {setLabelList[i]}
-                  </Text>
-                  <Text style={[styles.setValue, { color: c.text }]}>
-                    {formatSetWithUnit(set, entry.exercise.kind, unit)}
-                    {set.rpe != null && <Text style={{ color: c.textSecondary }}> @{set.rpe}</Text>}
-                  </Text>
-                  {records.has(set.id) && <Icon ios="trophy.fill" android="emoji_events" size={18} color={GOLD} />}
-                </View>
-              ))}
+              <SetRows
+                sets={entry.sets}
+                kind={entry.exercise.kind}
+                unit={unit}
+                stripe={c.inset}
+                isRecord={(set) => records.has(set.id)}
+              />
             </View>
           );
         })}
@@ -180,10 +157,4 @@ const styles = StyleSheet.create({
   exerciseHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.xs },
   badge: { fontSize: 13, fontWeight: '700', borderRadius: 6, overflow: 'hidden', paddingHorizontal: 6 },
   exercise: { flex: 1, fontSize: 17, fontWeight: '600' },
-  columnTitle: { fontSize: 12, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5 },
-  setRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.sm },
-  setRowFilled: { minHeight: 36, borderRadius: radius.input },
-  setLabel: { width: 32 },
-  setLabelText: { fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  setValue: { flex: 1, fontSize: 16, fontVariant: ['tabular-nums'] },
 });

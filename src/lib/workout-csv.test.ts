@@ -41,7 +41,7 @@ describe('workout csv', () => {
 
   it('reads a Hevy export, converting pounds and keeping tags, notes and supersets', () => {
     const file = parseWorkoutCsv(hevyFile)!;
-    assert.equal(file.source, 'hevy');
+    assert.equal(file.source, 'Hevy');
     assert.equal(file.workouts.length, 1);
     const [w] = file.workouts;
     assert.equal(w.ended_at - w.started_at, 65 * 60 * 1000);
@@ -64,7 +64,7 @@ describe('workout csv', () => {
 
   it('reads a semicolon Strong export in the chosen unit, skipping rest timer rows', () => {
     const file = parseWorkoutCsv(strongFile, 'lb')!;
-    assert.equal(file.source, 'strong');
+    assert.equal(file.source, 'Strong');
     assert.equal(file.unitKnown, false);
     assert.equal(file.workouts.length, 2);
     const [legs] = file.workouts;
