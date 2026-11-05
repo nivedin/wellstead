@@ -20,6 +20,7 @@ import { deleteWater, listWater, logWater, waterByDay } from '@/db/water';
 import { countWorkouts } from '@/db/workouts';
 import { startOfDay } from '@/lib/days';
 import { fromDisplayWater, glassMl, toDisplayWater, waterUnit } from '@/lib/units';
+import { scheduleWaterReminders } from '@/lib/water-reminders';
 import { useNow } from '@/lib/use-now';
 
 /** The amounts a long-press on + Glass offers, in the display unit. */
@@ -45,9 +46,11 @@ export default function TodayTab() {
   const show = (ml: number) => toDisplayWater(ml, unit).toLocaleString();
   const total = drinks.reduce((sum, d) => sum + d.ml, 0);
 
-  const log = (ml: number) => {
+  const log = async (ml: number) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    logWater(db, ml);
+    await logWater(db, ml);
+    // The first drink is when reminders ask for permission.
+    scheduleWaterReminders(db, { ask: true });
   };
 
   return (
@@ -82,7 +85,12 @@ export default function TodayTab() {
             {drinks.length > 0 && (
               <View style={styles.drinks}>
                 {drinks.map((drink) => (
-                  <SwipeToDelete key={drink.id} onDelete={() => deleteWater(db, drink.id)}>
+                  <SwipeToDelete
+                    key={drink.id}
+                    onDelete={async () => {
+                      await deleteWater(db, drink.id);
+                      scheduleWaterReminders(db);
+                    }}>
                     <View style={[styles.drink, { borderTopColor: c.separator }]}>
                       <Text style={[styles.drinkTime, { color: c.textSecondary }]}>
                         {new Date(drink.logged_at).toLocaleTimeString(undefined, {

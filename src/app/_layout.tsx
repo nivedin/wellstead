@@ -9,6 +9,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { hex, radius } from '@/constants/theme';
 import { migrate } from '@/db/migrations';
+import { scheduleWaterReminders } from '@/lib/water-reminders';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -23,6 +24,7 @@ export default function RootLayout() {
         onInit={async (db) => {
           await migrate(db);
           await SplashScreen.hideAsync();
+          scheduleWaterReminders(db);
         }}>
         {/* SQLiteProvider never re-renders its children, so the stack reads the scheme itself. */}
         <RootStack />

@@ -7,7 +7,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 
 import { Button } from '@/components/button';
 import { useConfirm } from '@/components/confirm';
-import { FormGroup, FormRow } from '@/components/form';
+import { FormGroup, FormRow, FormSwitch } from '@/components/form';
 import { ImportSheet } from '@/components/import-sheet';
 import { Menu } from '@/components/menu';
 import { restChoices, restTitle } from '@/components/workout-exercise';
@@ -17,6 +17,7 @@ import { exportCsv } from '@/db/transfer';
 import type { Unit } from '@/db/types';
 import { useQuery } from '@/db/use-query';
 import { fromDisplayWater, toDisplayWater, waterUnit } from '@/lib/units';
+import { scheduleWaterReminders } from '@/lib/water-reminders';
 
 const waterGoals = { ml: [1500, 2000, 2500, 3000, 3500, 4000], 'fl oz': [48, 64, 80, 96, 112, 128] };
 const stepGoals = [5000, 6000, 7000, 8000, 9000, 10000, 12000, 15000, 20000];
@@ -67,7 +68,10 @@ export default function SettingsScreen() {
           actions={(['kg', 'lb'] as Unit[]).map((unit) => ({
             title: unit,
             selected: settings.unit === unit,
-            onPress: () => updateSetting(db, 'unit', unit),
+            onPress: async () => {
+              await updateSetting(db, 'unit', unit);
+              scheduleWaterReminders(db);
+            },
           }))}>
           <FormRow label="Weight Unit" value={settings.unit} />
         </Menu>
@@ -90,7 +94,10 @@ export default function SettingsScreen() {
           actions={waterGoals[water].map((goal) => ({
             title: `${goal.toLocaleString()} ${water}`,
             selected: toDisplayWater(settings.water_goal_ml, settings.unit) === goal,
-            onPress: () => updateSetting(db, 'water_goal_ml', fromDisplayWater(goal, settings.unit)),
+            onPress: async () => {
+              await updateSetting(db, 'water_goal_ml', fromDisplayWater(goal, settings.unit));
+              scheduleWaterReminders(db);
+            },
           }))}>
           <FormRow
             label="Water Goal"
@@ -107,6 +114,15 @@ export default function SettingsScreen() {
           }))}>
           <FormRow label="Step Goal" value={settings.step_goal.toLocaleString()} separator />
         </Menu>
+        <FormSwitch
+          label="Water Reminders"
+          value={settings.water_reminders}
+          separator
+          onChange={async (on) => {
+            await updateSetting(db, 'water_reminders', on);
+            scheduleWaterReminders(db, { ask: on });
+          }}
+        />
       </FormGroup>
 
       <FormGroup>

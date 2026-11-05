@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Switch, Text, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
 import { radius, spacing, useColors } from '@/constants/theme';
@@ -37,6 +37,33 @@ export function FormRow({
           <Icon ios="chevron.up.chevron.down" android="unfold_more" size={14} color={c.textSecondary} />
         </>
       )}
+    </View>
+  );
+}
+
+/** A label with an on/off switch. */
+export function FormSwitch({
+  label,
+  value,
+  onChange,
+  separator,
+}: {
+  label: string;
+  value: boolean;
+  onChange: (value: boolean) => void;
+  separator?: boolean;
+}) {
+  const c = useColors();
+  return (
+    <View style={[styles.row, separator && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }]}>
+      <Text style={[styles.label, { color: c.text }]}>{label}</Text>
+      <Switch
+        accessibilityLabel={label}
+        value={value}
+        onValueChange={onChange}
+        trackColor={{ true: c.accentFill }}
+        thumbColor={process.env.EXPO_OS === 'android' ? '#FFFFFF' : undefined}
+      />
     </View>
   );
 }

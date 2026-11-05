@@ -241,7 +241,7 @@ Days run from local midnight.
 
 ### Water reminders
 
-On by default; the notification permission is asked the first time you log water. If no water has been logged for 2 hours between 9:00 and 21:00, a notification reminds you. Logging reschedules it, and once the day's goal is met none fire until the next morning. Settings has an on/off switch; the gap and the hours are fixed.
+On by default; the notification permission is asked the first time you log water. After every 2 hours without water, counting only 9:00 to 21:00, a notification shows the day's total against the goal. Logging reschedules them, and once the day's goal is met none fire until the next morning. They are scheduled through the end of tomorrow, so they stop if the app goes unopened for longer. Settings has an on/off switch; the gap and the hours are fixed.
 
 ### Steps
 

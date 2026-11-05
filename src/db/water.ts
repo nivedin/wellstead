@@ -33,6 +33,12 @@ export async function listWater(db: Db, dayStart: number): Promise<Water[]> {
   );
 }
 
+/** When the latest drink was logged, or null before the first. */
+export async function lastWaterAt(db: Db): Promise<number | null> {
+  const row = await db.getFirstAsync<{ at: number | null }>(`SELECT MAX(logged_at) AS at FROM water WHERE ${live}`);
+  return row?.at ?? null;
+}
+
 /** Total ml for each of the `days` days ending with `lastDay`, oldest first. */
 export async function waterByDay(db: Db, lastDay: number, days = 7): Promise<{ day: number; ml: number }[]> {
   const first = addDays(lastDay, -(days - 1));
