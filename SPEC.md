@@ -74,6 +74,8 @@ Tabs: **Today · Workout**. History is a section of the Workout tab. Tabs keep t
 | Route | Presentation | Content |
 |---|---|---|
 | `(tabs)/(today)/index` | tab root, `/` | Phase 2: the day's water, steps and workout (see Phase 2) |
+| `(tabs)/(today)/water` | push | Water page, opened only from the Today tab's Water card (see Phase 2) |
+| `(tabs)/(today)/steps` | push | Steps page, opened only from the Today tab's Steps card (see Phase 2) |
 | `(tabs)/train/index` | tab root | The Workout tab, one scrolling list: start empty workout; templates grouped by folder; settings in header; then History |
 | History (in `(tabs)/train/index`) | section | Below the templates: finished workouts grouped by month, newest first. Each card: name, date; Time, Volume and Records; the first three exercises with their set counts, then how many more. A ⋯ on each card opens the workout menu |
 | `(tabs)/train/history/[id]` | push | Workout detail: date and start time, name, notes; Time, Volume, Sets and Records; Muscle Split (each main muscle's share of the working sets, three shown, then Show N more); each exercise as a table of sets with units, warm-ups in gold, a trophy on the set that set a record. Its ⋯ and each History card's open the workout menu: Share Workout (as text), Save as Template, Copy Workout (starts it again with the same sets, unchecked; hidden while a workout is in progress), Edit Workout, Delete Workout |
@@ -227,11 +229,15 @@ The day's goals on one tab: water you log, steps your watch counts, and whether 
 
 First in the tab bar. The grainy gradient header greets by time of day (Good morning before 12:00, Good afternoon before 17:00, Good evening otherwise), with today's date and a white **+ Glass** pill: one tap logs a glass, a long-press offers other amounts (100 ml to 1,000 ml, or 4 to 32 fl oz). Below it, three cards, Workout first:
 
-- **Water:** a ring toward the goal ("1,250 / 2,500 ml"), the last 7 days as bars, and today's drinks with their times (each deletable; three shown, then Show N more).
-- **Steps:** a ring toward the goal ("6,420 / 10,000") and the last 7 days as bars. Until steps are connected the card holds one button, **Connect Health Connect** (**Connect Apple Health** on iOS); with Health Connect missing, it opens its Play Store page.
+- **Water:** a ring toward the goal ("1,250 / 2,500 ml") and the last 7 days as bars. Tapping it opens the Water page.
+- **Steps:** a ring toward the goal ("6,420 / 10,000") and the last 7 days as bars. Tapping it opens the Steps page. Until steps are connected the card holds one button, **Connect Health Connect** (**Connect Apple Health** on iOS); with Health Connect missing, it opens its Play Store page.
 - **Workout:** whether you trained today and how many workouts this week (tapping these opens the Workout tab), then **Up Next** in its deck colours with a Start button. Up Next is the template you're due for: of the templates done or created in the last four weeks, the one done longest ago, a never-done one first; otherwise the first template; with none, an empty workout. A template counts as done by a workout started from it or sharing its name. While a workout is in progress it shows that workout's name and clock, with Resume.
 
 Days run from local midnight.
+
+### Water and Steps pages
+
+Each card's chevron leads to its page, and back returns to Today. Both pages share one layout: a large ring toward today's goal; **Last 7 Days** with the average, the days at goal ("2 of 7") and the bars; **Last 30 Days** as rows of date and total, newest first, a check on days that met the goal. The Water page adds a filled **+ Glass** button under the ring (long-press for other amounts) and **Today**, every drink with its time, each swiped away to delete. The Steps page refreshes on pull and, until steps are connected, holds only the Connect button.
 
 ### Water
 
