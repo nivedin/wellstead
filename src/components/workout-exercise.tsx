@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated, { FadeIn, FadeOut, LinearTransition, ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
@@ -300,7 +300,7 @@ function SetRow({
       return;
     }
     Keyboard.dismiss();
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid);
     await completeSet(db, set.id, filled);
     onCompleted();
   };
@@ -386,7 +386,7 @@ function SetRow({
           style={[styles.checkCol, styles.check, { backgroundColor: c.inset }]}>
           {done && (
             <Animated.View
-              entering={ZoomIn.springify().damping(11).stiffness(320)}
+              entering={FadeIn.duration(120)}
               style={[StyleSheet.absoluteFill, styles.checkFill, { backgroundColor: c.accentFill }]}
             />
           )}
