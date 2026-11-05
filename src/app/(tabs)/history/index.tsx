@@ -2,6 +2,7 @@ import { FlashList } from '@shopify/flash-list';
 import { router, Stack } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { GradientHeader, StatusBarCover, useScrolledPast } from '@/components/gradient-header';
 import { Icon } from '@/components/icon';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { getSettings } from '@/db/settings';
@@ -16,6 +17,7 @@ export default function HistoryScreen() {
   const c = useColors();
   const history = useQuery(listHistory, []);
   const settings = useQuery(getSettings, []);
+  const { scrolledPast, onLayout, onScroll } = useScrolledPast();
 
   const items: Item[] = [];
   let month = '';
@@ -27,9 +29,11 @@ export default function HistoryScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: 'History' }} />
+      <Stack.Screen options={{ title: 'History', headerShown: false }} />
       <FlashList
-        contentInsetAdjustmentBehavior="automatic"
+        ListHeaderComponent={<GradientHeader title="History" onLayout={onLayout} />}
+        scrollEventThrottle={16}
+        onScroll={onScroll}
         contentContainerStyle={styles.content}
         data={items}
         getItemType={(item) => item.type}
@@ -41,6 +45,7 @@ export default function HistoryScreen() {
           return settings ? <WorkoutCard workout={item.workout} unit={settings.unit} /> : null;
         }}
       />
+      <StatusBarCover scrolledPast={scrolledPast} />
     </>
   );
 }
@@ -113,9 +118,16 @@ function Stat({ label, value, trophy }: { label: string; value: string; trophy?:
 const GOLD = '#D9A53A';
 
 const styles = StyleSheet.create({
-  content: { padding: spacing.md, paddingBottom: spacing.xl },
-  month: { fontSize: 20, fontWeight: '700', marginTop: spacing.md, marginBottom: spacing.sm },
+  content: { paddingBottom: spacing.xl },
+  month: {
+    fontSize: 20,
+    fontWeight: '700',
+    marginTop: spacing.md,
+    marginBottom: spacing.sm,
+    marginHorizontal: spacing.md,
+  },
   card: {
+    marginHorizontal: spacing.md,
     borderRadius: radius.group,
     borderCurve: 'continuous',
     padding: spacing.md,

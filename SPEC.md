@@ -72,7 +72,7 @@ Tabs: **Workout · History**. Tabs keep their own stacks and never animate betwe
 | Route | Presentation | Content |
 |---|---|---|
 | `(tabs)/index` | tab root | Start empty workout; templates grouped by folder; settings in header |
-| `(tabs)/history/index` | tab root | Finished workouts grouped by month. Each card: name, date; Time, Volume and Records; the first three exercises with their set counts, then how many more |
+| `(tabs)/history/index` | tab root | The title on a short band of the Workout tab's grainy gradient, then finished workouts grouped by month. Each card: name, date; Time, Volume and Records; the first three exercises with their set counts, then how many more |
 | `(tabs)/history/[id]` | push | Workout detail, edit, save as template |
 | `exercise/[id]` | push | Progress and History; opened from an exercise's menu in a workout, or its name in a finished one |
 | `workout` | modal, swipe down to minimize | Active workout |

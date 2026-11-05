@@ -1,11 +1,10 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { StyleSheet, Text, type LayoutChangeEvent } from 'react-native';
 import Animated, { FadeIn, FadeOut, useSharedValue } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GrainyGradient } from '@/components/grainy-gradient';
+import { GradientHeader } from '@/components/gradient-header';
 import { PressScale } from '@/components/press-scale';
-import { hex, spacing, useColors } from '@/constants/theme';
+import { spacing, useColors } from '@/constants/theme';
 import { formatDuration } from '@/lib/units';
 
 type Props = {
@@ -15,25 +14,17 @@ type Props = {
   onPress: () => void;
   /** The header buttons, beside the title. */
   actions: ReactNode;
+  /** From `useScrolledPast`. */
+  onLayout: (e: LayoutChangeEvent) => void;
 };
 
-/**
- * The top of the Workout tab, from behind the status bar down: the title on a grainy gradient,
- * then Start Empty Workout, or the workout in progress with its clock.
- */
-export function WorkoutHero({ active, now, onPress, actions }: Props) {
+/** The Workout tab's header: Start Empty Workout, or the workout in progress with its clock. */
+export function WorkoutHero({ active, now, onPress, actions, onLayout }: Props) {
   const c = useColors();
-  const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
-  const insets = useSafeAreaInsets();
   const pressed = useSharedValue(0);
 
   return (
-    <View style={[styles.hero, { paddingTop: insets.top + spacing.md }]}>
-      <GrainyGradient pressed={pressed} fadeTo={hex[scheme].background} />
-      <View style={styles.titleRow}>
-        <Text style={styles.title}>Workout</Text>
-        {actions}
-      </View>
+    <GradientHeader title="Workout" actions={actions} pressed={pressed} onLayout={onLayout}>
       <PressScale
         onPress={onPress}
         pressed={pressed}
@@ -62,15 +53,13 @@ export function WorkoutHero({ active, now, onPress, actions }: Props) {
           </Animated.Text>
         )}
       </PressScale>
-    </View>
+    </GradientHeader>
   );
 }
 
 const styles = StyleSheet.create({
-  hero: { paddingHorizontal: spacing.md, paddingBottom: 72, gap: 88 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { color: '#FFFFFF', fontSize: 34, fontWeight: '700', letterSpacing: -0.4 },
   pill: {
+    marginTop: 88,
     height: 58,
     borderRadius: 29,
     borderCurve: 'continuous',
