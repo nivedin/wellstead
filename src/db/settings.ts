@@ -3,6 +3,9 @@ import type { Db, Unit } from './types';
 export type Settings = {
   unit: Unit;
   default_rest_seconds: number;
+  water_goal_ml: number;
+  step_goal: number;
+  water_reminders: boolean;
 };
 
 export async function getSettings(db: Db): Promise<Settings> {
@@ -11,6 +14,9 @@ export async function getSettings(db: Db): Promise<Settings> {
   return {
     unit: map.unit === 'lb' ? 'lb' : 'kg',
     default_rest_seconds: Number(map.default_rest_seconds ?? 90),
+    water_goal_ml: Number(map.water_goal_ml ?? 2500),
+    step_goal: Number(map.step_goal ?? 10000),
+    water_reminders: map.water_reminders !== 'false',
   };
 }
 

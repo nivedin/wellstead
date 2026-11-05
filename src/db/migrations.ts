@@ -122,6 +122,25 @@ const migrations: ((db: Db) => Promise<void>)[] = [
       now,
     );
   },
+  // Phase 2: water, and the goals and reminder switch.
+  async (db) => {
+    await db.execAsync(`
+      CREATE TABLE water (
+        id TEXT PRIMARY KEY,
+        ml REAL NOT NULL,
+        logged_at INTEGER NOT NULL,${timestamps}
+      );
+      CREATE INDEX water_logged ON water (logged_at);
+    `);
+    const now = Date.now();
+    await db.runAsync(
+      `INSERT INTO setting (key, value, updated_at)
+       VALUES ('water_goal_ml', '2500', ?), ('step_goal', '10000', ?), ('water_reminders', 'true', ?)`,
+      now,
+      now,
+      now,
+    );
+  },
 ];
 
 export async function migrate(db: Db): Promise<void> {

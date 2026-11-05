@@ -10,7 +10,7 @@ The fastest way to log a workout, and later, the rest of your daily goals.
 | 1b | Live Activity / lock-screen timer, interval timer, PRs, charts, body weight, weekly schedule, sign-in backup. |
 | 2+ | Water intake, steps (Apple Health, Health Connect, Samsung). |
 
-This document specifies **1a**.
+This document specifies **1a**, then **phase 2** (below). 1b comes after phase 2.
 
 ## 1a features
 
@@ -57,7 +57,9 @@ workout_exercise   id, workout_id, exercise_id, position, superset_id?, rest_sec
 workout_set        id, workout_exercise_id, position, tag (normal | warmup | drop | failure),
                    weight_kg?, reps?, seconds?, rpe?, completed_at?
 
-setting            key, value          (unit, default_rest_seconds)
+water              id, ml, logged_at
+setting            key, value          (unit, default_rest_seconds,
+                                        water_goal_ml, step_goal, water_reminders)
 ```
 
 - **Active workout:** the single `workout` with `ended_at` null.
@@ -67,10 +69,11 @@ setting            key, value          (unit, default_rest_seconds)
 
 ## Screens
 
-Tabs: **Workout · History**. Tabs keep their own stacks and never animate between each other.
+Tabs: **Today · Workout · History**. Tabs keep their own stacks and never animate between each other.
 
 | Route | Presentation | Content |
 |---|---|---|
+| `(tabs)/today` | tab root | Phase 2: the day's water, steps and workout (see Phase 2) |
 | `(tabs)/index` | tab root | Start empty workout; templates grouped by folder; settings in header |
 | `(tabs)/history/index` | tab root | The title on a short band of the Workout tab's grainy gradient, then finished workouts grouped by month. Each card: name, date; Time, Volume and Records; the first three exercises with their set counts, then how many more. A ⋯ on each card opens the workout menu |
 | `(tabs)/history/[id]` | push | Workout detail: date and start time, name, notes; Time, Volume, Sets and Records; Muscle Split (each main muscle's share of the working sets, three shown, then Show N more); each exercise as a table of sets with units, warm-ups in gold, a trophy on the set that set a record. Its ⋯ and each History card's open the workout menu: Share Workout (as text), Save as Template, Copy Workout (starts it again with the same sets, unchecked; hidden while a workout is in progress), Edit Workout, Delete Workout |
@@ -79,7 +82,7 @@ Tabs: **Workout · History**. Tabs keep their own stacks and never animate betwe
 | `workout-finish` | replace (one-way) | Summary → lands on history detail |
 | `exercise-picker` | form sheet | Search + multi-select; used by workout and template editor |
 | `template/[id]` | modal, Cancel/Done | Create/edit template |
-| `settings` | modal | Units, default rest, import, export |
+| `settings` | modal | Units, default rest, water goal, step goal, water reminders, import, export |
 
 While a workout is active and minimized, the Start Empty Workout pill shows its name and elapsed time instead; tapping it reopens the workout.
 
@@ -215,6 +218,46 @@ Each step ends with tests, typecheck and lint passing, its flows checked on the 
 8. Finish screen (with the PR count), then the icon and splash.
 9. A motion and haptics pass across the app.
 10. A light/dark sweep of every screen.
+
+## Phase 2: water and steps
+
+The day's goals on one tab: water you log, steps your watch counts, and whether you trained.
+
+### Today tab
+
+First in the tab bar. The grainy gradient header holds the title, today's date and a white **+ Glass** pill: one tap logs a glass, a long-press opens the keypad for any amount. Below it, three cards:
+
+- **Water:** a ring toward the goal ("1,250 / 2,500 ml"), today's drinks with their times (each deletable), and the last 7 days as bars.
+- **Steps:** a ring toward the goal ("6,420 / 10,000") and the last 7 days as bars. Until steps are connected the card holds one button, **Connect Health Connect** (**Connect Apple Health** on iOS); with Health Connect missing, it opens its Play Store page.
+- **Workout:** whether you trained today, and how many workouts this week. Tapping it opens the Workout tab.
+
+Days run from local midnight.
+
+### Water
+
+- A glass is 250 ml, or 8 fl oz with lb units. Stored in ml; shown in ml with kg units, fl oz with lb units. No separate water unit.
+- Goal: 2,500 ml by default, set in Settings.
+- Entries stay on the device (not written to Apple Health or Health Connect).
+
+### Water reminders
+
+On by default; the notification permission is asked the first time you log water. If no water has been logged for 2 hours between 9:00 and 21:00, a notification reminds you. Logging reschedules it, and once the day's goal is met none fire until the next morning. Settings has an on/off switch; the gap and the hours are fixed.
+
+### Steps
+
+- Read only, from Health Connect on Android (a Galaxy Watch reaches it through Samsung Health's Health Connect sync) and Apple Health on iOS (Apple Watch). The app counts no steps itself and stores none.
+- Read when the Today tab opens, when the app returns to the foreground, and on pull to refresh. No background sync.
+- Goal: 10,000 by default, set in Settings.
+
+### Build order
+
+Each step ends with tests, typecheck and lint passing, its flows checked on the emulator in light and dark mode, and a commit.
+
+1. This spec, then the migration: the `water` table and the three new settings.
+2. The Today tab with water logging and the workout card.
+3. Water reminders.
+4. Steps through Health Connect: the emulator with sample data, then the phone with Samsung Health.
+5. Steps through Apple Health, checked in the iOS Simulator only.
 
 ## Development
 

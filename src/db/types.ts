@@ -117,3 +117,8 @@ export type WorkoutSet = Row & {
 };
 
 export type SetValues = Pick<WorkoutSet, 'weight_kg' | 'reps' | 'seconds'>;
+
+export type Water = Row & {
+  ml: number;
+  logged_at: number;
+};

@@ -25,6 +25,7 @@ import {
   saveWorkoutAsTemplate,
 } from './templates';
 import { openTestDb } from './test-db';
+import { addDays, deleteWater, listWater, logWater, startOfDay, waterByDay } from './water';
 import type { Db, WorkoutSet } from './types';
 import {
   addExercisesToWorkout,
@@ -70,7 +71,13 @@ describe('migrations', () => {
   it('seeds the exercise library and default settings', async () => {
     const db = await openTestDb();
     assert.equal((await listExercises(db)).length, exerciseLibrary.length);
-    assert.deepEqual(await getSettings(db), { unit: 'kg', default_rest_seconds: 90 });
+    assert.deepEqual(await getSettings(db), {
+      unit: 'kg',
+      default_rest_seconds: 90,
+      water_goal_ml: 2500,
+      step_goal: 10000,
+      water_reminders: true,
+    });
   });
 
   it('is safe to run again', async () => {
@@ -89,7 +96,38 @@ describe('settings', () => {
     const db = await openTestDb();
     await updateSetting(db, 'unit', 'lb');
     await updateSetting(db, 'default_rest_seconds', 120);
-    assert.deepEqual(await getSettings(db), { unit: 'lb', default_rest_seconds: 120 });
+    await updateSetting(db, 'water_reminders', false);
+    assert.deepEqual(await getSettings(db), {
+      unit: 'lb',
+      default_rest_seconds: 120,
+      water_goal_ml: 2500,
+      step_goal: 10000,
+      water_reminders: false,
+    });
+  });
+});
+
+describe('water', () => {
+  it('lists a day, deletes, and totals the last seven days', async () => {
+    const db = await openTestDb();
+    const today = startOfDay(new Date(2026, 10, 5, 12).getTime());
+    const at = (day: number, hour: number) => addDays(today, day) + hour * 3_600_000;
+    await logWater(db, 250, at(0, 9));
+    const mistake = await logWater(db, 500, at(0, 10));
+    await logWater(db, 300, at(-1, 23.9));
+    await logWater(db, 100, at(-7, 12)); // eight days back: outside the week
+    await deleteWater(db, mistake);
+    assert.deepEqual(
+      (await listWater(db, today)).map((w) => w.ml),
+      [250],
+    );
+    const week = await waterByDay(db, today);
+    assert.equal(week.length, 7);
+    assert.equal(week[6].day, today);
+    assert.deepEqual(
+      week.map((d) => d.ml),
+      [0, 0, 0, 0, 0, 300, 250],
+    );
   });
 });
 

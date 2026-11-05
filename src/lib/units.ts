@@ -37,3 +37,23 @@ export function formatHoursMinutes(totalSeconds: number): string {
   if (hours === 0) return `${minutes}min`;
   return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}min`;
 }
+
+const ML_PER_FL_OZ = 29.5735;
+
+/** Water goes with the weight unit: ml with kg, fl oz with lb. */
+export function waterUnit(unit: Unit): 'ml' | 'fl oz' {
+  return unit === 'lb' ? 'fl oz' : 'ml';
+}
+
+export function toDisplayWater(ml: number, unit: Unit): number {
+  return Math.round(unit === 'lb' ? ml / ML_PER_FL_OZ : ml);
+}
+
+export function fromDisplayWater(value: number, unit: Unit): number {
+  return unit === 'lb' ? value * ML_PER_FL_OZ : value;
+}
+
+/** One glass: 250 ml, or 8 fl oz. */
+export function glassMl(unit: Unit): number {
+  return unit === 'lb' ? fromDisplayWater(8, unit) : 250;
+}

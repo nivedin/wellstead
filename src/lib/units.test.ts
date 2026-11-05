@@ -2,7 +2,16 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { formatDuration, formatHoursMinutes, formatWeight, fromDisplayWeight, toDisplayWeight } from './units';
+import {
+  formatDuration,
+  formatHoursMinutes,
+  formatWeight,
+  fromDisplayWeight,
+  toDisplayWeight,
+  fromDisplayWater,
+  glassMl,
+  toDisplayWater,
+} from './units';
 
 describe('units', () => {
   it('round-trips pounds without drift', () => {
@@ -28,5 +37,12 @@ describe('units', () => {
     assert.equal(formatHoursMinutes(1500), '25min');
     assert.equal(formatHoursMinutes(5100), '1h 25min');
     assert.equal(formatHoursMinutes(3600), '1h');
+  });
+
+  it('shows water in ml with kg and fl oz with lb', () => {
+    assert.equal(toDisplayWater(1250, 'kg'), 1250);
+    assert.equal(toDisplayWater(glassMl('lb'), 'lb'), 8);
+    assert.equal(glassMl('kg'), 250);
+    assert.equal(Math.round(fromDisplayWater(16, 'lb')), 473);
   });
 });
