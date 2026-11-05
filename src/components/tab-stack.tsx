@@ -1,24 +1,28 @@
 import { Stack } from 'expo-router';
+import type { ReactNode } from 'react';
+import { useColorScheme } from 'react-native';
 
-import { useColors } from '@/constants/theme';
+import { hex, useColors } from '@/constants/theme';
 
 /** The stack inside each tab: large titles, header blending into the page. */
-export function TabStack() {
+export function TabStack({ children }: { children?: ReactNode }) {
   const c = useColors();
+  const text = hex[useColorScheme() === 'dark' ? 'dark' : 'light'].text;
   const ios = process.env.EXPO_OS === 'ios';
   return (
     <Stack
       screenOptions={{
         headerLargeTitleEnabled: true,
         headerTransparent: ios,
-        headerBlurEffect: ios ? 'systemChromeMaterial' : undefined,
         headerShadowVisible: false,
         headerStyle: ios ? undefined : { backgroundColor: c.background },
         headerTintColor: c.accent,
-        // Android tints the title with headerTintColor; keep it neutral. iOS already does.
-        headerTitleStyle: ios ? undefined : { color: c.text as string },
+        // headerTintColor is for the buttons; it would tint the titles too.
+        headerTitleStyle: { color: text },
+        headerLargeTitleStyle: { color: text },
         contentStyle: { backgroundColor: c.background },
-      }}
-    />
+      }}>
+      {children}
+    </Stack>
   );
 }

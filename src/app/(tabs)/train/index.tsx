@@ -1,5 +1,5 @@
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Chip } from '@/components/chip';
 import { useConfirm } from '@/components/confirm';
-import { StatusBarCover, useScrolledPast } from '@/components/gradient-header';
+import { StatusBarCover, useScrolledPast, useTabPagePadding } from '@/components/gradient-header';
 import { HistoryCard } from '@/components/history-card';
 import { Icon } from '@/components/icon';
 import { Menu } from '@/components/menu';
@@ -38,6 +38,7 @@ export default function WorkoutTab() {
   const now = useNow(!!active);
   const [confirm, confirmSheet] = useConfirm();
   const { scrolledPast, onLayout, onScroll } = useScrolledPast();
+  const pagePadding = useTabPagePadding();
   const [folderId, setFolderId] = useState<string | null>(null);
   const [card, setCard] = useState<{ template: TemplateSummary; origin: Rect; index: number } | null>(null);
   const [cardOpen, setCardOpen] = useState(false);
@@ -79,12 +80,11 @@ export default function WorkoutTab() {
 
   return (
     <>
-      <Stack.Screen options={{ headerShown: false }} />
       <FlashList
         ref={list}
         scrollEventThrottle={16}
         onScroll={onScroll}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={{ paddingBottom: pagePadding }}
         data={items}
         getItemType={(item) => item.type}
         keyExtractor={(item) =>
@@ -216,7 +216,6 @@ export default function WorkoutTab() {
 }
 
 const styles = StyleSheet.create({
-  content: { paddingBottom: spacing.xl },
   below: { paddingHorizontal: spacing.md },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
   headerButton: { padding: 2 },

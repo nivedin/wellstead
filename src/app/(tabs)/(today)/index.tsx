@@ -1,11 +1,11 @@
 import * as Haptics from 'expo-haptics';
-import { router, Stack } from 'expo-router';
+import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSharedValue } from 'react-native-reanimated';
 
 import { Button } from '@/components/button';
-import { GradientHeader, StatusBarCover, useScrolledPast } from '@/components/gradient-header';
+import { GradientHeader, StatusBarCover, useScrolledPast, useTabPagePadding } from '@/components/gradient-header';
 import { Icon } from '@/components/icon';
 import { PressScale } from '@/components/press-scale';
 import { GoalProgress } from '@/components/goal';
@@ -45,6 +45,7 @@ export default function TodayTab() {
   const lastDone = useQuery(lastDoneByTemplate, []);
   const steps = useSteps(today);
   const { scrolledPast, onLayout, onScroll } = useScrolledPast();
+  const pagePadding = useTabPagePadding();
   const pressed = useSharedValue(0);
   const water = useWaterLog(settings?.unit ?? 'kg');
 
@@ -65,7 +66,7 @@ export default function TodayTab() {
   return (
     <>
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={{ paddingBottom: pagePadding }}
         scrollEventThrottle={16}
         onScroll={onScroll}
         refreshControl={
@@ -76,7 +77,6 @@ export default function TodayTab() {
             colors={[c.accentFill]}
           />
         }>
-        <Stack.Screen options={{ headerShown: false }} />
         <GradientHeader title={greeting(new Date(now).getHours())} pressed={pressed} onLayout={onLayout}>
           <Text style={styles.date}>
             {new Date(today).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
@@ -152,7 +152,6 @@ function CardHeading({ title }: { title: string }) {
 }
 
 const styles = StyleSheet.create({
-  content: { paddingBottom: spacing.xl },
   date: { color: 'rgba(255, 255, 255, 0.75)', fontSize: 17, fontWeight: '500', marginTop: 2 },
   pill: {
     marginTop: 64,

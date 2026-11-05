@@ -183,7 +183,7 @@ const styles = StyleSheet.create({
   columnTitle: { fontSize: 12, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5 },
   setRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.sm },
   setRowFilled: { minHeight: 36, borderRadius: radius.input },
-  setLabel: { width: 24 },
+  setLabel: { width: 32 },
   setLabelText: { fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
   setValue: { flex: 1, fontSize: 16, fontVariant: ['tabular-nums'] },
 });

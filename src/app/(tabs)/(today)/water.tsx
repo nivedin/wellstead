@@ -1,4 +1,3 @@
-import { Stack } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -24,7 +23,9 @@ export default function WaterScreen() {
   const month = useQuery((db) => waterByDay(db, today, 30), [today]);
   const water = useWaterLog(settings?.unit ?? 'kg');
 
-  if (!settings || !drinks || !month) return <Stack.Screen options={{ title: 'Water' }} />;
+  if (!settings || !drinks || !month) {
+    return <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: c.background }} />;
+  }
 
   const unit = waterUnit(settings.unit);
   const format = (ml: number) => toDisplayWater(ml, settings.unit).toLocaleString();
@@ -36,8 +37,6 @@ export default function WaterScreen() {
       style={{ backgroundColor: c.background }}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={styles.content}>
-      <Stack.Screen options={{ title: 'Water' }} />
-
       <View style={styles.top}>
         <GoalRing today={days[days.length - 1].value} goal={goal} format={format} unit={unit} />
         <PressScale

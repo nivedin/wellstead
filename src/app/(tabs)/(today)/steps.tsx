@@ -1,4 +1,3 @@
-import { Stack } from 'expo-router';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/button';
@@ -19,9 +18,7 @@ export default function StepsScreen() {
   const settings = useQuery(getSettings, []);
   const steps = useSteps(today, 30);
 
-  const header = <Stack.Screen options={{ title: 'Steps' }} />;
-  if (!settings) return header;
-  const goal = settings.step_goal;
+  const goal = settings?.step_goal ?? 0;
 
   return (
     <ScrollView
@@ -36,8 +33,7 @@ export default function StepsScreen() {
           colors={[c.accentFill]}
         />
       }>
-      {header}
-      {steps.access === 'connected' && steps.days ? (
+      {settings && steps.access === 'connected' && steps.days ? (
         <>
           <View style={styles.top}>
             <GoalRing today={steps.days[steps.days.length - 1].value} goal={goal} format={format} />

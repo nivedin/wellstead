@@ -61,7 +61,7 @@ function RootStack() {
           contentStyle: { backgroundColor: c.background },
         }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false, presentation: 'card' }} />
-        <Stack.Screen name="exercise/[id]" options={{ presentation: 'card' }} />
+        <Stack.Screen name="exercise/[id]" options={{ presentation: 'card', headerBackButtonDisplayMode: 'minimal' }} />
         <Stack.Screen
           name="workout-finish"
           options={{

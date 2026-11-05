@@ -60,6 +60,7 @@ export function FormSwitch({
       <Switch
         accessibilityLabel={label}
         value={value}
+        style={styles.switch}
         onValueChange={onChange}
         trackColor={{ true: c.accentFill }}
         thumbColor={process.env.EXPO_OS === 'android' ? '#FFFFFF' : undefined}
@@ -69,6 +70,8 @@ export function FormSwitch({
 }
 
 const styles = StyleSheet.create({
+  // React Native's iOS Switch defaults to flex-start, which beats the row's centering.
+  switch: { alignSelf: 'center' },
   wrap: { gap: spacing.sm },
   title: { fontSize: 13, fontWeight: '600', marginLeft: spacing.md, textTransform: 'uppercase' },
   group: { borderRadius: radius.group, borderCurve: 'continuous', overflow: 'hidden' },

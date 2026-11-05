@@ -85,6 +85,12 @@ export function useScrolledPast() {
   };
 }
 
+/** Bottom padding for a tab's page: on iOS the tab bar floats over the end of it. */
+export function useTabPagePadding() {
+  const insets = useSafeAreaInsets();
+  return spacing.xl + (process.env.EXPO_OS === 'ios' ? insets.bottom + 49 : 0);
+}
+
 const styles = StyleSheet.create({
   cover: { position: 'absolute', top: 0, left: 0, right: 0 },
   header: { paddingHorizontal: spacing.md, paddingBottom: 72 },
