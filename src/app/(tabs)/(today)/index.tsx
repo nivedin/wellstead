@@ -16,12 +16,13 @@ import { useWeightLog } from '@/components/weight-log';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { listBodyWeight } from '@/db/body-weight';
 import { getSettings } from '@/db/settings';
+import { getSchedule } from '@/db/schedule';
 import { lastDoneByTemplate, listTemplates } from '@/db/templates';
 import { useQuery } from '@/db/use-query';
 import { waterByDay } from '@/db/water';
 import { countWorkouts, getActiveWorkout, startWorkout } from '@/db/workouts';
-import { startOfDay } from '@/lib/days';
-import { nextTemplate } from '@/lib/next-template';
+import { addDays, startOfDay } from '@/lib/days';
+import { nextTemplate, plannedTemplate } from '@/lib/next-template';
 import { stepsSource } from '@/lib/steps';
 import { formatWeight, glassMl, toDisplayWater, waterUnit } from '@/lib/units';
 import { useNow } from '@/lib/use-now';
@@ -47,6 +48,7 @@ export default function TodayTab() {
   const templates = useQuery(listTemplates, []);
   const lastDone = useQuery(lastDoneByTemplate, []);
   const weights = useQuery(listBodyWeight, []);
+  const schedule = useQuery(getSchedule, []);
   const steps = useSteps(today);
   const { scrolledPast, onLayout, onScroll } = useScrolledPast();
   const pagePadding = useTabPagePadding();
@@ -54,13 +56,14 @@ export default function TodayTab() {
   const water = useWaterLog(settings?.unit ?? 'kg');
   const weightLog = useWeightLog(settings?.unit ?? 'kg', weights?.[0]?.kg);
 
-  if (!settings || !week || !workouts || active === undefined || !templates || !lastDone || !weights) {
+  if (!settings || !week || !workouts || active === undefined || !templates || !lastDone || !weights || !schedule) {
     return null;
   }
 
   const unit = settings.unit;
   const change = weightChange(weights, 30);
-  const template = nextTemplate(templates, lastDone, now);
+  const planned = plannedTemplate(templates, schedule, lastDone, now);
+  const template = planned?.template ?? nextTemplate(templates, lastDone, now);
   const next = template && { template, index: templates.indexOf(template) };
 
   const startNext = async () => {
@@ -110,7 +113,7 @@ export default function TodayTab() {
                 <Stat style={styles.stat} label="This Week" value={String(workouts.week)} />
               </View>
             </Pressable>
-            <UpNext active={active} next={next} onPress={startNext} />
+            <UpNext active={active} next={next} when={planned ? plannedDay(planned.daysAway, today) : undefined} onPress={startNext} />
           </View>
           <Pressable
             accessibilityRole="button"
@@ -169,6 +172,13 @@ export default function TodayTab() {
       {weightLog.sheet}
     </>
   );
+}
+
+/** "Today", "Tomorrow", or the weekday. */
+function plannedDay(daysAway: number, today: number): string {
+  if (daysAway === 0) return 'Today';
+  if (daysAway === 1) return 'Tomorrow';
+  return new Date(addDays(today, daysAway)).toLocaleDateString(undefined, { weekday: 'long' });
 }
 
 /** A card's title, with a chevron: the card opens its own page. */

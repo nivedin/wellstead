@@ -151,6 +151,15 @@ const migrations: ((db: Db) => Promise<void>)[] = [
       CREATE INDEX body_weight_logged ON body_weight (logged_at);
     `);
   },
+  async (db) => {
+    await db.execAsync(`
+      CREATE TABLE schedule (
+        id TEXT PRIMARY KEY,
+        weekday INTEGER NOT NULL,
+        template_id TEXT NOT NULL,${timestamps}
+      );
+    `);
+  },
 ];
 
 export async function migrate(db: Db): Promise<void> {

@@ -13,15 +13,17 @@ type Props = {
   active: { name: string; started_at: number } | null;
   /** The template due next, with its place in the deck for its colours. */
   next: { template: TemplateSummary; index: number } | null;
+  /** When the schedule has it planned, such as "Today" or "Friday". */
+  when?: string;
   onPress: () => void;
 };
 
 /** The workout to do now: the one in progress, the template due next, or an empty one. */
-export function UpNext({ active, next, onPress }: Props) {
+export function UpNext({ active, next, when = 'Up Next', onPress }: Props) {
   const c = useColors();
   const now = useNow(!!active);
 
-  const label = active ? formatDuration((now - active.started_at) / 1000) : next ? 'Up Next' : null;
+  const label = active ? formatDuration((now - active.started_at) / 1000) : next ? when : null;
   const name = active?.name ?? next?.template.name ?? 'Empty Workout';
   const exercises = active ? null : next?.template.exercise_names;
 

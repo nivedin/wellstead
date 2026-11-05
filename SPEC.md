@@ -59,6 +59,7 @@ workout_set        id, workout_exercise_id, position, tag (normal | warmup | dro
 
 water              id, ml, logged_at
 body_weight        id, kg, logged_at
+schedule           id, weekday, template_id
 setting            key, value          (unit, default_rest_seconds,
                                         water_goal_ml, step_goal, water_reminders)
 ```
@@ -282,6 +283,12 @@ PRs and charts shipped with 1a's polish. The rest, in build order:
 3. Interval timer
 4. Lock-screen timer
 5. Sign-in and backup
+
+### Weekly schedule
+
+One template or rest for each day of the week, set from the calendar button on the Workout tab. **Weekly Schedule** lists Monday to Sunday; a day opens a choice of Rest and every template.
+
+With anything planned, Up Next follows the plan instead of the rotation: today's template until it's done today, then the next planned day's, labelled **Today**, **Tomorrow** or the weekday. A plan is a suggestion: any template can still be started on any day, and a missed day doesn't carry over. Deleting a template makes its days rest days.
 
 ### Body weight
 

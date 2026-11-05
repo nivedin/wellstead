@@ -127,6 +127,9 @@ export default function WorkoutTab() {
                       <Icon ios="plus" android="add" color="#FFFFFF" />
                     </View>
                   </Menu>
+                  <Pressable hitSlop={8} accessibilityLabel="Weekly Schedule" onPress={() => router.push('/schedule')}>
+                    <Icon ios="calendar" android="calendar_month" color="#FFFFFF" />
+                  </Pressable>
                   <Pressable hitSlop={8} accessibilityLabel="Settings" onPress={() => router.push('/settings')}>
                     <Icon ios="gearshape" android="settings" color="#FFFFFF" />
                   </Pressable>

@@ -28,6 +28,7 @@ import {
 } from './templates';
 import { openTestDb } from './test-db';
 import { deleteBodyWeight, listBodyWeight, logBodyWeight } from './body-weight';
+import { getSchedule, setScheduleDay } from './schedule';
 import { deleteWater, listWater, logWater, waterByDay } from './water';
 import type { Db, WorkoutSet } from './types';
 import {
@@ -174,6 +175,19 @@ describe('body weight', () => {
       (await listBodyWeight(db)).map((w) => w.kg),
       [81],
     );
+  });
+});
+
+describe('weekly schedule', () => {
+  it('holds one template a day, which can be changed or cleared', async () => {
+    const db = await openTestDb();
+    assert.equal((await getSchedule(db)).size, 0);
+    await setScheduleDay(db, 1, 'push');
+    await setScheduleDay(db, 3, 'pull');
+    await setScheduleDay(db, 1, 'legs');
+    await setScheduleDay(db, 3, null);
+    await setScheduleDay(db, 5, null);
+    assert.deepEqual([...(await getSchedule(db))], [[1, 'legs']]);
   });
 });
 
