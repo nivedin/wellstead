@@ -13,12 +13,15 @@ import { Ring } from '@/components/ring';
 import { Sheet, SheetGroup, SheetRow } from '@/components/sheet';
 import { Stat } from '@/components/stat';
 import { SwipeToDelete } from '@/components/swipe-to-delete';
+import { UpNext } from '@/components/up-next';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { getSettings } from '@/db/settings';
+import { lastDoneByTemplate, listTemplates } from '@/db/templates';
 import { useQuery } from '@/db/use-query';
 import { deleteWater, listWater, logWater, waterByDay } from '@/db/water';
-import { countWorkouts } from '@/db/workouts';
+import { countWorkouts, getActiveWorkout, startWorkout } from '@/db/workouts';
 import { startOfDay } from '@/lib/days';
+import { nextTemplate } from '@/lib/next-template';
 import { fromDisplayWater, glassMl, toDisplayWater, waterUnit } from '@/lib/units';
 import { scheduleWaterReminders } from '@/lib/water-reminders';
 import { useNow } from '@/lib/use-now';
@@ -26,25 +29,49 @@ import { useNow } from '@/lib/use-now';
 /** The amounts a long-press on + Glass offers, in the display unit. */
 const amounts = { ml: [100, 200, 250, 330, 500, 750, 1000], 'fl oz': [4, 6, 8, 12, 16, 20, 24, 32] };
 
+/** Drinks listed before "Show more". */
+const DRINKS_SHOWN = 3;
+
+function greeting(hour: number): string {
+  if (hour >= 5 && hour < 12) return 'Good morning';
+  if (hour >= 12 && hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
 export default function TodayTab() {
   const db = useSQLiteContext();
   const c = useColors();
-  // Once a minute is enough to roll over at midnight.
-  const today = startOfDay(useNow(true, 60_000));
+  // Once a minute is enough for the greeting and to roll over at midnight.
+  const now = useNow(true, 60_000);
+  const today = startOfDay(now);
   const settings = useQuery(getSettings, []);
   const drinks = useQuery((db) => listWater(db, today), [today]);
   const week = useQuery((db) => waterByDay(db, today), [today]);
   const workouts = useQuery((db) => countWorkouts(db, today), [today]);
+  const active = useQuery(getActiveWorkout, []);
+  const templates = useQuery(listTemplates, []);
+  const lastDone = useQuery(lastDoneByTemplate, []);
   const { scrolledPast, onLayout, onScroll } = useScrolledPast();
   const pressed = useSharedValue(0);
   const [amountsOpen, setAmountsOpen] = useState(false);
+  const [allDrinks, setAllDrinks] = useState(false);
 
-  if (!settings || !drinks || !week || !workouts) return null;
+  if (!settings || !drinks || !week || !workouts || active === undefined || !templates || !lastDone) return null;
 
   const unit = settings.unit;
   const water = waterUnit(unit);
   const show = (ml: number) => toDisplayWater(ml, unit).toLocaleString();
   const total = drinks.reduce((sum, d) => sum + d.ml, 0);
+  const template = nextTemplate(templates, lastDone, now);
+  const next = template && { template, index: templates.indexOf(template) };
+
+  const startNext = async () => {
+    if (!active) {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      await startWorkout(db, template?.id ?? null);
+    }
+    router.push('/workout');
+  };
 
   const log = async (ml: number) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -57,7 +84,7 @@ export default function TodayTab() {
     <>
       <ScrollView contentContainerStyle={styles.content} scrollEventThrottle={16} onScroll={onScroll}>
         <Stack.Screen options={{ headerShown: false }} />
-        <GradientHeader title="Today" pressed={pressed} onLayout={onLayout}>
+        <GradientHeader title={greeting(new Date(now).getHours())} pressed={pressed} onLayout={onLayout}>
           <Text style={styles.date}>
             {new Date(today).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
           </Text>
@@ -71,6 +98,22 @@ export default function TodayTab() {
         </GradientHeader>
 
         <View style={styles.below}>
+          <View style={[styles.card, { backgroundColor: c.surface }]}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.navigate('/train')}
+              style={({ pressed }) => [styles.workoutSummary, { opacity: pressed ? 0.6 : 1 }]}>
+              <View style={styles.cardHeading}>
+                <Text style={[styles.cardTitle, { color: c.text }]}>Workout</Text>
+                <Icon ios="chevron.right" android="chevron_right" size={18} color={c.textSecondary} />
+              </View>
+              <View style={styles.stats}>
+                <Stat style={styles.stat} label="Today" value={workouts.today > 0 ? 'Done' : '–'} />
+                <Stat style={styles.stat} label="This Week" value={String(workouts.week)} />
+              </View>
+            </Pressable>
+            <UpNext active={active} next={next} onPress={startNext} />
+          </View>
           <View style={[styles.card, styles.clip, { backgroundColor: c.surface }]}>
             <Text style={[styles.cardTitle, { color: c.text }]}>Water</Text>
             <View style={styles.progress}>
@@ -84,7 +127,7 @@ export default function TodayTab() {
             </View>
             {drinks.length > 0 && (
               <View style={styles.drinks}>
-                {drinks.map((drink) => (
+                {(allDrinks ? drinks : drinks.slice(0, DRINKS_SHOWN)).map((drink) => (
                   <SwipeToDelete
                     key={drink.id}
                     onDelete={async () => {
@@ -104,23 +147,22 @@ export default function TodayTab() {
                     </View>
                   </SwipeToDelete>
                 ))}
+                {drinks.length > DRINKS_SHOWN && (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setAllDrinks(!allDrinks)}
+                    style={({ pressed }) => [
+                      styles.drink,
+                      { borderTopColor: c.separator, opacity: pressed ? 0.6 : 1 },
+                    ]}>
+                    <Text style={[styles.toggle, { color: c.accent }]}>
+                      {allDrinks ? 'Show less' : `Show ${drinks.length - DRINKS_SHOWN} more`}
+                    </Text>
+                  </Pressable>
+                )}
               </View>
             )}
           </View>
-
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.navigate('/train')}
-            style={({ pressed }) => [styles.card, { backgroundColor: c.surface, opacity: pressed ? 0.6 : 1 }]}>
-            <View style={styles.cardHeading}>
-              <Text style={[styles.cardTitle, { color: c.text }]}>Workout</Text>
-              <Icon ios="chevron.right" android="chevron_right" size={18} color={c.textSecondary} />
-            </View>
-            <View style={styles.stats}>
-              <Stat style={styles.stat} label="Today" value={workouts.today > 0 ? 'Done' : '–'} />
-              <Stat style={styles.stat} label="This Week" value={String(workouts.week)} />
-            </View>
-          </Pressable>
         </View>
       </ScrollView>
       <StatusBarCover scrolledPast={scrolledPast} />
@@ -176,7 +218,9 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   drinkTime: { fontSize: 16, fontVariant: ['tabular-nums'] },
+  toggle: { fontSize: 16, fontWeight: '600' },
   drinkAmount: { fontSize: 16, fontVariant: ['tabular-nums'] },
+  workoutSummary: { gap: spacing.md },
   stats: { flexDirection: 'row' },
   stat: { width: '50%' },
 });

@@ -73,6 +73,20 @@ export async function listTemplates(db: Db): Promise<TemplateSummary[]> {
   );
 }
 
+/**
+ * When each template was last done: its latest finished workout started from it, or with its name
+ * (a workout saved as the template, or imported).
+ */
+export async function lastDoneByTemplate(db: Db): Promise<Map<string, number>> {
+  const rows = await db.getAllAsync<{ template_id: string; at: number }>(
+    `SELECT t.id AS template_id, MAX(w.started_at) AS at FROM template t
+     JOIN workout w ON w.template_id = t.id OR w.name = t.name
+     WHERE t.deleted_at IS NULL AND w.ended_at IS NOT NULL AND w.deleted_at IS NULL
+     GROUP BY t.id`,
+  );
+  return new Map(rows.map((r) => [r.template_id, r.at]));
+}
+
 export async function getTemplateDraft(db: Db, id: string): Promise<TemplateDraft | null> {
   const template = await db.getFirstAsync<Template>(`SELECT * FROM template WHERE id = ? AND ${live}`, id);
   if (!template) return null;

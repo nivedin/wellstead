@@ -225,11 +225,11 @@ The day's goals on one tab: water you log, steps your watch counts, and whether 
 
 ### Today tab
 
-First in the tab bar. The grainy gradient header holds the title, today's date and a white **+ Glass** pill: one tap logs a glass, a long-press offers other amounts (100 ml to 1,000 ml, or 4 to 32 fl oz). Below it, three cards:
+First in the tab bar. The grainy gradient header greets by time of day (Good morning before 12:00, Good afternoon before 17:00, Good evening otherwise), with today's date and a white **+ Glass** pill: one tap logs a glass, a long-press offers other amounts (100 ml to 1,000 ml, or 4 to 32 fl oz). Below it, three cards, Workout first:
 
-- **Water:** a ring toward the goal ("1,250 / 2,500 ml"), today's drinks with their times (each deletable), and the last 7 days as bars.
+- **Water:** a ring toward the goal ("1,250 / 2,500 ml"), the last 7 days as bars, and today's drinks with their times (each deletable; three shown, then Show N more).
 - **Steps:** a ring toward the goal ("6,420 / 10,000") and the last 7 days as bars. Until steps are connected the card holds one button, **Connect Health Connect** (**Connect Apple Health** on iOS); with Health Connect missing, it opens its Play Store page.
-- **Workout:** whether you trained today, and how many workouts this week. Tapping it opens the Workout tab.
+- **Workout:** whether you trained today and how many workouts this week (tapping these opens the Workout tab), then **Up Next** in its deck colours with a Start button. Up Next is the template you're due for: of the templates done or created in the last four weeks, the one done longest ago, a never-done one first; otherwise the first template; with none, an empty workout. A template counts as done by a workout started from it or sharing its name. While a workout is in progress it shows that workout's name and clock, with Resume.
 
 Days run from local midnight.
 

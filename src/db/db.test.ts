@@ -20,6 +20,7 @@ import {
   deleteFolder,
   getTemplateDraft,
   getTemplatePreview,
+  lastDoneByTemplate,
   listTemplates,
   newTemplateDraft,
   saveTemplate,
@@ -176,6 +177,14 @@ describe('exercises', () => {
 });
 
 describe('workouts', () => {
+  it('knows when each template was last done, by link or by name', async () => {
+    const db = await openTestDb();
+    const workoutId = await logWorkout(db, 'squat-barbell', [{ weight: 100, reps: 5 }]);
+    const saved = (await saveWorkoutAsTemplate(db, workoutId))!;
+    const { started_at } = (await getWorkoutDetail(db, workoutId))!;
+    assert.deepEqual(await lastDoneByTemplate(db), new Map([[saved, started_at]]));
+  });
+
   it('counts finished workouts today and since Monday', async () => {
     const db = await openTestDb();
     const thursday = startOfDay(new Date(2026, 10, 5, 12).getTime());
