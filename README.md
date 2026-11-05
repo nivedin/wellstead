@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/hero.jpg" alt="dailygoals: Today, an active workout and Steps on three phones over a burgundy gradient" width="100%">
+  <img src="docs/images/hero.jpg" alt="dailygoals: an active workout, Today and Profile on three phones over a burgundy gradient" width="100%">
 </p>
 
 <h1 align="center">dailygoals</h1>
@@ -22,7 +22,21 @@ Most fitness apps want to be your whole life. dailygoals wants about ten seconds
 
 Open it in the morning and it tells you three things: whether you've trained, how much you've drunk, and how far you've walked. One tap logs a glass of water. One more starts the workout you're due for. Everything else stays out of the way until you go looking for it.
 
-It's built to be obvious on sight: no onboarding, no tooltips, no explanations under every button. Each screen has one job, and burgundy is the only accent colour.
+It's built to be obvious on sight: no tooltips, no explanations under every button. Each screen has one job, and a single accent colour carries the whole app.
+
+## First run
+
+<p align="center">
+  <img src="docs/images/onboarding-welcome.png" width="260" alt="The welcome step: an illustrated lifter above a curved panel">
+  &nbsp;
+  <img src="docs/images/onboarding-weight.png" width="260" alt="The weight step with wheels for kilograms">
+  &nbsp;
+  <img src="docs/images/onboarding-slide.png" width="260" alt="The colour step with Slide to start halfway along its track">
+</p>
+
+Five short steps, shown once: a welcome, your name, your weight, your daily goals and a colour. Every one can be passed untouched.
+
+The last ends in **Slide to start**. The app's ring rolls along a ridged track with a haptic at each ridge, firmer toward the end, and closes as it lands.
 
 ## Today
 
@@ -32,11 +46,12 @@ It's built to be obvious on sight: no onboarding, no tooltips, no explanations u
   <img src="docs/images/today-dark.png" width="300" alt="Today in dark mode">
 </p>
 
-The first tab greets you by the time of day. Below the greeting is a single white **+ Glass** button; hold it for other amounts.
+The first tab greets you by name and the time of day. Below the greeting is a single white **+ Glass** button; hold it for other amounts.
 
-- **Workout** shows whether you trained today and how many times this week. **Up Next** is the template you're due for: of those you've used in the last four weeks, the one you did longest ago. While a workout is running, the card turns into its clock with **Resume**.
+- **Workout** shows whether you trained today and how many times this week. **Up Next** is the template you're due for: today's plan if you've set a weekly schedule, otherwise the one you did longest ago of those used in the last four weeks. While a workout is running, the card turns into its clock with **Resume**.
 - **Water** is a ring toward today's goal, beside the last seven days.
 - **Steps** is the same ring and week, read from Health Connect or Apple Health.
+- **Body Weight** shows your latest weight and its change over 30 days.
 
 Tap a card to open its page. Pull down to refresh steps.
 
@@ -54,13 +69,22 @@ The workout log is the heart of the app, and it's built to be fast with chalk on
 
 - **Templates** sit in a swipeable deck, grouped into folders. Start one, or start empty.
 - **Every set shows what you did last time**, so you never have to scroll back through history.
-- **The rest timer starts itself** when you tick a set. Nudge it ±15 s or skip it, and get a notification when it ends if the phone is in your pocket.
+- **The rest timer starts itself** when you tick a set. Nudge it ±15 s or skip it, and get a notification when it ends if the phone is in your pocket. On Android it also counts down on the lock screen.
+- **A weekly schedule** plans a template or rest for each day, and Up Next follows it.
 - **Records show up live.** A set that beats every earlier workout gets a PR pill while you're still in the session.
 - **Nothing is lost.** The workout in progress is saved to the database as you go, so a killed app reopens exactly where you left off.
 - **History** lives on the Workout tab, under the templates. Each finished workout has its own page with time, volume, muscle split and every set.
 - Weight × reps, bodyweight (± added weight) and timed sets, plus warm-up, drop and failure tags, supersets, RPE and notes.
 
 Each exercise has a **Progress** view: estimated 1RM, heaviest weight or volume as a Skia bar chart you can scrub, with gold, silver and bronze for your three best sessions.
+
+## Interval timer
+
+<p align="center">
+  <img src="docs/images/interval.png" width="260" alt="The interval timer: a ring counting down the work phase, round 1 of 8">
+</p>
+
+Work, rest and rounds, from the **+** menu on the Workout tab. Each change beeps and buzzes, and it keeps running in the background. It stands alone: nothing is logged.
 
 ## Water and steps
 
@@ -74,24 +98,50 @@ Each has a page of its own: a large ring for today, your average and days at goa
 
 - **Water** lists every drink with its time. Swipe one away to delete it.
 - **Reminders** come after two hours without a glass, only between 9:00 and 21:00, and stop once you've hit the day's goal.
-- **Steps** are only read, never written. The app asks Health Connect (Android) or Apple Health (iOS) for each day's total, which already merges your phone's and your watch's counts.
+- **Steps** are only read, never written. The app asks Health Connect (Android) or Apple Health (iOS) for each day's total, which already merges your phone's and your watch's counts. Connect or disconnect it any time in Settings.
+
+## Profile
+
+<p align="center">
+  <img src="docs/images/profile.png" width="260" alt="Profile: workouts, week streak, hours and a weekly chart">
+  &nbsp;
+  <img src="docs/images/calendar.png" width="260" alt="A calendar of workouts with a streak and rest days">
+  &nbsp;
+  <img src="docs/images/body-weight.png" width="260" alt="The Body Weight page with a 90-day line">
+</p>
+
+The third tab is your long view, worked out from finished workouts.
+
+- **Stats:** total workouts, your week streak, hours trained, and a chart of duration, volume or reps by week.
+- **Calendar:** every month, with each workout day marked, your streak and your rest days.
+- **Body Weight:** a wheel to log today's weight, the 30-day change, and the last 90 days as a line.
+
+## Your colour
+
+<p align="center">
+  <img src="docs/images/accent-today.png" width="300" alt="Today with the teal accent">
+  &nbsp;&nbsp;
+  <img src="docs/images/accent-settings.png" width="300" alt="Settings with eight accent swatches">
+</p>
+
+Pick from eight accents in Settings: Burgundy, Ember, Amber, Forest, Teal, Ocean, Indigo and Plum. The choice applies at once to everything: buttons, tabs, charts, gradients and template cards.
 
 ## Your data stays yours
 
-There's no account and no server. Workouts, water and settings live in a SQLite database on the phone, and steps are read fresh from the platform's health store each time, never copied.
+There's no account and no server. Workouts, water, body weight and settings live in a SQLite database on the phone, and steps are read fresh from the platform's health store each time, never copied.
 
-To take your data elsewhere, **Export CSV** writes every workout in Hevy's format. To bring it in, **Import** reads Hevy and Strong exports and shows you what it found before anything is written.
+To take your data elsewhere, **Export CSV** writes every workout in Hevy's format. To bring it in, **Import** reads Hevy, Strong, FitNotes, Fitbod, Lyfta, StrongLifts and GymRun exports, matches the columns of any other CSV, and shows you what it found before anything is written.
 
 ## Built with
 
 | | |
 |---|---|
 | **App** | [Expo](https://expo.dev) SDK 58, React Native 0.88, React 19 with the React Compiler, TypeScript |
-| **Navigation** | Expo Router with typed routes and native tabs |
+| **Navigation** | Expo Router with typed routes, native tabs on iOS and a custom tab bar on Android |
 | **Data** | `expo-sqlite` with plain SQL and versioned migrations. SQLite is the only state store. |
 | **Motion and drawing** | Reanimated 4, React Native Skia (rings, charts, grainy gradients), FlashList v2 |
 | **Health** | `react-native-health-connect` on Android, `@kingstinct/react-native-healthkit` on iOS |
-| **Platform** | `expo-haptics`, `expo-notifications`, SF Symbols on iOS, Material Symbols on Android |
+| **Platform** | `expo-haptics`, `expo-notifications`, `expo-audio`, a local Expo module for Android's lock-screen timer, SF Symbols on iOS, Material Symbols on Android |
 
 ## Running it
 
@@ -120,10 +170,12 @@ npm run lint
 ```
 src/
   app/          screens: one file per route (Expo Router)
-    (tabs)/     Today (with its Water and Steps pages) and Workout (with History)
+    (tabs)/     Today (with Water and Steps), Workout (with History) and Profile
   components/   shared UI: rings, bars, cards, sheets, the rest bar
+  constants/    theme and accent colours
   db/           the whole data layer: plain SQL, one file per area, plus migrations
-  lib/          pure logic: days, units, reminders, Up Next, steps
+  lib/          pure logic: days, units, reminders, Up Next, steps, training stats
+modules/        rest-countdown: the Android lock-screen timer
 plugins/        Expo config plugins
 SPEC.md         what the app does, screen by screen
 ```
@@ -136,7 +188,8 @@ Every database function takes the database as its first argument, so the tests r
 |---|---|
 | ✅ **Phase 1a** | Workout logging, templates, rest timer, history, progress, import and export |
 | ✅ **Phase 2** | Today, water and reminders, steps from Health Connect and Apple Health. |
-| ◻️ **Phase 1b** | Lock-screen timer, interval timer, body weight, weekly schedule, sign-in and backup |
+| ✅ **Phase 1b** | Body weight, weekly schedule, interval timer, Android lock-screen timer, Profile, onboarding, accent colours |
+| ◻️ **Later** | Sign-in and backup, a lock-screen timer on iOS |
 
 The full specification, decisions included, is in [SPEC.md](SPEC.md).
 
