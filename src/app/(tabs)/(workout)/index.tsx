@@ -1,6 +1,8 @@
-import { router, Stack } from 'expo-router';
+import { router, Stack, useIsFocused } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useRef, useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Chip } from '@/components/chip';
@@ -24,6 +26,10 @@ export default function WorkoutTab() {
   const templates = useQuery(listTemplates, []);
   const now = useNow(!!active);
   const [confirm, confirmSheet] = useConfirm();
+  const insets = useSafeAreaInsets();
+  const focused = useIsFocused();
+  const [heroHeight, setHeroHeight] = useState(0);
+  const [pastHero, setPastHero] = useState(false);
   const [folderId, setFolderId] = useState<string | null>(null);
   const [card, setCard] = useState<{ template: TemplateSummary; origin: Rect; background: string } | null>(null);
   const [cardOpen, setCardOpen] = useState(false);
@@ -47,11 +53,20 @@ export default function WorkoutTab() {
     router.push({ pathname: '/template/[id]', params: { id: 'new', ...(folder && { folder: folder.id }) } });
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
-      <Stack.Screen
-        options={{
-          title: 'Workout',
-          headerRight: () => (
+    <ScrollView
+      contentContainerStyle={styles.content}
+      scrollEventThrottle={16}
+      onScroll={(e) => setPastHero(e.nativeEvent.contentOffset.y > heroHeight - insets.top)}>
+      <Stack.Screen options={{ headerShown: false }} />
+      {/* Light icons over the gradient; back to the default once it scrolls away. */}
+      {focused && <StatusBar style={pastHero ? 'auto' : 'light'} />}
+
+      <View onLayout={(e) => setHeroHeight(e.nativeEvent.layout.height)}>
+        <WorkoutHero
+          active={active ?? null}
+          now={now}
+          onPress={() => start(null)}
+          actions={
             <View style={styles.headerRight}>
               <Menu
                 actions={[
@@ -67,21 +82,19 @@ export default function WorkoutTab() {
                   },
                 ]}>
                 <View style={styles.headerButton} accessibilityLabel="New">
-                  <Icon ios="plus" android="add" color={c.accent} />
+                  <Icon ios="plus" android="add" color="#FFFFFF" />
                 </View>
               </Menu>
               <Pressable hitSlop={8} accessibilityLabel="Settings" onPress={() => router.push('/settings')}>
-                <Icon ios="gearshape" android="settings" color={c.accent} />
+                <Icon ios="gearshape" android="settings" color="#FFFFFF" />
               </Pressable>
             </View>
-          ),
-        }}
-      />
-
-      <WorkoutHero active={active ?? null} now={now} onPress={() => start(null)} />
+          }
+        />
+      </View>
 
       {templates && (
-        <View style={styles.section}>
+        <View style={[styles.section, styles.below]}>
           <Text style={[styles.sectionTitle, { color: c.text }]}>Templates</Text>
           {folders && folders.length > 0 && (
             <ScrollView
@@ -158,7 +171,8 @@ export default function WorkoutTab() {
 }
 
 const styles = StyleSheet.create({
-  content: { padding: spacing.md, gap: spacing.lg, paddingBottom: spacing.xl },
+  content: { paddingBottom: spacing.xl },
+  below: { paddingHorizontal: spacing.md },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
   headerButton: { padding: 2 },
   section: { gap: spacing.sm },

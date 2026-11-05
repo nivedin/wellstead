@@ -11,8 +11,8 @@ import {
 } from 'react-native-reanimated';
 
 /**
- * Light leaks on a near-black burgundy, finished with film grain. One shader pass:
- * three soft lights screened over the base, then per-pixel grain that's strongest where it's bright.
+ * Light leaks on a near-black burgundy, finished with film grain. One shader pass: three soft lights
+ * screened over the base, per-pixel grain that's strongest where it's bright, then a fade into the page.
  */
 const effect = Skia.RuntimeEffect.Make(`
 uniform float2 size;
@@ -22,6 +22,7 @@ uniform float3 base;
 uniform float3 left;
 uniform float3 right;
 uniform float3 low;
+uniform float3 page;
 
 float glow(float2 uv, float2 center, float2 spread) {
   float2 d = (uv - center) / spread;
@@ -43,7 +44,7 @@ half4 main(float2 xy) {
   float swell = 1.0 + 0.3 * bloom;
   float a = glow(uv, float2(-0.02 + 0.06 * sin(time * 0.29), 0.55 + 0.2 * sin(time * 0.21)), float2(0.34, 1.0) * swell);
   float b = glow(uv, float2(1.04 + 0.05 * sin(time * 0.23 + 2.0), 0.2 + 0.15 * sin(time * 0.17 + 1.0)), float2(0.3, 0.85) * swell);
-  float c = glow(uv, float2(0.55 + 0.12 * sin(time * 0.19 + 4.0), 1.18), float2(0.3, 0.42) * swell);
+  float c = glow(uv, float2(0.55 + 0.12 * sin(time * 0.19 + 4.0), 0.86), float2(0.32, 0.3) * swell);
   float3 color = base;
   color = screen(color, left * a);
   color = screen(color, right * b);
@@ -51,6 +52,7 @@ half4 main(float2 xy) {
   float n = hash(xy * 7.0) - 0.5;
   float light = dot(color, float3(0.299, 0.587, 0.114));
   color += n * (0.06 + 0.22 * light);
+  color = mix(color, page, smoothstep(0.68, 1.0, uv.y));
   return half4(half3(clamp(color, 0.0, 1.0)), 1.0);
 }
 `)!;
@@ -67,12 +69,15 @@ const right = rgb('#D9506F');
 const low = rgb('#FFC9D3');
 
 type Props = {
+  /** The page colour the bottom edge fades into, as hex. */
+  fadeTo: string;
   /** 0 at rest, 1 while pressed: the lights swell. */
   pressed?: SharedValue<number>;
 };
 
 /** Fills its parent. Drifts only while the screen is focused and Reduce Motion is off. */
-export function GrainyGradient({ pressed }: Props) {
+export function GrainyGradient({ fadeTo, pressed }: Props) {
+  const page = rgb(fadeTo);
   const reduceMotion = useReducedMotion();
   const focused = useIsFocused();
   const size = useSharedValue({ width: 0, height: 0 });
@@ -97,6 +102,7 @@ export function GrainyGradient({ pressed }: Props) {
       left,
       right,
       low,
+      page,
     };
   });
 
