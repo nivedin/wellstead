@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import com.google.android.gms.wearable.Asset
 import com.google.android.gms.wearable.DataClient
+import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
@@ -48,6 +49,8 @@ object Store {
   private lateinit var endedFile: File
   private var publishing: Job? = null
   private val _sync = MutableStateFlow(SyncState.IDLE)
+  private var planDigest: String? = null
+  private var followed: Pair<String?, Long?>? = null
   private var syncAnswer: CompletableDeferred<Unit>? = null
 
   val plan: StateFlow<Plan?> = _plan
@@ -71,7 +74,10 @@ object Store {
       if (events.any { it.dataItem.uri.path == PLAN || it.dataItem.uri.path == PHONE_WORKOUT }) {
         syncAnswer?.complete(Unit)
       }
-      refresh()
+      // The watch's own publish comes back here too, with nothing new in it.
+      if (events.any { it.type == DataEvent.TYPE_DELETED || it.dataItem.uri.path?.startsWith(MY_WORKOUT) != true }) {
+        refresh()
+      }
     }
     refresh()
     following(_workout.value)
@@ -81,8 +87,11 @@ object Store {
   fun refresh() {
     scope.launch {
       runCatching {
-        read(PLAN)?.let { _plan.value = parsePlan(it) }
-        read(PHONE_WORKOUT)?.let { fromPhone(parseWorkout(it)) }
+        read(PLAN)?.takeIf { it.digest != planDigest }?.let {
+          _plan.value = parsePlan(text(it))
+          planDigest = it.digest
+        }
+        read(PHONE_WORKOUT)?.let { fromPhone(parseWorkout(text(it))) }
         val takenIn = _plan.value?.takenIn.orEmpty()
         val mine = readMine()
         mine.filter { (_, workout) -> workout.id in takenIn }.forEach { (uri, _) -> data.deleteDataItems(uri) }
@@ -113,11 +122,11 @@ object Store {
     }
   }
 
-  private suspend fun read(path: String): String? {
+  private suspend fun read(path: String): Asset? {
     val items = data.getDataItems(Uri.parse("wear://*$path")).await()
     val asset = items.firstOrNull()?.let { DataMapItem.fromDataItem(it).dataMap.getAsset(JSON) }
     items.release()
-    return asset?.let { text(it) }
+    return asset
   }
 
   private suspend fun readMine(): List<Pair<Uri, Workout>> {
@@ -134,7 +143,7 @@ object Store {
     val mine = _workout.value
     when {
       phone == null -> if (mine?.onPhone == true) clear()
-      mine?.id == phone.id -> set(mine.merge(phone))
+      mine?.id == phone.id -> mine.merge(phone).let { if (it != mine) set(it) }
       // Finished here a moment ago, and the phone hasn't heard yet.
       mine == null && phone.id != lastEnded() -> set(phone.copy(onPhone = true))
     }
@@ -153,11 +162,15 @@ object Store {
   /** `at once` for a change that matters right away; bezel turns can wait for the last one. */
   fun edit(atOnce: Boolean = true, change: (Workout?) -> Workout?) {
     val next = change(_workout.value) ?: return
-    set(next)
+    _workout.value = next
+    following(next)
     publishing?.cancel()
     publishing = scope.launch {
       if (!atOnce) delay(PUBLISH_DELAY)
-      publish(next)
+      _workout.value?.let {
+        save(it)
+        publish(it)
+      }
     }
   }
 
@@ -178,9 +191,11 @@ object Store {
 
   private fun set(workout: Workout) {
     _workout.value = workout
-    file.writeText(workout.toJson())
+    save(workout)
     following(workout)
   }
+
+  private fun save(workout: Workout) = file.writeText(workout.toJson())
 
   private fun clear() {
     _workout.value = null
@@ -189,6 +204,9 @@ object Store {
   }
 
   private fun following(workout: Workout?) {
+    val next = workout?.name to workout?.restEndsAt
+    if (next == followed) return
+    followed = next
     RestAlarm.set(context, workout?.restEndsAt)
     if (workout == null) WorkoutNotice.hide(context) else WorkoutNotice.show(context, workout)
   }

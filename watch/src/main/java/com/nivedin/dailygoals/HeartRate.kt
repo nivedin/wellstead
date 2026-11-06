@@ -5,25 +5,23 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleStartEffect
 
-/** Beats per minute while on screen, for showing only. Null until there's a reading. */
+/** Reports beats per minute, for showing only, while its caller is on a lit screen. */
 @Composable
-fun rememberHeartRate(): Int? {
+fun ReadHeartRate(onBeats: (Int) -> Unit) {
   val context = LocalContext.current
-  var beats by remember { mutableStateOf<Int?>(null) }
+  val report by rememberUpdatedState(onBeats)
 
-  DisposableEffect(context) {
+  LifecycleStartEffect(context) {
     val sensors = context.getSystemService(SensorManager::class.java)
     val listener = object : SensorEventListener {
       override fun onSensorChanged(event: SensorEvent) {
         val value = event.values.firstOrNull()?.toInt() ?: 0
-        if (value > 0) beats = value
+        if (value > 0) report(value)
       }
 
       override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
@@ -31,7 +29,6 @@ fun rememberHeartRate(): Int? {
     sensors.getDefaultSensor(Sensor.TYPE_HEART_RATE)?.let {
       sensors.registerListener(listener, it, SensorManager.SENSOR_DELAY_NORMAL)
     }
-    onDispose { sensors.unregisterListener(listener) }
+    onStopOrDispose { sensors.unregisterListener(listener) }
   }
-  return beats
 }

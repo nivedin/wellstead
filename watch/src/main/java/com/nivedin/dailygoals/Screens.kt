@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -79,6 +80,10 @@ import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -321,15 +326,7 @@ private fun WorkoutScreen(workout: Workout, unit: String, accent: Color, fill: C
   val pager = rememberPagerState { 2 }
   val list = rememberScalingLazyListState()
   var page by remember(workout.id) { mutableIntStateOf(workout.nextPage().coerceAtMost(last)) }
-  var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-  val heartRate = rememberHeartRate()
-
-  LaunchedEffect(Unit) {
-    while (true) {
-      now = System.currentTimeMillis()
-      delay(250)
-    }
-  }
+  var heartRate by remember { mutableStateOf<Int?>(null) }
 
   // Moves on when a set is checked, here or on the phone, and to Finish after the last.
   var done by remember(workout.id) { mutableIntStateOf(workout.doneCount) }
@@ -348,10 +345,11 @@ private fun WorkoutScreen(workout: Workout, unit: String, accent: Color, fill: C
 
   HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { index ->
     if (index == SET_PAGE) {
-      val rest = workout.restEndsAt?.takeIf { it > now }
+      val restEndsAt = workout.restEndsAt ?: 0L
+      val now = rememberTime(from = restEndsAt, until = restEndsAt)
       ScreenScaffold(timeText = {}) {
         when {
-          rest != null -> RestPage(workout, page, rest, now, unit, accent)
+          restEndsAt > now.value -> RestPage(workout, page, restEndsAt, now, unit, accent)
           order.isNotEmpty() -> SetPage(
             workout,
             order,
@@ -361,12 +359,13 @@ private fun WorkoutScreen(workout: Workout, unit: String, accent: Color, fill: C
             accent,
             fill,
             heartRate,
+            onHeartRate = { heartRate = it },
             active = pager.currentPage == SET_PAGE,
           )
         }
       }
     } else {
-      Overview(workout, list, now, accent) { exercise ->
+      Overview(workout, list, accent) { exercise ->
         page = workout.pageOf(exercise)
         scope.launch { pager.animateScrollToPage(SET_PAGE) }
       }
@@ -419,6 +418,7 @@ private fun SetPage(
   accent: Color,
   fill: Color,
   heartRate: Int?,
+  onHeartRate: (Int) -> Unit,
   active: Boolean,
 ) {
   val view = LocalView.current
@@ -448,6 +448,7 @@ private fun SetPage(
     view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
   }
 
+  ReadHeartRate(onHeartRate)
   LaunchedEffect(active, set.id) { if (active) focus.requestFocus() }
 
   Column(
@@ -474,7 +475,7 @@ private fun SetPage(
       fontSize = 14.sp,
       fontWeight = FontWeight.SemiBold,
       maxLines = 1,
-      modifier = Modifier.padding(horizontal = 16.dp).basicMarquee(iterations = Int.MAX_VALUE),
+      modifier = Modifier.padding(horizontal = 16.dp).scrollingName(),
     )
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
       Text(setLabel(workout, at), fontSize = 12.sp, color = Muted)
@@ -668,15 +669,14 @@ private fun WheelText(text: String, size: Int, color: Color, weight: FontWeight 
 }
 
 @Composable
-private fun RestPage(workout: Workout, page: Int, endsAt: Long, now: Long, unit: String, accent: Color) {
+private fun RestPage(workout: Workout, page: Int, endsAt: Long, now: State<Long>, unit: String, accent: Color) {
   val total = (workout.restSeconds ?: 1) * 1000f
-  val left = (endsAt - now).coerceAtLeast(0)
-  val seconds = ceil(left / 1000.0).toInt()
+  val seconds = ceil((endsAt - now.value).coerceAtLeast(0) / 1000.0).toInt()
   val next = workout.order().getOrNull(page)?.takeIf { !workout.setAt(it).done }
 
   Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
     CircularProgressIndicator(
-      progress = { (left / total).coerceIn(0f, 1f) },
+      progress = { ((endsAt - now.value) / total).coerceIn(0f, 1f) },
       modifier = Modifier.fillMaxSize(),
     )
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -693,7 +693,7 @@ private fun RestPage(workout: Workout, page: Int, endsAt: Long, now: Long, unit:
           fontSize = 12.sp,
           color = Muted,
           maxLines = 1,
-          modifier = Modifier.width(136.dp).basicMarquee(iterations = Int.MAX_VALUE),
+          modifier = Modifier.width(136.dp).scrollingName(),
           textAlign = TextAlign.Center,
         )
       }
@@ -729,6 +729,40 @@ private fun RestButton(title: String, onClick: () -> Unit) {
   }
 }
 
+/**
+ * The time, on each whole second counted from `from` up to `until`, so a countdown lands on zero
+ * exactly. It only runs while the screen is on.
+ */
+@Composable
+private fun rememberTime(from: Long, until: Long = Long.MAX_VALUE): State<Long> {
+  val time = remember { mutableLongStateOf(System.currentTimeMillis()) }
+  val lifecycle = LocalLifecycleOwner.current.lifecycle
+  LaunchedEffect(from, until) {
+    lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+      while (true) {
+        val now = System.currentTimeMillis()
+        time.longValue = now
+        if (now >= until) break
+        delay(1000 - (now - from).mod(1000L))
+      }
+    }
+  }
+  return time
+}
+
+/** Runs a name too long to fit past twice each time the screen comes on, then keeps still. */
+@Composable
+private fun Modifier.scrollingName(): Modifier {
+  val state by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+  return if (state.isAtLeast(Lifecycle.State.STARTED)) basicMarquee(iterations = 2) else this
+}
+
+@Composable
+private fun Elapsed(startedAt: Long) {
+  val now by rememberTime(from = startedAt)
+  Text(elapsed((now - startedAt) / 1000), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+}
+
 private fun elapsed(seconds: Long) =
   if (seconds >= 3600) "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60)
   else "%d:%02d".format(seconds / 60, seconds % 60)
@@ -737,7 +771,6 @@ private fun elapsed(seconds: Long) =
 private fun Overview(
   workout: Workout,
   list: ScalingLazyListState,
-  now: Long,
   accent: Color,
   onOpen: (Int) -> Unit,
 ) {
@@ -752,9 +785,9 @@ private fun Overview(
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
-            modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
+            modifier = Modifier.scrollingName(),
           )
-          Text(elapsed((now - workout.startedAt) / 1000), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+          Elapsed(workout.startedAt)
         }
       }
       itemsIndexed(workout.exercises) { index, exercise ->
