@@ -1,0 +1,56 @@
+plugins {
+  id("com.android.application") version "9.2.1"
+  id("org.jetbrains.kotlin.plugin.compose") version "2.2.10"
+}
+
+android {
+  // The Data Layer only connects apps with the same package and signing key as the phone's.
+  namespace = "com.nivedin.dailygoals"
+  compileSdk = 37
+
+  defaultConfig {
+    applicationId = "com.nivedin.dailygoals"
+    minSdk = 30
+    targetSdk = 36
+    versionCode = 1
+    versionName = "1.0.0"
+  }
+
+  signingConfigs {
+    getByName("debug") {
+      storeFile = file("../android/app/debug.keystore")
+      storePassword = "android"
+      keyAlias = "androiddebugkey"
+      keyPassword = "android"
+    }
+  }
+
+  buildTypes {
+    release {
+      signingConfig = signingConfigs.getByName("debug")
+    }
+  }
+
+  buildFeatures {
+    compose = true
+  }
+
+  compileOptions {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+  }
+}
+
+dependencies {
+  implementation("androidx.activity:activity-compose:1.10.1")
+  implementation("androidx.core:core-ktx:1.16.0")
+  implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
+  implementation("androidx.wear:wear-ongoing:1.1.0")
+  implementation("androidx.wear.compose:compose-foundation:1.7.1")
+  implementation("androidx.wear.compose:compose-material3:1.7.1")
+  implementation("com.google.android.gms:play-services-wearable:20.0.1")
+  implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
+
+  testImplementation("junit:junit:4.13.2")
+  testImplementation("org.json:json:20250517")
+}

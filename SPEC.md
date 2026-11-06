@@ -324,7 +324,26 @@ Two Android widgets, in the local module `modules/home-widgets`, which is plain 
 
 Widgets can't read the database, so `WidgetSync` at the root writes `WidgetData` whenever it changes, and they draw from that with or without the app running. `StepsWorker` also reads steps from Health Connect about every 30 minutes with the app closed, which needs the background read permission. It's asked for when steps are connected, or once if This Week is placed after that. Android redraws the widgets every three hours: a new week clears the count and days, and a new day drops the Up Next reason and any planned label, since those only held for the day they were written. A workout in progress keeps its next set.
 
-### Interval timer
+### Watch app
+
+A standalone Wear OS app in `watch/` (Kotlin and Compose for Wear OS), for a Galaxy Watch 4 or newer. It's its own Gradle project, so it can't touch the phone's build, and shares the phone's package name and signing key, which the Data Layer requires. It's installed from a Mac over wireless debugging, not the Play Store.
+
+- **It starts your templates.** The phone sends each template with its sets, last time's values, `Try` targets and the Up Next pick, so the watch has no recommendation engine. Up Next comes first, with its reason.
+- **One set at a time.** Weight and reps are wheels: the bezel turns the selected one, a drag turns either, and steps follow the equipment's real jumps. `‹ ›` move between sets, the check logs one, and the line above them shows `Try`, which a tap fills, or `Last`. The next set after a check is the first one left after it, then any skipped.
+- **Rest starts itself**, shows the next set, takes ±15 and Skip, and buzzes when it ends with the screen off or the app closed.
+- **The second page** has the workout's name and clock, each exercise with a ring of its sets done, and Finish and Discard. Tapping an exercise opens its first set left.
+- **Live heart rate** shows beside the set, while the set screen is on. It's never saved.
+- **History** lists the last 20 workouts under the templates, each with its first two exercises, and each opens its time, volume, PRs and every set, with Copy Workout to start it again, as on the phone. The phone sends them with the templates. A workout finished on the watch shows at once. The phone sends the ids of the workouts it has finished or deleted, and the watch drops its own copy of those, so a workout deleted on the phone leaves the watch too.
+- **Sync**, above History, asks the phone to take in what's waiting and send everything again. The phone can only answer while its app is running; otherwise the button says to open it.
+- **An ongoing activity** brings the workout back after the screen sleeps. The workout is kept in a file, so a closed app reopens where it was.
+
+How the two sides stay together, in `src/lib/watch-sync.ts`, `src/db/watch.ts` and `watch/src/main/java/com/nivedin/dailygoals/Store.kt`:
+
+- Each side publishes its whole workout to the Data Layer, not events, so an update can be lost, repeated or late without harm. Items wait on the device until the other is in reach.
+- Rows keep their UUIDs across devices and the newest `updated_at` wins, set by set. The phone owns the structure; the watch only changes values and checks.
+- A workout the phone doesn't have yet becomes its active one, unless another is running. Then it waits until it's finished and saves as its own workout: two workouts are never merged. The same goes the other way.
+- The phone only takes things in while the app runs, so a workout finished on the watch appears the next time the app opens.
+
 
 From the Workout tab's **+** menu. Work (40 seconds), Rest (20 seconds, or None) and Rounds (8) are remembered in `setting`. There's no rest after the last round. It stands alone: nothing is logged.
 

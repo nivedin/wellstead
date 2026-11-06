@@ -62,6 +62,11 @@ const otherJumps: Record<Unit, { usual: number; steps: number[] }> = {
   lb: { usual: 5, steps: [10, 5, 2.5] },
 };
 
+/** The usual jump for this equipment, for stepping a weight up or down by hand. */
+export function usualJump(equipment: Equipment, unit: Unit): number {
+  return (jumps[unit][equipment] ?? otherJumps[unit]).usual;
+}
+
 /** The jump this exercise moves in, narrowed by its weights once there are enough to tell. */
 function loadStep(equipment: Equipment, weights: number[], unit: Unit): number {
   const { usual, steps } = jumps[unit][equipment] ?? otherJumps[unit];

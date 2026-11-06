@@ -21,6 +21,7 @@ npx tsc --noEmit            # typecheck
 npx expo-doctor             # diagnose dependency and config issues
 npx expo install --fix      # fix incompatible package versions
 npm test                    # data-layer tests (real SQL on node:sqlite)
+cd watch && ./gradlew testDebugUnitTest assembleRelease  # the watch app's tests and APK
 ```
 
 Run tests, lint and typecheck before declaring any task done.
@@ -32,6 +33,7 @@ Run tests, lint and typecheck before declaring any task done.
 - Schema changes go in a new entry in `src/db/migrations.ts`; never edit a shipped migration.
 - Rows are soft-deleted (`deleted_at`) and keyed by UUID for future sync. Weights are stored in kg.
 - Screens read with `useQuery` (`src/db/use-query.ts`), which re-runs on any database change. There is no other state store.
+- `watch/` is the Wear OS app, a separate Gradle project in Kotlin, signed with `android/app/debug.keystore` so it can reach the phone. `src/lib/watch-sync.ts` defines what the two exchange, and `watch/.../Model.kt` must match it. Debug builds add `FakePhone`, which stands in for the phone on an emulator.
 - Colors come from `useColors()` in `src/constants/theme.ts`. One accent at a time: the user picks it in Settings from `src/constants/accents.ts`, and burgundy is the default. Never hard-code an accent colour.
 
 ## Navigation & Routing

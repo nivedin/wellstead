@@ -1,0 +1,7 @@
+<resources>
+  <style name="Theme.DailyGoals" parent="@android:style/Theme.DeviceDefault">
+    <item name="android:windowBackground">@android:color/black</item>
+    <!-- A swipe moves between sets, so it can't also close the app. -->
+    <item name="android:windowSwipeToDismiss">false</item>
+  </style>
+</resources>

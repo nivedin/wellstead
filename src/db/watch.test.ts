@@ -1,0 +1,399 @@
+/// <reference types="node" />
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import { watchWorkout, type WatchWorkout } from '../lib/watch-sync';
+import { listExercises } from './exercises';
+import { newId } from './id';
+import { newTemplateDraft, saveTemplate } from './templates';
+import { openTestDb } from './test-db';
+import type { Db } from './types';
+import { applyWatchWorkout, getWatchPlan, getWatchWorkout } from './watch';
+import {
+  completeSet,
+  deleteWorkout,
+  finishWorkout,
+  getActiveWorkout,
+  getWorkoutDetail,
+  listHistory,
+  listTrainingLog,
+  startWorkout,
+  updateSet,
+} from './workouts';
+
+const colors = { fill: '#8C1D40', text: '#E0607E', up_next: { template_id: 't', reason: 'Chest recovered' } };
+
+async function benchId(db: Db) {
+  return (await listExercises(db)).find((e) => e.name === 'Bench Press (Barbell)')!.id;
+}
+
+async function template(db: Db) {
+  const draft = newTemplateDraft();
+  draft.name = 'Push';
+  draft.exercises = [
+    {
+      id: newId(),
+      exercise_id: await benchId(db),
+      superset_id: null,
+      rest_seconds: 120,
+      notes: '',
+      sets: [{ id: newId(), tag: 'normal', weight_kg: 60, reps: 8, seconds: null }],
+    },
+  ];
+  await saveTemplate(db, draft);
+  return draft.id;
+}
+
+/** A workout as the watch would send it: two sets of bench, the first done. */
+async function fromWatch(db: Db, over: Partial<WatchWorkout> = {}): Promise<WatchWorkout> {
+  return {
+    id: newId(),
+    template_id: null,
+    name: 'Watch Push',
+    started_at: 1000,
+    ended_at: null,
+    rest_ends_at: null,
+    rest_seconds: null,
+    updated_at: 2000,
+    exercises: [
+      {
+        id: newId(),
+        exercise_id: await benchId(db),
+        name: 'Bench Press (Barbell)',
+        kind: 'weight_reps',
+        superset_id: null,
+        rest_seconds: 90,
+        step: 2.5,
+        target: null,
+        sets: [
+          { id: newId(), tag: 'normal', weight_kg: 60, reps: 8, seconds: null, completed_at: 1500, updated_at: 1500, previous: null },
+          { id: newId(), tag: 'normal', weight_kg: 60, reps: 8, seconds: null, completed_at: null, updated_at: 1000, previous: null },
+        ],
+      },
+    ],
+    ...over,
+  };
+}
+
+const firstSet = (doc: WatchWorkout) => doc.exercises[0].sets[0];
+
+describe('getWatchPlan', () => {
+  it('sends each template ready to start', async () => {
+    const db = await openTestDb();
+    const id = await template(db);
+    const { unit, fill, text, up_next, templates } = await getWatchPlan(db, colors, Date.now());
+
+    assert.equal(unit, 'kg');
+    assert.equal(fill, '#8C1D40');
+    assert.equal(text, '#E0607E');
+    assert.equal(up_next?.reason, 'Chest recovered');
+    assert.equal(templates[0].id, id);
+    assert.equal(templates[0].name, 'Push');
+    const [bench] = templates[0].exercises;
+    assert.equal(bench.name, 'Bench Press (Barbell)');
+    assert.equal(bench.rest_seconds, 120);
+    assert.equal(bench.step, 2.5);
+    assert.deepEqual(bench.sets, [{ tag: 'normal', weight_kg: 60, reps: 8, seconds: null, previous: null }]);
+  });
+
+  it('works out a target from past workouts', async () => {
+    const db = await openTestDb();
+    const id = await template(db);
+    const workout = await startWorkout(db, id);
+    const detail = await getWorkoutDetail(db, workout);
+    await completeSet(db, detail!.exercises[0].sets[0].id);
+    await finishWorkout(db, workout);
+
+    const { templates } = await getWatchPlan(db, colors, Date.now());
+    assert.equal(typeof templates[0].exercises[0].target?.why, 'string');
+    assert.deepEqual(templates[0].exercises[0].sets[0].previous, { weight_kg: 60, reps: 8, seconds: null });
+  });
+
+  it('leaves deleted templates behind', async () => {
+    const db = await openTestDb();
+    const id = await template(db);
+    await db.runAsync('UPDATE template SET deleted_at = 1 WHERE id = ?', id);
+    assert.deepEqual((await getWatchPlan(db, colors, Date.now())).templates, []);
+  });
+});
+
+describe('the history in a watch plan', () => {
+  it('sends finished workouts with their sets, newest first', async () => {
+    const db = await openTestDb();
+    await applyWatchWorkout(db, await fromWatch(db, { name: 'Older', started_at: 1000, ended_at: 1800 }));
+    await applyWatchWorkout(db, await fromWatch(db, { name: 'Newer', started_at: 5000, ended_at: 5800 }));
+
+    const { history } = await getWatchPlan(db, colors, Date.now());
+
+    assert.deepEqual(
+      history.map((w) => w.name),
+      ['Newer', 'Older'],
+    );
+    assert.equal(history[0].ended_at, 5800);
+    assert.equal(history[0].volume_kg, 480);
+    const [bench] = history[0].exercises;
+    assert.equal(bench.name, 'Bench Press (Barbell)');
+    assert.deepEqual(
+      bench.sets.map(({ tag, weight_kg, reps, seconds }) => ({ tag, weight_kg, reps, seconds })),
+      [{ tag: 'normal', weight_kg: 60, reps: 8, seconds: null }],
+    );
+  });
+
+  it('sends what the watch needs to start a workout again', async () => {
+    const db = await openTestDb();
+    await applyWatchWorkout(db, await fromWatch(db, { template_id: null, started_at: 1000, ended_at: 1800 }));
+
+    const [entry] = (await getWatchPlan(db, colors, Date.now())).history;
+    const [bench] = entry.exercises;
+
+    assert.equal(entry.template_id, null);
+    assert.equal(bench.exercise_id, await benchId(db));
+    assert.equal(bench.kind, 'weight_reps');
+    assert.equal(bench.step, 2.5);
+    assert.ok(bench.rest_seconds > 0);
+    assert.deepEqual(bench.sets[0].previous, { weight_kg: 60, reps: 8, seconds: null });
+  });
+
+  it('leaves out a workout still running', async () => {
+    const db = await openTestDb();
+    await startWorkout(db);
+    assert.deepEqual((await getWatchPlan(db, colors, Date.now())).history, []);
+  });
+
+  it('tells the watch which of its workouts it can let go of', async () => {
+    const db = await openTestDb();
+    const kept = await fromWatch(db, { name: 'Kept', started_at: 1000, ended_at: 1800 });
+    const removed = await fromWatch(db, { name: 'Removed', started_at: 2000, ended_at: 2800 });
+    await applyWatchWorkout(db, kept);
+    await applyWatchWorkout(db, removed);
+    await deleteWorkout(db, removed.id);
+    const running = await startWorkout(db);
+
+    const plan = await getWatchPlan(db, colors, Date.now());
+
+    assert.deepEqual(plan.history.map((w) => w.id), [kept.id]);
+    assert.deepEqual(plan.taken_in, [removed.id, kept.id]);
+    assert.ok(!plan.taken_in.includes(running));
+  });
+
+  it('keeps the latest 20', async () => {
+    const db = await openTestDb();
+    for (let i = 0; i < 22; i++) {
+      await applyWatchWorkout(db, await fromWatch(db, { started_at: 1000 + i, ended_at: 2000 + i }));
+    }
+    assert.equal((await getWatchPlan(db, colors, Date.now())).history.length, 20);
+  });
+});
+
+describe('getWatchWorkout', () => {
+  it('sends the running workout with last time and the target', async () => {
+    const db = await openTestDb();
+    const id = await template(db);
+    const first = await startWorkout(db, id);
+    await completeSet(db, (await getWorkoutDetail(db, first))!.exercises[0].sets[0].id);
+    await finishWorkout(db, first);
+
+    const workout = await startWorkout(db, id);
+    const doc = await getWatchWorkout(db, workout);
+
+    assert.equal(doc?.exercises[0].rest_seconds, 120);
+    assert.deepEqual(doc?.exercises[0].sets[0].previous, { weight_kg: 60, reps: 8, seconds: null });
+    assert.equal(typeof doc?.exercises[0].target?.why, 'string');
+  });
+});
+
+describe('applyWatchWorkout', () => {
+  it('shows a workout running on the watch as the active one, with the same ids', async () => {
+    const db = await openTestDb();
+    const doc = await fromWatch(db);
+
+    assert.equal(await applyWatchWorkout(db, doc), false);
+
+    const active = await getActiveWorkout(db);
+    assert.equal(active?.id, doc.id);
+    const detail = await getWorkoutDetail(db, doc.id);
+    assert.equal(detail!.exercises[0].id, doc.exercises[0].id);
+    assert.deepEqual(
+      detail!.exercises[0].sets.map((s) => s.id),
+      doc.exercises[0].sets.map((s) => s.id),
+    );
+  });
+
+  it('changes nothing when the same update comes twice', async () => {
+    const db = await openTestDb();
+    const doc = await fromWatch(db);
+    await applyWatchWorkout(db, doc);
+    const before = await getWorkoutDetail(db, doc.id);
+    await applyWatchWorkout(db, doc);
+    assert.deepEqual(await getWorkoutDetail(db, doc.id), before);
+  });
+
+  it('keeps the newest edit of each set', async () => {
+    const db = await openTestDb();
+    const doc = await fromWatch(db);
+    await applyWatchWorkout(db, doc);
+
+    // Edited on the phone, after the watch's copy of the first set.
+    await updateSet(db, firstSet(doc).id, { reps: 12 });
+    const [first, second] = doc.exercises[0].sets;
+    doc.exercises[0].sets = [
+      { ...first, reps: 3 },
+      { ...second, reps: 5, completed_at: 3000, updated_at: Date.now() + 1000 },
+    ];
+    await applyWatchWorkout(db, doc);
+
+    const sets = (await getWorkoutDetail(db, doc.id))!.exercises[0].sets;
+    assert.equal(sets[0].reps, 12);
+    assert.equal(sets[1].reps, 5);
+    assert.equal(sets[1].completed_at, 3000);
+  });
+
+  it('takes on a rest started on the watch', async () => {
+    const db = await openTestDb();
+    const doc = await fromWatch(db);
+    await applyWatchWorkout(db, doc);
+    await applyWatchWorkout(db, { ...doc, rest_ends_at: 9000, rest_seconds: 90, updated_at: 3000 });
+
+    const active = await getActiveWorkout(db);
+    assert.equal(active?.rest_ends_at, 9000);
+    assert.equal(active?.rest_seconds, 90);
+  });
+
+  it('saves a workout finished away from the phone with only its done sets', async () => {
+    const db = await openTestDb();
+    const doc = await fromWatch(db, { ended_at: 1800 });
+
+    assert.equal(await applyWatchWorkout(db, doc), true);
+
+    assert.equal(await getActiveWorkout(db), null);
+    const detail = await getWorkoutDetail(db, doc.id);
+    assert.equal(detail?.ended_at, 1800);
+    assert.equal(detail?.exercises[0].sets.length, 1);
+    assert.equal((await listTrainingLog(db)).length, 1);
+  });
+
+  it('puts a workout finished on the watch in History', async () => {
+    const db = await openTestDb();
+    const doc = await fromWatch(db, { ended_at: 1800 });
+
+    await applyWatchWorkout(db, doc);
+
+    const [entry] = await listHistory(db);
+    assert.equal(entry.id, doc.id);
+    assert.equal(entry.name, 'Watch Push');
+    assert.equal(entry.set_count, 1);
+    assert.equal(entry.volume_kg, 480);
+    assert.deepEqual(entry.exercises, [{ name: 'Bench Press (Barbell)', set_count: 1 }]);
+  });
+
+  it('puts a shared workout finished on the watch in History', async () => {
+    const db = await openTestDb();
+    const doc = await fromWatch(db);
+    await applyWatchWorkout(db, doc);
+    await applyWatchWorkout(db, { ...doc, ended_at: 1800, updated_at: 3000 });
+
+    assert.deepEqual(
+      (await listHistory(db)).map((w) => w.id),
+      [doc.id],
+    );
+  });
+
+  it('drops an exercise with nothing done from a finished workout', async () => {
+    const db = await openTestDb();
+    const doc = await fromWatch(db, { ended_at: 1800 });
+    doc.exercises[0].sets[0].completed_at = null;
+
+    await applyWatchWorkout(db, doc);
+
+    assert.deepEqual((await getWorkoutDetail(db, doc.id))?.exercises, []);
+  });
+
+  it('never merges into a different workout on the phone', async () => {
+    const db = await openTestDb();
+    const phone = await startWorkout(db);
+    const doc = await fromWatch(db);
+
+    assert.equal(await applyWatchWorkout(db, doc), false);
+    assert.equal((await getActiveWorkout(db))?.id, phone);
+    assert.equal(await getWorkoutDetail(db, doc.id), null);
+
+    assert.equal(await applyWatchWorkout(db, { ...doc, ended_at: 1800 }), true);
+    assert.equal((await getActiveWorkout(db))?.id, phone);
+    assert.equal((await getWorkoutDetail(db, doc.id))?.ended_at, 1800);
+    assert.equal((await getWorkoutDetail(db, phone))?.ended_at, null);
+  });
+
+  it('finishes the shared workout when the watch does, dropping unchecked sets', async () => {
+    const db = await openTestDb();
+    const doc = await fromWatch(db);
+    await applyWatchWorkout(db, doc);
+
+    assert.equal(await applyWatchWorkout(db, { ...doc, ended_at: 1800, updated_at: 3000 }), true);
+
+    assert.equal(await getActiveWorkout(db), null);
+    const detail = await getWorkoutDetail(db, doc.id);
+    assert.equal(detail?.ended_at, 1800);
+    assert.equal(detail?.exercises[0].sets.length, 1);
+  });
+
+  it('keeps the end time of a workout the phone finished first', async () => {
+    const db = await openTestDb();
+    const doc = await fromWatch(db);
+    await applyWatchWorkout(db, doc);
+    await finishWorkout(db, doc.id);
+    const ended = (await getWorkoutDetail(db, doc.id))?.ended_at;
+
+    assert.equal(await applyWatchWorkout(db, { ...doc, ended_at: 1800, updated_at: 3000 }), true);
+
+    assert.equal((await getWorkoutDetail(db, doc.id))?.ended_at, ended);
+  });
+
+  it('discards the shared workout when the watch does', async () => {
+    const db = await openTestDb();
+    const doc = await fromWatch(db);
+    await applyWatchWorkout(db, doc);
+
+    assert.equal(await applyWatchWorkout(db, { ...doc, discarded: true }), true);
+
+    assert.equal(await getActiveWorkout(db), null);
+    assert.equal(await getWorkoutDetail(db, doc.id), null);
+  });
+
+  it('forgets a discard of something never seen', async () => {
+    const db = await openTestDb();
+    const doc = await fromWatch(db, { discarded: true });
+    assert.equal(await applyWatchWorkout(db, doc), true);
+    assert.equal(await getWorkoutDetail(db, doc.id), null);
+  });
+
+  it("doesn't delete a finished workout for a late discard", async () => {
+    const db = await openTestDb();
+    const doc = await fromWatch(db, { ended_at: 1800 });
+    await applyWatchWorkout(db, doc);
+    await applyWatchWorkout(db, { ...doc, ended_at: null, discarded: true });
+    assert.equal((await getWorkoutDetail(db, doc.id))?.ended_at, 1800);
+  });
+
+  it("doesn't bring back a workout deleted on the phone", async () => {
+    const db = await openTestDb();
+    const doc = await fromWatch(db);
+    await applyWatchWorkout(db, doc);
+    await deleteWorkout(db, doc.id);
+
+    assert.equal(await applyWatchWorkout(db, doc), true);
+
+    assert.equal(await getActiveWorkout(db), null);
+  });
+
+  it('settles when the phone sends back what it took in', async () => {
+    const db = await openTestDb();
+    const doc = await fromWatch(db);
+    await applyWatchWorkout(db, doc);
+    const detail = await getWorkoutDetail(db, doc.id);
+
+    const echo = watchWorkout(detail!, new Map(), new Map(), 90, 'kg');
+    await applyWatchWorkout(db, echo);
+
+    assert.deepEqual(await getWorkoutDetail(db, doc.id), detail);
+  });
+});

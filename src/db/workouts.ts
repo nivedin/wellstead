@@ -263,7 +263,7 @@ export async function leaveSuperset(db: Db, workoutExerciseId: string): Promise<
   });
 }
 
-async function dissolveLoneSupersets(db: Db, workoutId: string, now: number): Promise<void> {
+export async function dissolveLoneSupersets(db: Db, workoutId: string, now: number): Promise<void> {
   await db.runAsync(
     `UPDATE workout_exercise SET superset_id = NULL, updated_at = ?
      WHERE workout_id = ? AND ${live} AND superset_id IN (
@@ -583,14 +583,14 @@ function group<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
 }
 
 /** Sets from the last finished workout before `workoutId` that included the exercise. */
-export async function getPreviousSets(db: Db, exerciseId: string, workoutId: string): Promise<WorkoutSet[]> {
+export async function getPreviousSets(db: Db, exerciseId: string, workoutId: string | null): Promise<WorkoutSet[]> {
   return db.getAllAsync<WorkoutSet>(
     `SELECT ws.* FROM workout_set ws
      WHERE ws.deleted_at IS NULL AND ws.workout_exercise_id = (
        SELECT we.id FROM workout_exercise we JOIN workout w ON w.id = we.workout_id
        WHERE we.exercise_id = ?1 AND we.deleted_at IS NULL
          AND w.ended_at IS NOT NULL AND w.deleted_at IS NULL
-         AND (w.started_at, w.rowid) < (SELECT started_at, rowid FROM workout WHERE id = ?2)
+         AND (?2 IS NULL OR (w.started_at, w.rowid) < (SELECT started_at, rowid FROM workout WHERE id = ?2))
        ORDER BY w.started_at DESC, w.rowid DESC, we.position
        LIMIT 1
      )
