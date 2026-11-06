@@ -1,5 +1,6 @@
 import { addDays, startOfWeek } from '../lib/days';
 import { recordSetId, setScore } from '../lib/progress';
+import type { PlannedWorkout } from '../lib/recommend';
 import type { TrainingEntry } from '../lib/training';
 import { getEarlierSets } from './exercises';
 import { newId } from './id';
@@ -90,6 +91,19 @@ export async function startWorkout(db: Db, templateId: string | null = null): Pr
       })),
     ),
   });
+}
+
+/** Starts a planned workout, each exercise with its sets from last time, none of them checked. */
+export async function startPlannedWorkout(
+  db: Db,
+  { name, exercise_ids }: Pick<PlannedWorkout, 'name' | 'exercise_ids'>,
+): Promise<string> {
+  const exercises: Plan['exercises'] = [];
+  for (const exercise_id of exercise_ids) {
+    const sets = await getPreviousSets(db, exercise_id, null);
+    if (sets.length > 0) exercises.push({ exercise_id, superset_id: null, rest_seconds: null, notes: '', sets });
+  }
+  return insertWorkout(db, { template_id: null, name, notes: '', exercises });
 }
 
 /** Starts a new workout with a past one's exercises and sets, none of them checked. */

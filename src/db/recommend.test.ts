@@ -2,19 +2,23 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { findExerciseByName } from './exercises';
-import { getExerciseSessions, getMuscleLog, getTemplateWork, fillSets } from './recommend';
+import { findExerciseByName, listExercises } from './exercises';
+import { newId } from './id';
+import { getExerciseSessions, getMuscleLog, getTemplateWork, getUpNext, fillSets } from './recommend';
 import { getSettings, updateSetting } from './settings';
 import { newTemplateDraft, saveTemplate } from './templates';
 import { openTestDb } from './test-db';
 import type { Db } from './types';
+import { applyWatchWorkout } from './watch';
 import {
   addExercisesToWorkout,
   addSet,
   completeSet,
   deleteWorkout,
   finishWorkout,
+  getActiveWorkout,
   getWorkoutDetail,
+  startPlannedWorkout,
   startWorkout,
   updateSet,
 } from './workouts';
@@ -144,5 +148,86 @@ describe('fillSets', () => {
       sets.filter((s) => [a, b, c].includes(s.id)).map((s) => [s.weight_kg, s.reps]),
       [[62.5, 8], [62.5, 8], [null, null]],
     );
+  });
+});
+
+const hour = 3_600_000;
+
+async function finished(db: Db, hoursAgo: number, names: string[]) {
+  const library = await listExercises(db);
+  const at = Date.now() - hoursAgo * hour;
+  const row = (position: number) => ({
+    id: newId(),
+    tag: 'normal' as const,
+    weight_kg: 20 + position,
+    reps: 10,
+    seconds: null,
+    completed_at: at + position,
+    updated_at: at + position,
+    previous: null,
+  });
+  await applyWatchWorkout(db, {
+    id: newId(),
+    template_id: null,
+    name: 'Morning workout',
+    started_at: at,
+    ended_at: at + hour,
+    rest_ends_at: null,
+    rest_seconds: null,
+    updated_at: at + hour,
+    exercises: names.map((name) => {
+      const exercise = library.find((e) => e.name === name)!;
+      return {
+        id: newId(),
+        exercise_id: exercise.id,
+        name: exercise.name,
+        kind: exercise.kind,
+        superset_id: null,
+        rest_seconds: 90,
+        step: 2.5,
+        target: null,
+        sets: [row(1), row(2), row(3)],
+      };
+    }),
+  });
+}
+
+async function armDay(db: Db) {
+  const library = await listExercises(db);
+  const draft = newTemplateDraft();
+  draft.name = 'Arms Day';
+  draft.exercises = ['Bicep Curl (Dumbbell)', 'Overhead Triceps Extension (Cable)'].map((name) => ({
+    id: newId(),
+    exercise_id: library.find((e) => e.name === name)!.id,
+    superset_id: null,
+    rest_seconds: null,
+    notes: '',
+    sets: [{ id: newId(), tag: 'normal', weight_kg: 10, reps: 10, seconds: null }],
+  }));
+  await saveTemplate(db, draft);
+}
+
+describe('planned workouts', () => {
+  it('replaces the only template the day after arms, and starts with last time\'s sets', async () => {
+    const db = await openTestDb();
+    await armDay(db);
+    await finished(db, 18, ['Bicep Curl (Dumbbell)', 'Overhead Triceps Extension (Cable)', 'Hammer Curl (Dumbbell)']);
+    await finished(db, 72, ['Lateral Raise (Dumbbell)', 'Bench Press (Barbell)', 'Incline Bench Press (Dumbbell)']);
+
+    const next = await getUpNext(db, Date.now());
+    assert.equal(next?.template, undefined);
+    assert.ok(next?.plan);
+
+    const id = await startPlannedWorkout(db, next.plan);
+    const workout = await getWorkoutDetail(db, id);
+
+    assert.equal((await getActiveWorkout(db))?.id, id);
+    assert.equal(workout?.name, next.plan.name);
+    assert.equal(workout?.template_id, null);
+    assert.equal(workout?.exercises.length, 3);
+    for (const { sets } of workout!.exercises) {
+      assert.deepEqual(sets.map((set) => set.weight_kg), [21, 22, 23]);
+      assert.ok(sets.every((set) => set.completed_at === null));
+    }
   });
 });

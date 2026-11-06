@@ -47,6 +47,14 @@ describe('widgetData', () => {
     assert.equal(data({ next: { template: push, daysAway: 1 } }).upNext.label, 'Tomorrow');
   });
 
+  it('opens a planned workout, which has no template', () => {
+    const plan = { name: 'Chest', exercise_ids: ['bench'], exercise_names: 'Bench Press', muscles: ['chest' as const] };
+    const { upNext } = data({ next: { plan, reason: 'Chest 4 of 12 sets this week' } });
+    assert.equal(upNext.name, 'Chest');
+    assert.equal(upNext.exercises, 'Bench Press');
+    assert.equal(upNext.url, 'dailygoals://start?planned=1');
+  });
+
   it('starts an empty workout with no templates', () => {
     const { upNext } = data({ next: null });
     assert.equal(upNext.name, 'Empty Workout');

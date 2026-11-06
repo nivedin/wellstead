@@ -3,6 +3,7 @@ import type { ExerciseKind, SetTag, Unit } from '@/db/types';
 
 import { addDays, startOfDay, startOfWeek } from './days';
 import { plannedDay } from './next-template';
+import type { UpNextPick } from './recommend';
 import { formatSetWithUnit } from './set-format';
 import { weekStreak, type TrainingEntry } from './training';
 
@@ -30,11 +31,7 @@ export type WidgetData = {
   colors: { fill: string; base: string; left: string; right: string; low: string };
 };
 
-type Next = {
-  template: { id: string; name: string; exercise_names: string | null };
-  reason?: string;
-  daysAway?: number;
-} | null;
+type Next = UpNextPick<{ id: string; name: string; exercise_names: string | null }> | null;
 
 type LiveSet = {
   tag: SetTag;
@@ -103,11 +100,15 @@ export function widgetData({
         }
       : {
           label: !next ? '' : next.daysAway == null ? 'Up Next' : plannedDay(next.daysAway, today),
-          name: next?.template.name ?? 'Empty Workout',
-          exercises: next?.template.exercise_names ?? null,
+          name: next?.template?.name ?? next?.plan?.name ?? 'Empty Workout',
+          exercises: next?.template?.exercise_names ?? next?.plan?.exercise_names ?? null,
           reason: next?.reason ?? null,
           action: 'Start',
-          url: next ? `dailygoals://start?template=${encodeURIComponent(next.template.id)}` : 'dailygoals://start',
+          url: next?.plan
+            ? 'dailygoals://start?planned=1'
+            : next
+              ? `dailygoals://start?template=${encodeURIComponent(next.template.id)}`
+              : 'dailygoals://start',
         },
     week: {
       start,

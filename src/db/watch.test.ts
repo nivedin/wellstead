@@ -185,6 +185,28 @@ describe('the history in a watch plan', () => {
   });
 });
 
+describe('a planned workout in a watch plan', () => {
+  it('sends its exercises with last time\'s sets', async () => {
+    const db = await openTestDb();
+    await applyWatchWorkout(db, await fromWatch(db, { started_at: 1000, ended_at: 1800 }));
+    const bench = await benchId(db);
+
+    const { up_next } = await getWatchPlan(
+      db,
+      { ...colors, up_next: { template_id: null, reason: 'Chest 4 of 12 sets this week', planned: { name: 'Chest', exercise_ids: [bench], exercise_names: 'Bench Press (Barbell)', muscles: ['chest'] } } },
+      Date.now(),
+    );
+
+    assert.equal(up_next?.template_id, null);
+    assert.equal(up_next?.planned?.name, 'Chest');
+    const [exercise] = up_next!.planned!.exercises;
+    assert.equal(exercise.exercise_id, bench);
+    assert.deepEqual(exercise.sets, [
+      { tag: 'normal', weight_kg: 60, reps: 8, seconds: null, previous: { weight_kg: 60, reps: 8, seconds: null } },
+    ]);
+  });
+});
+
 describe('getWatchWorkout', () => {
   it('sends the running workout with last time and the target', async () => {
     const db = await openTestDb();

@@ -18,7 +18,7 @@ fun Workout.setAt(at: SetAt) = exercises[at.exercise].sets[at.set]
 /** Starts a workout from a template, giving every row an id the phone will keep. */
 fun Template.start(now: Long, newId: () -> String) = Workout(
   id = newId(),
-  templateId = id,
+  templateId = id.ifEmpty { null },
   name = name,
   startedAt = now,
   endedAt = null,

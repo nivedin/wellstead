@@ -1,12 +1,28 @@
-import type { PastSession, PastSet, Target } from '@/lib/progression';
-import type { LoggedExercise, TemplateWork } from '@/lib/recommend';
-
+import { addDays, startOfDay } from '../lib/days';
+import type { PastSession, PastSet, Target } from '../lib/progression';
+import { pickUpNext, type LoggedExercise, type TemplateWork } from '../lib/recommend';
+import { getSchedule } from './schedule';
+import { getSettings } from './settings';
+import { lastDoneByTemplate, listTemplates } from './templates';
 import type { Db } from './types';
+
+/** Up Next for code outside a screen, which has `useUpNext`. */
+export async function getUpNext(db: Db, now: number) {
+  return pickUpNext({
+    templates: await listTemplates(db),
+    schedule: await getSchedule(db),
+    lastDone: await lastDoneByTemplate(db),
+    log: await getMuscleLog(db, addDays(startOfDay(now), -28)),
+    work: await getTemplateWork(db),
+    goal: (await getSettings(db)).training_goal,
+    now,
+  });
+}
 
 /** Each exercise in the finished workouts started since `since`, with its working sets. */
 export async function getMuscleLog(db: Db, since: number): Promise<LoggedExercise[]> {
   return db.getAllAsync<LoggedExercise>(
-    `SELECT w.started_at AS at, e.name, e.muscle,
+    `SELECT e.id AS exercise_id, w.started_at AS at, e.name, e.muscle,
        COUNT(ws.id) AS sets,
        COALESCE(SUM(ws.tag = 'failure' OR ws.rpe >= 9.5), 0) AS hard_sets
      FROM workout w

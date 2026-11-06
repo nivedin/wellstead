@@ -48,6 +48,7 @@ data class Workout(
   val onPhone: Boolean = false,
 )
 
+/** A planned workout has no template, and is one of these with an empty id. */
 data class Template(val id: String, val name: String, val exercises: List<ExerciseRow>)
 
 data class HistoryEntry(
@@ -66,7 +67,7 @@ data class HistoryEntry(
   val firstExercises get() = exercises.take(2).joinToString { it.name.substringBefore(" (") }
 }
 
-data class UpNext(val templateId: String, val reason: String?)
+data class UpNext(val templateId: String?, val reason: String?, val planned: Template? = null)
 
 data class Plan(
   val unit: String,
@@ -128,7 +129,15 @@ fun parsePlan(text: String): Plan {
     unit = json.getString("unit"),
     fill = json.getString("fill"),
     text = json.getString("text"),
-    upNext = json.optJSONObject("up_next")?.let { UpNext(it.getString("template_id"), it.text("reason")) },
+    upNext = json.optJSONObject("up_next")?.let { upNext ->
+      UpNext(
+        upNext.text("template_id"),
+        upNext.text("reason"),
+        upNext.optJSONObject("planned")?.let {
+          Template("", it.getString("name"), it.getJSONArray("exercises").list(::exerciseRow))
+        },
+      )
+    },
     templates = json.getJSONArray("templates").list {
       Template(it.getString("id"), it.getString("name"), it.getJSONArray("exercises").list(::exerciseRow))
     },

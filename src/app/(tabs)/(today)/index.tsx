@@ -18,7 +18,7 @@ import { listBodyWeight } from '@/db/body-weight';
 import { getSettings } from '@/db/settings';
 import { useQuery } from '@/db/use-query';
 import { waterByDay } from '@/db/water';
-import { countWorkouts, getActiveWorkout, startWorkout } from '@/db/workouts';
+import { countWorkouts, getActiveWorkout, startPlannedWorkout, startWorkout } from '@/db/workouts';
 import { startOfDay } from '@/lib/days';
 import { plannedDay } from '@/lib/next-template';
 import { stepsSource } from '@/lib/steps';
@@ -59,11 +59,12 @@ export default function TodayTab() {
 
   const unit = settings.unit;
   const change = weightChange(weights, 30);
-  const next = pick?.template ?? null;
+  const next = pick?.template ?? pick?.plan ?? null;
 
   const startNext = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    await startWorkout(db, next?.id ?? null);
+    if (pick?.plan) await startPlannedWorkout(db, pick.plan);
+    else await startWorkout(db, pick?.template?.id ?? null);
     router.push('/workout');
   };
 

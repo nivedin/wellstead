@@ -1,4 +1,5 @@
 import { suggestTarget, usualJump, type Suggestion } from '../lib/progression';
+import type { PlannedWorkout } from '../lib/recommend';
 import { watchWorkout, type WatchPlan, type WatchWorkout } from '../lib/watch-sync';
 import { getExerciseSessions } from './recommend';
 import { getSettings } from './settings';
@@ -40,7 +41,13 @@ async function getTakenIn(db: Db): Promise<string[]> {
 /** Every template with its sets and each exercise's target, worked out here so the watch needn't. */
 export async function getWatchPlan(
   db: Db,
-  { fill, text, up_next }: Pick<WatchPlan, 'fill' | 'text' | 'up_next'>,
+  {
+    fill,
+    text,
+    up_next,
+  }: Pick<WatchPlan, 'fill' | 'text'> & {
+    up_next: { template_id: string | null; reason: string | null; planned?: PlannedWorkout | null } | null;
+  },
   now: number,
 ): Promise<WatchPlan> {
   const { unit, training_goal: goal, default_rest_seconds: defaultRest } = await getSettings(db);
@@ -60,13 +67,21 @@ export async function getWatchPlan(
   );
   const sets = await db.getAllAsync<TemplateSet>(`SELECT * FROM template_set WHERE ${live} ORDER BY position`);
   const recent = await getRecentWorkouts(db);
+  const planned = up_next?.planned;
+  const plannedExercises = planned
+    ? await db.getAllAsync<Exercise>(
+        `SELECT * FROM exercise WHERE id IN (${planned.exercise_ids.map(() => '?').join(', ')})`,
+        ...planned.exercise_ids,
+      )
+    : [];
 
   const targets = new Map<string, Suggestion | null>();
   const previous = new Map<string, Awaited<ReturnType<typeof getPreviousSets>>>();
   const exercises = recent.flatMap(({ detail }) =>
     detail.exercises.map(({ exercise, exercise_id }) => ({ ...exercise, exercise_id })),
   );
-  for (const entry of [...entries, ...exercises]) {
+  const fromPlan = plannedExercises.map((exercise) => ({ ...exercise, exercise_id: exercise.id }));
+  for (const entry of [...entries, ...exercises, ...fromPlan]) {
     if (targets.has(entry.exercise_id)) continue;
     const sessions = await getExerciseSessions(db, entry.exercise_id, null);
     targets.set(entry.exercise_id, suggestTarget({ sessions, exercise: entry, goal, unit, now }));
@@ -77,7 +92,36 @@ export async function getWatchPlan(
     unit,
     fill,
     text,
-    up_next,
+    up_next: up_next && {
+      template_id: up_next.template_id,
+      reason: up_next.reason,
+      planned: planned
+        ? {
+            name: planned.name,
+            exercises: planned.exercise_ids.flatMap((id) => {
+              const exercise = plannedExercises.find((row) => row.id === id);
+              const sets = previous.get(id) ?? [];
+              if (!exercise || sets.length === 0) return [];
+              return {
+                exercise_id: id,
+                name: exercise.name,
+                kind: exercise.kind,
+                superset_id: null,
+                rest_seconds: exercise.rest_seconds ?? defaultRest,
+                step: usualJump(exercise.equipment, unit),
+                target: targets.get(id) ?? null,
+                sets: sets.map(({ tag, weight_kg, reps, seconds }) => ({
+                  tag,
+                  weight_kg,
+                  reps,
+                  seconds,
+                  previous: { weight_kg, reps, seconds },
+                })),
+              };
+            }),
+          }
+        : null,
+    },
     history: recent.map(({ summary, detail, ended_at }) => ({
       id: summary.id,
       template_id: detail.template_id,

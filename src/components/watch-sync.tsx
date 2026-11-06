@@ -30,7 +30,7 @@ export function WatchSync() {
   const active = useQuery(getActiveWorkout, []);
   const settings = useQuery(getSettings, []);
   const id = active?.id;
-  const upNext = next && { template_id: next.template.id, reason: next.reason ?? null };
+  const upNext = next && { template_id: next.template?.id ?? null, reason: next.reason ?? null, planned: next.plan ?? null };
 
   // Takes a query per exercise, and the watch has no use for a new plan during a workout.
   const plan = useQuery(

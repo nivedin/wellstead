@@ -180,6 +180,12 @@ class LogicTest {
     assertEquals(emptyList<HistoryEntry>(), fullHistory(emptyList(), setOf("gone"), listOf(deleted)))
   }
 
+  @Test fun aPlannedWorkoutHasNoTemplate() {
+    val planned = Template("", "Chest", listOf(exercise("a", listOf(set("1")))))
+
+    assertNull(planned.start(500) { "id" }.templateId)
+  }
+
   @Test fun copyingAWorkoutStartsItAgainUnchecked() {
     val done = workout(exercise("a", listOf(set("1", 5, done = true)))).copy(templateId = "t", endedAt = 900)
     var next = 0

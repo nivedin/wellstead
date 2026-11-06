@@ -6,8 +6,8 @@ import { radius, spacing, useColors } from '@/constants/theme';
 import type { TemplateSummary } from '@/db/templates';
 
 type Props = {
-  /** The template due next. */
-  next: TemplateSummary | null;
+  /** The template or planned workout due next. */
+  next: Pick<TemplateSummary, 'name' | 'exercise_names'> | null;
   /** When the schedule has it planned, such as "Today" or "Friday". */
   when?: string;
   /** Why this one, in a few words. */
@@ -15,7 +15,7 @@ type Props = {
   onPress: () => void;
 };
 
-/** The workout to do now: the template due next, or an empty one. */
+/** The workout to do now: what's due next, or an empty one. */
 export function UpNext({ next, when = 'Up Next', reason, onPress }: Props) {
   const c = useColors();
   const name = next?.name ?? 'Empty Workout';

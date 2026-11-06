@@ -233,7 +233,7 @@ private fun Templates(
 ) {
   val now = System.currentTimeMillis()
   val templates = plan?.templates.orEmpty()
-  val upNext = templates.firstOrNull { it.id == plan?.upNext?.templateId }
+  val upNext = plan?.upNext?.planned ?: templates.firstOrNull { it.id == plan?.upNext?.templateId }
 
   ScreenScaffold(scrollState = list) { padding ->
     ScalingLazyColumn(state = list, contentPadding = padding, modifier = Modifier.fillMaxSize()) {

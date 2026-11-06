@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 
 import type { Muscle } from '@/db/types';
 
-import { muscleStates, recommendNext, recoveryNote, type LoggedExercise, type TemplateWork } from './recommend';
+import { muscleStates, pickUpNext, recommendNext, recoveryNote, type LoggedExercise, type TemplateWork } from './recommend';
 
 const hour = 3_600_000;
 const day = 24 * hour;
@@ -12,6 +12,7 @@ const now = 200 * day;
 const t = (id: string) => ({ id, created_at: now - 2 * day });
 
 const done = (at: number, name: string, muscle: Muscle, sets = 4, hard_sets = 0): LoggedExercise => ({
+  exercise_id: name,
   at,
   name,
   muscle,
@@ -96,7 +97,7 @@ describe('recommendNext', () => {
 
   it('picks the recovered muscle over a tired one', () => {
     const log = [done(now - 12 * hour, 'Bench Press', 'chest', 10)];
-    assert.equal(pick(log)?.template.id, 'pull');
+    assert.equal(pick(log)?.template?.id, 'pull');
   });
 
   it('picks the muscle furthest behind this week', () => {
@@ -104,7 +105,7 @@ describe('recommendNext', () => {
       done(now - 5 * day, 'Bench Press', 'chest', 12),
       done(now - 5 * day, 'Row', 'back', 3),
     ];
-    assert.equal(pick(log)?.template.id, 'pull');
+    assert.equal(pick(log)?.template?.id, 'pull');
   });
 
   it('explains a pick by what is behind', () => {
@@ -137,7 +138,96 @@ describe('recommendNext', () => {
       goal: 'muscle',
       now,
     });
-    assert.equal(result?.template.id, 'push');
+    assert.equal(result?.template?.id, 'push');
+  });
+});
+
+describe('planning a workout', () => {
+  // Someone who trains every other day: arms 18 hours ago, shoulders and chest before that.
+  const arms = [
+    done(now - 18 * hour, 'Bicep Curl', 'biceps', 4),
+    done(now - 18 * hour, 'Triceps Pushdown', 'triceps', 4),
+    done(now - 18 * hour, 'Reverse Curl', 'forearms', 4),
+  ];
+  const shoulders = [
+    done(now - 3 * day, 'Shoulder Press', 'shoulders', 4),
+    done(now - 3 * day, 'Lateral Raise', 'shoulders', 4),
+    done(now - 3 * day, 'Incline Bench Press', 'chest', 4),
+  ];
+  const legs = [done(now - 5 * day, 'Squat', 'quads', 4), done(now - 5 * day, 'Leg Curl', 'hamstrings', 4), done(now - 5 * day, 'Leg Press', 'quads', 4)];
+  const log = [...arms, ...shoulders, ...legs];
+  const armDay = [work('arms', 'Bicep Curl', 'biceps'), work('arms', 'Triceps Pushdown', 'triceps')];
+  const only = (extra: LoggedExercise[] = []) =>
+    recommendNext({ templates: [t('arms')], lastDone: new Map(), log: [...log, ...extra], work: armDay, goal: 'muscle', now });
+
+  it('skips the only template when its muscles were just trained', () => {
+    const next = only();
+    assert.equal(next?.template, undefined);
+    assert.ok(next?.plan);
+    assert.ok(!next.plan.exercise_ids.includes('Bicep Curl'));
+  });
+
+  it('trains what is rested and furthest behind, from exercises you have done', () => {
+    const { plan } = only()!;
+    assert.deepEqual(plan!.exercise_ids.sort(), ['Leg Curl', 'Leg Press', 'Squat']);
+    assert.equal(plan!.name, 'Hamstrings and Quads');
+    assert.equal(only()?.reason, 'Hamstrings 4 of 12 sets this week');
+  });
+
+  it('never pairs muscles from different days', () => {
+    const { plan } = only([done(now - 2 * day, 'Row', 'back', 4)])!;
+    assert.ok(plan!.exercise_ids.every((id) => !['Row', 'Bicep Curl'].includes(id)));
+  });
+
+  it('puts compound lifts first', () => {
+    const accessoryFirst = [done(now - 5 * day, 'Leg Curl', 'hamstrings'), done(now - 5 * day, 'Leg Extension', 'quads'), done(now - 5 * day, 'Squat', 'quads')];
+    const next = recommendNext({ templates: [], lastDone: new Map(), log: accessoryFirst, work: [], goal: 'muscle', now });
+    assert.equal(next?.plan?.exercise_ids[0], 'Squat');
+  });
+
+  it('matches the size of your usual workouts', () => {
+    const big = Array.from({ length: 10 }, (_, i) => done(now - 5 * day, `Curl ${i}`, 'back'));
+    const next = recommendNext({ templates: [], lastDone: new Map(), log: big, work: [], goal: 'muscle', now });
+    assert.equal(next?.plan?.exercise_ids.length, 8);
+  });
+
+  it('shows the template once its muscles have rested', () => {
+    const rested = log.map((row) => ({ ...row, at: row.at - 3 * day }));
+    const next = recommendNext({ templates: [t('arms')], lastDone: new Map(), log: rested, work: armDay, goal: 'muscle', now });
+    assert.equal(next?.template?.id, 'arms');
+  });
+
+  it('keeps to two days between direct work however often you train', () => {
+    const often = Array.from({ length: 8 }, (_, i) => done(now - (30 + i * 24) * hour, 'Bicep Curl', 'biceps', 2));
+    const states = muscleStates(often, now);
+    assert.ok(states.get('biceps')!.readiness > 0.6);
+    assert.equal(states.get('biceps')!.hoursRested, 30);
+    const next = recommendNext({ templates: [t('arms')], lastDone: new Map(), log: often, work: armDay.slice(0, 1), goal: 'muscle', now });
+    assert.equal(next?.template?.id, 'arms');
+    assert.equal(next?.reason, 'Biceps still recovering');
+  });
+
+  it('falls back to a tired template when there is too little to plan from', () => {
+    const next = recommendNext({ templates: [t('arms')], lastDone: new Map(), log: arms, work: armDay, goal: 'muscle', now });
+    assert.equal(next?.template?.id, 'arms');
+  });
+
+  it('plans with no templates at all', () => {
+    assert.ok(recommendNext({ templates: [], lastDone: new Map(), log, work: [], goal: 'muscle', now })?.plan);
+  });
+
+  it('still lets the schedule decide', () => {
+    const next = pickUpNext({
+      templates: [t('arms')],
+      schedule: new Map([[new Date(now).getDay(), 'arms']]),
+      lastDone: new Map(),
+      log,
+      work: armDay,
+      goal: 'muscle',
+      now,
+    });
+    assert.equal(next?.template?.id, 'arms');
+    assert.equal(next?.plan, undefined);
   });
 });
 

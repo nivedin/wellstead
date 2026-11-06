@@ -70,7 +70,12 @@ export type WatchPlan = {
   fill: string;
   /** The accent as text on the watch's black. */
   text: string;
-  up_next: { template_id: string; reason: string | null } | null;
+  /** A planned workout has no template. */
+  up_next: {
+    template_id: string | null;
+    reason: string | null;
+    planned: { name: string; exercises: WatchPlanExercise[] } | null;
+  } | null;
   templates: {
     id: string;
     name: string;
