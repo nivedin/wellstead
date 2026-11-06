@@ -5,6 +5,7 @@ import { Button } from '@/components/button';
 import { SwipeToDelete } from '@/components/swipe-to-delete';
 import { WeightChart } from '@/components/weight-chart';
 import { useWeightLog } from '@/components/weight-log';
+import { useWorkoutBarPadding } from '@/components/workout-bar';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { deleteBodyWeight, listBodyWeight } from '@/db/body-weight';
 import { getSettings } from '@/db/settings';
@@ -17,6 +18,7 @@ import { formatWeightChange, weightChange } from '@/lib/weight-change';
 export default function WeightScreen() {
   const db = useSQLiteContext();
   const c = useColors();
+  const barPadding = useWorkoutBarPadding();
   const today = startOfDay(useNow(true, 60_000));
   const settings = useQuery(getSettings, []);
   const entries = useQuery(listBodyWeight, []);
@@ -36,7 +38,7 @@ export default function WeightScreen() {
     <ScrollView
       style={{ backgroundColor: c.background }}
       contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={styles.content}>
+      contentContainerStyle={[styles.content, { paddingBottom: spacing.xl + barPadding }]}>
       {latest && (
         <View style={styles.top}>
           <Text style={[styles.value, { color: c.text }]}>
@@ -87,7 +89,7 @@ export default function WeightScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { padding: spacing.md, gap: spacing.lg, paddingBottom: spacing.xl },
+  content: { padding: spacing.md, gap: spacing.lg },
   top: { alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.md },
   value: { fontSize: 56, fontWeight: '700', letterSpacing: -1, fontVariant: ['tabular-nums'] },
   unit: { fontSize: 24, fontWeight: '600', letterSpacing: 0 },

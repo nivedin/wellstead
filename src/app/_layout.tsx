@@ -8,6 +8,7 @@ import { useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import { RestEnd } from '@/components/rest-bar';
 import { accents } from '@/constants/accents';
 import { AccentProvider, hex, radius, useColors } from '@/constants/theme';
 import { migrate } from '@/db/migrations';
@@ -52,6 +53,7 @@ function Accented() {
     <AccentProvider value={settings.accent}>
       {/* SQLiteProvider never re-renders its children, so the stack reads the scheme itself. */}
       <RootStack onboarded={settings.onboarded} />
+      <RestEnd />
     </AccentProvider>
   );
 }
@@ -78,6 +80,8 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
       <Stack
         screenOptions={{
           presentation: 'modal',
+          // iOS has its native sheet, whose animation can't be changed.
+          animation: process.env.EXPO_OS === 'android' ? 'fade_from_bottom' : 'default',
           headerShadowVisible: false,
           headerTintColor: accent,
           headerTitleStyle: { color: c.text },
@@ -86,12 +90,18 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
         }}>
         {/* A one-way door: once onboarded it's gone, and back can't reach it. */}
         <Stack.Protected guard={!onboarded}>
-          <Stack.Screen name="onboarding" options={{ headerShown: false, presentation: 'card', gestureEnabled: false }} />
+          <Stack.Screen
+            name="onboarding"
+            options={{ headerShown: false, presentation: 'card', animation: 'default', gestureEnabled: false }}
+          />
         </Stack.Protected>
         {/* Everything else waits, or the router would land on the first screen it could find. */}
         <Stack.Protected guard={onboarded}>
-          <Stack.Screen name="(tabs)" options={{ headerShown: false, presentation: 'card' }} />
-          <Stack.Screen name="exercise/[id]" options={{ presentation: 'card', headerBackButtonDisplayMode: 'minimal' }} />
+          <Stack.Screen name="(tabs)" options={{ headerShown: false, presentation: 'card', animation: 'default' }} />
+          <Stack.Screen
+            name="exercise/[id]"
+            options={{ presentation: 'card', animation: 'ios_from_right', headerBackButtonDisplayMode: 'minimal' }}
+          />
           <Stack.Screen name="interval" options={{ title: 'Interval Timer' }} />
           <Stack.Screen
             name="workout-finish"
@@ -104,7 +114,11 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
           />
           <Stack.Screen
             name="folder"
-            options={{ presentation: 'formSheet', sheetAllowedDetents: 'fitToContents', sheetCornerRadius: radius.sheet }}
+            options={{
+              presentation: 'formSheet',
+              sheetAllowedDetents: 'fitToContents',
+              sheetCornerRadius: radius.sheet,
+            }}
           />
           <Stack.Screen name="exercise-new" />
           <Stack.Screen name="exercise-picker" />
@@ -112,7 +126,16 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
           <Stack.Screen name="schedule" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="template/[id]" />
-          <Stack.Screen name="workout" />
+          {/* Its header comes with its data; until then the default back arrow would flash. */}
+          <Stack.Screen
+            name="workout"
+            options={{
+              title: '',
+              headerBackVisible: false,
+              // Minimizing tucks the page down into the bar it opened from.
+              animation: process.env.EXPO_OS === 'android' ? 'slide_from_bottom' : 'default',
+            }}
+          />
         </Stack.Protected>
       </Stack>
     </ThemeProvider>

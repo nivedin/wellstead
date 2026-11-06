@@ -66,10 +66,8 @@ export default function TodayTab() {
   const next = planned?.template ?? nextTemplate(templates, lastDone, now);
 
   const startNext = async () => {
-    if (!active) {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      await startWorkout(db, next?.id ?? null);
-    }
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    await startWorkout(db, next?.id ?? null);
     router.push('/workout');
   };
 
@@ -115,7 +113,13 @@ export default function TodayTab() {
                 <Stat style={styles.stat} label="This Week" value={String(workouts.week)} />
               </View>
             </Pressable>
-            <UpNext active={active} next={next} when={planned ? plannedDay(planned.daysAway, today) : undefined} onPress={startNext} />
+            {!active && (
+              <UpNext
+                next={next}
+                when={planned ? plannedDay(planned.daysAway, today) : undefined}
+                onPress={startNext}
+              />
+            )}
           </View>
           <Pressable
             accessibilityRole="button"

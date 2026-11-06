@@ -2,6 +2,7 @@ import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { GoalDays, GoalRing, GoalWeek } from '@/components/goal';
+import { useWorkoutBarPadding } from '@/components/workout-bar';
 import { spacing, useColors } from '@/constants/theme';
 import { getSettings } from '@/db/settings';
 import { useQuery } from '@/db/use-query';
@@ -14,6 +15,7 @@ const format = (steps: number) => Math.round(steps).toLocaleString();
 
 export default function StepsScreen() {
   const c = useColors();
+  const barPadding = useWorkoutBarPadding();
   const today = startOfDay(useNow(true, 60_000));
   const settings = useQuery(getSettings, []);
   const steps = useSteps(today, 30);
@@ -24,7 +26,7 @@ export default function StepsScreen() {
     <ScrollView
       style={{ backgroundColor: c.background }}
       contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { paddingBottom: spacing.xl + barPadding }]}
       refreshControl={
         <RefreshControl
           refreshing={steps.refreshing}
@@ -51,6 +53,6 @@ export default function StepsScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { padding: spacing.md, gap: spacing.lg, paddingBottom: spacing.xl },
+  content: { padding: spacing.md, gap: spacing.lg },
   top: { alignItems: 'center', paddingTop: spacing.sm },
 });

@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, useColorScheme, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, Text, useColorScheme, useWindowDimensions, View } from 'react-native';
 import Animated, {
   interpolate,
   useAnimatedScrollHandler,
@@ -6,6 +6,7 @@ import Animated, {
   useSharedValue,
 } from 'react-native-reanimated';
 
+import { PressScale } from '@/components/press-scale';
 import { hex, radius, spacing, useColors } from '@/constants/theme';
 import type { TemplateSummary } from '@/db/templates';
 
@@ -30,10 +31,7 @@ export function TemplateRail({ templates, onOpen, onNew }: Props) {
   const page = hex[useColorScheme() === 'dark' ? 'dark' : 'light'].background;
   const { width: screenWidth } = useWindowDimensions();
   const width = Math.round(screenWidth * 0.42);
-  const card = ({ pressed }: { pressed: boolean }) => [
-    styles.card,
-    { width, backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 },
-  ];
+  const card = [styles.card, { width, backgroundColor: c.surface }];
 
   const left = useSharedValue(0);
   const contentWidth = useSharedValue(0);
@@ -49,9 +47,9 @@ export function TemplateRail({ templates, onOpen, onNew }: Props) {
     return (
       <View style={styles.rail}>
         <View style={styles.content}>
-          <Pressable accessibilityRole="button" onPress={onNew} style={card}>
+          <PressScale onPress={onNew} style={card}>
             <Text style={[styles.name, { color: c.accent }]}>New Template</Text>
-          </Pressable>
+          </PressScale>
         </View>
       </View>
     );
@@ -73,7 +71,7 @@ export function TemplateRail({ templates, onOpen, onNew }: Props) {
           const names = exerciseNames(t);
           const more = names.length - SHOWN;
           return (
-            <Pressable key={t.id} accessibilityRole="button" onPress={() => onOpen(t)} style={card}>
+            <PressScale key={t.id} onPress={() => onOpen(t)} style={card}>
               <Text style={[styles.name, { color: c.text }]} numberOfLines={2}>
                 {t.name}
               </Text>
@@ -89,17 +87,13 @@ export function TemplateRail({ templates, onOpen, onNew }: Props) {
                   </View>
                 ))}
               </View>
-            </Pressable>
+            </PressScale>
           );
         })}
       </Animated.ScrollView>
       <Animated.View
         pointerEvents="none"
-        style={[
-          styles.shade,
-          { experimental_backgroundImage: `linear-gradient(90deg, ${page}00, ${page})` },
-          shade,
-        ]}
+        style={[styles.shade, { experimental_backgroundImage: `linear-gradient(90deg, ${page}00, ${page})` }, shade]}
       />
     </View>
   );

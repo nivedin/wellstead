@@ -6,6 +6,7 @@ import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import { Button } from '@/components/button';
+import { Chip } from '@/components/chip';
 import { Icon } from '@/components/icon';
 import { Menu, type MenuAction, type MenuProps } from '@/components/menu';
 import { ReorderHandle } from '@/components/reorder';
@@ -88,30 +89,13 @@ export function WorkoutExercise({
       icon: { ios: 'chart.bar', android: 'bar_chart' },
       onPress: () => router.push({ pathname: '/exercise/[id]', params: { id: entry.exercise_id } }),
     },
-    {
-      title: noteOpen ? 'Remove Note' : 'Add Note',
+    noteOpen && {
+      title: 'Remove Note',
       icon: { ios: 'note.text', android: 'sticky_note_2' },
       onPress: () => {
-        if (noteOpen) updateWorkoutExercise(db, entry.id, { notes: '' });
-        setNoteOpen(!noteOpen);
+        updateWorkoutExercise(db, entry.id, { notes: '' });
+        setNoteOpen(false);
       },
-    },
-    {
-      title: 'Rest Timer',
-      value: restTitle(rest),
-      icon: { ios: 'timer', android: 'timer' },
-      actions: [
-        {
-          title: `Default (${restTitle(defaultRest)})`,
-          selected: entry.rest_seconds == null,
-          onPress: () => updateWorkoutExercise(db, entry.id, { rest_seconds: null }),
-        },
-        ...restChoices.map((s) => ({
-          title: restTitle(s),
-          selected: entry.rest_seconds === s,
-          onPress: () => updateWorkoutExercise(db, entry.id, { rest_seconds: s }),
-        })),
-      ],
     },
     others.length > 0 && {
       title: 'Superset With',
@@ -149,13 +133,25 @@ export function WorkoutExercise({
     },
   ];
 
+  const restActions: MenuProps['actions'] = [
+    {
+      title: `Default (${restTitle(defaultRest)})`,
+      selected: entry.rest_seconds == null,
+      onPress: () => updateWorkoutExercise(db, entry.id, { rest_seconds: null }),
+    },
+    ...restChoices.map((s) => ({
+      title: restTitle(s),
+      selected: entry.rest_seconds === s,
+      onPress: () => updateWorkoutExercise(db, entry.id, { rest_seconds: s }),
+    })),
+  ];
+
   return (
     <Animated.View
       // Fades in once what's below has slid out of its way.
       entering={FadeIn.delay(200).duration(220)}
       exiting={FadeOut.duration(160)}
-      layout={LinearTransition.duration(220)}
-      style={[styles.card, { backgroundColor: c.surface }]}>
+      layout={LinearTransition.duration(220)}>
       <ReorderHandle index={index}>
         <Menu actions={actions} title={entry.exercise.name} fill>
           <View style={styles.header}>
@@ -172,16 +168,37 @@ export function WorkoutExercise({
         </Menu>
       </ReorderHandle>
 
+      {(live || !noteOpen) && (
+        <View style={styles.chips}>
+          {live && (
+            <Menu actions={restActions} title="Rest Timer">
+              <Chip title={`Rest ${restTitle(rest)}`} selected={false} lead={{ ios: 'timer', android: 'timer' }} />
+            </Menu>
+          )}
+          {!noteOpen && (
+            <Chip
+              title="Note"
+              selected={false}
+              lead={{ ios: 'note.text', android: 'sticky_note_2' }}
+              onPress={() => setNoteOpen(true)}
+            />
+          )}
+        </View>
+      )}
+
       {noteOpen && (
-        <TextInput
-          defaultValue={entry.notes}
-          placeholder="Note"
-          placeholderTextColor={c.textSecondary}
-          multiline
-          autoFocus={entry.notes === ''}
-          onChangeText={(notes) => updateWorkoutExercise(db, entry.id, { notes })}
-          style={[styles.note, { color: c.text }]}
-        />
+        <View style={styles.noteRow}>
+          <Icon ios="note.text" android="sticky_note_2" size={18} color={c.textSecondary} />
+          <TextInput
+            defaultValue={entry.notes}
+            placeholder="Note"
+            placeholderTextColor={c.textSecondary}
+            multiline
+            autoFocus={entry.notes === ''}
+            onChangeText={(notes) => updateWorkoutExercise(db, entry.id, { notes })}
+            style={[styles.note, { color: c.text }]}
+          />
+        </View>
       )}
 
       <View style={styles.row}>
@@ -223,7 +240,7 @@ export function WorkoutExercise({
       <Animated.View layout={LinearTransition.duration(200)}>
         <Button
           title="Add Set"
-          variant="plain"
+          variant="neutral"
           size="small"
           onPress={() => addSet(db, entry.id)}
           style={styles.addSet}
@@ -305,14 +322,23 @@ function SetRow({
     onCompleted();
   };
 
+  // Fields sit on the page here, so they take the raised surface.
+  const field = !done && { backgroundColor: c.surface };
   const labelColor = set.tag === 'normal' ? c.text : set.tag === 'warmup' ? c.textSecondary : c.accent;
 
   return (
-    <SwipeToDelete onDelete={() => deleteSet(db, set.id)}>
-      <View style={[styles.row, styles.setRow, done && { backgroundColor: c.accentTint }]}>
+    <SwipeToDelete background={c.background} onDelete={() => deleteSet(db, set.id)}>
+      <View style={[styles.row, styles.setRow]}>
+        {done && (
+          <Animated.View
+            entering={FadeIn.duration(180)}
+            exiting={FadeOut.duration(140)}
+            style={[StyleSheet.absoluteFill, { backgroundColor: c.accentTint }]}
+          />
+        )}
         <View style={styles.setCol}>
           <Menu actions={tagActions} title={`Set ${label}`}>
-            <View style={styles.setLabel}>
+            <View style={[styles.setLabel, !done && { backgroundColor: c.surface }]}>
               <Text style={[styles.setLabelText, { color: labelColor }]}>{label}</Text>
               {record ? (
                 <Text style={[styles.record, { color: c.onAccent, backgroundColor: c.accentFill }]}>PR</Text>
@@ -344,7 +370,7 @@ function SetRow({
             placeholder={previous?.seconds != null ? formatDuration(previous.seconds) : ''}
             done={done}
             onChange={(t) => updateSet(db, set.id, { seconds: parseDuration(t) })}
-            style={styles.timeCol}
+            style={[styles.timeCol, styles.field, field]}
           />
         ) : (
           <>
@@ -360,7 +386,7 @@ function SetRow({
                 const value = parseNumber(t);
                 updateSet(db, set.id, { weight_kg: value == null ? null : fromDisplayWeight(value, unit) });
               }}
-              style={styles.valueCol}
+              style={[styles.valueCol, styles.field, field]}
             />
             <SetInput
               id={`${set.id}:reps`}
@@ -373,7 +399,7 @@ function SetRow({
                 const value = parseNumber(t);
                 updateSet(db, set.id, { reps: value == null ? null : Math.round(value) });
               }}
-              style={styles.valueCol}
+              style={[styles.valueCol, styles.field, field]}
             />
           </>
         )}
@@ -383,7 +409,7 @@ function SetRow({
           accessibilityState={{ checked: done }}
           onPress={toggle}
           hitSlop={8}
-          style={[styles.checkCol, styles.check, { backgroundColor: c.inset }]}>
+          style={[styles.checkCol, styles.check, { backgroundColor: c.surface }]}>
           {done && (
             <Animated.View
               entering={FadeIn.duration(120)}
@@ -398,29 +424,38 @@ function SetRow({
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: radius.group, borderCurve: 'continuous', paddingVertical: spacing.sm },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.xs,
   },
+  chips: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.xs },
   badge: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
   badgeText: { fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  name: { flex: 1, fontSize: 17, fontWeight: '600' },
-  note: { fontSize: 15, paddingHorizontal: spacing.md, paddingVertical: spacing.xs },
+  name: { flex: 1, fontSize: 20, fontWeight: '700', letterSpacing: -0.2 },
+  noteRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md },
+  note: { flex: 1, fontSize: 15, paddingVertical: spacing.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md },
-  setRow: { minHeight: 44 },
+  setRow: { minHeight: 52 },
   column: { fontSize: 12, fontWeight: '600', textAlign: 'center', paddingVertical: spacing.xs },
   setCol: { width: 36, alignItems: 'center' },
   prevCol: { flex: 1 },
   valueCol: { width: 64 },
   timeCol: { width: 136 },
-  checkCol: { width: 34, alignItems: 'center' },
-  check: { height: 34, borderRadius: radius.input, borderCurve: 'continuous', justifyContent: 'center' },
+  field: { height: 40 },
+  checkCol: { width: 40, alignItems: 'center' },
+  check: { height: 40, borderRadius: radius.input, borderCurve: 'continuous', justifyContent: 'center' },
   checkFill: { borderRadius: radius.input, borderCurve: 'continuous' },
-  setLabel: { minWidth: 36, minHeight: 34, alignItems: 'center', justifyContent: 'center' },
+  setLabel: {
+    minWidth: 36,
+    minHeight: 36,
+    borderRadius: radius.input,
+    borderCurve: 'continuous',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   record: {
     fontSize: 10,
     fontWeight: '800',
@@ -433,5 +468,5 @@ const styles = StyleSheet.create({
   setLabelText: { fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums'] },
   rpe: { fontSize: 11, fontVariant: ['tabular-nums'] },
   previous: { fontSize: 15, textAlign: 'center', fontVariant: ['tabular-nums'] },
-  addSet: { alignSelf: 'center', marginTop: spacing.xs },
+  addSet: { height: 44, marginHorizontal: spacing.md, marginTop: spacing.sm },
 });

@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Icon } from '@/components/icon';
 import { SetRows } from '@/components/set-rows';
 import { Stat } from '@/components/stat';
+import { useWorkoutBarPadding } from '@/components/workout-bar';
 import { WorkoutMenu } from '@/components/workout-menu';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { getSettings } from '@/db/settings';
@@ -20,6 +21,7 @@ const SPLIT_SHOWN = 3;
 
 export default function WorkoutDetailScreen() {
   const c = useColors();
+  const barPadding = useWorkoutBarPadding();
   const { id } = useLocalSearchParams<{ id: string }>();
   const workout = useQuery((db) => getWorkoutDetail(db, id), [id]);
   const summary = useQuery((db) => getFinishSummary(db, id), [id]);
@@ -37,7 +39,9 @@ export default function WorkoutDetailScreen() {
   const started = new Date(workout.started_at);
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+    <ScrollView
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={[styles.content, { paddingBottom: spacing.xl + barPadding }]}>
       <Stack.Screen
         options={{
           title: '',
@@ -135,7 +139,7 @@ export default function WorkoutDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { padding: spacing.md, gap: spacing.lg, paddingBottom: spacing.xl },
+  content: { padding: spacing.md, gap: spacing.lg },
   headerButton: { padding: 2 },
   top: { gap: spacing.xs },
   date: { fontSize: 15 },

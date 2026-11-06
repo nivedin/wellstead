@@ -48,7 +48,7 @@ The last ends in **Slide to start**. The app's ring rolls along a ridged track w
 
 The first tab greets you by name and the time of day. Below the greeting is a single white **+ Glass** button; hold it for other amounts.
 
-- **Workout** shows whether you trained today and how many times this week. **Up Next** is the template you're due for: today's plan if you've set a weekly schedule, otherwise the one you did longest ago of those used in the last four weeks. While a workout is running, the card turns into its clock with **Resume**.
+- **Workout** shows whether you trained today and how many times this week. **Up Next** is the template you're due for: today's plan if you've set a weekly schedule, otherwise the one you did longest ago of those used in the last four weeks. While a workout is running, it floats above the tab bar instead.
 - **Water** is a ring toward today's goal, beside the last seven days.
 - **Steps** is the same ring and week, read from Health Connect or Apple Health.
 - **Body Weight** shows your latest weight and its change over 30 days.
@@ -68,6 +68,8 @@ Tap a card to open its page. Pull down to refresh steps.
 The workout log is the heart of the app, and it's built to be fast with chalk on your hands.
 
 - **Templates** sit in a swipeable row, grouped into folders. Tap one to see what's in it and start, or start empty.
+- **A running workout stays at the bottom of every screen**, with its clock, and turns into the rest timer while you rest, so it's one tap away from anywhere in the app.
+- **Your session stays in view.** Time, volume and sets done are pinned at the top while you log.
 - **Every set shows what you did last time**, so you never have to scroll back through history.
 - **The rest timer starts itself** when you tick a set. Nudge it ±15 s or skip it, and get a notification when it ends if the phone is in your pocket. On Android it also counts down on the lock screen.
 - **A weekly schedule** plans a template or rest for each day, and Up Next follows it.

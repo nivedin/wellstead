@@ -5,6 +5,7 @@ import { GoalDays, GoalRing, GoalWeek } from '@/components/goal';
 import { PressScale } from '@/components/press-scale';
 import { SwipeToDelete } from '@/components/swipe-to-delete';
 import { useWaterLog } from '@/components/water-log';
+import { useWorkoutBarPadding } from '@/components/workout-bar';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { getSettings } from '@/db/settings';
 import { useQuery } from '@/db/use-query';
@@ -17,6 +18,7 @@ import { scheduleWaterReminders } from '@/lib/water-reminders';
 export default function WaterScreen() {
   const db = useSQLiteContext();
   const c = useColors();
+  const barPadding = useWorkoutBarPadding();
   const today = startOfDay(useNow(true, 60_000));
   const settings = useQuery(getSettings, []);
   const drinks = useQuery((db) => listWater(db, today), [today]);
@@ -36,7 +38,7 @@ export default function WaterScreen() {
     <ScrollView
       style={{ backgroundColor: c.background }}
       contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={styles.content}>
+      contentContainerStyle={[styles.content, { paddingBottom: spacing.xl + barPadding }]}>
       <View style={styles.top}>
         <GoalRing today={days[days.length - 1].value} goal={goal} format={format} unit={unit} />
         <PressScale
@@ -84,7 +86,7 @@ export default function WaterScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { padding: spacing.md, gap: spacing.lg, paddingBottom: spacing.xl },
+  content: { padding: spacing.md, gap: spacing.lg },
   top: { alignItems: 'center', gap: spacing.lg, paddingTop: spacing.sm },
   add: {
     alignSelf: 'stretch',

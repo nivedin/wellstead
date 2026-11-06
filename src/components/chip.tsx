@@ -1,23 +1,35 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
 import { Icon, type IconName } from '@/components/icon';
+import { PressScale } from '@/components/press-scale';
 import { spacing, useColors } from '@/constants/theme';
 
-/** A pill that filters a list. Selected is filled with the accent. `icon` trails the title. */
+/** A pill that filters a list. Selected is filled with the accent. `lead` sits before the title, `icon` after it. */
 export function Chip({
   title,
   selected,
+  lead,
   icon,
   onPress,
 }: {
   title: string;
   selected: boolean;
+  lead?: IconName;
   icon?: IconName;
   onPress?: () => void;
 }) {
   const c = useColors();
   const body = (
-    <View style={[styles.chip, { backgroundColor: selected ? c.accentFill : c.surface }]}>
+    <View style={[styles.chip, { backgroundColor: c.surface }]}>
+      {selected && (
+        <Animated.View
+          entering={FadeIn.duration(150)}
+          exiting={FadeOut.duration(120)}
+          style={[StyleSheet.absoluteFill, { backgroundColor: c.accentFill }]}
+        />
+      )}
+      {lead && <Icon {...lead} size={16} color={selected ? c.onAccent : c.textSecondary} />}
       <Text style={[styles.title, { color: selected ? c.onAccent : c.text }]} numberOfLines={1}>
         {title}
       </Text>
@@ -26,9 +38,9 @@ export function Chip({
   );
   if (!onPress) return body;
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress}>
+    <PressScale accessibilityState={{ selected }} onPress={onPress} scale={0.95}>
       {body}
-    </Pressable>
+    </PressScale>
   );
 }
 
@@ -37,6 +49,7 @@ const styles = StyleSheet.create({
     height: 34,
     borderRadius: 17,
     borderCurve: 'continuous',
+    overflow: 'hidden',
     paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',

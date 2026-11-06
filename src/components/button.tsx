@@ -1,11 +1,12 @@
-import { Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
 
+import { PressScale } from '@/components/press-scale';
 import { radius, useColors } from '@/constants/theme';
 
 type Props = {
   title: string;
   onPress: () => void;
-  variant?: 'primary' | 'tinted' | 'plain' | 'destructive';
+  variant?: 'primary' | 'tinted' | 'plain' | 'destructive' | 'neutral';
   size?: 'large' | 'small';
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -13,24 +14,30 @@ type Props = {
 
 export function Button({ title, onPress, variant = 'primary', size = 'large', disabled, style }: Props) {
   const c = useColors();
-  const background = { primary: c.accentFill, tinted: c.accentTint, plain: 'transparent', destructive: 'transparent' }[
+  const background = {
+    primary: c.accentFill,
+    tinted: c.accentTint,
+    plain: 'transparent',
+    destructive: 'transparent',
+    neutral: c.surface,
+  }[variant];
+  const color = { primary: c.onAccent, tinted: c.accent, plain: c.accent, destructive: c.destructive, neutral: c.text }[
     variant
   ];
-  const color = { primary: c.onAccent, tinted: c.accent, plain: c.accent, destructive: c.destructive }[variant];
 
   return (
-    <Pressable
-      accessibilityRole="button"
+    <PressScale
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [
+      scale={0.96}
+      style={[
         styles.base,
         size === 'small' ? styles.small : styles.large,
-        { backgroundColor: background, opacity: disabled ? 0.4 : pressed ? 0.7 : 1 },
+        { backgroundColor: background, opacity: disabled ? 0.4 : 1 },
         style,
       ]}>
       <Text style={[styles.title, size === 'small' && styles.smallTitle, { color }]}>{title}</Text>
-    </Pressable>
+    </PressScale>
   );
 }
 

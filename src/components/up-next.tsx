@@ -4,12 +4,8 @@ import { GrainyGradient } from '@/components/grainy-gradient';
 import { PressScale } from '@/components/press-scale';
 import { radius, spacing, useColors } from '@/constants/theme';
 import type { TemplateSummary } from '@/db/templates';
-import { formatDuration } from '@/lib/units';
-import { useNow } from '@/lib/use-now';
 
 type Props = {
-  /** The workout in progress, if any; it takes the place of the suggestion. */
-  active: { name: string; started_at: number } | null;
   /** The template due next. */
   next: TemplateSummary | null;
   /** When the schedule has it planned, such as "Today" or "Friday". */
@@ -17,31 +13,27 @@ type Props = {
   onPress: () => void;
 };
 
-/** The workout to do now: the one in progress, the template due next, or an empty one. */
-export function UpNext({ active, next, when = 'Up Next', onPress }: Props) {
+/** The workout to do now: the template due next, or an empty one. */
+export function UpNext({ next, when = 'Up Next', onPress }: Props) {
   const c = useColors();
-  const now = useNow(!!active);
-
-  const label = active ? formatDuration((now - active.started_at) / 1000) : next ? when : null;
-  const name = active?.name ?? next?.name ?? 'Empty Workout';
-  const exercises = active ? null : next?.exercise_names;
+  const name = next?.name ?? 'Empty Workout';
 
   return (
-    <PressScale onPress={onPress} accessibilityLabel={`${active ? 'Resume' : 'Start'} ${name}`} style={styles.card}>
+    <PressScale onPress={onPress} accessibilityLabel={`Start ${name}`} style={styles.card}>
       <GrainyGradient still />
       <View style={styles.text}>
-        {label && <Text style={[styles.label, active && styles.clock]}>{label}</Text>}
+        {next && <Text style={styles.label}>{when}</Text>}
         <Text style={styles.name} numberOfLines={1}>
           {name}
         </Text>
-        {exercises && (
+        {next?.exercise_names && (
           <Text style={styles.exercises} numberOfLines={1}>
-            {exercises}
+            {next.exercise_names}
           </Text>
         )}
       </View>
       <View style={styles.button}>
-        <Text style={[styles.buttonText, { color: c.accentFill }]}>{active ? 'Resume' : 'Start'}</Text>
+        <Text style={[styles.buttonText, { color: c.accentFill }]}>Start</Text>
       </View>
     </PressScale>
   );
@@ -59,7 +51,6 @@ const styles = StyleSheet.create({
   },
   text: { gap: 2 },
   label: { color: 'rgba(255, 255, 255, 0.75)', fontSize: 13, fontWeight: '600' },
-  clock: { fontVariant: ['tabular-nums'] },
   name: { color: '#FFFFFF', fontSize: 22, fontWeight: '700', letterSpacing: -0.2 },
   exercises: { color: 'rgba(255, 255, 255, 0.75)', fontSize: 14 },
   button: {

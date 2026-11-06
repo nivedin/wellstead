@@ -2,16 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { addDays, startOfWeek } from './days';
-import {
-  monthsBetween,
-  monthWeeks,
-  restDays,
-  startOfMonth,
-  weeklyTotals,
-  weekStreak,
-  workoutsByDay,
-  type TrainingEntry,
-} from './training';
+import { completedVolume, monthWeeks, monthsBetween, restDays, startOfMonth, type TrainingEntry, weekStreak, weeklyTotals, workoutsByDay } from './training';
 
 // A Thursday.
 const today = new Date(2026, 10, 5).getTime();
@@ -98,5 +89,30 @@ describe('months', () => {
     assert.equal(new Date(weeks[5][0]!).getDate(), 30);
     assert.equal(weeks[5][1], null);
     assert.ok(weeks.every((week) => week.length === 7));
+  });
+});
+
+describe('completedVolume', () => {
+  const set = (weight_kg: number | null, reps: number | null, tag = 'normal', completed_at: number | null = 1) => ({
+    weight_kg,
+    reps,
+    tag,
+    completed_at,
+  });
+
+  it('adds weight times reps', () => {
+    assert.equal(completedVolume([set(100, 5), set(60, 10)]), 1100);
+  });
+
+  it('skips sets not finished yet', () => {
+    assert.equal(completedVolume([set(100, 5), set(100, 5, 'normal', null)]), 500);
+  });
+
+  it('skips warm-ups', () => {
+    assert.equal(completedVolume([set(40, 10, 'warmup'), set(100, 5, 'failure')]), 500);
+  });
+
+  it('counts assisted sets as zero', () => {
+    assert.equal(completedVolume([set(-20, 8), set(null, 8)]), 0);
   });
 });

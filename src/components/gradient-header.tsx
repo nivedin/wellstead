@@ -14,6 +14,7 @@ import Animated, { FadeIn, FadeOut, type SharedValue } from 'react-native-reanim
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GrainyGradient } from '@/components/grainy-gradient';
+import { useWorkoutBarPadding } from '@/components/workout-bar';
 import { hex, spacing } from '@/constants/theme';
 
 type Props = {
@@ -88,7 +89,7 @@ export function useScrolledPast() {
 /** Bottom padding for a tab's page: on iOS the tab bar floats over the end of it. */
 export function useTabPagePadding() {
   const insets = useSafeAreaInsets();
-  return spacing.xl + (process.env.EXPO_OS === 'ios' ? insets.bottom + 49 : 0);
+  return spacing.xl + useWorkoutBarPadding() + (process.env.EXPO_OS === 'ios' ? insets.bottom + 49 : 0);
 }
 
 const styles = StyleSheet.create({

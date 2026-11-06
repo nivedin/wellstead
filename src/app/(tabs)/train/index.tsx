@@ -19,7 +19,6 @@ import { getSettings } from '@/db/settings';
 import { deleteFolder, listFolders, listTemplates, type TemplateSummary } from '@/db/templates';
 import { useQuery } from '@/db/use-query';
 import { getActiveWorkout, listHistory, startWorkout, type WorkoutSummary } from '@/db/workouts';
-import { useNow } from '@/lib/use-now';
 
 type Item = { type: 'title' } | { type: 'month'; title: string } | { type: 'workout'; workout: WorkoutSummary };
 
@@ -35,7 +34,6 @@ export default function WorkoutTab() {
   const insets = useSafeAreaInsets();
   // Set by "View History" after an import.
   const { show } = useLocalSearchParams<{ show?: 'history' }>();
-  const now = useNow(!!active);
   const [confirm, confirmSheet] = useConfirm();
   const { scrolledPast, onLayout, onScroll } = useScrolledPast();
   const pagePadding = useTabPagePadding();
@@ -105,8 +103,7 @@ export default function WorkoutTab() {
           <>
             <WorkoutHero
               onLayout={onLayout}
-              active={active ?? null}
-              now={now}
+              active={!!active}
               onPress={() => start(null)}
               actions={
                 <View style={styles.headerRight}>

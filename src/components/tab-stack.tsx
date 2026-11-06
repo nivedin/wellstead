@@ -12,6 +12,7 @@ export function TabStack({ children }: { children?: ReactNode }) {
   return (
     <Stack
       screenOptions={{
+        animation: 'ios_from_right',
         headerLargeTitleEnabled: true,
         headerTransparent: ios,
         headerShadowVisible: false,

@@ -97,11 +97,14 @@ While a workout is active and minimized, the Start Empty Workout pill shows its 
 
 ### Active workout
 
-- Header: workout name, elapsed time, Finish
-- Per exercise: name (menu: superset, note, rest time, replace, remove), then a set table:
+**The floating bar.** While a workout is in progress, an accent pill with its name and clock floats above the tab bar on every tab and on pages pushed from them. It's at the bottom of the workout page too, where tapping it closes the page; on the tabs, tapping it opens the workout. While rest runs it becomes the rest bar, so rest can be adjusted or skipped from anywhere, and tapping the bar on a tab still opens the workout. Rest ends with one success pulse whichever screen is showing. Pages add room at their end so it never covers their last row. It replaces Start Empty Workout on the Workout hero and Up Next on Today, so there's one way back in.
+
+**The page.** The header holds the chevron, the workout's name (editable in place), a rest timer button and Finish. Pinned below it are a progress line for sets done and the Time, Volume and Sets strip. Volume counts finished sets by the same rule as History. Exercises sit directly on the page, not in cards: a large accent name and ⋯, then Rest and Note chips, the set table, and a full-width Add Set. A finished set's row is tinted edge to edge and its fields lose their boxes. The rest bar docks to the bottom edge.
+
+- Per exercise: name (menu: superset, replace, remove), then a set table:
   `Set · Previous · kg · Reps · ✓` (duration exercises show `Time` instead of `kg · Reps`)
 - The set number is tappable to tag the set (W / D / F). RPE goes in the set's menu and shows as a chip on the row.
-- Checking a set starts the rest timer. A bar pinned at the bottom shows −15 · time · +15 · Skip.
+- Checking a set starts the rest timer. A bar pinned at the bottom, on the workout page and on the tabs, shows −15 · time · +15 · Skip.
 - Finishing with unchecked sets asks via an action sheet: discard them or keep logging.
 
 ## Look
@@ -144,7 +147,7 @@ Decided before phase 1b, to make 1a's UI best in class. Phase 1b waits until thi
 - **Reorder:** long-press an exercise's name row. You feel a haptic, every card collapses to its name, you drag, and on release the cards expand again. This replaces Move Up/Down.
 - **Exercise picker:** a Recent section at the top (exercises you've logged, newest first, ~8), plus Muscle and Equipment filters under search.
 - **Workout tab:**
-  - **Hero:** the top of the tab, from behind the status bar down, is light leaks in the accent colour on near-black finished with film grain (a Skia shader), fading into the page. On it sit the title with New and Settings, and a white Start Empty Workout pill; the lights drift and swell under the finger. During a workout the pill shows the workout's name and clock, and tapping it reopens the workout. The lights drift only while the tab is focused, and stay still under Reduce Motion.
+  - **Hero:** the top of the tab, from behind the status bar down, is light leaks in the accent colour on near-black finished with film grain (a Skia shader), fading into the page. On it sit the title with New and Settings, and a white Start Empty Workout pill; the lights drift and swell under the finger. During a workout the pill goes, because the floating bar takes over. The lights drift only while the tab is focused, and stay still under Reduce Motion.
   - **Templates:** one swipeable row of flat cards, on the same surface as History: the name, then the first two exercises without their equipment, then how many more. A shade on the right edge fades cards into the page to show there are more, and clears at the end of the row. Folder chips (All, then each folder) filter it. Tapping the selected folder chip opens its menu. With no templates, a New Template card takes the first place.
   - **Template sheet:** tapping a template opens a sheet listing its exercises and sets. Start and Edit stay below the list as it scrolls. The cards have no Start button.
   - **Stack:** Skia for moving light and Reanimated for motion. Static gradients and shadows use React Native's own `backgroundImage` and `boxShadow`.
@@ -165,10 +168,13 @@ Shown full screen after Finish. Done goes to the history detail.
 
 - **Motion:**
   - Sets and exercises animate as they're added or removed.
-  - The check fills with a small bounce.
-  - The rest bar slides in and out.
-  - The resume card fades in.
-  - Nothing decorative, and all of it is off under Reduce Motion.
+  - Checking a set fades in its fill and the row's tint, and Volume and Sets rise into their new values.
+  - Buttons, chips and template cards sink under the finger on a short timed curve, with no bounce.
+  - Chips fade between selected and not.
+  - On Android, modal pages rise and fade in from the bottom, the workout slides up from the bottom and tucks back down when minimized, and pages inside a tab slide in from the right. iOS keeps its native sheet and push.
+  - The rest bar and the floating workout bar fade in and out, and the rest line runs down continuously.
+  - Nothing decorative, and all of it is off under Reduce Motion, except the rest line, which reports time left.
+  - Clocks, countdown digits, tab switches and keypad keys don't animate: they happen too often.
 - **Haptics:**
 
 | When | Feel |
@@ -179,7 +185,7 @@ Shown full screen after Finish. Done goes to the history detail.
 | Long-press picks up an exercise | medium tap |
 | Dragged card passes another | light tick |
 | Drop | light tap |
-| Rest timer ends | success pulse |
+| Rest timer ends | success pulse, and a double beep when the app is open (the notification sounds in the background) |
 | Workout finished (ring closes) | success pulse |
 | Confirm a destructive action | warning buzz |
 | Opening sheets, scrolling, navigating | nothing |
@@ -242,7 +248,7 @@ First in the tab bar. The grainy gradient header greets by time of day (Good mor
 
 - **Water:** a ring toward the goal ("1,250 / 2,500 ml") and the last 7 days as bars. Tapping it opens the Water page.
 - **Steps:** a ring toward the goal ("6,420 / 10,000") and the last 7 days as bars. Tapping it opens the Steps page. Until steps are connected the card holds one button, **Connect Health Connect** (**Connect Apple Health** on iOS); with Health Connect missing, it opens its Play Store page.
-- **Workout:** whether you trained today and how many workouts this week (tapping these opens the Workout tab), then **Up Next** in the accent gradient with a Start button. Up Next is the template you're due for: of the templates done or created in the last four weeks, the one done longest ago, a never-done one first; otherwise the first template; with none, an empty workout. A template counts as done by a workout started from it or sharing its name. While a workout is in progress it shows that workout's name and clock, with Resume.
+- **Workout:** whether you trained today and how many workouts this week (tapping these opens the Workout tab), then **Up Next** in the accent gradient with a Start button. Up Next is the template you're due for: of the templates done or created in the last four weeks, the one done longest ago, a never-done one first; otherwise the first template; with none, an empty workout. A template counts as done by a workout started from it or sharing its name. While a workout is in progress Up Next steps aside and the floating bar takes over.
 
 Days run from local midnight.
 

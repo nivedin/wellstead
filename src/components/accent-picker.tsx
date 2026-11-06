@@ -1,7 +1,9 @@
 import * as Haptics from 'expo-haptics';
-import { Pressable, StyleSheet, useColorScheme, View } from 'react-native';
+import { StyleSheet, useColorScheme, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { Icon } from '@/components/icon';
+import { PressScale } from '@/components/press-scale';
 import { accents, type AccentId } from '@/constants/accents';
 import { spacing, useColors } from '@/constants/theme';
 
@@ -17,8 +19,9 @@ export function AccentPicker({ value, onChange }: { value: AccentId; onChange: (
       {ids.map((id) => {
         const selected = id === value;
         return (
-          <Pressable
+          <PressScale
             key={id}
+            scale={0.92}
             accessibilityRole="radio"
             accessibilityLabel={accents[id].name}
             accessibilityState={{ checked: selected }}
@@ -29,9 +32,13 @@ export function AccentPicker({ value, onChange }: { value: AccentId; onChange: (
             }}
             style={styles.cell}>
             <View style={[styles.swatch, { backgroundColor: accents[id][scheme] }]}>
-              {selected && <Icon ios="checkmark" android="check" size={16} color={scheme === 'dark' ? '#000000' : c.onAccent} />}
+              {selected && (
+                <Animated.View entering={FadeIn.duration(150)}>
+                  <Icon ios="checkmark" android="check" size={16} color={scheme === 'dark' ? '#000000' : c.onAccent} />
+                </Animated.View>
+              )}
             </View>
-          </Pressable>
+          </PressScale>
         );
       })}
     </View>

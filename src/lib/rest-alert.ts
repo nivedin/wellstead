@@ -1,3 +1,4 @@
+import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import * as Notifications from 'expo-notifications';
 
 import { hideRestCountdown, showRestCountdown } from './rest-countdown';
@@ -13,6 +14,19 @@ Notifications.setNotificationHandler({
 });
 
 let scheduledId: string | null = null;
+
+const ring = createAudioPlayer(require('../../assets/sounds/beep.wav'));
+
+/** The sound of rest ending with the app open. In the background, the notification rings instead. */
+export async function ringRestOver(): Promise<void> {
+  await setAudioModeAsync({ playsInSilentMode: true, interruptionMode: 'mixWithOthers' });
+  for (const delay of [0, 320]) {
+    setTimeout(() => {
+      ring.seekTo(0);
+      ring.play();
+    }, delay);
+  }
+}
 
 /** Schedules the "rest over" notification for when the app is in the background. */
 export async function scheduleRestAlert(endsAt: number): Promise<void> {

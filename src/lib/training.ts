@@ -83,3 +83,14 @@ export function monthWeeks(month: number): (number | null)[][] {
   while (cells.length % 7 > 0) cells.push(null);
   return Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7));
 }
+
+/** Kilograms lifted so far, by the same rule as History: finished sets, no warm-ups, assistance counts as zero. */
+export function completedVolume(
+  sets: { tag: string; weight_kg: number | null; reps: number | null; completed_at: number | null }[],
+) {
+  return sets.reduce(
+    (total, s) =>
+      s.completed_at == null || s.tag === 'warmup' ? total : total + Math.max(s.weight_kg ?? 0, 0) * (s.reps ?? 0),
+    0,
+  );
+}

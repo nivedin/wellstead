@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { useState, type ReactNode } from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, type ColorValue } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
@@ -24,7 +24,16 @@ const THRESHOLD = 0.35;
  * Swipe the row left to delete it. Letting go short of the threshold puts it back.
  * A new row fades in; when one goes, the rows after it slide up into its place.
  */
-export function SwipeToDelete({ onDelete, children }: { onDelete: () => void; children: ReactNode }) {
+export function SwipeToDelete({
+  onDelete,
+  background,
+  children,
+}: {
+  onDelete: () => void;
+  /** What the row sits on; the card colour when left out. */
+  background?: ColorValue;
+  children: ReactNode;
+}) {
   const c = useColors();
   const [width, setWidth] = useState(0);
   const x = useSharedValue(0);
@@ -81,7 +90,7 @@ export function SwipeToDelete({ onDelete, children }: { onDelete: () => void; ch
         </Animated.View>
       </Animated.View>
       <GestureDetector gesture={pan}>
-        <Animated.View style={[{ backgroundColor: c.surface }, row]}>{children}</Animated.View>
+        <Animated.View style={[{ backgroundColor: background ?? c.surface }, row]}>{children}</Animated.View>
       </GestureDetector>
     </Animated.View>
   );

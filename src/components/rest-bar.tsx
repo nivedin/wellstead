@@ -1,20 +1,53 @@
 import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import Animated, { SlideInDown, SlideOutDown } from 'react-native-reanimated';
+import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  Easing,
+  FadeIn,
+  FadeOut,
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
 import { useKeypadOpen } from '@/components/keypad';
-import { radius, spacing, useColors } from '@/constants/theme';
+import { spacing, useColors } from '@/constants/theme';
 import type { Workout } from '@/db/types';
-import { adjustRest, endRest } from '@/db/workouts';
-import { cancelRestAlert, scheduleRestAlert } from '@/lib/rest-alert';
+import { useQuery } from '@/db/use-query';
+import { adjustRest, endRest, getActiveWorkout } from '@/db/workouts';
+import { cancelRestAlert, ringRestOver, scheduleRestAlert } from '@/lib/rest-alert';
 import { formatDuration } from '@/lib/units';
 import { useNow } from '@/lib/use-now';
 
-export function RestBar({ workout }: { workout: Workout }) {
+/** Ends the rest when its time is up, whichever screen is showing. */
+export function RestEnd() {
+  const db = useSQLiteContext();
+  const active = useQuery(getActiveWorkout, []);
+  const id = active?.id;
+  const endsAt = active?.rest_ends_at;
+
+  useEffect(() => {
+    if (id == null || endsAt == null) return;
+    const timer = setTimeout(() => {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      // Coming back to a rest that ended a while ago, the notification has already rung.
+      if (AppState.currentState === 'active' && Date.now() - endsAt < 1000) ringRestOver();
+      endRest(db, id);
+    }, endsAt - Date.now());
+    return () => clearTimeout(timer);
+  }, [db, id, endsAt]);
+
+  return null;
+}
+
+/** Sits on the bottom edge of the workout page, or on the tab bar when given its height, where tapping it opens the workout. */
+export function RestBar({ workout, tabBarHeight }: { workout: Workout; tabBarHeight?: number }) {
   const db = useSQLiteContext();
   const c = useColors();
   const insets = useSafeAreaInsets();
@@ -23,17 +56,27 @@ export function RestBar({ workout }: { workout: Workout }) {
   const endsAt = workout.rest_ends_at;
   const now = useNow(endsAt != null, 250);
   const remaining = endsAt == null ? 0 : Math.ceil((endsAt - now) / 1000);
+  const total = workout.rest_seconds ?? remaining;
+  const left = useSharedValue(1);
 
+  // Runs down continuously, and eases to its new length when ±15 changes the rest. It reports time
+  // left, so it keeps running under Reduce Motion.
   useEffect(() => {
-    if (endsAt != null && remaining <= 0) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      endRest(db, workout.id);
-    }
-  }, [db, endsAt, remaining, workout.id]);
+    if (endsAt == null || total <= 0) return;
+    const ms = endsAt - Date.now();
+    const settle = Math.min(160, ms);
+    left.set(
+      withSequence(
+        withTiming(ms / (total * 1000), { duration: settle, reduceMotion: ReduceMotion.Never }),
+        withTiming(0, { duration: ms - settle, easing: Easing.linear, reduceMotion: ReduceMotion.Never }),
+      ),
+    );
+  }, [endsAt, total, left]);
+
+  const line = useAnimatedStyle(() => ({ transform: [{ scaleX: left.get() }] }));
 
   if (endsAt == null || remaining <= 0) return null;
 
-  const total = workout.rest_seconds ?? remaining;
   const adjust = async (delta: number) => {
     await adjustRest(db, workout.id, delta);
     if (endsAt + delta * 1000 > Date.now()) scheduleRestAlert(endsAt + delta * 1000);
@@ -42,47 +85,51 @@ export function RestBar({ workout }: { workout: Workout }) {
 
   return (
     <Animated.View
-      entering={SlideInDown.duration(240)}
-      exiting={SlideOutDown.duration(200)}
+      entering={FadeIn.duration(200)}
+      exiting={FadeOut.duration(150)}
       style={[
         styles.bar,
         {
           backgroundColor: c.surface,
-          bottom: (keypadOpen ? 0 : insets.bottom) + spacing.sm,
-          boxShadow: '0 4px 24px rgba(0,0,0,0.18)',
+          bottom: tabBarHeight ?? 0,
+          paddingBottom: keypadOpen || tabBarHeight != null ? 0 : insets.bottom,
+          boxShadow: '0 -4px 24px rgba(0,0,0,0.14)',
         },
       ]}>
       <View style={[styles.track, { backgroundColor: c.accentTint }]}>
-        <View style={[styles.progress, { backgroundColor: c.accentFill, width: `${(remaining / total) * 100}%` }]} />
+        <Animated.View style={[styles.progress, { backgroundColor: c.accentFill }, line]} />
       </View>
-      <View style={styles.controls}>
-        <Button title="−15" variant="tinted" size="small" onPress={() => adjust(-15)} />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Resume ${workout.name}`}
+        disabled={tabBarHeight == null}
+        onPress={() => {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          router.push('/workout');
+        }}
+        style={styles.controls}>
+        <Button title="−15" variant="tinted" size="small" style={styles.control} onPress={() => adjust(-15)} />
         <Text style={[styles.time, { color: c.text }]}>{formatDuration(remaining)}</Text>
-        <Button title="+15" variant="tinted" size="small" onPress={() => adjust(15)} />
+        <Button title="+15" variant="tinted" size="small" style={styles.control} onPress={() => adjust(15)} />
         <Button
           title="Skip"
           size="small"
+          style={styles.control}
           onPress={() => {
             cancelRestAlert();
             endRest(db, workout.id);
           }}
         />
-      </View>
+      </Pressable>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  bar: {
-    position: 'absolute',
-    left: spacing.md,
-    right: spacing.md,
-    borderRadius: radius.group,
-    borderCurve: 'continuous',
-    overflow: 'hidden',
-  },
-  track: { height: 4 },
-  progress: { height: 4 },
+  bar: { position: 'absolute', left: 0, right: 0 },
+  track: { height: 3 },
+  progress: { height: 3, transformOrigin: 'left' },
   controls: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md },
-  time: { flex: 1, textAlign: 'center', fontSize: 28, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  control: { height: 44, paddingHorizontal: spacing.md },
+  time: { flex: 1, textAlign: 'center', fontSize: 32, fontWeight: '600', fontVariant: ['tabular-nums'] },
 });
