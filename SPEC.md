@@ -315,6 +315,15 @@ Targets land on weights the equipment allows: barbells and dumbbells move in 2.5
 
 Weekly sets and rep ranges for Build Muscle follow the research; the Get Stronger and Stay Fit numbers and the recovery constants are defaults chosen for this app.
 
+### Home screen widgets
+
+Two Android widgets, in the local module `modules/home-widgets`, which is plain Kotlin and RemoteViews. `expo-widgets` can't open the app from a tap on Android, so it doesn't fit.
+
+- **Up Next** (4×2) shows what the Today tab shows, on the accent gradient. Tapping anywhere opens `/start`, which starts the template and lands on the workout. With a workout running it reads **In Progress** and **Resume**, and opens it.
+- **This Week** (2×2) shows this week's workouts, the week streak and a Monday-first row of days. Tapping it opens Profile.
+
+Widgets can't read the database, so `WidgetSync` at the root writes `WidgetData` whenever it changes, and they draw from that with or without the app running. Android redraws them every three hours: a new week clears the count and days, and a new day drops the Up Next reason and any planned label, since those only held for the day they were written.
+
 ### Interval timer
 
 From the Workout tab's **+** menu. Work (40 seconds), Rest (20 seconds, or None) and Rounds (8) are remembered in `setting`. There's no rest after the last round. It stands alone: nothing is logged.

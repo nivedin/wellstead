@@ -2,7 +2,7 @@ import type { Muscle, TrainingGoal } from '@/db/types';
 
 import { muscleLabel } from './labels';
 import { muscleWork } from './muscle-work';
-import { activeTemplates } from './next-template';
+import { activeTemplates, plannedTemplate } from './next-template';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -178,4 +178,31 @@ export function recoveryNote(
 ): string | undefined {
   const tired = mainMuscles(templateId, work).filter((m) => ready(states.get(m)) < NOT_RECOVERED);
   return tired.length > 0 ? `${names(tired)} still recovering` : undefined;
+}
+
+/** Up Next, wherever it's shown: the schedule's template, or the recommendation with nothing planned. */
+export function pickUpNext<T extends { id: string; created_at: number }>({
+  templates,
+  schedule,
+  lastDone,
+  log,
+  work,
+  goal,
+  now,
+}: {
+  templates: T[];
+  schedule: Map<number, string>;
+  lastDone: Map<string, number>;
+  log: LoggedExercise[];
+  work: TemplateWork[];
+  goal: TrainingGoal;
+  now: number;
+}): { template: T; reason?: string; daysAway?: number } | null {
+  const planned = plannedTemplate(templates, schedule, lastDone, now);
+  if (!planned) return recommendNext({ templates, lastDone, log, work, goal, now });
+  return {
+    template: planned.template,
+    daysAway: planned.daysAway,
+    reason: recoveryNote(planned.template.id, work, muscleStates(log, now)),
+  };
 }

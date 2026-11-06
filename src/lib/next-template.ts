@@ -31,3 +31,10 @@ export function plannedTemplate<T extends { id: string }>(
   }
   return null;
 }
+
+/** A planned day as Up Next names it: "Today", "Tomorrow" or the weekday. */
+export function plannedDay(daysAway: number, today: number): string {
+  if (daysAway === 0) return 'Today';
+  if (daysAway === 1) return 'Tomorrow';
+  return new Date(addDays(today, daysAway)).toLocaleDateString(undefined, { weekday: 'long' });
+}

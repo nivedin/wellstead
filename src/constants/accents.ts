@@ -1,7 +1,7 @@
 /** The lights of a grainy gradient and the near-black they sit on, as hex. */
 export type GradientColors = { base: string; left: string; right: string; low: string };
 
-type Accent = {
+export type Accent = {
   name: string;
   /** On light pages, and the fill behind white text in both themes. */
   light: string;

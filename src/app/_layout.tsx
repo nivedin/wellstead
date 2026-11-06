@@ -9,6 +9,7 @@ import { useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { RestEnd } from '@/components/rest-bar';
+import { WidgetSync } from '@/components/widget-sync';
 import { accents } from '@/constants/accents';
 import { AccentProvider, hex, radius, useColors } from '@/constants/theme';
 import { migrate } from '@/db/migrations';
@@ -18,6 +19,9 @@ import { setRestCountdownColor } from '@/lib/rest-countdown';
 import { scheduleWaterReminders } from '@/lib/water-reminders';
 
 SplashScreen.preventAutoHideAsync();
+
+// A widget opens the workout straight away: this puts the tabs beneath it to close back to.
+export const unstable_settings = { anchor: '(tabs)' };
 
 export default function RootLayout() {
   return (
@@ -54,6 +58,7 @@ function Accented() {
       {/* SQLiteProvider never re-renders its children, so the stack reads the scheme itself. */}
       <RootStack onboarded={settings.onboarded} />
       <RestEnd />
+      <WidgetSync />
     </AccentProvider>
   );
 }
@@ -125,6 +130,7 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
           <Stack.Screen name="import" />
           <Stack.Screen name="schedule" />
           <Stack.Screen name="settings" />
+          <Stack.Screen name="start" options={{ headerShown: false, animation: 'none' }} />
           <Stack.Screen name="template/[id]" />
           {/* Its header comes with its data; until then the default back arrow would flash. */}
           <Stack.Screen

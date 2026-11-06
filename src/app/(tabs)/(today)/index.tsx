@@ -16,19 +16,16 @@ import { useWeightLog } from '@/components/weight-log';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { listBodyWeight } from '@/db/body-weight';
 import { getSettings } from '@/db/settings';
-import { getMuscleLog, getTemplateWork } from '@/db/recommend';
-import { getSchedule } from '@/db/schedule';
-import { lastDoneByTemplate, listTemplates } from '@/db/templates';
 import { useQuery } from '@/db/use-query';
 import { waterByDay } from '@/db/water';
 import { countWorkouts, getActiveWorkout, startWorkout } from '@/db/workouts';
-import { addDays, startOfDay } from '@/lib/days';
-import { plannedTemplate } from '@/lib/next-template';
-import { muscleStates, recommendNext, recoveryNote } from '@/lib/recommend';
+import { startOfDay } from '@/lib/days';
+import { plannedDay } from '@/lib/next-template';
 import { stepsSource } from '@/lib/steps';
 import { formatWeight, glassMl, toDisplayWater, waterUnit } from '@/lib/units';
 import { useNow } from '@/lib/use-now';
 import { useSteps } from '@/lib/use-steps';
+import { useUpNext } from '@/lib/use-up-next';
 import { formatWeightChange, weightChange } from '@/lib/weight-change';
 
 function greeting(hour: number): string {
@@ -47,12 +44,8 @@ export default function TodayTab() {
   const week = useQuery((db) => waterByDay(db, today), [today]);
   const workouts = useQuery((db) => countWorkouts(db, today), [today]);
   const active = useQuery(getActiveWorkout, []);
-  const templates = useQuery(listTemplates, []);
-  const lastDone = useQuery(lastDoneByTemplate, []);
+  const pick = useUpNext(now, today);
   const weights = useQuery(listBodyWeight, []);
-  const schedule = useQuery(getSchedule, []);
-  const log = useQuery((db) => getMuscleLog(db, addDays(today, -28)), [today]);
-  const work = useQuery(getTemplateWork, []);
   const steps = useSteps(today);
   const { scrolledPast, onLayout, onScroll } = useScrolledPast();
   const pagePadding = useTabPagePadding();
@@ -60,27 +53,12 @@ export default function TodayTab() {
   const water = useWaterLog(settings?.unit ?? 'kg');
   const weightLog = useWeightLog(settings?.unit ?? 'kg', weights?.[0]?.kg);
 
-  if (
-    !settings ||
-    !week ||
-    !workouts ||
-    active === undefined ||
-    !templates ||
-    !lastDone ||
-    !weights ||
-    !schedule ||
-    !log ||
-    !work
-  ) {
+  if (!settings || !week || !workouts || active === undefined || pick === undefined || !weights) {
     return null;
   }
 
   const unit = settings.unit;
   const change = weightChange(weights, 30);
-  const planned = plannedTemplate(templates, schedule, lastDone, now);
-  const pick = planned
-    ? { template: planned.template, reason: recoveryNote(planned.template.id, work, muscleStates(log, now)) }
-    : recommendNext({ templates, lastDone, log, work, goal: settings.training_goal, now });
   const next = pick?.template ?? null;
 
   const startNext = async () => {
@@ -134,7 +112,7 @@ export default function TodayTab() {
             {!active && (
               <UpNext
                 next={next}
-                when={planned ? plannedDay(planned.daysAway, today) : undefined}
+                when={pick?.daysAway == null ? undefined : plannedDay(pick.daysAway, today)}
                 reason={pick?.reason}
                 onPress={startNext}
               />
@@ -200,12 +178,6 @@ export default function TodayTab() {
 }
 
 /** "Today", "Tomorrow", or the weekday. */
-function plannedDay(daysAway: number, today: number): string {
-  if (daysAway === 0) return 'Today';
-  if (daysAway === 1) return 'Tomorrow';
-  return new Date(addDays(today, daysAway)).toLocaleDateString(undefined, { weekday: 'long' });
-}
-
 /** A card's title, with a chevron: the card opens its own page. */
 function CardHeading({ title }: { title: string }) {
   const c = useColors();

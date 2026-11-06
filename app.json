@@ -54,6 +54,7 @@
         }
       ],
       "./plugins/gradle-heap",
+      "./plugins/latest-intent",
       [
         "expo-audio",
         {
