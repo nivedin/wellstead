@@ -46,7 +46,7 @@ export function RestEnd() {
   return null;
 }
 
-/** Sits on the bottom edge of the workout page, or on the tab bar when given its height, where tapping it opens the workout. */
+/** Sits on the bottom edge of the workout page, or on the tab bar when given its height, where tapping the time opens the workout. */
 export function RestBar({ workout, tabBarHeight }: { workout: Workout; tabBarHeight?: number }) {
   const db = useSQLiteContext();
   const c = useColors();
@@ -99,17 +99,20 @@ export function RestBar({ workout, tabBarHeight }: { workout: Workout; tabBarHei
       <View style={[styles.track, { backgroundColor: c.accentTint }]}>
         <Animated.View style={[styles.progress, { backgroundColor: c.accentFill }, line]} />
       </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Resume ${workout.name}`}
-        disabled={tabBarHeight == null}
-        onPress={() => {
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-          router.push('/workout');
-        }}
-        style={styles.controls}>
+      <View style={styles.controls}>
         <Button title="−15" variant="tinted" size="small" style={styles.control} onPress={() => adjust(-15)} />
-        <Text style={[styles.time, { color: c.text }]}>{formatDuration(remaining)}</Text>
+        <Pressable
+          accessibilityRole={tabBarHeight == null ? undefined : 'button'}
+          accessibilityLabel={tabBarHeight == null ? undefined : `Resume ${workout.name}`}
+          disabled={tabBarHeight == null}
+          hitSlop={spacing.md}
+          onPress={() => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            router.push('/workout');
+          }}
+          style={styles.timeArea}>
+          <Text style={[styles.time, { color: c.text }]}>{formatDuration(remaining)}</Text>
+        </Pressable>
         <Button title="+15" variant="tinted" size="small" style={styles.control} onPress={() => adjust(15)} />
         <Button
           title="Skip"
@@ -120,7 +123,7 @@ export function RestBar({ workout, tabBarHeight }: { workout: Workout; tabBarHei
             endRest(db, workout.id);
           }}
         />
-      </Pressable>
+      </View>
     </Animated.View>
   );
 }
@@ -131,5 +134,6 @@ const styles = StyleSheet.create({
   progress: { height: 3, transformOrigin: 'left' },
   controls: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md },
   control: { height: 44, paddingHorizontal: spacing.md },
-  time: { flex: 1, textAlign: 'center', fontSize: 32, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  timeArea: { flex: 1 },
+  time: { textAlign: 'center', fontSize: 32, fontWeight: '600', fontVariant: ['tabular-nums'] },
 });
