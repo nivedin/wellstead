@@ -10,7 +10,16 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewProps } from 'react-native';
+import {
+  BackHandler,
+  Keyboard,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type ScrollViewProps,
+} from 'react-native';
 import Animated, { SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -93,6 +102,17 @@ export function KeypadArea({ order, children }: { order: string[]; children: Rea
     }, 60);
     return () => clearTimeout(timer);
   }, [activeId]);
+
+  // Android back closes the keypad first; the next press leaves the page.
+  const open = active != null;
+  useEffect(() => {
+    if (!open) return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      setActive(null);
+      return true;
+    });
+    return () => back.remove();
+  }, [open]);
 
   const activate = (id: string) => {
     const next = fields.current.get(id);

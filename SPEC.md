@@ -142,7 +142,7 @@ Decided before phase 1b, to make 1a's UI best in class. Phase 1b waits until thi
   - Next moves weight → reps → the next set's weight. It never checks a set.
   - Time fills from the right: typing 1 3 0 gives 1:30.
   - RPE stays in the set menu.
-- **With the keypad open:** it docks at the bottom with the rest bar directly above it. The page scrolls so the field you're editing stays visible, and that field gets a burgundy outline. Tapping outside or pressing hide closes the keypad.
+- **With the keypad open:** it docks at the bottom with the rest bar directly above it. The page scrolls so the field you're editing stays visible, and that field gets a burgundy outline. Tapping outside, pressing hide or Android back closes the keypad.
 - **Swipe a set row left to delete it**, in the workout and the template editor.
 - **Reorder:** long-press an exercise's name row. You feel a haptic, every card collapses to its name, you drag, and on release the cards expand again. This replaces Move Up/Down.
 - **Exercise picker:** a Recent section at the top (exercises you've logged, newest first, ~8), plus Muscle and Equipment filters under search.
