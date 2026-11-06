@@ -29,6 +29,8 @@ type SheetProps = {
   onBack?: () => void;
   /** For content with its own vertical drags, such as wheels: no swipe to close and no scrolling. */
   fixed?: boolean;
+  /** Stays in view below the content when the content scrolls. */
+  footer?: ReactNode;
   children: ReactNode;
 };
 
@@ -36,7 +38,7 @@ type SheetProps = {
  * A bottom sheet used for every menu, picker and confirmation.
  * Closes on swipe down, tapping outside, or Android back.
  */
-export function Sheet({ visible, onClose, onClosed, title, onBack, fixed, children }: SheetProps) {
+export function Sheet({ visible, onClose, onClosed, title, onBack, fixed, footer, children }: SheetProps) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
@@ -142,6 +144,7 @@ export function Sheet({ visible, onClose, onClosed, title, onBack, fixed, childr
                 {children}
               </Animated.ScrollView>
             )}
+            {footer}
           </Animated.View>
         </GestureDetector>
       </GestureHandlerRootView>

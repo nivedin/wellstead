@@ -2,7 +2,6 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { GrainyGradient } from '@/components/grainy-gradient';
 import { PressScale } from '@/components/press-scale';
-import { CardGradient } from '@/components/template-deck';
 import { radius, spacing, useColors } from '@/constants/theme';
 import type { TemplateSummary } from '@/db/templates';
 import { formatDuration } from '@/lib/units';
@@ -11,8 +10,8 @@ import { useNow } from '@/lib/use-now';
 type Props = {
   /** The workout in progress, if any; it takes the place of the suggestion. */
   active: { name: string; started_at: number } | null;
-  /** The template due next, with its place in the deck for its colours. */
-  next: { template: TemplateSummary; index: number } | null;
+  /** The template due next. */
+  next: TemplateSummary | null;
   /** When the schedule has it planned, such as "Today" or "Friday". */
   when?: string;
   onPress: () => void;
@@ -24,12 +23,12 @@ export function UpNext({ active, next, when = 'Up Next', onPress }: Props) {
   const now = useNow(!!active);
 
   const label = active ? formatDuration((now - active.started_at) / 1000) : next ? when : null;
-  const name = active?.name ?? next?.template.name ?? 'Empty Workout';
-  const exercises = active ? null : next?.template.exercise_names;
+  const name = active?.name ?? next?.name ?? 'Empty Workout';
+  const exercises = active ? null : next?.exercise_names;
 
   return (
     <PressScale onPress={onPress} accessibilityLabel={`${active ? 'Resume' : 'Start'} ${name}`} style={styles.card}>
-      {next && !active ? <CardGradient index={next.index} /> : <GrainyGradient still />}
+      <GrainyGradient still />
       <View style={styles.text}>
         {label && <Text style={[styles.label, active && styles.clock]}>{label}</Text>}
         <Text style={styles.name} numberOfLines={1}>

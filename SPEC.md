@@ -145,8 +145,8 @@ Decided before phase 1b, to make 1a's UI best in class. Phase 1b waits until thi
 - **Exercise picker:** a Recent section at the top (exercises you've logged, newest first, ~8), plus Muscle and Equipment filters under search.
 - **Workout tab:**
   - **Hero:** the top of the tab, from behind the status bar down, is light leaks in the accent colour on near-black finished with film grain (a Skia shader), fading into the page. On it sit the title with New and Settings, and a white Start Empty Workout pill; the lights drift and swell under the finger. During a workout the pill shows the workout's name and clock, and tapping it reopens the workout. The lights drift only while the tab is focused, and stay still under Reduce Motion.
-  - **Templates:** a horizontal deck of cards in the same grainy gradient, in five colourways (burgundy, ember, plum, rose, wine) whose lights hold still; neighbours never share one. Neighbours tilt away in 3D, and a sheen slides across a card's face as it moves. Folder chips (All, then each folder) filter the deck. Tapping the selected folder chip opens its menu. With no templates, a dashed New Template card stands in the deck.
-  - **Template card:** tapping a side card brings it to the centre. Tapping the centre card lifts it out and flips it over. The back lists its exercises and sets, with a white Start and an Edit. Tapping outside or Android back flips it home; Start and Edit fade it away. The card has no Start button on its face.
+  - **Templates:** one swipeable row of flat cards, on the same surface as History: the name, then the first two exercises without their equipment, then how many more. A shade on the right edge fades cards into the page to show there are more, and clears at the end of the row. Folder chips (All, then each folder) filter it. Tapping the selected folder chip opens its menu. With no templates, a New Template card takes the first place.
+  - **Template sheet:** tapping a template opens a sheet listing its exercises and sets. Start and Edit stay below the list as it scrolls. The cards have no Start button.
   - **Stack:** Skia for moving light and Reanimated for motion. Static gradients and shadows use React Native's own `backgroundImage` and `boxShadow`.
 
 ### Finish screen
@@ -223,7 +223,7 @@ Each step ends with tests, typecheck and lint passing, its flows checked on the 
 
 1. Switch to the Android development build (`npx expo run:android`), replacing Expo Go.
 2. The sheet and confirmations, replacing `@expo/ui` menus and `Alert`.
-3. The Workout tab: grainy gradient hero, template deck and flip card.
+3. The Workout tab: grainy gradient hero and templates.
 4. Progress and import: the exercise screen's chart and records, live PR, Hevy/Strong import, CSV export. The Exercises tab goes; exercises open from workouts. Long-press reorder of exercises, in the workout and the template editor.
 5. The custom keypad.
 6. Swipe to delete sets.
@@ -242,7 +242,7 @@ First in the tab bar. The grainy gradient header greets by time of day (Good mor
 
 - **Water:** a ring toward the goal ("1,250 / 2,500 ml") and the last 7 days as bars. Tapping it opens the Water page.
 - **Steps:** a ring toward the goal ("6,420 / 10,000") and the last 7 days as bars. Tapping it opens the Steps page. Until steps are connected the card holds one button, **Connect Health Connect** (**Connect Apple Health** on iOS); with Health Connect missing, it opens its Play Store page.
-- **Workout:** whether you trained today and how many workouts this week (tapping these opens the Workout tab), then **Up Next** in its deck colours with a Start button. Up Next is the template you're due for: of the templates done or created in the last four weeks, the one done longest ago, a never-done one first; otherwise the first template; with none, an empty workout. A template counts as done by a workout started from it or sharing its name. While a workout is in progress it shows that workout's name and clock, with Resume.
+- **Workout:** whether you trained today and how many workouts this week (tapping these opens the Workout tab), then **Up Next** in the accent gradient with a Start button. Up Next is the template you're due for: of the templates done or created in the last four weeks, the one done longest ago, a never-done one first; otherwise the first template; with none, an empty workout. A template counts as done by a workout started from it or sharing its name. While a workout is in progress it shows that workout's name and clock, with Resume.
 
 Days run from local midnight.
 

@@ -63,13 +63,12 @@ export default function TodayTab() {
   const unit = settings.unit;
   const change = weightChange(weights, 30);
   const planned = plannedTemplate(templates, schedule, lastDone, now);
-  const template = planned?.template ?? nextTemplate(templates, lastDone, now);
-  const next = template && { template, index: templates.indexOf(template) };
+  const next = planned?.template ?? nextTemplate(templates, lastDone, now);
 
   const startNext = async () => {
     if (!active) {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      await startWorkout(db, template?.id ?? null);
+      await startWorkout(db, next?.id ?? null);
     }
     router.push('/workout');
   };

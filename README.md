@@ -58,7 +58,7 @@ Tap a card to open its page. Pull down to refresh steps.
 ## Training
 
 <p align="center">
-  <img src="docs/images/workout.png" width="260" alt="The Workout tab: a deck of templates">
+  <img src="docs/images/workout.png" width="260" alt="The Workout tab: a swipeable row of templates">
   &nbsp;
   <img src="docs/images/active-workout.png" width="260" alt="A workout in progress with the rest timer running">
   &nbsp;
@@ -67,7 +67,7 @@ Tap a card to open its page. Pull down to refresh steps.
 
 The workout log is the heart of the app, and it's built to be fast with chalk on your hands.
 
-- **Templates** sit in a swipeable deck, grouped into folders. Start one, or start empty.
+- **Templates** sit in a swipeable row, grouped into folders. Tap one to see what's in it and start, or start empty.
 - **Every set shows what you did last time**, so you never have to scroll back through history.
 - **The rest timer starts itself** when you tick a set. Nudge it ±15 s or skip it, and get a notification when it ends if the phone is in your pocket. On Android it also counts down on the lock screen.
 - **A weekly schedule** plans a template or rest for each day, and Up Next follows it.
@@ -124,7 +124,7 @@ The third tab is your long view, worked out from finished workouts.
   <img src="docs/images/accent-settings.png" width="300" alt="Settings with eight accent swatches">
 </p>
 
-Pick from eight accents in Settings: Burgundy, Ember, Amber, Forest, Teal, Ocean, Indigo and Plum. The choice applies at once to everything: buttons, tabs, charts, gradients and template cards.
+Pick from eight accents in Settings: Burgundy, Ember, Amber, Forest, Teal, Ocean, Indigo and Plum. The choice applies at once to everything: buttons, tabs, charts and gradients.
 
 ## Your data stays yours
 

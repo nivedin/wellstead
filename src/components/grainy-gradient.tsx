@@ -75,16 +75,14 @@ type Props = {
   colors?: GradientColors;
   /** The page colour the bottom edge fades into, as hex. No fade when left out. */
   fadeTo?: string;
-  /** The lights stay where they start: for many at once, such as cards in a deck. */
+  /** The lights stay where they start. */
   still?: boolean;
-  /** Where the lights start, so gradients side by side differ. */
-  seed?: number;
   /** 0 at rest, 1 while pressed: the lights swell. */
   pressed?: SharedValue<number>;
 };
 
 /** Fills its parent. Drifts only while the screen is focused and Reduce Motion is off. */
-export function GrainyGradient({ colors: given, fadeTo, still = false, seed = 4, pressed }: Props) {
+export function GrainyGradient({ colors: given, fadeTo, still = false, pressed }: Props) {
   const accentGradient = useColors().gradient;
   const colors = given ?? accentGradient;
   const base = rgb(colors.base);
@@ -96,7 +94,7 @@ export function GrainyGradient({ colors: given, fadeTo, still = false, seed = 4,
   const reduceMotion = useReducedMotion();
   const focused = useIsFocused();
   const size = useSharedValue({ width: 0, height: 0 });
-  const time = useSharedValue(seed);
+  const time = useSharedValue(4);
 
   const clock = useFrameCallback((frame) => {
     time.set(time.get() + (frame.timeSincePreviousFrame ?? 16) / 1000);

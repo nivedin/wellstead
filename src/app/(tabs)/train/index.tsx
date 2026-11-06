@@ -11,8 +11,8 @@ import { StatusBarCover, useScrolledPast, useTabPagePadding } from '@/components
 import { HistoryCard } from '@/components/history-card';
 import { Icon } from '@/components/icon';
 import { Menu } from '@/components/menu';
-import { TemplateCard } from '@/components/template-card';
-import { TemplateDeck, type Rect } from '@/components/template-deck';
+import { TemplateRail } from '@/components/template-rail';
+import { TemplateSheet } from '@/components/template-sheet';
 import { WorkoutHero } from '@/components/workout-hero';
 import { spacing, useColors } from '@/constants/theme';
 import { getSettings } from '@/db/settings';
@@ -40,14 +40,14 @@ export default function WorkoutTab() {
   const { scrolledPast, onLayout, onScroll } = useScrolledPast();
   const pagePadding = useTabPagePadding();
   const [folderId, setFolderId] = useState<string | null>(null);
-  const [card, setCard] = useState<{ template: TemplateSummary; origin: Rect; index: number } | null>(null);
-  const [cardOpen, setCardOpen] = useState(false);
-  // Runs once the card has gone, so navigation never overlaps it.
-  const afterCard = useRef<(() => void) | undefined>(undefined);
+  const [opened, setOpened] = useState<TemplateSummary | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  // Runs once the sheet has gone, so navigation never overlaps it.
+  const afterSheet = useRef<(() => void) | undefined>(undefined);
 
-  const closeCard = (then?: () => void) => {
-    afterCard.current = then;
-    setCardOpen(false);
+  const closeSheet = (then?: () => void) => {
+    afterSheet.current = then;
+    setSheetOpen(false);
   };
 
   const start = async (templateId: string | null) => {
@@ -183,13 +183,12 @@ export default function WorkoutTab() {
                     )}
                   </ScrollView>
                 )}
-                <TemplateDeck
+                <TemplateRail
                   key={folder?.id ?? 'all'}
                   templates={shown}
-                  liftedId={card?.template.id ?? null}
-                  onOpen={(template, origin, index) => {
-                    setCard({ template, origin, index });
-                    setCardOpen(true);
+                  onOpen={(template) => {
+                    setOpened(template);
+                    setSheetOpen(true);
                   }}
                   onNew={newTemplate}
                 />
@@ -199,22 +198,18 @@ export default function WorkoutTab() {
         }
       />
 
-      <TemplateCard
-        template={card?.template ?? null}
-        origin={card?.origin ?? null}
-        index={card?.index ?? 0}
-        open={cardOpen}
-        onClose={() => closeCard()}
+      <TemplateSheet
+        template={opened}
+        visible={sheetOpen}
+        onClose={() => closeSheet()}
         onClosed={() => {
-          const then = afterCard.current;
-          afterCard.current = undefined;
-          setCard(null);
+          const then = afterSheet.current;
+          afterSheet.current = undefined;
+          setOpened(null);
           then?.();
         }}
-        onStart={() => closeCard(() => card && start(card.template.id))}
-        onEdit={() =>
-          closeCard(() => card && router.push({ pathname: '/template/[id]', params: { id: card.template.id } }))
-        }
+        onStart={() => closeSheet(() => opened && start(opened.id))}
+        onEdit={() => closeSheet(() => opened && router.push({ pathname: '/template/[id]', params: { id: opened.id } }))}
         startDisabled={!!active}
       />
       {confirmSheet}
