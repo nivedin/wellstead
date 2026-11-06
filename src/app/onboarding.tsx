@@ -1,4 +1,5 @@
 import * as Haptics from 'expo-haptics';
+import { Image } from 'expo-image';
 import { useSQLiteContext } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
@@ -23,7 +24,6 @@ import { GoalRows } from '@/components/goal-rows';
 import { GrainyGradient } from '@/components/grainy-gradient';
 import { Icon } from '@/components/icon';
 import { artFor, OnboardingArt, type ArtScene } from '@/components/onboarding-art';
-import { Ring } from '@/components/ring';
 import { SlideToStart } from '@/components/slide-to-start';
 import { startingKg, WeightWheels } from '@/components/weight-log';
 import { radius, spacing, useColors } from '@/constants/theme';
@@ -151,7 +151,7 @@ export default function OnboardingScreen() {
           ]}
         />
         <View style={[styles.badge, { marginTop: -arc - BADGE / 2, backgroundColor: c.gradient.base }]}>
-          <Ring progress={0.86} size={40} color="#FFFFFF" track="transparent" />
+          <Image source={require('../../assets/images/splash-icon.png')} style={styles.mark} />
         </View>
         <View style={[styles.pill, { backgroundColor: c.accentTint }]}>
           <Text style={[styles.pillText, { color: c.accent }]}>Step {step + 1}</Text>
@@ -247,6 +247,7 @@ const styles = StyleSheet.create({
   back: { position: 'absolute', left: spacing.md },
   lower: { flex: 1, paddingHorizontal: spacing.lg, alignItems: 'center', gap: spacing.sm },
   curve: { position: 'absolute' },
+  mark: { width: 46, height: 46 },
   badge: {
     width: BADGE,
     height: BADGE,
