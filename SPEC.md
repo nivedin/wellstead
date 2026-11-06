@@ -319,10 +319,10 @@ Weekly sets and rep ranges for Build Muscle follow the research; the Get Stronge
 
 Two Android widgets, in the local module `modules/home-widgets`, which is plain Kotlin and RemoteViews. `expo-widgets` can't open the app from a tap on Android, so it doesn't fit.
 
-- **Up Next** (4×2) shows what the Today tab shows, on the accent gradient. Tapping anywhere opens `/start`, which starts the template and lands on the workout. With a workout running it reads **In Progress** and **Resume**, and opens it.
-- **This Week** (2×2) shows this week's workouts, the week streak and a Monday-first row of days. Tapping it opens Profile.
+- **Up Next** (4×2) shows what the Today tab shows, on the accent gradient. Tapping anywhere opens `/start`, which starts the template and lands on the workout. With a workout running it reads **In Progress**, shows the next exercise and set, like `Set 2 of 3 · 70 kg × 5`, and **Resume** opens it. A superset takes turns. Rest stays on the lock-screen notification.
+- **This Week** (2×2) shows this week's workouts, the week streak, today's steps and a Monday-first row of days, with each day's steps as a bar above its letter. Tapping it opens Profile.
 
-Widgets can't read the database, so `WidgetSync` at the root writes `WidgetData` whenever it changes, and they draw from that with or without the app running. Android redraws them every three hours: a new week clears the count and days, and a new day drops the Up Next reason and any planned label, since those only held for the day they were written.
+Widgets can't read the database, so `WidgetSync` at the root writes `WidgetData` whenever it changes, and they draw from that with or without the app running. `StepsWorker` also reads steps from Health Connect about every 30 minutes with the app closed, which needs the background read permission. It's asked for when steps are connected, or once if This Week is placed after that. Android redraws the widgets every three hours: a new week clears the count and days, and a new day drops the Up Next reason and any planned label, since those only held for the day they were written. A workout in progress keeps its next set.
 
 ### Interval timer
 

@@ -43,11 +43,11 @@ class UpNextWidget : AppWidgetProvider() {
 
       val upNext = data.getJSONObject("upNext")
       val colors = data.getJSONObject("colors")
-      // A label like "Today" and a reason only held for the day they were written.
+      // A label like "Today" and a reason only held for the day they were written. A workout's next set still holds.
       val fresh = data.getLong("day") == startOfToday().timeInMillis
       val starting = upNext.getString("action") == "Start"
       val label = upNext.getString("label").let { if (fresh || it.isEmpty() || !starting) it else "Up Next" }
-      val reason = upNext.textOrNull("reason").takeIf { fresh }
+      val reason = upNext.textOrNull("reason").takeIf { fresh || !starting }
 
       views.setImageViewBitmap(R.id.home_widget_gradient, gradient(colors))
       views.setTextViewText(R.id.home_widget_label, label)

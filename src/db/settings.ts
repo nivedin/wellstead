@@ -14,6 +14,7 @@ export type Settings = {
   training_goal: TrainingGoal;
   /** Off once the health app is disconnected in Settings: steps aren't read, whatever the system allows. */
   health_connected: boolean;
+  background_steps_asked: boolean;
   /** Empty until it's given. */
   name: string;
   onboarded: boolean;
@@ -34,6 +35,7 @@ export async function getSettings(db: Db): Promise<Settings> {
     accent: isAccentId(map.accent) ? map.accent : 'burgundy',
     training_goal: trainingGoals.find((goal) => goal === map.training_goal) ?? 'muscle',
     health_connected: map.health_connected !== 'false',
+    background_steps_asked: map.background_steps_asked === 'true',
     name: map.name ?? '',
     onboarded: map.onboarded === 'true',
   };

@@ -73,7 +73,7 @@ The workout log is the heart of the app, and it's built to be fast with chalk on
 - **Every set shows what you did last time**, so you never have to scroll back through history.
 - **The rest timer starts itself** when you tick a set. Nudge it ±15 s or skip it, and get a notification when it ends if the phone is in your pocket. On Android it also counts down on the lock screen.
 - **Every exercise suggests your next target.** `Try 62.5 kg × 8 · Ease back` under the next set fills it with one tap. It's worked out on your phone from what you've lifted and your Training Goal, and only suggests weights you can really load.
-- **Home screen widgets** on Android: **Up Next** starts your next workout with one tap, and **This Week** shows your workouts and streak.
+- **Home screen widgets** on Android: **Up Next** starts your next workout with one tap, and **This Week** shows your workouts, streak and steps, with a graph of each day's steps.
 - **A weekly schedule** plans a template or rest for each day, and Up Next follows it.
 - **Records show up live.** A set that beats every earlier workout gets a PR pill while you're still in the session.
 - **Nothing is lost.** The workout in progress is saved to the database as you go, so a killed app reopens exactly where you left off.

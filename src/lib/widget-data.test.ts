@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
+import type { SetTag } from '@/db/types';
+
 import { addDays, startOfDay, startOfWeek } from './days';
 import type { TrainingEntry } from './training';
 import { widgetData } from './widget-data';
@@ -11,9 +13,22 @@ const today = startOfDay(new Date(2026, 10, 6, 12).getTime());
 const monday = startOfWeek(today);
 const push = { id: 't-push', name: 'Push Day', exercise_names: 'Bench Press, Row' };
 
+const set = (weight_kg: number | null, reps: number | null, done = false, tag: SetTag = 'normal') => ({
+  tag,
+  weight_kg,
+  reps,
+  seconds: null,
+  completed_at: done ? 1 : null,
+});
+const entry = (name: string, sets: ReturnType<typeof set>[], superset_id: string | null = null) => ({
+  superset_id,
+  exercise: { name, kind: 'weight_reps' as const },
+  sets,
+});
+
 const logged = (at: number) => ({ id: String(at), name: 'Push', started_at: at + 3_600_000, ended_at: at + 7_200_000 }) as TrainingEntry;
 const data = (over: Partial<Parameters<typeof widgetData>[0]> = {}) =>
-  widgetData({ next: { template: push }, active: null, log: [], today, colors, ...over });
+  widgetData({ next: { template: push }, active: null, log: [], today, unit: 'kg', colors, ...over });
 
 describe('widgetData', () => {
   it('points Up Next at starting the template', () => {
@@ -40,13 +55,48 @@ describe('widgetData', () => {
   });
 
   it('resumes the workout in progress', () => {
-    const { upNext } = data({ active: { name: 'Night Workout' } });
+    const { upNext } = data({ active: { name: 'Night Workout', exercises: [] } });
     assert.equal(upNext.name, 'Night Workout');
     assert.equal(upNext.label, 'In Progress');
     assert.equal(upNext.action, 'Resume');
     assert.equal(upNext.reason, null);
     assert.equal(upNext.exercises, null);
     assert.equal(upNext.url, 'dailygoals://workout');
+  });
+
+  const during = (...exercises: ReturnType<typeof entry>[]) =>
+    data({ active: { name: 'Push Day', exercises } }).upNext;
+
+  it('shows the next set of the workout in progress', () => {
+    const upNext = during(
+      entry('Squat', [set(100, 5, true)]),
+      entry('Bench Press', [set(20, 10, true, 'warmup'), set(70, 5, true), set(70, 5), set(70, 5)]),
+    );
+    assert.equal(upNext.name, 'Bench Press');
+    assert.equal(upNext.reason, 'Set 2 of 3 · 70 kg × 5');
+  });
+
+  it('names a warm-up', () => {
+    assert.equal(during(entry('Bench Press', [set(20, 10, false, 'warmup'), set(70, 5)])).reason, 'Warm-up · 20 kg × 10');
+  });
+
+  it('leaves out values that aren’t filled in yet', () => {
+    assert.equal(during(entry('Bench Press', [set(null, null)])).reason, 'Set 1 of 1');
+  });
+
+  it('moves to whichever exercise of a superset has done fewer sets', () => {
+    const upNext = during(
+      entry('Bench Press', [set(70, 5, true), set(70, 5)], 'a'),
+      entry('Row', [set(60, 8), set(60, 8)], 'a'),
+    );
+    assert.equal(upNext.name, 'Row');
+    assert.equal(upNext.reason, 'Set 1 of 2 · 60 kg × 8');
+  });
+
+  it('goes back to the workout’s name once every set is done', () => {
+    const upNext = during(entry('Bench Press', [set(70, 5, true)]));
+    assert.equal(upNext.name, 'Push Day');
+    assert.equal(upNext.reason, null);
   });
 
   it('marks the days trained this week, Monday first', () => {
@@ -56,6 +106,23 @@ describe('widgetData', () => {
     assert.deepEqual(week.days, [true, false, false, true, false, false, false]);
     assert.equal(week.count, 3);
     assert.equal(week.streak, 2);
+  });
+
+  it('lines steps up with the week, Monday first', () => {
+    const steps = [
+      { day: addDays(today, -6), value: 900 },
+      { day: monday, value: 1000 },
+      { day: addDays(monday, 1), value: 2000 },
+      { day: today, value: 6420 },
+    ];
+    const { week } = data({ steps, stepGoal: 8000 });
+    assert.deepEqual(week.steps, [1000, 2000, 0, 0, 6420, 0, 0]);
+    assert.equal(week.stepGoal, 8000);
+  });
+
+  it('tells apart steps switched off and steps not read yet', () => {
+    assert.equal(data({ steps: null }).week.steps, null);
+    assert.equal('steps' in data({ steps: undefined }).week, false);
   });
 
   it('carries the day it was written and the accent', () => {

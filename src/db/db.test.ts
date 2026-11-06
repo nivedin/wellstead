@@ -89,6 +89,7 @@ describe('migrations', () => {
       accent: 'burgundy',
       training_goal: 'muscle',
       health_connected: true,
+      background_steps_asked: false,
       name: '',
       onboarded: false,
     });
@@ -144,6 +145,7 @@ describe('settings', () => {
       accent: 'burgundy',
       training_goal: 'muscle',
       health_connected: true,
+      background_steps_asked: false,
       name: '',
       onboarded: false,
     });

@@ -49,3 +49,6 @@ export async function readStepsByDay(lastDay: number, days = 7): Promise<{ day: 
     return { day, value: Math.round(byDay.get(day) ?? 0) };
   });
 }
+
+/** There's no widget on iOS to ask for. */
+export async function askBackgroundSteps(): Promise<void> {}

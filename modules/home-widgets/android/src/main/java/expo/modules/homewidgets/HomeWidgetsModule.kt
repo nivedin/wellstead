@@ -12,8 +12,15 @@ class HomeWidgetsModule : Module() {
     Function("update") { data: String ->
       val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
       WidgetStore.save(context, data)
+      // A widget placed before this version never gets onEnabled.
+      if (WeekWidget.isPlaced(context)) StepsWorker.schedule(context)
       UpNextWidget.refresh(context)
       WeekWidget.refresh(context)
+    }
+
+    Function("isWeekWidgetPlaced") {
+      val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      WeekWidget.isPlaced(context)
     }
   }
 }

@@ -10,9 +10,15 @@ expoModule {
   v2 true
 }
 
+dependencies {
+  implementation "androidx.health.connect:connect-client:1.1.0"
+  implementation "androidx.work:work-runtime-ktx:2.10.5"
+}
+
 android {
   namespace "expo.modules.homewidgets"
   defaultConfig {
+    consumerProguardFiles 'consumer-rules.pro'
     versionCode 1
     versionName '1.0.0'
   }
