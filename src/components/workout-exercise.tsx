@@ -13,6 +13,7 @@ import { ReorderHandle } from '@/components/reorder';
 import { SetInput } from '@/components/set-input';
 import { SwipeToDelete } from '@/components/swipe-to-delete';
 import { radius, spacing, useColors } from '@/constants/theme';
+import { fillSets } from '@/db/recommend';
 import type { Settings } from '@/db/settings';
 import type { ExerciseKind, SetTag, WorkoutSet } from '@/db/types';
 import {
@@ -31,8 +32,9 @@ import {
 } from '@/db/workouts';
 import { pickExercises } from '@/lib/exercise-pick';
 import { recordSetId } from '@/lib/progress';
+import { setsToFill, type Suggestion } from '@/lib/progression';
 import { scheduleRestAlert } from '@/lib/rest-alert';
-import { formatSet, parseDuration, parseNumber, setLabels, tagTitles } from '@/lib/set-format';
+import { formatSet, formatSetWithUnit, parseDuration, parseNumber, setLabels, tagTitles } from '@/lib/set-format';
 import { formatDuration, fromDisplayWeight, toDisplayWeight } from '@/lib/units';
 
 type Entry = WorkoutDetail['exercises'][number];
@@ -45,6 +47,8 @@ type Props = {
   previous: WorkoutSet[];
   /** The best set from earlier workouts, scored; a set that beats it is a record. */
   earlierBest: number | null;
+  /** What to try next, from earlier workouts. */
+  target: Suggestion | null;
   settings: Settings;
   /** Finished workouts are edited without the rest timer. */
   live: boolean;
@@ -63,6 +67,7 @@ export function WorkoutExercise({
   supersetLabel,
   previous,
   earlierBest,
+  target,
   settings,
   live,
 }: Props) {
@@ -76,6 +81,7 @@ export function WorkoutExercise({
   const others = workout.exercises.filter((e) => e.id !== entry.id);
   const defaultRest = entry.exercise.rest_seconds ?? settings.default_rest_seconds;
   const rest = entry.rest_seconds ?? defaultRest;
+  const toFill = live && target ? setsToFill(entry.sets, target) : [];
 
   const restAfter = () => {
     if (!entry.superset_id) return rest;
@@ -220,21 +226,41 @@ export function WorkoutExercise({
       </View>
 
       {entry.sets.map((set, i) => (
-        <SetRow
-          key={set.id}
-          set={set}
-          label={labels[i]}
-          kind={kind}
-          previous={matches.get(set.id)}
-          record={set.id === recordId}
-          settings={settings}
-          onCompleted={async () => {
-            const seconds = restAfter();
-            if (!live || seconds <= 0) return;
-            await startRest(db, workout.id, seconds);
-            scheduleRestAlert(Date.now() + seconds * 1000);
-          }}
-        />
+        <Animated.View key={set.id} layout={LinearTransition.duration(200)}>
+          <SetRow
+            set={set}
+            label={labels[i]}
+            kind={kind}
+            previous={matches.get(set.id)}
+            record={set.id === recordId}
+            settings={settings}
+            onCompleted={async () => {
+              const seconds = restAfter();
+              if (!live || seconds <= 0) return;
+              await startRest(db, workout.id, seconds);
+              scheduleRestAlert(Date.now() + seconds * 1000);
+            }}
+          />
+          {target && set.id === toFill[0] && (
+            <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(140)}>
+              <Pressable
+                accessibilityRole="button"
+                hitSlop={spacing.sm}
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  fillSets(db, toFill, target);
+                }}
+                style={styles.hint}>
+                <Text style={[styles.hintText, { color: c.textSecondary }]}>
+                  <Text style={[styles.hintTry, { color: c.accent }]}>
+                    Try {formatSetWithUnit(target, kind, settings.unit)}
+                  </Text>
+                  {` · ${target.why}`}
+                </Text>
+              </Pressable>
+            </Animated.View>
+          )}
+        </Animated.View>
       ))}
 
       <Animated.View layout={LinearTransition.duration(200)}>
@@ -468,5 +494,8 @@ const styles = StyleSheet.create({
   setLabelText: { fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums'] },
   rpe: { fontSize: 11, fontVariant: ['tabular-nums'] },
   previous: { fontSize: 15, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  hint: { alignSelf: 'flex-start', marginLeft: spacing.md + 36 + spacing.sm, paddingBottom: spacing.xs },
+  hintText: { fontSize: 14, fontVariant: ['tabular-nums'] },
+  hintTry: { fontWeight: '600' },
   addSet: { height: 44, marginHorizontal: spacing.md, marginTop: spacing.sm },
 });

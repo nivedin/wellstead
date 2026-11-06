@@ -248,7 +248,7 @@ First in the tab bar. The grainy gradient header greets by time of day (Good mor
 
 - **Water:** a ring toward the goal ("1,250 / 2,500 ml") and the last 7 days as bars. Tapping it opens the Water page.
 - **Steps:** a ring toward the goal ("6,420 / 10,000") and the last 7 days as bars. Tapping it opens the Steps page. Until steps are connected the card holds one button, **Connect Health Connect** (**Connect Apple Health** on iOS); with Health Connect missing, it opens its Play Store page.
-- **Workout:** whether you trained today and how many workouts this week (tapping these opens the Workout tab), then **Up Next** in the accent gradient with a Start button. Up Next is the template you're due for: of the templates done or created in the last four weeks, the one done longest ago, a never-done one first; otherwise the first template; with none, an empty workout. A template counts as done by a workout started from it or sharing its name. While a workout is in progress Up Next steps aside and the floating bar takes over.
+- **Workout:** whether you trained today and how many workouts this week (tapping these opens the Workout tab), then **Up Next** in the accent gradient with a Start button. Up Next is the template you're due for: of the templates done or created in the last four weeks, the one that scores best on recovery, what's behind this week and time since it was done (see Recommendations); otherwise the first template; with none, an empty workout. A template counts as done by a workout started from it or sharing its name. While a workout is in progress Up Next steps aside and the floating bar takes over.
 
 Days run from local midnight.
 
@@ -299,7 +299,21 @@ PRs and charts shipped with 1a's polish. The rest, in build order:
 
 One template or rest for each day of the week, set from the calendar button on the Workout tab. **Weekly Schedule** lists Monday to Sunday; a day opens a choice of Rest and every template.
 
-With anything planned, Up Next follows the plan instead of the rotation: today's template until it's done today, then the next planned day's, labelled **Today**, **Tomorrow** or the weekday. A plan is a suggestion: any template can still be started on any day, and a missed day doesn't carry over. Deleting a template makes its days rest days.
+With anything planned, Up Next follows the plan instead of the recommendation: today's template until it's done today, then the next planned day's, labelled **Today**, **Tomorrow** or the weekday. A plan is a suggestion: any template can still be started on any day, and a missed day doesn't carry over. Deleting a template makes its days rest days.
+
+### Recommendations
+
+No AI and no network: plain rules over the workout history, in `src/lib/recommend.ts` and `src/lib/progression.ts`. Tests cover both.
+
+**Training Goal** is asked once, in onboarding and Settings: Build Muscle (8–12 reps, 12 sets a week per muscle), Get Stronger (3–6, 8), Stay Fit (10–15, 6). Existing users start on Build Muscle.
+
+**Next workout.** The schedule wins; with nothing planned, templates in rotation are scored on recovery (45%), weekly sets still to do (35%) and time since last done (20%). Only the user's own templates are picked. A muscle's fatigue halves every 24 hours, or as fast as every 12 for someone who trains it often; sets to failure or RPE 9.5+ count 1.5 times; helper muscles count 0.5 per set. Up Next gives one reason: `Chest still recovering`, `Back 3 of 12 sets this week`, `Chest and Back recovered`. A planned workout only gets the first kind.
+
+**Weights.** With earlier sessions of an exercise, `Try 62.5 kg × 8 · Ease back` sits under its first unfinished working set at the heaviest weight, the `Try` part in the accent colour and the reason in grey. One tap fills the unfinished normal and failure sets at that weight, plus empty ones, so the ramp-up and back-off sets of a pyramid stay as they are. It leaves once those match. Warm-ups and drop sets are ignored. Finishing a workout never changes its template. Effort is inferred: reps falling by a quarter or more, failure, or RPE 9.5+ hold the weight; reaching the top of the range, or RPE 7 or lower, adds it; slipping across three sessions or a four-week gap backs off 10%. Get Stronger's 3–6 reps apply to compound lifts, read from the exercise name; anything else uses 8–12.
+
+Targets land on weights the equipment allows: barbells and dumbbells move in 2.5 kg or 5 lb, machines and cables in 5 kg or 10 lb, kettlebells in 4 kg or 5 lb. An exercise's history can only narrow that to another real jump, such as 5 kg on a barbell, or 1.25 kg once fine plates have been logged. A barbell never goes below the 20 kg or 45 lb bar unless less has been logged; EZ, trap, hex and Smith bars have no bar floor.
+
+Weekly sets and rep ranges for Build Muscle follow the research; the Get Stronger and Stay Fit numbers and the recovery constants are defaults chosen for this app.
 
 ### Interval timer
 

@@ -48,7 +48,7 @@ The last ends in **Slide to start**. The app's ring rolls along a ridged track w
 
 The first tab greets you by name and the time of day. Below the greeting is a single white **+ Glass** button; hold it for other amounts.
 
-- **Workout** shows whether you trained today and how many times this week. **Up Next** is the template you're due for: today's plan if you've set a weekly schedule, otherwise the one you did longest ago of those used in the last four weeks. While a workout is running, it floats above the tab bar instead.
+- **Workout** shows whether you trained today and how many times this week. **Up Next** is the template you're due for: today's plan if you've set a weekly schedule, otherwise the one your recovery, weekly sets and rotation point to, with a word on why. While a workout is running, it floats above the tab bar instead.
 - **Water** is a ring toward today's goal, beside the last seven days.
 - **Steps** is the same ring and week, read from Health Connect or Apple Health.
 - **Body Weight** shows your latest weight and its change over 30 days.
@@ -72,6 +72,7 @@ The workout log is the heart of the app, and it's built to be fast with chalk on
 - **Your session stays in view.** Time, volume and sets done are pinned at the top while you log.
 - **Every set shows what you did last time**, so you never have to scroll back through history.
 - **The rest timer starts itself** when you tick a set. Nudge it ±15 s or skip it, and get a notification when it ends if the phone is in your pocket. On Android it also counts down on the lock screen.
+- **Every exercise suggests your next target.** `Try 62.5 kg × 8 · Ease back` under the next set fills it with one tap. It's worked out on your phone from what you've lifted and your Training Goal, and only suggests weights you can really load.
 - **A weekly schedule** plans a template or rest for each day, and Up Next follows it.
 - **Records show up live.** A set that beats every earlier workout gets a PR pill while you're still in the session.
 - **Nothing is lost.** The workout in progress is saved to the database as you go, so a killed app reopens exactly where you left off.
@@ -176,7 +177,7 @@ src/
   components/   shared UI: rings, bars, cards, sheets, the rest bar
   constants/    theme and accent colours
   db/           the whole data layer: plain SQL, one file per area, plus migrations
-  lib/          pure logic: days, units, reminders, Up Next, steps, training stats
+  lib/          pure logic: days, units, reminders, Up Next, recommendations, steps, training stats
 modules/        rest-countdown: the Android lock-screen timer
 plugins/        Expo config plugins
 SPEC.md         what the app does, screen by screen

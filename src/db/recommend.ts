@@ -1,0 +1,75 @@
+import type { PastSession, PastSet, Target } from '@/lib/progression';
+import type { LoggedExercise, TemplateWork } from '@/lib/recommend';
+
+import type { Db } from './types';
+
+/** Each exercise in the finished workouts started since `since`, with its working sets. */
+export async function getMuscleLog(db: Db, since: number): Promise<LoggedExercise[]> {
+  return db.getAllAsync<LoggedExercise>(
+    `SELECT w.started_at AS at, e.name, e.muscle,
+       COUNT(ws.id) AS sets,
+       COALESCE(SUM(ws.tag = 'failure' OR ws.rpe >= 9.5), 0) AS hard_sets
+     FROM workout w
+     JOIN workout_exercise we ON we.workout_id = w.id AND we.deleted_at IS NULL
+     JOIN exercise e ON e.id = we.exercise_id
+     JOIN workout_set ws ON ws.workout_exercise_id = we.id
+       AND ws.deleted_at IS NULL AND ws.completed_at IS NOT NULL AND ws.tag != 'warmup'
+     WHERE w.ended_at IS NOT NULL AND w.deleted_at IS NULL AND w.started_at >= ?
+     GROUP BY we.id
+     ORDER BY w.started_at DESC`,
+    since,
+  );
+}
+
+/** Each exercise in every template, with its working sets. */
+export async function getTemplateWork(db: Db): Promise<TemplateWork[]> {
+  return db.getAllAsync<TemplateWork>(
+    `SELECT te.template_id, e.name, e.muscle, COUNT(ts.id) AS sets
+     FROM template t
+     JOIN template_exercise te ON te.template_id = t.id AND te.deleted_at IS NULL
+     JOIN exercise e ON e.id = te.exercise_id
+     JOIN template_set ts ON ts.template_exercise_id = te.id
+       AND ts.deleted_at IS NULL AND ts.tag != 'warmup'
+     WHERE t.deleted_at IS NULL
+     GROUP BY te.id`,
+  );
+}
+
+/** The last three finished workouts with this exercise before `workoutId`, newest first. */
+export async function getExerciseSessions(db: Db, exerciseId: string, workoutId: string): Promise<PastSession[]> {
+  const sessions = await db.getAllAsync<{ id: string; at: number }>(
+    `SELECT we.id, w.started_at AS at
+     FROM workout_exercise we JOIN workout w ON w.id = we.workout_id
+     WHERE we.exercise_id = ?1 AND we.deleted_at IS NULL
+       AND w.ended_at IS NOT NULL AND w.deleted_at IS NULL
+       AND (w.started_at, w.rowid) < (SELECT started_at, rowid FROM workout WHERE id = ?2)
+     ORDER BY w.started_at DESC, w.rowid DESC
+     LIMIT 3`,
+    exerciseId,
+    workoutId,
+  );
+  return Promise.all(
+    sessions.map(async ({ id, at }) => ({
+      at,
+      sets: await db.getAllAsync<PastSet>(
+        `SELECT weight_kg, reps, seconds, rpe, tag FROM workout_set
+         WHERE workout_exercise_id = ? AND deleted_at IS NULL AND completed_at IS NOT NULL
+         ORDER BY position`,
+        id,
+      ),
+    })),
+  );
+}
+
+/** Writes a suggested target to sets in one go. */
+export async function fillSets(db: Db, ids: string[], target: Target): Promise<void> {
+  await db.runAsync(
+    `UPDATE workout_set SET weight_kg = ?, reps = ?, seconds = ?, updated_at = ?
+     WHERE id IN (${ids.map(() => '?').join(', ')})`,
+    target.weight_kg,
+    target.reps,
+    target.seconds,
+    Date.now(),
+    ...ids,
+  );
+}

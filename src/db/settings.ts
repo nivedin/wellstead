@@ -1,5 +1,5 @@
 import { isAccentId, type AccentId } from '../constants/accents';
-import type { Db, Unit } from './types';
+import { trainingGoals, type Db, type TrainingGoal, type Unit } from './types';
 
 export type Settings = {
   unit: Unit;
@@ -11,6 +11,7 @@ export type Settings = {
   interval_rest: number;
   interval_rounds: number;
   accent: AccentId;
+  training_goal: TrainingGoal;
   /** Off once the health app is disconnected in Settings: steps aren't read, whatever the system allows. */
   health_connected: boolean;
   /** Empty until it's given. */
@@ -31,6 +32,7 @@ export async function getSettings(db: Db): Promise<Settings> {
     interval_rest: Number(map.interval_rest ?? 20),
     interval_rounds: Number(map.interval_rounds ?? 8),
     accent: isAccentId(map.accent) ? map.accent : 'burgundy',
+    training_goal: trainingGoals.find((goal) => goal === map.training_goal) ?? 'muscle',
     health_connected: map.health_connected !== 'false',
     name: map.name ?? '',
     onboarded: map.onboarded === 'true',

@@ -1,0 +1,181 @@
+import type { Muscle, TrainingGoal } from '@/db/types';
+
+import { muscleLabel } from './labels';
+import { muscleWork } from './muscle-work';
+import { activeTemplates } from './next-template';
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+/** Weekly sets a muscle should get. Growth rises with volume to about 10+ (Schoenfeld et al., 2017). */
+const weeklySets: Record<TrainingGoal, number> = { muscle: 12, strength: 8, fitness: 6 };
+
+/** Hours for a muscle to shed half its fatigue, so a hard session has mostly cleared in 48–72 hours. */
+const HALF_LIFE = 24;
+const FASTEST_HALF_LIFE = 12;
+/** Sessions on a muscle before its own rhythm is trusted over the default. */
+const SESSIONS_TO_LEARN = 4;
+/** Fatigue at which a muscle counts as not ready at all: a full session's sets. */
+const FULL_FATIGUE = 8;
+/** A set to failure takes longer to recover from (Morán-Navarro et al., 2017). */
+const HARD_SET = 1.5;
+
+const NOT_RECOVERED = 0.5;
+const RECOVERED = 0.6;
+/** Sets behind before it's worth saying so. */
+const WORTH_SAYING = 3;
+
+const WEIGHTS = { readiness: 0.45, need: 0.35, rotation: 0.2 };
+
+/** An exercise in a finished workout. `hard_sets` were to failure or RPE 9.5+. */
+export type LoggedExercise = { at: number; name: string; muscle: Muscle; sets: number; hard_sets: number };
+/** An exercise in a template, with its working sets. */
+export type TemplateWork = { template_id: string; name: string; muscle: Muscle; sets: number };
+/** `readiness` runs from 0, just trained, to 1, recovered. `weekSets` are from the last seven days. */
+export type MuscleState = { readiness: number; weekSets: number };
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)];
+}
+
+/** Someone who comes back to a muscle every 2 days and keeps going recovers faster than the default. */
+function halfLife(sessions: number[]): number {
+  if (sessions.length < SESSIONS_TO_LEARN) return HALF_LIFE;
+  const sorted = [...new Set(sessions)].sort((a, b) => a - b);
+  const gaps = sorted.slice(1).map((at, i) => (at - sorted[i]) / HOUR);
+  if (gaps.length === 0) return HALF_LIFE;
+  return Math.min(HALF_LIFE, Math.max(FASTEST_HALF_LIFE, median(gaps) / 3));
+}
+
+export function muscleStates(log: LoggedExercise[], now: number): Map<Muscle, MuscleState> {
+  const byMuscle = new Map<Muscle, { at: number; sets: number; load: number }[]>();
+  for (const entry of log) {
+    const load = entry.sets - entry.hard_sets + entry.hard_sets * HARD_SET;
+    for (const [muscle, share] of Object.entries(muscleWork(entry.name, entry.muscle)) as [Muscle, number][]) {
+      const rows = byMuscle.get(muscle) ?? [];
+      rows.push({ at: entry.at, sets: entry.sets * share, load: load * share });
+      byMuscle.set(muscle, rows);
+    }
+  }
+
+  const states = new Map<Muscle, MuscleState>();
+  for (const [muscle, rows] of byMuscle) {
+    const half = halfLife(rows.map((r) => r.at));
+    let fatigue = 0;
+    let weekSets = 0;
+    for (const { at, sets, load } of rows) {
+      fatigue += load * 0.5 ** ((now - at) / HOUR / half);
+      if (now - at < 7 * DAY) weekSets += sets;
+    }
+    states.set(muscle, { readiness: 1 - Math.min(1, fatigue / FULL_FATIGUE), weekSets });
+  }
+  return states;
+}
+
+const ready = (state?: MuscleState) => state?.readiness ?? 1;
+
+/** A template's sets per muscle, largest first. */
+function musclesOf(templateId: string, work: TemplateWork[]): [Muscle, number][] {
+  const sets = new Map<Muscle, number>();
+  for (const row of work) {
+    if (row.template_id !== templateId) continue;
+    for (const [muscle, share] of Object.entries(muscleWork(row.name, row.muscle)) as [Muscle, number][]) {
+      sets.set(muscle, (sets.get(muscle) ?? 0) + row.sets * share);
+    }
+  }
+  return [...sets].sort((a, b) => b[1] - a[1]);
+}
+
+function score(
+  muscles: [Muscle, number][],
+  states: Map<Muscle, MuscleState>,
+  target: number,
+  daysSince: number,
+): number {
+  const total = muscles.reduce((sum, [, sets]) => sum + sets, 0);
+  const rotation = Math.min(1, daysSince / 7);
+  if (total === 0) return WEIGHTS.rotation * rotation;
+  let readiness = 0;
+  let need = 0;
+  for (const [muscle, sets] of muscles) {
+    const state = states.get(muscle);
+    readiness += ready(state) * sets;
+    need += Math.max(0, 1 - (state?.weekSets ?? 0) / target) * sets;
+  }
+  return (WEIGHTS.readiness * readiness + WEIGHTS.need * need) / total + WEIGHTS.rotation * rotation;
+}
+
+const names = (muscles: Muscle[]) => muscles.map((m) => muscleLabel[m]).join(' and ');
+
+/** What a template is for: the two muscles it trains most directly, never a helper. */
+function mainMuscles(templateId: string, work: TemplateWork[]): Muscle[] {
+  const sets = new Map<Muscle, number>();
+  for (const row of work) {
+    if (row.template_id !== templateId || row.muscle === 'cardio' || row.muscle === 'full_body') continue;
+    sets.set(row.muscle, (sets.get(row.muscle) ?? 0) + row.sets);
+  }
+  return [...sets]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 2)
+    .map(([muscle]) => muscle);
+}
+
+function reasonFor(main: Muscle[], states: Map<Muscle, MuscleState>, target: number): string | undefined {
+  if (main.length === 0) return undefined;
+  const tired = main.filter((m) => ready(states.get(m)) < NOT_RECOVERED);
+  if (tired.length > 0) return `${names(tired)} still recovering`;
+  const behind = main
+    .map((muscle) => ({ muscle, done: Math.round(states.get(muscle)?.weekSets ?? 0) }))
+    .filter(({ muscle, done }) => target - done >= WORTH_SAYING && ready(states.get(muscle)) >= RECOVERED)
+    .sort((a, b) => a.done - b.done);
+  if (behind.length > 0) return `${muscleLabel[behind[0].muscle]} ${behind[0].done} of ${target} sets this week`;
+  return `${names(main)} recovered`;
+}
+
+/** Scores the templates in rotation by recovery, what's behind this week, and time since last done. */
+export function recommendNext<T extends { id: string; created_at: number }>({
+  templates,
+  lastDone,
+  log,
+  work,
+  goal,
+  now,
+}: {
+  templates: T[];
+  lastDone: Map<string, number>;
+  log: LoggedExercise[];
+  work: TemplateWork[];
+  goal: TrainingGoal;
+  now: number;
+}): { template: T; reason?: string } | null {
+  const candidates = activeTemplates(templates, lastDone, now);
+  const states = muscleStates(log, now);
+  const target = weeklySets[goal];
+
+  let best: { template: T; score: number; done: number } | null = null;
+  for (const template of candidates) {
+    const done = lastDone.get(template.id) ?? 0;
+    const value = score(musclesOf(template.id, work), states, target, (now - done) / DAY);
+    const higher = !best || value > best.score + 1e-9;
+    const tied = best && Math.abs(value - best.score) <= 1e-9 && done < best.done;
+    if (higher || tied) best = { template, score: value, done };
+  }
+
+  const template = best?.template ?? templates[0];
+  if (!template) return null;
+  return {
+    template,
+    reason: log.length > 0 ? reasonFor(mainMuscles(template.id, work), states, target) : undefined,
+  };
+}
+
+/** The schedule stays in charge, so a planned workout only gets a word if its muscles are tired. */
+export function recoveryNote(
+  templateId: string,
+  work: TemplateWork[],
+  states: Map<Muscle, MuscleState>,
+): string | undefined {
+  const tired = mainMuscles(templateId, work).filter((m) => ready(states.get(m)) < NOT_RECOVERED);
+  return tired.length > 0 ? `${names(tired)} still recovering` : undefined;
+}

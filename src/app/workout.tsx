@@ -15,7 +15,8 @@ import { WorkoutBar } from '@/components/workout-bar';
 import { restChoices, restTitle, WorkoutExercise } from '@/components/workout-exercise';
 import { WorkoutStats } from '@/components/workout-stats';
 import { spacing, useColors } from '@/constants/theme';
-import { getEarlierSets } from '@/db/exercises';
+import { getEarlierSets, getExercise } from '@/db/exercises';
+import { getExerciseSessions } from '@/db/recommend';
 import { getSettings } from '@/db/settings';
 import type { ExerciseKind, WorkoutSet } from '@/db/types';
 import { useQuery } from '@/db/use-query';
@@ -32,6 +33,7 @@ import {
 } from '@/db/workouts';
 import { pickExercises } from '@/lib/exercise-pick';
 import { setScore } from '@/lib/progress';
+import { suggestTarget, type Suggestion } from '@/lib/progression';
 import { cancelRestAlert, scheduleRestAlert } from '@/lib/rest-alert';
 import { supersetLabels } from '@/lib/set-format';
 
@@ -74,6 +76,23 @@ export default function WorkoutScreen() {
     [id, kinds],
   );
   const live = workout?.ended_at == null;
+  const goal = settings?.training_goal;
+  const unit = settings?.unit;
+  // What to try next, per exercise, while the workout is running.
+  const targets = useQuery(
+    async (db) => {
+      const map = new Map<string, Suggestion | null>();
+      if (!id || !live || !goal || !unit) return map;
+      for (const exerciseId of new Set(exerciseIds.split(',').filter(Boolean))) {
+        const exercise = await getExercise(db, exerciseId);
+        if (!exercise) continue;
+        const sessions = await getExerciseSessions(db, exerciseId, id);
+        map.set(exerciseId, suggestTarget({ sessions, exercise, goal, unit, now: Date.now() }));
+      }
+      return map;
+    },
+    [id, exerciseIds, live, goal, unit],
+  );
   const [confirm, confirmSheet] = useConfirm();
 
   const gone = id !== undefined && workout === null;
@@ -195,6 +214,7 @@ export default function WorkoutScreen() {
                   supersetLabel={labels.get(entry.id)}
                   previous={previous?.get(entry.exercise_id) ?? []}
                   earlierBest={earlierBest?.get(entry.exercise_id) ?? null}
+                  target={targets?.get(entry.exercise_id) ?? null}
                   settings={settings}
                   live={live}
                 />

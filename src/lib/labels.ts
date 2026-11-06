@@ -1,4 +1,10 @@
-import type { Equipment, ExerciseKind, Muscle } from '@/db/types';
+import type { Equipment, ExerciseKind, Muscle, TrainingGoal } from '@/db/types';
+
+export const trainingGoalLabel: Record<TrainingGoal, string> = {
+  muscle: 'Build Muscle',
+  strength: 'Get Stronger',
+  fitness: 'Stay Fit',
+};
 
 export const muscleLabel: Record<Muscle, string> = {
   chest: 'Chest',

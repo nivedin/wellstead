@@ -38,7 +38,7 @@ const steps: { scene: ArtScene; title: string; lower: number }[] = [
   { scene: 'welcome', title: 'Small goals, every day', lower: 330 },
   { scene: 'name', title: 'What should we call you?', lower: 400 },
   { scene: 'weight', title: 'What do you weigh?', lower: 540 },
-  { scene: 'goals', title: 'Your daily goals', lower: 440 },
+  { scene: 'goals', title: 'Your goals', lower: 490 },
   { scene: 'colour', title: 'Pick your color', lower: 380 },
 ];
 

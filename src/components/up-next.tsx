@@ -10,16 +10,18 @@ type Props = {
   next: TemplateSummary | null;
   /** When the schedule has it planned, such as "Today" or "Friday". */
   when?: string;
+  /** Why this one, in a few words. */
+  reason?: string;
   onPress: () => void;
 };
 
 /** The workout to do now: the template due next, or an empty one. */
-export function UpNext({ next, when = 'Up Next', onPress }: Props) {
+export function UpNext({ next, when = 'Up Next', reason, onPress }: Props) {
   const c = useColors();
   const name = next?.name ?? 'Empty Workout';
 
   return (
-    <PressScale onPress={onPress} accessibilityLabel={`Start ${name}`} style={styles.card}>
+    <PressScale onPress={onPress} accessibilityLabel={reason ? `Start ${name}. ${reason}` : `Start ${name}`} style={styles.card}>
       <GrainyGradient still />
       <View style={styles.text}>
         {next && <Text style={styles.label}>{when}</Text>}
@@ -32,8 +34,15 @@ export function UpNext({ next, when = 'Up Next', onPress }: Props) {
           </Text>
         )}
       </View>
-      <View style={styles.button}>
-        <Text style={[styles.buttonText, { color: c.accentFill }]}>Start</Text>
+      <View style={styles.footer}>
+        {reason && (
+          <Text style={styles.reason} numberOfLines={2}>
+            {reason}
+          </Text>
+        )}
+        <View style={styles.button}>
+          <Text style={[styles.buttonText, { color: c.accentFill }]}>Start</Text>
+        </View>
       </View>
     </PressScale>
   );
@@ -53,8 +62,9 @@ const styles = StyleSheet.create({
   label: { color: 'rgba(255, 255, 255, 0.75)', fontSize: 13, fontWeight: '600' },
   name: { color: '#FFFFFF', fontSize: 22, fontWeight: '700', letterSpacing: -0.2 },
   exercises: { color: 'rgba(255, 255, 255, 0.75)', fontSize: 14 },
+  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: spacing.md },
+  reason: { flex: 1, color: 'rgba(255, 255, 255, 0.9)', fontSize: 14, fontWeight: '600' },
   button: {
-    alignSelf: 'flex-end',
     height: 36,
     paddingHorizontal: spacing.lg,
     borderRadius: 18,
