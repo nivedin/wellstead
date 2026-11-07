@@ -35,7 +35,7 @@ import { pickExercises } from '@/lib/exercise-pick';
 import { setScore } from '@/lib/progress';
 import { suggestTarget, type Suggestion } from '@/lib/progression';
 import { cancelRestAlert, scheduleRestAlert } from '@/lib/rest-alert';
-import { supersetLabels } from '@/lib/set-format';
+import { setFields, supersetLabels } from '@/lib/set-format';
 
 /** The workout in progress, or a finished workout when opened with `?id=`. */
 export default function WorkoutScreen() {
@@ -182,11 +182,10 @@ export default function WorkoutScreen() {
       {/* What's already there when the screen opens doesn't animate in; only what's added later. */}
       <LayoutAnimationConfig skipEntering>
         <KeypadArea
-          order={workout.exercises.flatMap((e) =>
-            e.sets.flatMap((s) =>
-              e.exercise.kind === 'duration' ? [`${s.id}:time`] : [`${s.id}:weight`, `${s.id}:reps`],
-            ),
-          )}>
+          order={workout.exercises.flatMap((e) => {
+            const fields = setFields(e.exercise, e.sets);
+            return e.sets.flatMap((s) => fields.map((field) => `${s.id}:${field}`));
+          })}>
           <ReorderArea
             items={workout.exercises.map((e) => ({ id: e.id, title: e.exercise.name, badge: labels.get(e.id) }))}
             onMove={(exerciseId, to) => moveWorkoutExercise(db, exerciseId, to)}>

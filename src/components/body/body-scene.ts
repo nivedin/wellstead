@@ -170,21 +170,19 @@ function readModel(data: ArrayBuffer) {
   return { geometry, scale, center };
 }
 
-/** The body, drawn only when something on it moves, so it costs nothing while it's still. */
-export function createBodyScene(gl: ExpoWebGLRenderingContext, data: ArrayBuffer) {
-  const width = gl.drawingBufferWidth;
-  const height = gl.drawingBufferHeight;
-  const canvas = {
+/** Stands in for the canvas three.js expects; expo-gl has none. */
+function canvasOf(width: number, height: number) {
+  return {
     width,
     height,
     style: {},
     addEventListener: () => {},
     removeEventListener: () => {},
   } as unknown as HTMLCanvasElement;
-  const renderer = new WebGLRenderer({ canvas, context: gl as unknown as WebGL2RenderingContext });
-  renderer.setViewport(0, 0, width, height);
-  const smoothing = createSmoothing(renderer, width, height);
+}
 
+/** The mesh, its material and a camera framing it, shared by the live body and its stills. */
+function createBody(data: ArrayBuffer, aspect: number) {
   const { geometry, scale, center } = readModel(data);
   const tints = Array.from({ length: MUSCLE_IDS }, () => new Color());
   const targets = Array.from({ length: MUSCLE_IDS }, () => new Color());
@@ -205,9 +203,49 @@ export function createBodyScene(gl: ExpoWebGLRenderingContext, data: ArrayBuffer
   const scene = new Scene();
   scene.add(turntable);
 
-  const camera = new PerspectiveCamera(FOV, width / height, 1, 12);
+  const camera = new PerspectiveCamera(FOV, aspect, 1, 12);
   camera.position.z = HALF_HEIGHT / Math.tan((FOV * Math.PI) / 360);
 
+  return {
+    geometry,
+    material,
+    mesh,
+    turntable,
+    scene,
+    camera,
+    tints,
+    targets,
+    /** Sets where each colour is heading, and returns the background mixed as it looks. */
+    aim(look: BodyLook, muscles: BodyTint[]) {
+      // Mixed as they look, not as light adds up, which would wash a deep accent out to pink.
+      const clay = new Color(look.clay).convertLinearToSRGB();
+      const accent = new Color(look.accent).convertLinearToSRGB();
+      const backgroundMix = new Color(look.background).convertLinearToSRGB();
+      targets[0].copy(clay).convertSRGBToLinear();
+      muscles.forEach(({ heat, faded }, i) => {
+        const target = targets[i + 1].copy(clay).lerp(accent, heat);
+        if (faded) target.lerp(backgroundMix, FADED);
+        target.convertSRGBToLinear();
+      });
+      material.uniforms.lift.value = look.lift;
+      return backgroundMix;
+    },
+    dispose() {
+      geometry.dispose();
+      material.dispose();
+    },
+  };
+}
+
+/** The body, drawn only when something on it moves, so it costs nothing while it's still. */
+export function createBodyScene(gl: ExpoWebGLRenderingContext, data: ArrayBuffer) {
+  const width = gl.drawingBufferWidth;
+  const height = gl.drawingBufferHeight;
+  const renderer = new WebGLRenderer({ canvas: canvasOf(width, height), context: gl as unknown as WebGL2RenderingContext });
+  renderer.setViewport(0, 0, width, height);
+  const smoothing = createSmoothing(renderer, width, height);
+
+  const { geometry, mesh, turntable, scene, camera, tints, targets, aim, dispose } = createBody(data, width / height);
   const raycaster = new Raycaster();
   const ids = geometry.getAttribute('normal').array as Int8Array;
 
@@ -264,21 +302,10 @@ export function createBodyScene(gl: ExpoWebGLRenderingContext, data: ArrayBuffer
   return {
     /** Sets the colours, fading to them unless `at once`. */
     setLook(look: BodyLook, muscles: BodyTint[], atOnce = false) {
-      // Mixed as they look, not as light adds up, which would wash a deep accent out to pink.
-      const clay = new Color(look.clay).convertLinearToSRGB();
-      const accent = new Color(look.accent).convertLinearToSRGB();
-      const background = new Color(look.background);
-      const backgroundMix = background.clone().convertLinearToSRGB();
-      targets[0].copy(clay).convertSRGBToLinear();
-      muscles.forEach(({ heat, faded }, i) => {
-        const target = targets[i + 1].copy(clay).lerp(accent, heat);
-        if (faded) target.lerp(backgroundMix, FADED);
-        target.convertSRGBToLinear();
-      });
+      const backgroundMix = aim(look, muscles);
       if (atOnce) tints.forEach((tint, i) => tint.copy(targets[i]));
-      material.uniforms.lift.value = look.lift;
       // A render target clears to the value as given, with no conversion for the screen.
-      renderer.setClearColor(smoothing ? backgroundMix : background);
+      renderer.setClearColor(smoothing ? backgroundMix : new Color(look.background));
       draw();
     },
 
@@ -325,11 +352,41 @@ export function createBodyScene(gl: ExpoWebGLRenderingContext, data: ArrayBuffer
     dispose() {
       disposed = true;
       smoothing?.dispose();
-      geometry.dispose();
-      material.dispose();
+      dispose();
       renderer.dispose();
     },
   };
 }
 
 export type BodyScene = ReturnType<typeof createBodyScene>;
+
+/**
+ * Draws the body into an offscreen image, on a transparent background, for `GLView.takeSnapshotAsync`
+ * to save. For a context from `GLView.createContextAsync`, which has no screen to draw to.
+ */
+export function createBodyStills(gl: ExpoWebGLRenderingContext, data: ArrayBuffer) {
+  const renderer = new WebGLRenderer({ canvas: canvasOf(1, 1), context: gl as unknown as WebGL2RenderingContext });
+  const target = new WebGLRenderTarget(1, 1, { generateMipmaps: false });
+  const { turntable, scene, camera, tints, targets, aim } = createBody(data, 1);
+  renderer.setClearColor(0x000000, 0);
+
+  return {
+    /** Draws it and returns the framebuffer holding the image. */
+    draw(look: BodyLook, muscles: BodyTint[], yaw: number, width: number, height: number) {
+      aim(look, muscles);
+      tints.forEach((tint, i) => tint.copy(targets[i]));
+      turntable.rotation.y = yaw;
+      target.setSize(width, height);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      renderer.setRenderTarget(target);
+      renderer.clear();
+      renderer.render(scene, camera);
+      gl.endFrameEXP();
+      // three.js keeps the framebuffer it made for the target here.
+      return (renderer.properties.get(target) as { __webglFramebuffer: WebGLFramebuffer }).__webglFramebuffer;
+    },
+  };
+}
+
+export type BodyStills = ReturnType<typeof createBodyStills>;

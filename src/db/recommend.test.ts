@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 
 import { findExerciseByName, listExercises } from './exercises';
 import { newId } from './id';
-import { getExerciseSessions, getMuscleLog, getTemplateWork, getUpNext, fillSets } from './recommend';
+import { getExerciseSessions, getMuscleLog, getTemplateWork, getUpNext, getWorkoutWork, fillSets } from './recommend';
 import { getSettings, updateSetting } from './settings';
 import { newTemplateDraft, saveTemplate } from './templates';
 import { openTestDb } from './test-db';
@@ -86,6 +86,20 @@ describe('getMuscleLog', () => {
     await deleteWorkout(db, open);
     await lifted(db, bench.id, 60, [8]);
     assert.deepEqual(await getMuscleLog(db, Date.now() + 60_000), []);
+  });
+});
+
+describe('getWorkoutWork', () => {
+  it('counts one workout\'s working sets, leaving out warm-ups and other workouts', async () => {
+    const { db, bench } = await setup();
+    await lifted(db, bench.id, 60, [8, 8, 8, 8]);
+    const id = await lifted(db, bench.id, 60, [8, 8]);
+    assert.deepEqual(await getWorkoutWork(db, id), [{ name: bench.name, muscle: 'chest', sets: 2 }]);
+  });
+
+  it('is empty for a workout it doesn\'t know', async () => {
+    const { db } = await setup();
+    assert.deepEqual(await getWorkoutWork(db, 'nothing'), []);
   });
 });
 

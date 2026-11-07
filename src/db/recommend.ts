@@ -1,6 +1,6 @@
 import { addDays, startOfDay } from '../lib/days';
 import type { PastSession, PastSet, Target } from '../lib/progression';
-import { pickUpNext, type LoggedExercise, type TemplateWork } from '../lib/recommend';
+import { pickUpNext, type ExerciseWork, type LoggedExercise, type TemplateWork } from '../lib/recommend';
 import { getSchedule } from './schedule';
 import { getSettings } from './settings';
 import { lastDoneByTemplate, listTemplates } from './templates';
@@ -34,6 +34,20 @@ export async function getMuscleLog(db: Db, since: number): Promise<LoggedExercis
      GROUP BY we.id
      ORDER BY w.started_at DESC`,
     since,
+  );
+}
+
+/** Each exercise in a workout, with its working sets. */
+export async function getWorkoutWork(db: Db, workoutId: string): Promise<ExerciseWork[]> {
+  return db.getAllAsync<ExerciseWork>(
+    `SELECT e.name, e.muscle, COUNT(ws.id) AS sets
+     FROM workout_exercise we
+     JOIN exercise e ON e.id = we.exercise_id
+     JOIN workout_set ws ON ws.workout_exercise_id = we.id
+       AND ws.deleted_at IS NULL AND ws.completed_at IS NOT NULL AND ws.tag != 'warmup'
+     WHERE we.workout_id = ? AND we.deleted_at IS NULL
+     GROUP BY we.id`,
+    workoutId,
   );
 }
 

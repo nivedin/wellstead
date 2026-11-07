@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
+import { BodyFigure } from '@/components/body/body-figure';
 import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
 import { Icon } from '@/components/icon';
@@ -31,13 +32,26 @@ import {
   type WorkoutDetail,
 } from '@/db/workouts';
 import { pickExercises } from '@/lib/exercise-pick';
+import { exerciseMuscles } from '@/lib/muscle-progress';
 import { recordSetId } from '@/lib/progress';
 import { setsToFill, type Suggestion } from '@/lib/progression';
 import { scheduleRestAlert } from '@/lib/rest-alert';
-import { formatSet, formatSetWithUnit, parseDuration, parseNumber, setLabels, tagTitles } from '@/lib/set-format';
+import {
+  formatSet,
+  formatSetWithUnit,
+  parseDuration,
+  parseNumber,
+  setFields,
+  setLabels,
+  tagTitles,
+} from '@/lib/set-format';
 import { formatDuration, fromDisplayWeight, toDisplayWeight } from '@/lib/units';
 
 type Entry = WorkoutDetail['exercises'][number];
+
+/** Small enough to sit beside Rest and Note without moving the sets. */
+const FIGURE_WIDTH = 28;
+const FIGURE_HEIGHT = 56;
 
 type Props = {
   workout: WorkoutDetail;
@@ -82,6 +96,8 @@ export function WorkoutExercise({
   const defaultRest = entry.exercise.rest_seconds ?? settings.default_rest_seconds;
   const rest = entry.rest_seconds ?? defaultRest;
   const toFill = live && target ? setsToFill(entry.sets, target) : [];
+  const worked = exerciseMuscles(entry.exercise.name, entry.exercise.muscle);
+  const weighed = setFields(entry.exercise, entry.sets).includes('weight');
 
   const restAfter = () => {
     if (!entry.superset_id) return rest;
@@ -189,6 +205,9 @@ export function WorkoutExercise({
               onPress={() => setNoteOpen(true)}
             />
           )}
+          {live && worked.length > 0 && (
+            <BodyFigure worked={worked} width={FIGURE_WIDTH} height={FIGURE_HEIGHT} style={styles.figure} />
+          )}
         </View>
       )}
 
@@ -214,9 +233,11 @@ export function WorkoutExercise({
           <Text style={[styles.column, styles.timeCol, { color: c.textSecondary }]}>TIME</Text>
         ) : (
           <>
-            <Text style={[styles.column, styles.valueCol, { color: c.textSecondary }]}>
-              {kind === 'bodyweight_reps' ? `+${settings.unit.toUpperCase()}` : settings.unit.toUpperCase()}
-            </Text>
+            {weighed && (
+              <Text style={[styles.column, styles.valueCol, { color: c.textSecondary }]}>
+                {kind === 'bodyweight_reps' ? `+${settings.unit.toUpperCase()}` : settings.unit.toUpperCase()}
+              </Text>
+            )}
             <Text style={[styles.column, styles.valueCol, { color: c.textSecondary }]}>REPS</Text>
           </>
         )}
@@ -231,6 +252,7 @@ export function WorkoutExercise({
             set={set}
             label={labels[i]}
             kind={kind}
+            weighed={weighed}
             previous={matches.get(set.id)}
             record={set.id === recordId}
             settings={settings}
@@ -280,6 +302,7 @@ function SetRow({
   set,
   label,
   kind,
+  weighed,
   previous,
   record,
   settings,
@@ -288,6 +311,8 @@ function SetRow({
   set: WorkoutSet;
   label: string;
   kind: ExerciseKind;
+  /** It has a weight field: see `setFields`. */
+  weighed: boolean;
   previous?: WorkoutSet;
   /** This set beats every earlier workout. */
   record: boolean;
@@ -400,20 +425,22 @@ function SetRow({
           />
         ) : (
           <>
-            <SetInput
-              id={`${set.id}:weight`}
-              kind="weight"
-              unit={unit}
-              signed={kind === 'bodyweight_reps'}
-              value={weightText(set.weight_kg)}
-              placeholder={previous?.weight_kg != null ? weightText(previous.weight_kg) : ''}
-              done={done}
-              onChange={(t) => {
-                const value = parseNumber(t);
-                updateSet(db, set.id, { weight_kg: value == null ? null : fromDisplayWeight(value, unit) });
-              }}
-              style={[styles.valueCol, styles.field, field]}
-            />
+            {weighed && (
+              <SetInput
+                id={`${set.id}:weight`}
+                kind="weight"
+                unit={unit}
+                signed={kind === 'bodyweight_reps'}
+                value={weightText(set.weight_kg)}
+                placeholder={previous?.weight_kg != null ? weightText(previous.weight_kg) : ''}
+                done={done}
+                onChange={(t) => {
+                  const value = parseNumber(t);
+                  updateSet(db, set.id, { weight_kg: value == null ? null : fromDisplayWeight(value, unit) });
+                }}
+                style={[styles.valueCol, styles.field, field]}
+              />
+            )}
             <SetInput
               id={`${set.id}:reps`}
               kind="reps"
@@ -457,7 +484,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs,
   },
-  chips: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.xs },
+  chips: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+  },
+  figure: { marginLeft: 'auto', marginVertical: -6 },
   badge: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
   badgeText: { fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
   name: { flex: 1, fontSize: 20, fontWeight: '700', letterSpacing: -0.2 },

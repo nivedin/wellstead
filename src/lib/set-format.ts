@@ -1,6 +1,21 @@
-import type { ExerciseKind, SetTag, Unit, WorkoutSet } from '@/db/types';
+import type { Exercise, ExerciseKind, SetTag, Unit, WorkoutSet } from '@/db/types';
 
 import { formatDuration, formatWeight } from './units';
+
+export type SetField = 'weight' | 'reps' | 'time';
+
+/**
+ * The fields a set of this exercise has. Bodyweight work has weight only for assistance on a
+ * machine, or once a set carries added weight.
+ */
+export function setFields(
+  exercise: Pick<Exercise, 'kind' | 'equipment'>,
+  sets: Pick<WorkoutSet, 'weight_kg'>[],
+): SetField[] {
+  if (exercise.kind === 'duration') return ['time'];
+  if (exercise.kind === 'weight_reps' || exercise.equipment === 'machine') return ['weight', 'reps'];
+  return sets.some((s) => s.weight_kg != null && s.weight_kg !== 0) ? ['weight', 'reps'] : ['reps'];
+}
 
 /** "80 × 5", "+10 × 8", "8 reps", "1:30" */
 export function formatSet(

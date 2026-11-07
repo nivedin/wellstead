@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { formatSet, parseDuration, parseNumber, setLabels, supersetLabels } from './set-format';
+import { formatSet, parseDuration, parseNumber, setFields, setLabels, supersetLabels } from './set-format';
 
 describe('set format', () => {
   it('formats sets by kind', () => {
@@ -44,5 +44,23 @@ describe('set format', () => {
         ['e', 'B2'],
       ],
     );
+  });
+});
+
+describe('setFields', () => {
+  const none = [{ weight_kg: null }];
+  it('gives bodyweight work no weight unless it is assisted or carries some', () => {
+    assert.deepEqual(setFields({ kind: 'bodyweight_reps', equipment: 'bodyweight' }, none), ['reps']);
+    assert.deepEqual(setFields({ kind: 'bodyweight_reps', equipment: 'bodyweight' }, [{ weight_kg: 0 }]), ['reps']);
+    assert.deepEqual(setFields({ kind: 'bodyweight_reps', equipment: 'bodyweight' }, [{ weight_kg: 10 }]), [
+      'weight',
+      'reps',
+    ]);
+    assert.deepEqual(setFields({ kind: 'bodyweight_reps', equipment: 'machine' }, none), ['weight', 'reps']);
+  });
+
+  it('gives weighted work both and timed work the time', () => {
+    assert.deepEqual(setFields({ kind: 'weight_reps', equipment: 'barbell' }, none), ['weight', 'reps']);
+    assert.deepEqual(setFields({ kind: 'duration', equipment: 'bodyweight' }, none), ['time']);
   });
 });

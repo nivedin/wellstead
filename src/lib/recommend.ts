@@ -47,8 +47,10 @@ export type LoggedExercise = {
   sets: number;
   hard_sets: number;
 };
-/** An exercise in a template, with its working sets. */
-export type TemplateWork = { template_id: string; name: string; muscle: Muscle; sets: number };
+/** An exercise and its working sets. */
+export type ExerciseWork = { name: string; muscle: Muscle; sets: number };
+/** An exercise in a template. */
+export type TemplateWork = ExerciseWork & { template_id: string };
 /**
  * `readiness` runs from 0, just trained, to 1, recovered. `weekSets` are from the last seven days.
  * `hoursRested` is since it was last trained directly, not as a helper.
@@ -107,16 +109,19 @@ const ready = (state?: MuscleState) => state?.readiness ?? 1;
 export const rested = (state?: MuscleState) =>
   !state || (state.readiness >= RECOVERED && state.hoursRested >= MIN_REST_HOURS);
 
-/** A template's sets per muscle, largest first. */
-function musclesOf(templateId: string, work: TemplateWork[]): [Muscle, number][] {
+/** Sets per muscle, largest first. */
+export function setsPerMuscle(work: ExerciseWork[]): [Muscle, number][] {
   const sets = new Map<Muscle, number>();
   for (const row of work) {
-    if (row.template_id !== templateId) continue;
     for (const [muscle, share] of Object.entries(muscleWork(row.name, row.muscle)) as [Muscle, number][]) {
       sets.set(muscle, (sets.get(muscle) ?? 0) + row.sets * share);
     }
   }
   return [...sets].sort((a, b) => b[1] - a[1]);
+}
+
+function musclesOf(templateId: string, work: TemplateWork[]): [Muscle, number][] {
+  return setsPerMuscle(work.filter((row) => row.template_id === templateId));
 }
 
 function score(

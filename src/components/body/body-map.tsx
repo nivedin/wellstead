@@ -1,25 +1,32 @@
 import * as Haptics from 'expo-haptics';
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useBodyLook } from '@/components/body/body-look';
 import { BodyView } from '@/components/body/body-view';
-import { hex, spacing, useColors } from '@/constants/theme';
+import { spacing, useColors } from '@/constants/theme';
 import { getMuscleLog } from '@/db/recommend';
 import { getSettings } from '@/db/settings';
 import { useQuery } from '@/db/use-query';
 import { addDays, startOfDay } from '@/lib/days';
 import { muscleLabel } from '@/lib/labels';
-import { bodyMuscles, muscleProgress, weekDone, type BodyMuscle, type MuscleProgress } from '@/lib/muscle-progress';
+import {
+  bodyMuscles,
+  facingOf,
+  muscleProgress,
+  roundSets,
+  weekDone,
+  type BodyMuscle,
+  type MuscleProgress,
+} from '@/lib/muscle-progress';
 import { useNow } from '@/lib/use-now';
 
 const BODY_HEIGHT = 420;
 /** Started on, a muscle shows clearly straight away, then deepens to the full accent at 100%. */
 const FIRST_HEAT = 0.3;
 const SELECTED_HEAT = 0.5;
-const BACK_OF_BODY: BodyMuscle[] = ['back', 'triceps', 'hamstrings', 'glutes', 'calves'];
 
 const percent = (share: number) => `${Math.round(share * 100)}%`;
-const sets = (count: number) => String(Math.round(count * 10) / 10);
 
 function lastTrained(hours: number) {
   if (hours === Infinity) return 'Not trained lately';
@@ -35,8 +42,7 @@ function heatOf({ done }: MuscleProgress) {
 /** The week's training on a body that turns, with how far each muscle is from its target. */
 export function BodyMap() {
   const c = useColors();
-  const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
-  const now = useNow(true, 60_000);
+    const now = useNow(true, 60_000);
   const today = startOfDay(now);
   const settings = useQuery(getSettings, []);
   const log = useQuery((db) => getMuscleLog(db, addDays(today, -28)), [today]);
@@ -45,15 +51,7 @@ export function BodyMap() {
 
   const goal = settings?.training_goal;
   const progress = useMemo(() => (log && goal ? muscleProgress(log, goal, now) : []), [log, goal, now]);
-  const look = useMemo(
-    () => ({
-      clay: scheme === 'dark' ? '#44444A' : '#B4B4BC',
-      accent: c.accent as string,
-      background: hex[scheme].background,
-      lift: scheme === 'dark' ? 0.5 : 0.15,
-    }),
-    [scheme, c.accent],
-  );
+  const look = useBodyLook();
   const tints = useMemo(
     () =>
       progress.map((p) => ({
@@ -74,7 +72,7 @@ export function BodyMap() {
 
   const choose = (muscle: BodyMuscle) => {
     select(muscle === selected ? null : muscle);
-    if (muscle !== selected) setFacing({ radians: BACK_OF_BODY.includes(muscle) ? Math.PI : 0 });
+    if (muscle !== selected) setFacing({ radians: facingOf(muscle) });
   };
 
   return (
@@ -96,8 +94,8 @@ export function BodyMap() {
         </View>
         <Text style={[styles.detail, { color: c.textSecondary }]} numberOfLines={1}>
           {shown
-            ? `${sets(shown.sets)} of ${shown.target} sets · ${shown.rested ? 'Rested' : 'Recovering'} · ${lastTrained(shown.hoursRested)}`
-            : `${sets(totalSets)} of ${totalTarget} sets`}
+            ? `${roundSets(shown.sets)} of ${shown.target} sets · ${shown.rested ? 'Rested' : 'Recovering'} · ${lastTrained(shown.hoursRested)}`
+            : `${roundSets(totalSets)} of ${totalTarget} sets`}
         </Text>
       </View>
 

@@ -29,7 +29,7 @@ import {
 import type { SetTag } from '@/db/types';
 import { useQuery } from '@/db/use-query';
 import { pickExercises } from '@/lib/exercise-pick';
-import { parseDuration, parseNumber, setLabels, supersetLabels, tagTitles } from '@/lib/set-format';
+import { parseDuration, parseNumber, setFields, setLabels, supersetLabels, tagTitles } from '@/lib/set-format';
 import { formatDuration, fromDisplayWeight, toDisplayWeight } from '@/lib/units';
 
 type DraftExercise = TemplateDraft['exercises'][number];
@@ -123,11 +123,11 @@ export default function TemplateEditor() {
     update({ exercises: list });
   };
 
-  const fieldOrder = draft.exercises.flatMap((e) =>
-    e.sets.flatMap((s) =>
-      byId.get(e.exercise_id)?.kind === 'duration' ? [`${s.id}:time`] : [`${s.id}:weight`, `${s.id}:reps`],
-    ),
-  );
+  const fieldOrder = draft.exercises.flatMap((e) => {
+    const exercise = byId.get(e.exercise_id);
+    const fields = exercise ? setFields(exercise, e.sets) : [];
+    return e.sets.flatMap((s) => fields.map((field) => `${s.id}:${field}`));
+  });
 
   return (
     // Sets already there when the editor opens don't animate in; only ones added later.
@@ -195,6 +195,7 @@ export default function TemplateEditor() {
               const exercise = byId.get(entry.exercise_id);
               if (!exercise) return null;
               const kind = exercise.kind;
+              const weighed = setFields(exercise, entry.sets).includes('weight');
               const others = draft.exercises.filter((e) => e.id !== entry.id);
               const rest = entry.rest_seconds ?? exercise.rest_seconds ?? settings.default_rest_seconds;
               const actions: MenuProps['actions'] = [
@@ -295,9 +296,11 @@ export default function TemplateEditor() {
                       <Text style={[styles.column, styles.timeCol, { color: c.textSecondary }]}>TIME</Text>
                     ) : (
                       <>
-                        <Text style={[styles.column, styles.valueCol, { color: c.textSecondary }]}>
-                          {kind === 'bodyweight_reps' ? `+${unit.toUpperCase()}` : unit.toUpperCase()}
-                        </Text>
+                        {weighed && (
+                          <Text style={[styles.column, styles.valueCol, { color: c.textSecondary }]}>
+                            {kind === 'bodyweight_reps' ? `+${unit.toUpperCase()}` : unit.toUpperCase()}
+                          </Text>
+                        )}
                         <Text style={[styles.column, styles.valueCol, { color: c.textSecondary }]}>REPS</Text>
                       </>
                     )}
@@ -353,20 +356,22 @@ export default function TemplateEditor() {
                           />
                         ) : (
                           <>
-                            <SetInput
-                              id={`${set.id}:weight`}
-                              kind="weight"
-                              unit={unit}
-                              signed={kind === 'bodyweight_reps'}
-                              value={set.weight_kg == null ? '' : String(toDisplayWeight(set.weight_kg, unit))}
-                              onChange={(t) => {
-                                const v = parseNumber(t);
-                                updateSet(set.id, {
-                                  weight_kg: v == null ? null : fromDisplayWeight(v, unit),
-                                });
-                              }}
-                              style={styles.valueCol}
-                            />
+                            {weighed && (
+                              <SetInput
+                                id={`${set.id}:weight`}
+                                kind="weight"
+                                unit={unit}
+                                signed={kind === 'bodyweight_reps'}
+                                value={set.weight_kg == null ? '' : String(toDisplayWeight(set.weight_kg, unit))}
+                                onChange={(t) => {
+                                  const v = parseNumber(t);
+                                  updateSet(set.id, {
+                                    weight_kg: v == null ? null : fromDisplayWeight(v, unit),
+                                  });
+                                }}
+                                style={styles.valueCol}
+                              />
+                            )}
                             <SetInput
                               id={`${set.id}:reps`}
                               kind="reps"

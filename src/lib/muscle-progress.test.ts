@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { muscleProgress, weekDone } from './muscle-progress';
+import {
+  exerciseMuscles,
+  facingOf,
+  facingWorked,
+  muscleProgress,
+  roundSets,
+  weekDone,
+  workedMuscles,
+} from './muscle-progress';
 import type { LoggedExercise } from './recommend';
 
 const HOUR = 3_600_000;
@@ -63,5 +71,78 @@ describe('weekDone', () => {
   it('does not let one muscle make up for another', () => {
     const progress = muscleProgress([logged('Pec Fly', 'chest', 60, 72)], 'muscle', now);
     assert.equal(weekDone(progress), 1 / 12);
+  });
+});
+
+describe('workedMuscles', () => {
+  it('lists what a workout trained, most first, helpers at half', () => {
+    assert.deepEqual(workedMuscles([{ name: 'Bench Press', muscle: 'chest', sets: 4 }]), [
+      { muscle: 'chest', sets: 4 },
+      { muscle: 'triceps', sets: 2 },
+      { muscle: 'shoulders', sets: 2 },
+    ]);
+  });
+
+  it('adds up a muscle across exercises', () => {
+    const worked = workedMuscles([
+      { name: 'Bench Press', muscle: 'chest', sets: 3 },
+      { name: 'Triceps Pushdown', muscle: 'triceps', sets: 3 },
+    ]);
+    assert.deepEqual(worked.slice(0, 2), [
+      { muscle: 'triceps', sets: 4.5 },
+      { muscle: 'chest', sets: 3 },
+    ]);
+  });
+
+  it('leaves out work no muscle can show', () => {
+    const work = [
+      { name: 'Run', muscle: 'cardio', sets: 1 },
+      { name: 'Burpee', muscle: 'full_body', sets: 3 },
+    ] as const;
+    assert.deepEqual(workedMuscles([...work]), []);
+  });
+
+  it('leaves out an exercise with no working sets yet', () => {
+    assert.deepEqual(workedMuscles([{ name: 'Leg Curl', muscle: 'hamstrings', sets: 0 }]), []);
+  });
+});
+
+describe('facingWorked', () => {
+  it('faces front unless the back did more', () => {
+    assert.equal(facingWorked([]), 0);
+    assert.equal(facingWorked([{ muscle: 'chest', sets: 4 }]), 0);
+    assert.equal(facingWorked([{ muscle: 'back', sets: 4 }]), Math.PI);
+    assert.equal(
+      facingWorked([
+        { muscle: 'quads', sets: 3 },
+        { muscle: 'hamstrings', sets: 2 },
+        { muscle: 'glutes', sets: 2 },
+      ]),
+      Math.PI,
+    );
+  });
+
+  it('agrees with the side each muscle is on', () => {
+    assert.equal(facingOf('biceps'), 0);
+    assert.equal(facingOf('calves'), Math.PI);
+  });
+});
+
+describe('roundSets', () => {
+  it('keeps a half and drops a float\'s noise', () => {
+    assert.equal(roundSets(4.5), '4.5');
+    assert.equal(roundSets(0.1 + 0.2), '0.3');
+    assert.equal(roundSets(3), '3');
+  });
+});
+
+describe('exerciseMuscles', () => {
+  it('gives the muscle a whole set and its helpers half', () => {
+    assert.deepEqual(exerciseMuscles('Barbell Row', 'back'), [
+      { muscle: 'back', sets: 1 },
+      { muscle: 'biceps', sets: 0.5 },
+    ]);
+    assert.deepEqual(exerciseMuscles('Leg Curl', 'hamstrings'), [{ muscle: 'hamstrings', sets: 1 }]);
+    assert.deepEqual(exerciseMuscles('Run', 'cardio'), []);
   });
 });

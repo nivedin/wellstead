@@ -1,9 +1,10 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
+import { ExerciseBody } from '@/components/body/exercise-body';
 import { useConfirm } from '@/components/confirm';
 import { ExerciseProgress } from '@/components/exercise-progress';
 import { Icon } from '@/components/icon';
@@ -14,6 +15,7 @@ import { deleteExercise, getExercise, getExerciseHistory, updateExercise } from 
 import { getSettings } from '@/db/settings';
 import { useQuery } from '@/db/use-query';
 import { equipmentLabel, kindLabel, muscleLabel } from '@/lib/labels';
+import { exerciseMuscles } from '@/lib/muscle-progress';
 import { formatSet, setLabels } from '@/lib/set-format';
 
 export default function ExerciseDetail() {
@@ -25,6 +27,7 @@ export default function ExerciseDetail() {
   const settings = useQuery(getSettings, []);
   const [confirm, confirmSheet] = useConfirm();
   const [tab, setTab] = useState<'progress' | 'history'>('progress');
+  const worked = useMemo(() => (exercise ? exerciseMuscles(exercise.name, exercise.muscle) : []), [exercise]);
 
   if (!exercise || !history || !settings) return null;
 
@@ -80,6 +83,8 @@ export default function ExerciseDetail() {
         ].join(' · ')}
       </Text>
 
+      {worked.length > 0 && <ExerciseBody worked={worked} height={BODY_HEIGHT} />}
+
       <View style={styles.tabs}>
         {(['progress', 'history'] as const).map((t) => (
           <Pressable
@@ -131,6 +136,8 @@ export default function ExerciseDetail() {
     </ScrollView>
   );
 }
+
+const BODY_HEIGHT = 300;
 
 const styles = StyleSheet.create({
   content: { padding: spacing.md, gap: spacing.md, paddingBottom: spacing.xl },

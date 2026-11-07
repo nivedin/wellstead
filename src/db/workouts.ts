@@ -148,7 +148,8 @@ async function insertWorkout(db: Db, plan: Plan): Promise<string> {
         now,
         now,
       );
-      for (const [setPosition, set] of e.sets.entries()) {
+      const sets = fillFromPrevious(e.sets, await getPreviousSets(db, e.exercise_id, null));
+      for (const [setPosition, set] of sets.entries()) {
         await insertSet(db, weId, setPosition, set.tag, set, now);
       }
     }
@@ -203,7 +204,8 @@ export async function addExercisesToWorkout(db: Db, workoutId: string, exerciseI
         now,
         now,
       );
-      await insertSet(db, weId, 0, 'normal', empty, now);
+      const [first] = fillFromPrevious([{ tag: 'normal', ...empty }], await getPreviousSets(db, exerciseId, workoutId));
+      await insertSet(db, weId, 0, 'normal', first, now);
     }
   });
 }
@@ -298,14 +300,26 @@ async function workoutIdOf(db: Db, workoutExerciseId: string): Promise<string> {
   return row?.workout_id ?? '';
 }
 
-/** Adds a set with the values of the exercise's last set, which is usually what comes next. */
+/**
+ * Adds a set with the values of the exercise's last set, which is usually what comes next. What
+ * that leaves empty comes from the same set last time.
+ */
 export async function addSet(db: Db, workoutExerciseId: string): Promise<string> {
-  const last = await db.getFirstAsync<WorkoutSet>(
-    `SELECT * FROM workout_set WHERE workout_exercise_id = ? AND ${live} ORDER BY position DESC LIMIT 1`,
+  const exercise = await db.getFirstAsync<{ exercise_id: string; workout_id: string }>(
+    'SELECT exercise_id, workout_id FROM workout_exercise WHERE id = ?',
     workoutExerciseId,
   );
-  return insertSet(db, workoutExerciseId, (last?.position ?? -1) + 1, 'normal', last ?? empty, Date.now());
+  const sets = await db.getAllAsync<WorkoutSet>(
+    `SELECT * FROM workout_set WHERE workout_exercise_id = ? AND ${live} ORDER BY position`,
+    workoutExerciseId,
+  );
+  const last = sets.at(-1);
+  const previous = exercise ? await getPreviousSets(db, exercise.exercise_id, exercise.workout_id) : [];
+  const next = fillFromPrevious([...sets, { ...pickValues(last ?? empty), tag: 'normal' as const }], previous).at(-1)!;
+  return insertSet(db, workoutExerciseId, (last?.position ?? -1) + 1, 'normal', next, Date.now());
 }
+
+const pickValues = ({ weight_kg, reps, seconds }: SetValues): SetValues => ({ weight_kg, reps, seconds });
 
 export async function updateSet(
   db: Db,
@@ -612,6 +626,31 @@ export async function getPreviousSets(db: Db, exerciseId: string, workoutId: str
     exerciseId,
     workoutId,
   );
+}
+
+/**
+ * Fills each set's empty values from its match last time (see `matchPrevious`), or, past the sets
+ * there were last time, from the set above it with the same tag. Values already there stay.
+ */
+export function fillFromPrevious<T extends SetValues & { tag: SetTag }>(sets: T[], previous: WorkoutSet[]): T[] {
+  const matches = matchPrevious(
+    sets.map((set, i) => ({ id: String(i), tag: set.tag })),
+    previous,
+  );
+  const above = new Map<SetTag, SetValues>();
+  return sets.map((set, i) => {
+    const source = matches.get(String(i)) ?? above.get(set.tag);
+    const filled = source
+      ? {
+          ...set,
+          weight_kg: set.weight_kg ?? source.weight_kg,
+          reps: set.reps ?? source.reps,
+          seconds: set.seconds ?? source.seconds,
+        }
+      : set;
+    above.set(set.tag, filled);
+    return filled;
+  });
 }
 
 /**

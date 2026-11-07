@@ -1,33 +1,31 @@
-import { Asset } from 'expo-asset';
-import { File } from 'expo-file-system';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, useWindowDimensions, type ViewStyle } from 'react-native';
 import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 
+import { readModel } from './body-model';
 import type { BodyLook, BodyScene, BodyTint } from './body-scene';
 
 /** A swipe across the screen turns the body this far. */
 const TURN_PER_SCREEN = Math.PI * 1.4;
 
-async function readModel() {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports -- how Metro bundles an asset
-  const asset = await Asset.fromModule(require('../../../assets/body/body.bin')).downloadAsync();
-  return new File(asset.localUri ?? asset.uri).arrayBuffer();
-}
 
 type Props = {
   look: BodyLook;
   muscles: BodyTint[];
   /** Turns the body to this many radians whenever it changes. */
   facing: { radians: number } | null;
+  /** Where it starts, in radians. */
+  startAt?: number;
   /** The muscle id tapped. 0 is nothing or not a muscle. */
   onPick: (id: number) => void;
+  /** It's on screen. */
+  onReady?: () => void;
   style: ViewStyle;
 };
 
-export function BodyView({ look, muscles, facing, onPick, style }: Props) {
+export function BodyView({ look, muscles, facing, startAt = 0, onPick, onReady, style }: Props) {
   const { width } = useWindowDimensions();
   const size = useRef({ width: 1, height: 1 });
   const scene = useRef<BodyScene | null>(null);
@@ -62,13 +60,12 @@ export function BodyView({ look, muscles, facing, onPick, style }: Props) {
     const body = createBodyScene(gl, data);
     // Android gives a new context when the app comes back from the background.
     const previous = scene.current;
-    if (previous) {
-      body.turnNow(previous.yaw());
-      previous.dispose();
-    }
+    body.turnNow(previous?.yaw() ?? startAt);
+    previous?.dispose();
     scene.current = body;
     body.setLook(latest.current.look, latest.current.muscles, true);
     setReady(true);
+    onReady?.();
   };
 
   const pan = usePanGesture({

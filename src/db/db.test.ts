@@ -47,6 +47,7 @@ import {
   getWorkoutDetail,
   listHistory,
   listTrainingLog,
+  fillFromPrevious,
   matchPrevious,
   moveWorkoutExercise,
   removeWorkoutExercise,
@@ -378,6 +379,82 @@ describe('workouts', () => {
     assert.deepEqual(
       previous.map((s) => s.weight_kg),
       [100],
+    );
+  });
+
+  it("fills a new workout's empty values from last time, and sets past those from the set above", async () => {
+    const db = await openTestDb();
+    await logWorkout(db, 'bench-press-barbell', [
+      { weight: 80, reps: 5 },
+      { weight: 82.5, reps: 4 },
+    ]);
+    const draft = newTemplateDraft();
+    draft.name = 'Push';
+    const set = (id: string, weight_kg: number | null, reps: number | null) =>
+      ({ id, tag: 'normal', weight_kg, reps, seconds: null }) as const;
+    draft.exercises = [
+      {
+        id: 'te',
+        exercise_id: 'bench-press-barbell',
+        superset_id: null,
+        rest_seconds: null,
+        notes: '',
+        sets: [set('a', null, 8), set('b', 85, null), set('c', null, null)],
+      },
+    ];
+    await saveTemplate(db, draft);
+    const workout = (await getWorkoutDetail(db, await startWorkout(db, draft.id)))!;
+    assert.deepEqual(
+      workout.exercises[0].sets.map((s) => [s.weight_kg, s.reps]),
+      [
+        [80, 8],
+        [85, 4],
+        [85, 4],
+      ],
+    );
+  });
+
+  it("an exercise added to a workout starts with last time's first set", async () => {
+    const db = await openTestDb();
+    await logWorkout(db, 'squat-barbell', [
+      { weight: 60, reps: 10, tag: 'warmup' },
+      { weight: 100, reps: 5 },
+    ]);
+    const id = await startWorkout(db);
+    await addExercisesToWorkout(db, id, ['squat-barbell']);
+    const [first] = (await getWorkoutDetail(db, id))!.exercises[0].sets;
+    assert.deepEqual([first.tag, first.weight_kg, first.reps], ['normal', 100, 5]);
+  });
+
+  it('a new set fills what the last one left empty from the same set last time', async () => {
+    const db = await openTestDb();
+    await logWorkout(db, 'squat-barbell', [
+      { weight: 100, reps: 5 },
+      { weight: 105, reps: 3 },
+    ]);
+    const id = await startWorkout(db);
+    await addExercisesToWorkout(db, id, ['squat-barbell']);
+    const first = (await getWorkoutDetail(db, id))!.exercises[0].sets[0];
+    await updateSet(db, first.id, { weight_kg: null, reps: 6 });
+    await addSet(db, first.workout_exercise_id);
+    const second = (await getWorkoutDetail(db, id))!.exercises[0].sets[1];
+    assert.deepEqual([second.weight_kg, second.reps], [105, 6]);
+  });
+
+  it('fills from the set above only within a tag', () => {
+    const values = (tag: WorkoutSet['tag'], weight_kg: number | null) => ({
+      tag,
+      weight_kg,
+      reps: null,
+      seconds: null,
+    });
+    const filled = fillFromPrevious(
+      [values('warmup', 40), values('normal', null), values('normal', 90), values('normal', null)],
+      [],
+    );
+    assert.deepEqual(
+      filled.map((s) => s.weight_kg),
+      [40, null, 90, 90],
     );
   });
 
