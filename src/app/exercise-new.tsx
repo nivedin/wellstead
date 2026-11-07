@@ -1,4 +1,4 @@
-import { router, Stack } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, TextInput } from 'react-native';
@@ -10,15 +10,18 @@ import { Menu } from '@/components/menu';
 import { spacing, useColors } from '@/constants/theme';
 import { createExercise, findExerciseByName } from '@/db/exercises';
 import { equipments, muscles, type Equipment, type ExerciseKind, type Muscle } from '@/db/types';
+import { resolveNewExercise } from '@/lib/exercise-pick';
 import { equipmentLabel, kindLabel, muscleLabel } from '@/lib/labels';
 
 export default function NewExercise() {
   const db = useSQLiteContext();
   const c = useColors();
-  const [name, setName] = useState('');
-  const [kind, setKind] = useState<ExerciseKind>('weight_reps');
-  const [muscle, setMuscle] = useState<Muscle>('chest');
-  const [equipment, setEquipment] = useState<Equipment>('barbell');
+  // Filled in from the picker's search and filters.
+  const fill = useLocalSearchParams<{ name?: string; muscle?: string; equipment?: string }>();
+  const [name, setName] = useState(fill.name ?? '');
+  const [muscle, setMuscle] = useState<Muscle>(muscles.find((m) => m === fill.muscle) ?? 'chest');
+  const [equipment, setEquipment] = useState<Equipment>(equipments.find((e) => e === fill.equipment) ?? 'barbell');
+  const [kind, setKind] = useState<ExerciseKind>(equipment === 'bodyweight' ? 'bodyweight_reps' : 'weight_reps');
   const [confirm, confirmSheet] = useConfirm();
 
   const save = async () => {
@@ -27,8 +30,8 @@ export default function NewExercise() {
       await confirm({ title: `“${existing.name}” already exists`, action: 'OK', destructive: false, cancel: false });
       return;
     }
-    await createExercise(db, { name, kind, muscle, equipment });
-    router.back();
+    const id = await createExercise(db, { name, kind, muscle, equipment });
+    if (!resolveNewExercise(id)) router.back();
   };
 
   return (

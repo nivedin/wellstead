@@ -3,6 +3,8 @@ import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
@@ -12,10 +14,13 @@ import { spacing, useColors } from '@/constants/theme';
 import { listExercises, listRecentExercises } from '@/db/exercises';
 import { equipments, muscles, type Equipment, type Exercise, type Muscle } from '@/db/types';
 import { useQuery } from '@/db/use-query';
-import { resolvePick } from '@/lib/exercise-pick';
+import { newExercise, resolvePick } from '@/lib/exercise-pick';
 import { equipmentLabel, muscleLabel } from '@/lib/labels';
 
-type Item = { type: 'header'; title: string } | { type: 'exercise'; exercise: Exercise; key: string };
+type Item =
+  | { type: 'header'; title: string }
+  | { type: 'create'; name: string }
+  | { type: 'exercise'; exercise: Exercise; key: string };
 
 const chevron: IconName = { ios: 'chevron.down', android: 'keyboard_arrow_down' };
 
@@ -26,25 +31,43 @@ export default function ExercisePicker() {
   const [selected, setSelected] = useState<string[]>([]);
   const [muscle, setMuscle] = useState<Muscle | null>(null);
   const [equipment, setEquipment] = useState<Equipment | null>(null);
+  // On Android an open search takes the whole header, Add with it.
+  const [searchOpen, setSearchOpen] = useState(false);
+  const insets = useSafeAreaInsets();
   const exercises = useQuery((db) => listExercises(db, { search, muscle, equipment }), [search, muscle, equipment]);
   const recent = useQuery(listRecentExercises, []);
 
+  const typed = search.trim();
   const all = (exercises ?? []).map((e): Item => ({ type: 'exercise', exercise: e, key: e.id }));
+  // A search with no exercise of exactly that name offers to make one, after the matches.
+  const create: Item[] =
+    typed && exercises && !exercises.some((e) => e.name.toLowerCase() === typed.toLowerCase())
+      ? [{ type: 'create', name: typed }]
+      : [];
   // Recent shows only on the unfiltered list, above everything.
   const items: Item[] =
-    !search.trim() && !muscle && !equipment && recent?.length
+    !typed && !muscle && !equipment && recent?.length
       ? [
           { type: 'header', title: 'Recent' },
           ...recent.map((e): Item => ({ type: 'exercise', exercise: e, key: `recent:${e.id}` })),
           { type: 'header', title: 'All Exercises' },
           ...all,
         ]
-      : all;
+      : [...all, ...create];
+
+  const addBelow = searchOpen && !single && selected.length > 0;
 
   const confirm = (ids: string[]) => {
     router.back();
     resolvePick(ids);
   };
+
+  /** Saving a new exercise finishes the pick with it, leaving New Exercise and the picker together. */
+  const startNew = (name: string) =>
+    newExercise({ name, muscle: muscle ?? undefined, equipment: equipment ?? undefined }, (id) => {
+      router.dismiss(2);
+      resolvePick([...selected, id]);
+    });
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
@@ -55,11 +78,13 @@ export default function ExercisePicker() {
             placeholder: 'Search',
             hideWhenScrolling: false,
             onChangeText: (e) => setSearch(e.nativeEvent.text),
+            onOpen: () => setSearchOpen(true),
+            onClose: () => setSearchOpen(false),
           },
           headerLeft: () => <Button title="Cancel" variant="plain" size="small" onPress={() => router.back()} />,
           headerRight: () => (
             <View style={styles.headerRight}>
-              <Pressable hitSlop={8} accessibilityLabel="New Exercise" onPress={() => router.push('/exercise-new')}>
+              <Pressable hitSlop={8} accessibilityLabel="New Exercise" onPress={() => startNew(typed)}>
                 <Icon ios="plus" android="add" color={c.accent} />
               </Pressable>
               {!single && (
@@ -106,11 +131,24 @@ export default function ExercisePicker() {
         }
         data={items}
         extraData={selected}
-        keyExtractor={(item) => (item.type === 'header' ? item.title : item.key)}
+        keyExtractor={(item) => (item.type === 'exercise' ? item.key : item.type === 'header' ? item.title : 'create')}
         getItemType={(item) => item.type}
         renderItem={({ item }) => {
           if (item.type === 'header') {
             return <Text style={[styles.header, { color: c.textSecondary }]}>{item.title}</Text>;
+          }
+          if (item.type === 'create') {
+            return (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => startNew(item.name)}
+                style={({ pressed }) => [styles.row, styles.create, pressed && { opacity: 0.6 }]}>
+                <Icon ios="plus" android="add" size={20} color={c.accent} />
+                <Text style={[styles.name, styles.text, { color: c.accent }]} numberOfLines={1}>
+                  Create “{item.name}”
+                </Text>
+              </Pressable>
+            );
           }
           const exercise = item.exercise;
           const index = selected.indexOf(exercise.id);
@@ -136,15 +174,26 @@ export default function ExercisePicker() {
             </Pressable>
           );
         }}
+        contentContainerStyle={{ paddingBottom: insets.bottom + (addBelow ? ADD_ROOM : 0) }}
         ItemSeparatorComponent={({ leadingItem, trailingItem }: { leadingItem: Item; trailingItem: Item }) =>
           leadingItem.type === 'exercise' && trailingItem?.type === 'exercise' ? (
             <View style={[styles.separator, { backgroundColor: c.separator }]} />
           ) : null
         }
       />
+      {addBelow && (
+        <Animated.View
+          entering={FadeIn.duration(150)}
+          exiting={FadeOut.duration(150)}
+          style={[styles.addBelow, { bottom: insets.bottom + spacing.md }]}>
+          <Button title={`Add (${selected.length})`} onPress={() => confirm(selected)} />
+        </Animated.View>
+      )}
     </View>
   );
 }
+
+const ADD_ROOM = 80;
 
 const styles = StyleSheet.create({
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
@@ -152,9 +201,11 @@ const styles = StyleSheet.create({
   header: { fontSize: 15, fontWeight: '600', paddingHorizontal: spacing.md, paddingTop: spacing.md, paddingBottom: 4 },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.md, paddingVertical: 12 },
   text: { flex: 1, gap: 2 },
+  create: { gap: spacing.sm },
   name: { fontSize: 17 },
   meta: { fontSize: 13 },
   order: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   orderText: { fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
   separator: { height: StyleSheet.hairlineWidth, marginLeft: spacing.md },
+  addBelow: { position: 'absolute', left: spacing.md, right: spacing.md },
 });
