@@ -71,6 +71,7 @@ export default function ProfileTab() {
         scrollEventThrottle={16}
         onScroll={onScroll}>
         <GradientHeader
+          still={scrolledPast}
           title={settings.name || 'Profile'}
           onLayout={onLayout}
           actions={

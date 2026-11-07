@@ -83,6 +83,7 @@ export default function TodayTab() {
           />
         }>
         <GradientHeader
+          still={scrolledPast}
           title={[greeting(new Date(now).getHours()), settings.name].filter(Boolean).join(', ')}
           pressed={pressed}
           onLayout={onLayout}>

@@ -13,16 +13,17 @@ type Props = {
   /** The header buttons, beside the title. */
   actions: ReactNode;
   /** From `useScrolledPast`. */
+  scrolledPast: boolean;
   onLayout: (e: LayoutChangeEvent) => void;
 };
 
 /** The Workout tab's header, with Start Empty Workout unless a workout is in progress. */
-export function WorkoutHero({ active, onPress, actions, onLayout }: Props) {
+export function WorkoutHero({ active, onPress, actions, scrolledPast, onLayout }: Props) {
   const c = useColors();
   const pressed = useSharedValue(0);
 
   return (
-    <GradientHeader title="Workout" actions={actions} pressed={pressed} onLayout={onLayout}>
+    <GradientHeader title="Workout" actions={actions} pressed={pressed} still={scrolledPast} onLayout={onLayout}>
       {active ? (
         <View style={styles.space} />
       ) : (

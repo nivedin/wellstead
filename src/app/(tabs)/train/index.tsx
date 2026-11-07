@@ -102,6 +102,7 @@ export default function WorkoutTab() {
         ListHeaderComponent={
           <>
             <WorkoutHero
+              scrolledPast={scrolledPast}
               onLayout={onLayout}
               active={!!active}
               onPress={() => start(null)}

@@ -25,6 +25,8 @@ type Props = {
   children?: ReactNode;
   /** 0 at rest, 1 while something on it is pressed: the lights swell. */
   pressed?: SharedValue<number>;
+  /** It has scrolled away, so the lights stop. */
+  still?: boolean;
   /** From `useScrolledPast`. */
   onLayout: (e: LayoutChangeEvent) => void;
 };
@@ -33,13 +35,13 @@ type Props = {
  * A tab's title on the grainy gradient, from behind the status bar down, fading into the page.
  * It scrolls with the page; pair it with `StatusBarCover` for once it has gone.
  */
-export function GradientHeader({ title, actions, children, pressed, onLayout }: Props) {
+export function GradientHeader({ title, actions, children, pressed, still, onLayout }: Props) {
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
   const insets = useSafeAreaInsets();
 
   return (
     <View onLayout={onLayout} style={[styles.header, { paddingTop: insets.top + spacing.md }]}>
-      <GrainyGradient pressed={pressed} fadeTo={hex[scheme].background} />
+      <GrainyGradient pressed={pressed} still={still} fadeTo={hex[scheme].background} />
       <View style={styles.titleRow}>
         <Text style={styles.title}>{title}</Text>
         {actions}
