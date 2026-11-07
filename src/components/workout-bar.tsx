@@ -2,7 +2,6 @@ import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { StyleSheet, Text } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useKeypadOpen } from '@/components/keypad';
 import { PressScale } from '@/components/press-scale';
@@ -24,32 +23,31 @@ export function useWorkoutBarPadding() {
 }
 
 /**
- * The workout in progress, floating above the tab bar on every tab, where tapping it opens the
- * workout, and at the bottom of the workout page, with no `tabBarHeight`, where tapping it closes
- * the page. A running rest replaces it with the rest controls.
+ * The workout in progress, floating above the tab bar on every tab once the workout page is left or
+ * minimised; tapping it opens the workout. A running rest replaces it with the rest controls, which
+ * also sit at the bottom of the workout page itself, with no `tabBarHeight`.
  */
 export function WorkoutBar({ tabBarHeight }: { tabBarHeight?: number }) {
   const c = useColors();
-  const insets = useSafeAreaInsets();
   const active = useQuery(getActiveWorkout, []);
   const keypadOpen = useKeypadOpen();
   const now = useNow(!!active);
 
   if (!active) return null;
   if (active.rest_ends_at != null) return <RestBar workout={active} tabBarHeight={tabBarHeight} />;
-  if (keypadOpen) return null;
+  // The workout page has its own clock, and its own way out.
+  if (keypadOpen || tabBarHeight == null) return null;
 
   return (
     <Animated.View
       entering={FadeIn.duration(200)}
       exiting={FadeOut.duration(150)}
-      style={[styles.bar, { bottom: (tabBarHeight ?? insets.bottom) + spacing.sm }]}>
+      style={[styles.bar, { bottom: tabBarHeight + spacing.sm }]}>
       <PressScale
-        accessibilityLabel={`${tabBarHeight == null ? 'Close' : 'Resume'} ${active.name}`}
+        accessibilityLabel={`Resume ${active.name}`}
         onPress={() => {
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-          if (tabBarHeight == null) router.back();
-          else router.push('/workout');
+          router.push('/workout');
         }}
         style={[styles.pill, { backgroundColor: c.accentFill }]}>
         <Text style={[styles.name, { color: c.onAccent }]} numberOfLines={1}>
