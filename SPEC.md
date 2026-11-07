@@ -83,7 +83,7 @@ Tabs: **Today · Workout**. History is a section of the Workout tab. Tabs keep t
 | `(tabs)/train/index` | tab root | The Workout tab, one scrolling list: start empty workout; templates grouped by folder; settings in header; then History |
 | History (in `(tabs)/train/index`) | section | Below the templates: finished workouts grouped by month, newest first. Each card: name, date; Time, Volume and Records; the first three exercises with their set counts, then how many more. A ⋯ on each card opens the workout menu |
 | `(tabs)/train/history/[id]` | push | Workout detail: date and start time, name, notes; Time, Volume, Sets and Records; Muscle Split (each main muscle's share of the working sets, three shown, then Show N more); each exercise as a table of sets with units, warm-ups in gold, a trophy on the set that set a record. Its ⋯ and each History card's open the workout menu: Share Workout (as text), Save as Template, Copy Workout (starts it again with the same sets, unchecked; hidden while a workout is in progress), Edit Workout, Delete Workout |
-| `(tabs)/profile/index` | tab root | The Profile tab: Workouts, Week Streak and Hours on the gradient; a chart of each week's Duration, Volume or Reps over the last 3, 6 or 12 months; Calendar and Body Weight |
+| `(tabs)/profile/index` | tab root | The Profile tab: Workouts, Week Streak and Hours on the gradient; a 3D body showing the week's training by muscle; a chart of each week's Duration, Volume or Reps over the last 3, 6 or 12 months; Calendar and Body Weight |
 | `(tabs)/profile/calendar` | push | Every month since the first workout, ending on this one, Monday first. Training days are filled with the accent and named; tapping one opens the workout, or a list if there were several. Above it, the week streak and days since the last workout |
 | `exercise/[id]` | push | Progress and History; opened from an exercise's menu in a workout, or its name in a finished one |
 | `workout` | modal, swipe down to minimize | Active workout |
@@ -362,6 +362,10 @@ It's a one-way door: `onboarded` in `setting` guards the routes with `Stack.Prot
 ### Profile
 
 A third tab, next to Today and Workout. A week counts towards the streak if it has a workout, and this week only adds to it, so an empty Monday doesn't break a streak. The title is your name, or Profile without one. There's no photo. Nothing here is stored: it's all worked out from finished workouts, and warm-ups don't count towards Volume or Reps.
+
+**The body** turns with a swipe and carries on with a flick. Each muscle fills towards the accent as it nears its weekly sets for the Training Goal, the same sets Up Next counts, so an assisting muscle counts half and warm-ups don't count. Below it are the week's overall percentage and sets, then every muscle with its percentage. Beating one muscle's target doesn't add to the overall figure. Tapping a muscle, on the body or in the list, shows its sets, whether it's rested and when it was last trained, and the others fade back. Tapping it in the list turns the body to face it. Tapping away clears it.
+
+It's one mesh in `assets/body/body.bin`, built by `scripts/build-body-model.mjs`, and it only draws while something on it moves. The model is CC BY-SA 4.0, credited in Settings and in `assets/body/LICENSE.md`.
 
 ### Accent colour
 

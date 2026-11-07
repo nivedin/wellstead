@@ -2,7 +2,7 @@ import { router, Stack } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { AccentPicker } from '@/components/accent-picker';
 import { Button } from '@/components/button';
@@ -131,10 +131,19 @@ export default function SettingsScreen() {
         </Pressable>
       </FormGroup>
 
+      <Pressable
+        accessibilityRole="link"
+        onPress={() => Linking.openURL('https://creativecommons.org/licenses/by-sa/4.0/')}>
+        <Text style={[styles.credit, { color: c.textSecondary }]}>
+          Body model adapted from Gymmetry, Z-Anatomy by Gauthier Kervyn and BodyParts3D, The Database Center for Life
+          Science. CC BY-SA 4.0
+        </Text>
+      </Pressable>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   content: { padding: spacing.md, gap: spacing.lg },
+  credit: { fontSize: 13, paddingHorizontal: spacing.md },
 });

@@ -8,7 +8,7 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
 /** Weekly sets a muscle should get. Growth rises with volume to about 10+ (Schoenfeld et al., 2017). */
-const weeklySets: Record<TrainingGoal, number> = { muscle: 12, strength: 8, fitness: 6 };
+export const weeklySets: Record<TrainingGoal, number> = { muscle: 12, strength: 8, fitness: 6 };
 
 /** Hours for a muscle to shed half its fatigue, so a hard session has mostly cleared in 48–72 hours. */
 const HALF_LIFE = 24;
@@ -104,7 +104,7 @@ export function muscleStates(log: LoggedExercise[], now: number): Map<Muscle, Mu
 
 const ready = (state?: MuscleState) => state?.readiness ?? 1;
 
-const rested = (state?: MuscleState) =>
+export const rested = (state?: MuscleState) =>
   !state || (state.readiness >= RECOVERED && state.hoursRested >= MIN_REST_HOURS);
 
 /** A template's sets per muscle, largest first. */

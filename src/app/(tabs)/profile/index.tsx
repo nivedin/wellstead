@@ -2,6 +2,7 @@ import { router, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { BodyMap } from '@/components/body/body-map';
 import { Chip } from '@/components/chip';
 import { GradientHeader, StatusBarCover, useScrolledPast, useTabPagePadding } from '@/components/gradient-header';
 import { Icon, type IconName } from '@/components/icon';
@@ -85,6 +86,8 @@ export default function ProfileTab() {
         </GradientHeader>
 
         <View style={styles.below}>
+          <BodyMap />
+
           <View style={styles.summary}>
             <Text style={[styles.total, { color: c.text }]} numberOfLines={1}>
               {formatTotal(shown?.value ?? 0, metric, unit)}{' '}

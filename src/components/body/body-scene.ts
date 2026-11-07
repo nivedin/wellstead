@@ -1,0 +1,335 @@
+import type { ExpoWebGLRenderingContext } from 'expo-gl';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  DoubleSide,
+  GLSL3,
+  Group,
+  LinearFilter,
+  Mesh,
+  OrthographicCamera,
+  PerspectiveCamera,
+  Raycaster,
+  RawShaderMaterial,
+  Scene,
+  Vector2,
+  WebGLRenderer,
+  WebGLRenderTarget,
+} from 'three';
+
+const MUSCLE_IDS = 13;
+const FOV = 20;
+const HALF_HEIGHT = 0.98;
+/** How quickly a flick dies away, per second. */
+const FRICTION = 3.2;
+/** How much of the way a turn or a colour moves, per second. */
+const TURN = 7;
+const FADE = 14;
+/** How far muscles recede while another is selected. */
+const FADED = 0.45;
+
+const vertexShader = /* glsl */ `
+precision highp float;
+uniform mat4 modelViewMatrix;
+uniform mat4 projectionMatrix;
+uniform mat3 normalMatrix;
+uniform vec3 tints[${MUSCLE_IDS}];
+in vec3 position;
+in vec4 normal;
+in vec4 color;
+out vec3 vNormal;
+out vec3 vView;
+out vec3 vTint;
+out vec4 vBaked;
+
+void main() {
+  vec4 view = modelViewMatrix * vec4(position, 1.0);
+  vNormal = normalMatrix * normal.xyz;
+  vView = -view.xyz;
+  vTint = tints[int(normal.w * 127.0 + 0.5)];
+  vBaked = color;
+  gl_Position = projectionMatrix * view;
+}`;
+
+const fragmentShader = /* glsl */ `
+precision highp float;
+uniform float lift;
+in vec3 vNormal;
+in vec3 vView;
+in vec3 vTint;
+in vec4 vBaked;
+out vec4 outColor;
+
+void main() {
+  if (vBaked.a < 0.5) discard;
+  vec3 v = normalize(vView);
+  vec3 n = normalize(vNormal);
+  if (dot(n, v) < 0.0) n = -n;
+  vec3 key = normalize(vec3(-0.35, 0.65, 0.68));
+  vec3 fill = normalize(vec3(0.7, -0.1, 0.5));
+
+  float wrap = (dot(n, key) + 0.35) / 1.35;
+  float diffuse = max(wrap, 0.0) * 0.85 + max(dot(n, fill), 0.0) * 0.2;
+  float sky = 0.5 + 0.5 * n.y;
+  float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+  float sheen = pow(max(dot(n, normalize(key + v)), 0.0), 28.0);
+
+  float occlusion = dot(vBaked.rgb, vec3(0.333));
+  vec3 lit = vTint * (diffuse + 0.22 + 0.2 * sky) * occlusion;
+  lit += vec3(lift) * (rim * 0.5 + sheen * 0.12) * occlusion;
+  outColor = vec4(pow(lit, vec3(1.0 / 2.2)), 1.0);
+}`;
+
+const smoothVertexShader = /* glsl */ `
+precision highp float;
+in vec3 position;
+out vec2 vAt;
+
+void main() {
+  vAt = position.xy * 0.5 + 0.5;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}`;
+
+const smoothFragmentShader = /* glsl */ `
+precision highp float;
+uniform sampler2D image;
+in vec2 vAt;
+out vec4 outColor;
+
+void main() {
+  outColor = texture(image, vAt);
+}`;
+
+/**
+ * Android's GLView has no multisampling, so edges would stair-step. This draws at twice the size
+ * and filters down. iOS multisamples already.
+ */
+function createSmoothing(renderer: WebGLRenderer, width: number, height: number) {
+  if (process.env.EXPO_OS !== 'android') return null;
+  const target = new WebGLRenderTarget(width * 2, height * 2, {
+    minFilter: LinearFilter,
+    magFilter: LinearFilter,
+    generateMipmaps: false,
+  });
+  const triangle = new BufferGeometry();
+  triangle.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+  const material = new RawShaderMaterial({
+    vertexShader: smoothVertexShader,
+    fragmentShader: smoothFragmentShader,
+    glslVersion: GLSL3,
+    depthTest: false,
+    depthWrite: false,
+    uniforms: { image: { value: target.texture } },
+  });
+  const screen = new Mesh(triangle, material);
+  screen.frustumCulled = false;
+  const camera = new OrthographicCamera();
+
+  return {
+    render(scene: Scene, view: PerspectiveCamera) {
+      renderer.setRenderTarget(target);
+      renderer.render(scene, view);
+      renderer.setRenderTarget(null);
+      renderer.render(screen, camera);
+    },
+    dispose() {
+      target.dispose();
+      triangle.dispose();
+      material.dispose();
+    },
+  };
+}
+
+export type BodyLook = {
+  /** The body where it hasn't been trained. */
+  clay: string;
+  accent: string;
+  background: string;
+  /** How much light catches the edges, which lifts a dark body off a dark page. */
+  lift: number;
+};
+
+/** One entry per muscle in `bodyMuscles`: how far towards the accent, and how far faded back. */
+export type BodyTint = { heat: number; faded: boolean };
+
+/** Reads what `scripts/build-body-model.mjs` wrote. */
+function readModel(data: ArrayBuffer) {
+  const head = new DataView(data);
+  const vertices = head.getUint32(0, true);
+  const indices = head.getUint32(4, true);
+  const scale = head.getFloat32(8, true);
+  const center = [12, 16, 20].map((at) => head.getFloat32(at, true));
+  const header = 24;
+
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Int16Array(data, header, vertices * 4), 4, true));
+  geometry.setAttribute('normal', new BufferAttribute(new Int8Array(data, header + vertices * 8, vertices * 4), 4, true));
+  geometry.setAttribute('color', new BufferAttribute(new Uint8Array(data, header + vertices * 12, vertices * 4), 4, true));
+  geometry.setIndex(new BufferAttribute(new Uint16Array(data, header + vertices * 16, indices), 1));
+  return { geometry, scale, center };
+}
+
+/** The body, drawn only when something on it moves, so it costs nothing while it's still. */
+export function createBodyScene(gl: ExpoWebGLRenderingContext, data: ArrayBuffer) {
+  const width = gl.drawingBufferWidth;
+  const height = gl.drawingBufferHeight;
+  const canvas = {
+    width,
+    height,
+    style: {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  } as unknown as HTMLCanvasElement;
+  const renderer = new WebGLRenderer({ canvas, context: gl as unknown as WebGL2RenderingContext });
+  renderer.setViewport(0, 0, width, height);
+  const smoothing = createSmoothing(renderer, width, height);
+
+  const { geometry, scale, center } = readModel(data);
+  const tints = Array.from({ length: MUSCLE_IDS }, () => new Color());
+  const targets = Array.from({ length: MUSCLE_IDS }, () => new Color());
+  const material = new RawShaderMaterial({
+    vertexShader,
+    fragmentShader,
+    glslVersion: GLSL3,
+    side: DoubleSide,
+    uniforms: { tints: { value: tints }, lift: { value: 0 } },
+  });
+  const mesh = new Mesh(geometry, material);
+  mesh.scale.setScalar(scale);
+  mesh.position.fromArray(center);
+  mesh.frustumCulled = false;
+
+  const turntable = new Group();
+  turntable.add(mesh);
+  const scene = new Scene();
+  scene.add(turntable);
+
+  const camera = new PerspectiveCamera(FOV, width / height, 1, 12);
+  camera.position.z = HALF_HEIGHT / Math.tan((FOV * Math.PI) / 360);
+
+  const raycaster = new Raycaster();
+  const ids = geometry.getAttribute('normal').array as Int8Array;
+
+  let yaw = 0;
+  let turnTo: number | null = null;
+  let spin = 0;
+  let dragging = false;
+  let scheduled = false;
+  let last = 0;
+  let disposed = false;
+
+  function frame(now: number) {
+    scheduled = false;
+    if (disposed) return;
+    const seconds = Math.min((now - last) / 1000, 0.05);
+    last = now;
+    let moving = false;
+
+    if (turnTo !== null) {
+      yaw += (turnTo - yaw) * (1 - Math.exp(-TURN * seconds));
+      if (Math.abs(turnTo - yaw) < 0.002) turnTo = null;
+      else moving = true;
+    } else if (!dragging && Math.abs(spin) > 0.02) {
+      yaw += spin * seconds;
+      spin *= Math.exp(-FRICTION * seconds);
+      moving = true;
+    }
+
+    const fade = 1 - Math.exp(-FADE * seconds);
+    tints.forEach((tint, i) => {
+      const target = targets[i];
+      const gap = Math.abs(target.r - tint.r) + Math.abs(target.g - tint.g) + Math.abs(target.b - tint.b);
+      if (gap < 0.003) tint.copy(target);
+      else {
+        tint.lerp(target, fade);
+        moving = true;
+      }
+    });
+
+    turntable.rotation.y = yaw;
+    if (smoothing) smoothing.render(scene, camera);
+    else renderer.render(scene, camera);
+    gl.endFrameEXP();
+    if (moving) draw();
+  }
+
+  function draw() {
+    if (scheduled || disposed) return;
+    scheduled = true;
+    if (last === 0) last = performance.now();
+    requestAnimationFrame(frame);
+  }
+
+  return {
+    /** Sets the colours, fading to them unless `at once`. */
+    setLook(look: BodyLook, muscles: BodyTint[], atOnce = false) {
+      // Mixed as they look, not as light adds up, which would wash a deep accent out to pink.
+      const clay = new Color(look.clay).convertLinearToSRGB();
+      const accent = new Color(look.accent).convertLinearToSRGB();
+      const background = new Color(look.background);
+      const backgroundMix = background.clone().convertLinearToSRGB();
+      targets[0].copy(clay).convertSRGBToLinear();
+      muscles.forEach(({ heat, faded }, i) => {
+        const target = targets[i + 1].copy(clay).lerp(accent, heat);
+        if (faded) target.lerp(backgroundMix, FADED);
+        target.convertSRGBToLinear();
+      });
+      if (atOnce) tints.forEach((tint, i) => tint.copy(targets[i]));
+      material.uniforms.lift.value = look.lift;
+      // A render target clears to the value as given, with no conversion for the screen.
+      renderer.setClearColor(smoothing ? backgroundMix : background);
+      draw();
+    },
+
+    drag(radians: number) {
+      dragging = true;
+      turnTo = null;
+      yaw += radians;
+      draw();
+    },
+
+    release(radiansPerSecond: number) {
+      dragging = false;
+      spin = radiansPerSecond;
+      draw();
+    },
+
+    /** Turns the short way round to `radians`. */
+    turnTo(radians: number) {
+      const full = Math.PI * 2;
+      spin = 0;
+      turnTo = yaw + ((((radians - yaw + Math.PI) % full) + full) % full) - Math.PI;
+      draw();
+    },
+
+    yaw: () => yaw,
+
+    turnNow(radians: number) {
+      spin = 0;
+      turnTo = null;
+      yaw = radians;
+      draw();
+    },
+
+    /** The muscle id at a point, each from 0 to 1 across the view. 0 is nothing or not a muscle. */
+    pick(x: number, y: number) {
+      turntable.updateMatrixWorld();
+      raycaster.setFromCamera(new Vector2(x * 2 - 1, 1 - y * 2), camera);
+      const hit = raycaster.intersectObject(mesh)[0];
+      return hit?.face ? ids[hit.face.a * 4 + 3] : 0;
+    },
+
+    draw,
+
+    dispose() {
+      disposed = true;
+      smoothing?.dispose();
+      geometry.dispose();
+      material.dispose();
+      renderer.dispose();
+    },
+  };
+}
+
+export type BodyScene = ReturnType<typeof createBodyScene>;
