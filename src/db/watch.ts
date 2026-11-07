@@ -11,6 +11,7 @@ import {
   getActiveWorkout,
   getPreviousSets,
   getWorkoutDetail,
+  lastTimeFirst,
   listHistory,
   matchPrevious,
 } from './workouts';
@@ -159,6 +160,8 @@ export async function getWatchPlan(
         .map((entry) => {
           const own = sets.filter((set) => set.template_exercise_id === entry.id);
           const past = matchPrevious(own, previous.get(entry.exercise_id) ?? []);
+          // Started on the watch, it begins where the phone would: last time's values first.
+          const starting = lastTimeFirst(own, previous.get(entry.exercise_id) ?? []);
           return {
             exercise_id: entry.exercise_id,
             name: entry.name,
@@ -167,7 +170,7 @@ export async function getWatchPlan(
             rest_seconds: entry.rest_seconds,
             step: usualJump(entry.equipment, unit),
             target: targets.get(entry.exercise_id) ?? null,
-            sets: own.map(({ id, tag, weight_kg, reps, seconds }) => ({
+            sets: starting.map(({ id, tag, weight_kg, reps, seconds }) => ({
               tag,
               weight_kg,
               reps,

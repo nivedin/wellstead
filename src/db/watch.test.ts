@@ -66,8 +66,26 @@ async function fromWatch(db: Db, over: Partial<WatchWorkout> = {}): Promise<Watc
         step: 2.5,
         target: null,
         sets: [
-          { id: newId(), tag: 'normal', weight_kg: 60, reps: 8, seconds: null, completed_at: 1500, updated_at: 1500, previous: null },
-          { id: newId(), tag: 'normal', weight_kg: 60, reps: 8, seconds: null, completed_at: null, updated_at: 1000, previous: null },
+          {
+            id: newId(),
+            tag: 'normal',
+            weight_kg: 60,
+            reps: 8,
+            seconds: null,
+            completed_at: 1500,
+            updated_at: 1500,
+            previous: null,
+          },
+          {
+            id: newId(),
+            tag: 'normal',
+            weight_kg: 60,
+            reps: 8,
+            seconds: null,
+            completed_at: null,
+            updated_at: 1000,
+            previous: null,
+          },
         ],
       },
     ],
@@ -107,6 +125,21 @@ describe('getWatchPlan', () => {
     const { templates } = await getWatchPlan(db, colors, Date.now());
     assert.equal(typeof templates[0].exercises[0].target?.why, 'string');
     assert.deepEqual(templates[0].exercises[0].sets[0].previous, { weight_kg: 60, reps: 8, seconds: null });
+  });
+
+  it('starts a template where the phone would: from last time, not the values saved in it', async () => {
+    const db = await openTestDb();
+    const id = await template(db);
+    const workout = await startWorkout(db, id);
+    const [set] = (await getWorkoutDetail(db, workout))!.exercises[0].sets;
+    await updateSet(db, set.id, { weight_kg: 70, reps: 6 });
+    await completeSet(db, set.id);
+    await finishWorkout(db, workout);
+
+    const [bench] = (await getWatchPlan(db, colors, Date.now())).templates[0].exercises;
+    assert.deepEqual([bench.sets[0].weight_kg, bench.sets[0].reps], [70, 6]);
+    const again = (await getWorkoutDetail(db, await startWorkout(db, id)))!.exercises[0].sets[0];
+    assert.deepEqual([again.weight_kg, again.reps], [70, 6]);
   });
 
   it('leaves deleted templates behind', async () => {
@@ -171,7 +204,10 @@ describe('the history in a watch plan', () => {
 
     const plan = await getWatchPlan(db, colors, Date.now());
 
-    assert.deepEqual(plan.history.map((w) => w.id), [kept.id]);
+    assert.deepEqual(
+      plan.history.map((w) => w.id),
+      [kept.id],
+    );
     assert.deepEqual(plan.taken_in, [removed.id, kept.id]);
     assert.ok(!plan.taken_in.includes(running));
   });
@@ -186,14 +222,26 @@ describe('the history in a watch plan', () => {
 });
 
 describe('a planned workout in a watch plan', () => {
-  it('sends its exercises with last time\'s sets', async () => {
+  it("sends its exercises with last time's sets", async () => {
     const db = await openTestDb();
     await applyWatchWorkout(db, await fromWatch(db, { started_at: 1000, ended_at: 1800 }));
     const bench = await benchId(db);
 
     const { up_next } = await getWatchPlan(
       db,
-      { ...colors, up_next: { template_id: null, reason: 'Chest 4 of 12 sets this week', planned: { name: 'Chest', exercise_ids: [bench], exercise_names: 'Bench Press (Barbell)', muscles: ['chest'] } } },
+      {
+        ...colors,
+        up_next: {
+          template_id: null,
+          reason: 'Chest 4 of 12 sets this week',
+          planned: {
+            name: 'Chest',
+            exercise_ids: [bench],
+            exercise_names: 'Bench Press (Barbell)',
+            muscles: ['chest'],
+          },
+        },
+      },
       Date.now(),
     );
 

@@ -382,7 +382,7 @@ describe('workouts', () => {
     );
   });
 
-  it("fills a new workout's empty values from last time, and sets past those from the set above", async () => {
+  it("starts a template's sets from last time, and its own values only past those", async () => {
     const db = await openTestDb();
     await logWorkout(db, 'bench-press-barbell', [
       { weight: 80, reps: 5 },
@@ -399,7 +399,8 @@ describe('workouts', () => {
         superset_id: null,
         rest_seconds: null,
         notes: '',
-        sets: [set('a', null, 8), set('b', 85, null), set('c', null, null)],
+        // Saved weeks ago: a and b are stale, c is a set added since, d was left empty.
+        sets: [set('a', 60, 8), set('b', 85, null), set('c', 90, 6), set('d', null, null)],
       },
     ];
     await saveTemplate(db, draft);
@@ -407,9 +408,10 @@ describe('workouts', () => {
     assert.deepEqual(
       workout.exercises[0].sets.map((s) => [s.weight_kg, s.reps]),
       [
-        [80, 8],
-        [85, 4],
-        [85, 4],
+        [80, 5],
+        [82.5, 4],
+        [90, 6],
+        [90, 6],
       ],
     );
   });

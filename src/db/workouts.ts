@@ -84,9 +84,12 @@ export async function startWorkout(db: Db, templateId: string | null = null): Pr
     exercises: await Promise.all(
       exercises.map(async (te) => ({
         ...te,
-        sets: await db.getAllAsync<TemplateSet>(
-          `SELECT * FROM template_set WHERE template_exercise_id = ? AND ${live} ORDER BY position`,
-          te.id,
+        sets: lastTimeFirst(
+          await db.getAllAsync<TemplateSet>(
+            `SELECT * FROM template_set WHERE template_exercise_id = ? AND ${live} ORDER BY position`,
+            te.id,
+          ),
+          await getPreviousSets(db, te.exercise_id, null),
         ),
       })),
     ),
@@ -626,6 +629,22 @@ export async function getPreviousSets(db: Db, exerciseId: string, workoutId: str
     exerciseId,
     workoutId,
   );
+}
+
+/**
+ * A template's sets as a workout starts them: each with what was done in its place last time,
+ * so they match Previous, and the template's own values where there was no such set.
+ */
+export function lastTimeFirst<T extends SetValues & { tag: SetTag }>(sets: T[], previous: WorkoutSet[]): T[] {
+  const matches = matchPrevious(
+    sets.map((set, i) => ({ id: String(i), tag: set.tag })),
+    previous,
+  );
+  const started = sets.map((set, i) => {
+    const match = matches.get(String(i));
+    return match ? { ...set, weight_kg: match.weight_kg, reps: match.reps, seconds: match.seconds } : set;
+  });
+  return fillFromPrevious(started, previous);
 }
 
 /**
