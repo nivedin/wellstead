@@ -13,7 +13,7 @@ import {
   listExercises,
   listRecentExercises,
 } from './exercises';
-import { migrate } from './migrations';
+import { addLibraryExercises, migrate } from './migrations';
 import { getSettings, updateSetting } from './settings';
 import {
   createFolder,
@@ -100,6 +100,25 @@ describe('migrations', () => {
     const db = await openTestDb();
     await migrate(db);
     assert.equal((await listExercises(db)).length, exerciseLibrary.length);
+  });
+
+  it('adds new library exercises to an older database, but not over an imported one or a deleted one', async () => {
+    const db = await openTestDb();
+    await db.runAsync(
+      "DELETE FROM exercise WHERE id IN ('pull-up-weighted', 'chin-up-weighted', 'chest-dip-weighted')",
+    );
+    await db.runAsync("UPDATE exercise SET deleted_at = 1 WHERE id = 'triceps-dip-weighted'");
+    const imported = await createExercise(db, {
+      name: 'Pull Up (Weighted)',
+      kind: 'weight_reps',
+      equipment: 'other',
+      muscle: 'full_body',
+    });
+    await addLibraryExercises(db);
+    const names = (await listExercises(db)).map((e) => e.name);
+    assert.ok(names.includes('Chin-Up (Weighted)') && names.includes('Chest Dip (Weighted)'));
+    assert.ok(!names.includes('Pull-Up (Weighted)') && !names.includes('Triceps Dip (Weighted)'));
+    assert.ok((await listExercises(db)).some((e) => e.id === imported));
   });
 
   it('gives every library exercise a unique id', () => {

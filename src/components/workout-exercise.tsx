@@ -144,7 +144,7 @@ export function WorkoutExercise({
       onPress: () =>
         pickExercises(
           ([exerciseId]) => exerciseId && updateWorkoutExercise(db, entry.id, { exercise_id: exerciseId }),
-          { single: true },
+          { single: true, replacing: entry.exercise_id },
         ),
     },
     {

@@ -84,34 +84,37 @@ export default function TemplateEditor() {
   };
 
   const addExercises = () =>
-    pickExercises((ids) => {
-      setDirty(true);
-      setDraft(
-        (d) =>
-          d && {
-            ...d,
-            exercises: [
-              ...d.exercises,
-              ...ids.map((exercise_id) => ({
-                id: newId(),
-                exercise_id,
-                superset_id: null,
-                rest_seconds: null,
-                notes: '',
-                sets: [
-                  {
-                    id: newId(),
-                    tag: 'normal' as SetTag,
-                    weight_kg: null,
-                    reps: null,
-                    seconds: null,
-                  },
-                ],
-              })),
-            ],
-          },
-      );
-    });
+    pickExercises(
+      (ids) => {
+        setDirty(true);
+        setDraft(
+          (d) =>
+            d && {
+              ...d,
+              exercises: [
+                ...d.exercises,
+                ...ids.map((exercise_id) => ({
+                  id: newId(),
+                  exercise_id,
+                  superset_id: null,
+                  rest_seconds: null,
+                  notes: '',
+                  sets: [
+                    {
+                      id: newId(),
+                      tag: 'normal' as SetTag,
+                      weight_kg: null,
+                      reps: null,
+                      seconds: null,
+                    },
+                  ],
+                })),
+              ],
+            },
+        );
+      },
+      { around: draft.exercises.map((e) => e.exercise_id) },
+    );
 
   const folderName = folders.find((f) => f.id === draft.folder_id)?.name ?? 'None';
 
@@ -252,9 +255,7 @@ export default function TemplateEditor() {
                   onPress: () =>
                     pickExercises(
                       ([exerciseId]) => exerciseId && updateExercise(entry.id, { exercise_id: exerciseId }),
-                      {
-                        single: true,
-                      },
+                      { single: true, replacing: entry.exercise_id },
                     ),
                 },
                 {

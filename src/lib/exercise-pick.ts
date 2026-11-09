@@ -2,10 +2,24 @@ import { router } from 'expo-router';
 
 let pending: ((exerciseIds: string[]) => void) | null = null;
 
-/** Opens the exercise picker; `onPick` receives the chosen ids when the user confirms. */
-export function pickExercises(onPick: (exerciseIds: string[]) => void, options: { single?: boolean } = {}) {
+/**
+ * Opens the exercise picker; `onPick` receives the chosen ids when the user confirms. `around` is
+ * what the workout or template already holds and `replacing` the exercise to swap, which shape what
+ * it recommends.
+ */
+export function pickExercises(
+  onPick: (exerciseIds: string[]) => void,
+  options: { single?: boolean; around?: string[]; replacing?: string } = {},
+) {
   pending = onPick;
-  router.push({ pathname: '/exercise-picker', params: options.single ? { single: '1' } : {} });
+  router.push({
+    pathname: '/exercise-picker',
+    params: {
+      ...(options.single && { single: '1' }),
+      ...(options.around?.length && { around: options.around.join(',') }),
+      ...(options.replacing && { replacing: options.replacing }),
+    },
+  });
 }
 
 export function resolvePick(exerciseIds: string[]) {

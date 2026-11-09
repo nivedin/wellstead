@@ -223,7 +223,11 @@ export default function WorkoutScreen() {
                 <Button
                   title="Add Exercises"
                   variant="tinted"
-                  onPress={() => pickExercises((ids) => addExercisesToWorkout(db, workout.id, ids))}
+                  onPress={() =>
+                    pickExercises((ids) => addExercisesToWorkout(db, workout.id, ids), {
+                      around: workout.exercises.map((e) => e.exercise_id),
+                    })
+                  }
                 />
                 {live && <Button title="Discard Workout" variant="destructive" onPress={discard} />}
               </Animated.View>

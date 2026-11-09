@@ -1,10 +1,10 @@
 import { inferKind, toHevyCsv, type ImportedWorkout, type ParsedFile } from '@/lib/workout-csv';
 
+import { nameKey } from './exercise-library';
 import { newId } from './id';
 import { equipments, type Db, type Equipment, type Exercise, type ExerciseKind, type WorkoutSet } from './types';
 
-/** "Pull Up", "pull-up" and "Pull-Up" are the same exercise. */
-export const nameKey = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
+export { nameKey };
 
 /** Two workouts are the same if they share a name and their start falls in the same minute. */
 const workoutKey = (name: string, startedAt: number) => `${name.trim().toLowerCase()}|${Math.floor(startedAt / 60000)}`;

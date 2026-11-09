@@ -4,7 +4,16 @@ import { describe, it } from 'node:test';
 
 import type { Muscle } from '@/db/types';
 
-import { muscleStates, pickUpNext, recommendNext, recoveryNote, type LoggedExercise, type TemplateWork } from './recommend';
+import {
+  muscleStates,
+  pickUpNext,
+  recommendExercises,
+  recommendNext,
+  recoveryNote,
+  type Candidate,
+  type LoggedExercise,
+  type TemplateWork,
+} from './recommend';
 
 const hour = 3_600_000;
 const day = 24 * hour;
@@ -101,10 +110,7 @@ describe('recommendNext', () => {
   });
 
   it('picks the muscle furthest behind this week', () => {
-    const log = [
-      done(now - 5 * day, 'Bench Press', 'chest', 12),
-      done(now - 5 * day, 'Row', 'back', 3),
-    ];
+    const log = [done(now - 5 * day, 'Bench Press', 'chest', 12), done(now - 5 * day, 'Row', 'back', 3)];
     assert.equal(pick(log)?.template?.id, 'pull');
   });
 
@@ -114,10 +120,7 @@ describe('recommendNext', () => {
   });
 
   it('says what is recovered when nothing is behind', () => {
-    const log = [
-      done(now - 5 * day, 'Bench Press', 'chest', 12),
-      done(now - 5 * day, 'Row', 'back', 12),
-    ];
+    const log = [done(now - 5 * day, 'Bench Press', 'chest', 12), done(now - 5 * day, 'Row', 'back', 12)];
     assert.equal(pick(log)?.reason, 'Chest recovered');
   });
 
@@ -154,11 +157,22 @@ describe('planning a workout', () => {
     done(now - 3 * day, 'Lateral Raise', 'shoulders', 4),
     done(now - 3 * day, 'Incline Bench Press', 'chest', 4),
   ];
-  const legs = [done(now - 5 * day, 'Squat', 'quads', 4), done(now - 5 * day, 'Leg Curl', 'hamstrings', 4), done(now - 5 * day, 'Leg Press', 'quads', 4)];
+  const legs = [
+    done(now - 5 * day, 'Squat', 'quads', 4),
+    done(now - 5 * day, 'Leg Curl', 'hamstrings', 4),
+    done(now - 5 * day, 'Leg Press', 'quads', 4),
+  ];
   const log = [...arms, ...shoulders, ...legs];
   const armDay = [work('arms', 'Bicep Curl', 'biceps'), work('arms', 'Triceps Pushdown', 'triceps')];
   const only = (extra: LoggedExercise[] = []) =>
-    recommendNext({ templates: [t('arms')], lastDone: new Map(), log: [...log, ...extra], work: armDay, goal: 'muscle', now });
+    recommendNext({
+      templates: [t('arms')],
+      lastDone: new Map(),
+      log: [...log, ...extra],
+      work: armDay,
+      goal: 'muscle',
+      now,
+    });
 
   it('skips the only template when its muscles were just trained', () => {
     const next = only();
@@ -180,8 +194,19 @@ describe('planning a workout', () => {
   });
 
   it('puts compound lifts first', () => {
-    const accessoryFirst = [done(now - 5 * day, 'Leg Curl', 'hamstrings'), done(now - 5 * day, 'Leg Extension', 'quads'), done(now - 5 * day, 'Squat', 'quads')];
-    const next = recommendNext({ templates: [], lastDone: new Map(), log: accessoryFirst, work: [], goal: 'muscle', now });
+    const accessoryFirst = [
+      done(now - 5 * day, 'Leg Curl', 'hamstrings'),
+      done(now - 5 * day, 'Leg Extension', 'quads'),
+      done(now - 5 * day, 'Squat', 'quads'),
+    ];
+    const next = recommendNext({
+      templates: [],
+      lastDone: new Map(),
+      log: accessoryFirst,
+      work: [],
+      goal: 'muscle',
+      now,
+    });
     assert.equal(next?.plan?.exercise_ids[0], 'Squat');
   });
 
@@ -193,7 +218,14 @@ describe('planning a workout', () => {
 
   it('shows the template once its muscles have rested', () => {
     const rested = log.map((row) => ({ ...row, at: row.at - 3 * day }));
-    const next = recommendNext({ templates: [t('arms')], lastDone: new Map(), log: rested, work: armDay, goal: 'muscle', now });
+    const next = recommendNext({
+      templates: [t('arms')],
+      lastDone: new Map(),
+      log: rested,
+      work: armDay,
+      goal: 'muscle',
+      now,
+    });
     assert.equal(next?.template?.id, 'arms');
   });
 
@@ -202,13 +234,27 @@ describe('planning a workout', () => {
     const states = muscleStates(often, now);
     assert.ok(states.get('biceps')!.readiness > 0.6);
     assert.equal(states.get('biceps')!.hoursRested, 30);
-    const next = recommendNext({ templates: [t('arms')], lastDone: new Map(), log: often, work: armDay.slice(0, 1), goal: 'muscle', now });
+    const next = recommendNext({
+      templates: [t('arms')],
+      lastDone: new Map(),
+      log: often,
+      work: armDay.slice(0, 1),
+      goal: 'muscle',
+      now,
+    });
     assert.equal(next?.template?.id, 'arms');
     assert.equal(next?.reason, 'Biceps still recovering');
   });
 
   it('falls back to a tired template when there is too little to plan from', () => {
-    const next = recommendNext({ templates: [t('arms')], lastDone: new Map(), log: arms, work: armDay, goal: 'muscle', now });
+    const next = recommendNext({
+      templates: [t('arms')],
+      lastDone: new Map(),
+      log: arms,
+      work: armDay,
+      goal: 'muscle',
+      now,
+    });
     assert.equal(next?.template?.id, 'arms');
   });
 
@@ -239,5 +285,48 @@ describe('recoveryNote', () => {
 
   it('says nothing when the muscles are fresh', () => {
     assert.equal(recoveryNote('push', push, muscleStates([], now)), undefined);
+  });
+});
+
+describe('recommendExercises', () => {
+  const ex = (name: string, muscle: Muscle): Candidate => ({ id: name, name, muscle });
+  const library = [
+    ex('Bench Press', 'chest'),
+    ex('Cable Fly', 'chest'),
+    ex('Squat', 'quads'),
+    ex('Leg Extension', 'quads'),
+    ex('Leg Press', 'quads'),
+    ex('Leg Curl', 'hamstrings'),
+    ex('Calf Raise', 'calves'),
+    ex('Row', 'back'),
+  ];
+  const recommend = (workout: Candidate[], log: LoggedExercise[] = [], replacing?: Candidate) =>
+    recommendExercises({ workout, replacing, log, library, goal: 'muscle', now });
+
+  it('stays on leg day for a leg workout, the muscles it lacks first', () => {
+    const ids = recommend([ex('Leg Extension', 'quads')]);
+    assert.ok(!ids.includes('Leg Extension'));
+    assert.ok(!ids.includes('Bench Press') && !ids.includes('Row'));
+    assert.deepEqual(ids.slice(0, 2).sort(), ['Calf Raise', 'Leg Curl']);
+    assert.ok(ids.includes('Leg Press'));
+  });
+
+  it('puts what you do first, most done first', () => {
+    const log = [
+      done(now - 10 * day, 'Hack Squat', 'quads'),
+      done(now - 17 * day, 'Hack Squat', 'quads'),
+      done(now - 12 * day, 'Leg Press', 'quads'),
+    ];
+    assert.deepEqual(recommend([ex('Leg Curl', 'hamstrings')], log).slice(0, 2), ['Hack Squat', 'Leg Press']);
+  });
+
+  it('suggests the same muscle in place of a replaced exercise, compound lifts first', () => {
+    const ids = recommend([ex('Leg Curl', 'hamstrings')], [], ex('Leg Extension', 'quads'));
+    assert.deepEqual(ids, ['Squat', 'Leg Press']);
+  });
+
+  it('starts an empty workout on the split furthest behind and rested', () => {
+    const log = [done(now - 1 * day, 'Bench Press', 'chest', 12), done(now - 1 * day, 'Row', 'back', 12)];
+    assert.equal(library.find((e) => e.id === recommend([], log)[0])?.muscle, 'quads');
   });
 });

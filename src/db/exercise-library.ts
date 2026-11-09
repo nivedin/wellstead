@@ -26,6 +26,7 @@ const entries: Entry[] = [
   ['Incline Push-Up', 'bodyweight', 'chest'],
   ['Decline Push-Up', 'bodyweight', 'chest'],
   ['Chest Dip', 'bodyweight', 'chest'],
+  ['Chest Dip (Weighted)', 'bodyweight', 'chest', 'weight_reps'],
 
   // Back
   ['Deadlift (Barbell)', 'barbell', 'back'],
@@ -48,6 +49,8 @@ const entries: Entry[] = [
   ['Chin-Up', 'bodyweight', 'back'],
   ['Neutral-Grip Pull-Up', 'bodyweight', 'back'],
   ['Pull-Up (Assisted)', 'machine', 'back', 'bodyweight_reps'],
+  ['Pull-Up (Weighted)', 'bodyweight', 'back', 'weight_reps'],
+  ['Chin-Up (Weighted)', 'bodyweight', 'back', 'weight_reps'],
   ['Inverted Row', 'bodyweight', 'back'],
 
   // Shoulders
@@ -94,6 +97,7 @@ const entries: Entry[] = [
   ['Rope Pushdown (Cable)', 'cable', 'triceps'],
   ['Overhead Triceps Extension (Cable)', 'cable', 'triceps'],
   ['Triceps Dip', 'bodyweight', 'triceps'],
+  ['Triceps Dip (Weighted)', 'bodyweight', 'triceps', 'weight_reps'],
   ['Bench Dip', 'bodyweight', 'triceps'],
   ['Diamond Push-Up', 'bodyweight', 'triceps'],
 
@@ -200,6 +204,9 @@ const entries: Entry[] = [
   ['Stair Climber', 'machine', 'cardio', 'duration'],
   ['Jump Rope', 'other', 'cardio', 'duration'],
 ];
+
+/** "Pull Up", "pull-up" and "Pull-Up" are the same exercise. */
+export const nameKey = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 export function slug(name: string): string {
   return name

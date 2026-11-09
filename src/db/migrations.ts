@@ -1,4 +1,4 @@
-import { exerciseLibrary } from './exercise-library';
+import { exerciseLibrary, nameKey } from './exercise-library';
 import type { Db } from './types';
 
 const timestamps = `
@@ -99,6 +99,33 @@ CREATE TABLE setting (
 );
 `;
 
+/**
+ * Library exercises added since it first shipped, for databases made before them. One already there
+ * by that name, as an import may have made, keeps its place; one the user deleted stays deleted.
+ */
+export async function addLibraryExercises(db: Db): Promise<void> {
+  const names = new Set(
+    (await db.getAllAsync<{ name: string }>('SELECT name FROM exercise WHERE deleted_at IS NULL')).map((e) =>
+      nameKey(e.name),
+    ),
+  );
+  const now = Date.now();
+  for (const e of exerciseLibrary) {
+    if (names.has(nameKey(e.name))) continue;
+    await db.runAsync(
+      `INSERT OR IGNORE INTO exercise (id, name, kind, equipment, muscle, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      e.id,
+      e.name,
+      e.kind,
+      e.equipment,
+      e.muscle,
+      now,
+      now,
+    );
+  }
+}
+
 const migrations: ((db: Db) => Promise<void>)[] = [
   async (db) => {
     await db.execAsync(v1);
@@ -160,6 +187,7 @@ const migrations: ((db: Db) => Promise<void>)[] = [
       );
     `);
   },
+  addLibraryExercises,
 ];
 
 export async function migrate(db: Db): Promise<void> {

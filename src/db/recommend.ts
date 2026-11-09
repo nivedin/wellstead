@@ -1,10 +1,17 @@
 import { addDays, startOfDay } from '../lib/days';
 import type { PastSession, PastSet, Target } from '../lib/progression';
-import { pickUpNext, type ExerciseWork, type LoggedExercise, type TemplateWork } from '../lib/recommend';
+import {
+  pickUpNext,
+  recommendExercises,
+  type ExerciseWork,
+  type LoggedExercise,
+  type TemplateWork,
+} from '../lib/recommend';
+import { exerciseLibrary } from './exercise-library';
 import { getSchedule } from './schedule';
 import { getSettings } from './settings';
 import { lastDoneByTemplate, listTemplates } from './templates';
-import type { Db } from './types';
+import type { Db, Exercise } from './types';
 
 /** Up Next for code outside a screen, which has `useUpNext`. */
 export async function getUpNext(db: Db, now: number) {
@@ -17,6 +24,29 @@ export async function getUpNext(db: Db, now: number) {
     goal: (await getSettings(db)).training_goal,
     now,
   });
+}
+
+/**
+ * What the exercise picker suggests, best first, for a workout or template that holds `exerciseIds`,
+ * or in place of `replacing`. Draws on the last twelve weeks.
+ */
+export async function getRecommendedExercises(
+  db: Db,
+  exerciseIds: string[],
+  replacing: string | null,
+  now: number,
+): Promise<Exercise[]> {
+  const exercises = await db.getAllAsync<Exercise>('SELECT * FROM exercise WHERE deleted_at IS NULL');
+  const byId = new Map(exercises.map((e) => [e.id, e]));
+  const ids = recommendExercises({
+    workout: exerciseIds.flatMap((id) => byId.get(id) ?? []),
+    replacing: replacing ? byId.get(replacing) : undefined,
+    log: await getMuscleLog(db, addDays(startOfDay(now), -84)),
+    library: exerciseLibrary.flatMap((e) => byId.get(e.id) ?? []),
+    goal: (await getSettings(db)).training_goal,
+    now,
+  });
+  return ids.flatMap((id) => byId.get(id) ?? []);
 }
 
 /** Each exercise in the finished workouts started since `since`, with its working sets. */
@@ -66,7 +96,11 @@ export async function getTemplateWork(db: Db): Promise<TemplateWork[]> {
 }
 
 /** The last three finished workouts with this exercise before `workoutId`, newest first. */
-export async function getExerciseSessions(db: Db, exerciseId: string, workoutId: string | null): Promise<PastSession[]> {
+export async function getExerciseSessions(
+  db: Db,
+  exerciseId: string,
+  workoutId: string | null,
+): Promise<PastSession[]> {
   const sessions = await db.getAllAsync<{ id: string; at: number }>(
     `SELECT we.id, w.started_at AS at
      FROM workout_exercise we JOIN workout w ON w.id = we.workout_id

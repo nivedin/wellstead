@@ -313,3 +313,74 @@ export function pickUpNext<T extends { id: string; created_at: number }>({
     reason: recoveryNote(planned.template.id, work, muscleStates(log, now)),
   };
 }
+
+/** An exercise the picker could suggest. */
+export type Candidate = { id: string; name: string; muscle: Muscle };
+
+/** One from each queue in turn, so no one queue fills the front. */
+function takeTurns<T>(queues: T[][]): T[] {
+  const out: T[] = [];
+  for (let round = 0; queues.some((queue) => round < queue.length); round++) {
+    for (const queue of queues) if (round < queue.length) out.push(queue[round]);
+  }
+  return out;
+}
+
+/**
+ * Exercises to add to a workout, best first. The workout's splits decide the muscles; an empty one
+ * gets the split whose rested muscles are furthest behind this week, and a replacement keeps to the
+ * replaced exercise's muscle. The muscles the workout has least of take turns, first with the
+ * exercises you do most, then with the library's, compound lifts first. Nothing already in it.
+ */
+export function recommendExercises({
+  workout,
+  replacing,
+  log,
+  library,
+  goal,
+  now,
+}: {
+  workout: Candidate[];
+  replacing?: Candidate;
+  log: LoggedExercise[];
+  library: Candidate[];
+  goal: TrainingGoal;
+  now: number;
+}): string[] {
+  const states = muscleStates(
+    log.filter((entry) => now - entry.at < 28 * DAY),
+    now,
+  );
+  const target = weeklySets[goal];
+  const behind = (muscle: Muscle) => Math.max(0, target - (states.get(muscle)?.weekSets ?? 0));
+  const taken = new Set([...workout.map((e) => e.id), ...(replacing ? [replacing.id] : [])]);
+
+  const trained = new Set(workout.map((e) => e.muscle));
+  const splits = SPLITS.filter((split) => split.some((muscle) => trained.has(muscle)));
+  const [furthest] = SPLITS.map((split) => ({
+    split,
+    behind: split.filter((muscle) => rested(states.get(muscle))).reduce((sum, muscle) => sum + behind(muscle), 0),
+  })).sort((a, b) => b.behind - a.behind);
+  const focus = replacing ? [replacing.muscle] : splits.length > 0 ? splits.flat() : furthest.split;
+
+  const done = new Map(setsPerMuscle(workout.map((e) => ({ name: e.name, muscle: e.muscle, sets: 1 }))));
+  const order = [...focus].sort(
+    (a, b) =>
+      (done.get(a) ?? 0) - (done.get(b) ?? 0) ||
+      Number(rested(states.get(b))) - Number(rested(states.get(a))) ||
+      behind(b) - behind(a),
+  );
+
+  const sessions = new Map<string, number>();
+  const yours = new Map<string, Candidate>();
+  for (const entry of log) {
+    sessions.set(entry.exercise_id, (sessions.get(entry.exercise_id) ?? 0) + 1);
+    yours.set(entry.exercise_id, { id: entry.exercise_id, name: entry.name, muscle: entry.muscle });
+  }
+  const usual = [...yours.values()].sort((a, b) => sessions.get(b.id)! - sessions.get(a.id)!);
+  const lifts = [...library].sort((a, b) => Number(isCompound(b.name)) - Number(isCompound(a.name)));
+  const queues = (from: Candidate[]) =>
+    order.map((muscle) => from.filter((e) => e.muscle === muscle && !taken.has(e.id)));
+
+  return [...new Set([...takeTurns(queues(usual)), ...takeTurns(queues(lifts))].map((e) => e.id))];
+}

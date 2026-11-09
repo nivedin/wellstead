@@ -12,6 +12,7 @@ import { Icon, type IconName } from '@/components/icon';
 import { Menu } from '@/components/menu';
 import { spacing, useColors } from '@/constants/theme';
 import { listExercises, listRecentExercises } from '@/db/exercises';
+import { getRecommendedExercises } from '@/db/recommend';
 import { equipments, muscles, type Equipment, type Exercise, type Muscle } from '@/db/types';
 import { useQuery } from '@/db/use-query';
 import { newExercise, resolvePick } from '@/lib/exercise-pick';
@@ -23,10 +24,19 @@ type Item =
   | { type: 'exercise'; exercise: Exercise; key: string };
 
 const chevron: IconName = { ios: 'chevron.down', android: 'keyboard_arrow_down' };
+const RECOMMENDED = 5;
 
 export default function ExercisePicker() {
   const c = useColors();
-  const { single } = useLocalSearchParams<{ single?: string }>();
+  const {
+    single,
+    around = '',
+    replacing,
+  } = useLocalSearchParams<{
+    single?: string;
+    around?: string;
+    replacing?: string;
+  }>();
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
   const [muscle, setMuscle] = useState<Muscle | null>(null);
@@ -36,24 +46,46 @@ export default function ExercisePicker() {
   const insets = useSafeAreaInsets();
   const exercises = useQuery((db) => listExercises(db, { search, muscle, equipment }), [search, muscle, equipment]);
   const recent = useQuery(listRecentExercises, []);
+  const recommended = useQuery(
+    (db) => getRecommendedExercises(db, around ? around.split(',') : [], replacing ?? null, Date.now()),
+    [around, replacing],
+  );
 
   const typed = search.trim();
-  const all = (exercises ?? []).map((e): Item => ({ type: 'exercise', exercise: e, key: e.id }));
+  const filtered = !!typed || !!muscle || !!equipment;
+  // The best few that fit the search and filters, above the rest.
+  const matching = new Set(exercises?.map((e) => e.id));
+  const suggested = (recommended ?? []).filter((e) => matching.has(e.id)).slice(0, RECOMMENDED);
+  const shown = new Set(suggested.map((e) => e.id));
+  const rest = filtered ? (exercises ?? []).filter((e) => !shown.has(e.id)) : (exercises ?? []);
+  const all = rest.map((e): Item => ({ type: 'exercise', exercise: e, key: e.id }));
+  const top: Item[] = suggested.length
+    ? [
+        { type: 'header', title: 'Recommended' },
+        ...suggested.map((e): Item => ({ type: 'exercise', exercise: e, key: `recommended:${e.id}` })),
+      ]
+    : [];
   // A search with no exercise of exactly that name offers to make one, after the matches.
   const create: Item[] =
     typed && exercises && !exercises.some((e) => e.name.toLowerCase() === typed.toLowerCase())
       ? [{ type: 'create', name: typed }]
       : [];
-  // Recent shows only on the unfiltered list, above everything.
-  const items: Item[] =
-    !typed && !muscle && !equipment && recent?.length
-      ? [
-          { type: 'header', title: 'Recent' },
-          ...recent.map((e): Item => ({ type: 'exercise', exercise: e, key: `recent:${e.id}` })),
-          { type: 'header', title: 'All Exercises' },
-          ...all,
-        ]
-      : [...all, ...create];
+  // Recommended leads; Recent follows only on the unfiltered list.
+  const items: Item[] = !filtered
+    ? [
+        ...top,
+        ...(recent?.length
+          ? [
+              { type: 'header', title: 'Recent' } as Item,
+              ...recent.map((e): Item => ({ type: 'exercise', exercise: e, key: `recent:${e.id}` })),
+            ]
+          : []),
+        ...(top.length || recent?.length ? [{ type: 'header', title: 'All Exercises' } as Item] : []),
+        ...all,
+      ]
+    : top.length && all.length
+      ? [...top, { type: 'header', title: 'Other Matches' }, ...all, ...create]
+      : [...top, ...all, ...create];
 
   const addBelow = searchOpen && !single && selected.length > 0;
 
