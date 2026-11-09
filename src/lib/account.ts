@@ -1,0 +1,218 @@
+import * as SecureStore from 'expo-secure-store';
+import { useSyncExternalStore } from 'react';
+import {
+  GoogleOneTapSignIn,
+  isNoSavedCredentialFoundResponse,
+  isSuccessResponse,
+} from 'react-native-nitro-google-signin';
+
+import {
+  countUnsent,
+  endAccount,
+  fetchAll,
+  getAccount,
+  localSummary,
+  replaceWithAccount,
+  startAccount,
+  sync,
+  type Send,
+} from '@/db/sync';
+import type { Db } from '@/db/types';
+
+import { hasData, type DataSummary, type SignInResponse, type SyncResponse } from './sync-protocol';
+
+/** The server in `server/`, and the Google Cloud Web client whose sign-ins it accepts. */
+const API_URL: string = 'https://dailygoals-api.nivedinp.workers.dev';
+const GOOGLE_WEB_CLIENT_ID: string = '639667856054-uh6qr8f8ofmsgspnu1104mk5lt01ml7k.apps.googleusercontent.com';
+
+/** iOS waits for an Apple developer account and its own Google client. */
+export const canSignIn = API_URL !== '' && GOOGLE_WEB_CLIENT_ID !== '' && process.env.EXPO_OS === 'android';
+
+const TOKEN = 'session_token';
+
+class ApiError extends Error {
+  constructor(readonly status: number) {
+    super(`Server answered ${status}`);
+  }
+}
+
+async function call<T>(path: string, init: { method?: string; token?: string; body?: unknown } = {}): Promise<T> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30_000);
+  try {
+    const response = await fetch(API_URL + path, {
+      method: init.method ?? 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(init.token && { Authorization: `Bearer ${init.token}` }),
+      },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new ApiError(response.status);
+    return (response.status === 204 ? null : await response.json()) as T;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+const sender =
+  (token: string): Send =>
+  (request) =>
+    call<SyncResponse>('/sync', { token, body: request });
+
+/** What went wrong signing in, in a few words. */
+export function signInError(error: unknown): string {
+  const offline = error instanceof TypeError || (error instanceof Error && error.name === 'AbortError');
+  return offline ? 'No internet connection' : 'Couldn’t sign in. Try again.';
+}
+
+/** A Google sign-in the server has accepted, waiting on what to keep. */
+export type PendingSignIn = SignInResponse & { local: DataSummary };
+
+/** Which data stays when both this phone and the account have some. */
+export type Keep = 'phone' | 'account' | 'both';
+
+/** When only one side has data there's nothing to choose. */
+export function needsChoice(pending: PendingSignIn): boolean {
+  return hasData(pending.local) && hasData(pending.data);
+}
+
+/** Shows Google's account sheet, then signs in to the server. Null when the person backs out. */
+export async function signInWithGoogle(db: Db): Promise<PendingSignIn | null> {
+  GoogleOneTapSignIn.configure({ webClientId: GOOGLE_WEB_CLIENT_ID });
+  await GoogleOneTapSignIn.checkPlayServices();
+  // An account used here before signs straight in; otherwise every account on the phone is offered.
+  let response = await GoogleOneTapSignIn.signIn();
+  if (isNoSavedCredentialFoundResponse(response)) response = await GoogleOneTapSignIn.createAccount();
+  if (isNoSavedCredentialFoundResponse(response)) response = await GoogleOneTapSignIn.presentExplicitSignIn();
+  if (!isSuccessResponse(response)) return null;
+
+  const result = await call<SignInResponse>('/auth/google', { body: { idToken: response.data.idToken } });
+  return { ...result, local: await localSummary(db) };
+}
+
+/** Finishes a sign-in, keeping what `keep` says, or what's there when only one side has data. */
+export async function finishSignIn(db: Db, pending: PendingSignIn, keep: Keep = 'both'): Promise<void> {
+  const { token, profile } = pending;
+  const choice: Keep = needsChoice(pending) ? keep : hasData(pending.data) ? 'account' : 'both';
+  if (choice === 'account') {
+    const all = await fetchAll(sender(token));
+    await SecureStore.setItemAsync(TOKEN, token);
+    await replaceWithAccount(db, profile, all.rows, all.cursor);
+  } else {
+    if (choice === 'phone') await call('/data', { method: 'DELETE', token });
+    await SecureStore.setItemAsync(TOKEN, token);
+    await startAccount(db, profile, { sendAll: true });
+  }
+  requestSync(db);
+}
+
+/** Lets go of a sign-in that wasn't finished. */
+export function abandonSignIn(pending: PendingSignIn): void {
+  call('/auth/sign-out', { token: pending.token }).catch(() => {});
+  forgetGoogle();
+}
+
+/**
+ * Sends what's left, then signs out and clears this phone. Returns the number of changes that
+ * couldn't be sent instead, unless `discard`.
+ */
+export async function signOut(db: Db, { discard = false } = {}): Promise<number> {
+  if ((await countUnsent(db)) > 0) await requestSync(db);
+  const unsent = await countUnsent(db);
+  if (unsent > 0 && !discard) return unsent;
+
+  const token = await SecureStore.getItemAsync(TOKEN);
+  await endAccount(db, { keepData: false });
+  await SecureStore.deleteItemAsync(TOKEN);
+  // Courtesies that needn't hold the phone up: ending the session on the server, and Google's.
+  if (token) call('/auth/sign-out', { token }).catch(() => {});
+  forgetGoogle();
+  return 0;
+}
+
+/** Removes the account and everything the server holds. This phone keeps its data. Throws offline. */
+export async function deleteAccount(db: Db): Promise<void> {
+  const token = await SecureStore.getItemAsync(TOKEN);
+  const account = await getAccount(db);
+  if (token) await call('/account', { method: 'DELETE', token });
+  await endAccount(db, { keepData: true });
+  await SecureStore.deleteItemAsync(TOKEN);
+  forgetGoogle(account?.email);
+}
+
+/**
+ * Clears Google's own sign-in, and with `revoke`, removes the app from that Google account. Native
+ * calls that can wait on the system, so nothing waits on them.
+ */
+function forgetGoogle(revoke?: string) {
+  (revoke ? GoogleOneTapSignIn.revokeAccess(revoke) : Promise.resolve())
+    .catch(() => {})
+    .finally(() => GoogleOneTapSignIn.signOut().catch(() => {}));
+}
+
+// One sync at a time. Asking while one runs runs another straight after, for what changed meanwhile.
+let running: Promise<void> | null = null;
+let again = false;
+let state = { syncing: false, failed: false };
+const listeners = new Set<() => void>();
+
+function setState(next: typeof state) {
+  state = next;
+  listeners.forEach((listener) => listener());
+}
+
+/** Syncs now. Resolves when done, failed or not: a failure is retried on the next request. */
+export function requestSync(db: Db): Promise<void> {
+  if (running) {
+    again = true;
+    return running;
+  }
+  running = (async () => {
+    setState({ ...state, syncing: true });
+    let ok = true;
+    do {
+      again = false;
+      ok = await syncOnce(db);
+    } while (ok && (again || (await countUnsent(db)) > 0));
+    setState({ syncing: false, failed: !ok });
+  })().finally(() => {
+    running = null;
+  });
+  return running;
+}
+
+async function syncOnce(db: Db): Promise<boolean> {
+  const token = await SecureStore.getItemAsync(TOKEN);
+  const account = await getAccount(db);
+  if (!account) return true;
+  // Restored from a backup, which carries the database but not the secure store: signed out, data kept.
+  if (!token) {
+    await endAccount(db, { keepData: true });
+    return true;
+  }
+  try {
+    await sync(db, sender(token));
+    return true;
+  } catch (error) {
+    // The account was deleted from another phone: this one keeps what it has.
+    if (error instanceof ApiError && error.status === 401) {
+      await endAccount(db, { keepData: true });
+      await SecureStore.deleteItemAsync(TOKEN);
+      return true;
+    }
+    return false;
+  }
+}
+
+/** Whether a sync is running, and whether the last one failed. */
+export function useSyncState() {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => state,
+  );
+}

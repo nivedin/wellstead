@@ -10,6 +10,7 @@ import Animated, {
   withSequence,
   withSpring,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
@@ -38,8 +39,19 @@ function ridge(progress: number) {
 const grab = () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 const land = () => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 
-/** Roll the ring along the ridges until it closes. `width` is the whole track. */
-export function SlideToStart({ width, onStart }: { width: number; onStart: () => void }) {
+/**
+ * Roll the ring along the ridges until it closes. `width` is the whole track. `progress` follows the
+ * thumb from 0 to 1, for things that close with it.
+ */
+export function SlideToStart({
+  width,
+  onStart,
+  progress,
+}: {
+  width: number;
+  onStart: () => void;
+  progress?: SharedValue<number>;
+}) {
   const c = useColors();
   const travel = width - THUMB - PAD * 2;
   const x = useSharedValue(0);
@@ -104,7 +116,11 @@ export function SlideToStart({ width, onStart }: { width: number; onStart: () =>
     },
   });
 
-  const ringEnd = useDerivedValue(() => OPEN + (1 - OPEN) * Math.min(x.get() / travel, 1));
+  const ringEnd = useDerivedValue(() => {
+    const along = Math.min(x.get() / travel, 1);
+    progress?.set(along);
+    return OPEN + (1 - OPEN) * along;
+  });
   const thumbStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: x.get() }, { scale: scale.get() }],
   }));

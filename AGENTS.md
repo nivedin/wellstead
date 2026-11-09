@@ -22,6 +22,7 @@ npx expo-doctor             # diagnose dependency and config issues
 npx expo install --fix      # fix incompatible package versions
 npm test                    # data-layer tests (real SQL on node:sqlite)
 cd watch && ./gradlew testDebugUnitTest assembleRelease  # the watch app's tests and APK
+cd server && npm run typecheck   # the sync server; npm run dev serves it locally
 ```
 
 Run tests, lint and typecheck before declaring any task done.
@@ -31,7 +32,8 @@ Run tests, lint and typecheck before declaring any task done.
 - Product and scope: `SPEC.md`.
 - `src/db/` is the whole data layer: plain SQL over `expo-sqlite`, one file per area (`workouts`, `templates`, `exercises`, `settings`). Every function takes the database as its first argument, so tests run it against an in-memory `node:sqlite` database (`test-db.ts`).
 - Schema changes go in a new entry in `src/db/migrations.ts`; never edit a shipped migration.
-- Rows are soft-deleted (`deleted_at`) and keyed by UUID for future sync. Weights are stored in kg.
+- Rows are soft-deleted (`deleted_at`) and keyed by UUID, and every write sets `updated_at`: sync keeps the newer row. Weights are stored in kg.
+- `server/` is the Cloudflare Worker that signs in with Google and syncs, a separate npm package. `src/lib/sync-protocol.ts` defines what it and the phone exchange, and `src/db/sync.ts` is the phone's side. A new table that should sync needs `recordChanges` in its migration and an entry in `syncedTables`.
 - Screens read with `useQuery` (`src/db/use-query.ts`), which re-runs on any database change. There is no other state store.
 - `watch/` is the Wear OS app, a separate Gradle project in Kotlin, signed with `android/app/debug.keystore` so it can reach the phone. `src/lib/watch-sync.ts` defines what the two exchange, and `watch/.../Model.kt` must match it. Debug builds add `FakePhone`, which stands in for the phone on an emulator.
 - Colors come from `useColors()` in `src/constants/theme.ts`. One accent at a time: the user picks it in Settings from `src/constants/accents.ts`, and burgundy is the default. Never hard-code an accent colour.

@@ -102,6 +102,7 @@ CREATE TABLE setting (
 /**
  * Library exercises added since it first shipped, for databases made before them. One already there
  * by that name, as an import may have made, keeps its place; one the user deleted stays deleted.
+ * They're dated 0, as every phone's copy is the same: an edit on any phone is newer when they sync.
  */
 export async function addLibraryExercises(db: Db): Promise<void> {
   const names = new Set(
@@ -109,7 +110,6 @@ export async function addLibraryExercises(db: Db): Promise<void> {
       nameKey(e.name),
     ),
   );
-  const now = Date.now();
   for (const e of exerciseLibrary) {
     if (names.has(nameKey(e.name))) continue;
     await db.runAsync(
@@ -120,9 +120,25 @@ export async function addLibraryExercises(db: Db): Promise<void> {
       e.kind,
       e.equipment,
       e.muscle,
-      now,
-      now,
+      0,
+      0,
     );
+  }
+}
+
+/**
+ * Records each insert and update of `table` in sync_change, while an account is signed in, for the
+ * next sync to send. A table added later calls this in its own migration to sync.
+ */
+async function recordChanges(db: Db, table: string, key = 'id', when = 'TRUE'): Promise<void> {
+  for (const event of ['INSERT', 'UPDATE']) {
+    await db.execAsync(`
+      CREATE TRIGGER ${table}_${event.toLowerCase()}_sync AFTER ${event} ON ${table}
+      WHEN EXISTS (SELECT 1 FROM account) AND ${when}
+      BEGIN
+        INSERT INTO sync_change (tbl, row_id) VALUES ('${table}', NEW.${key});
+      END;
+    `);
   }
 }
 
@@ -188,6 +204,48 @@ const migrations: ((db: Db) => Promise<void>)[] = [
     `);
   },
   addLibraryExercises,
+  // Sign-in and sync: the account on this phone, and the changes it hasn't sent yet.
+  async (db) => {
+    await db.execAsync(`
+      CREATE TABLE account (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        email TEXT NOT NULL,
+        name TEXT NOT NULL,
+        photo TEXT,
+        cursor INTEGER NOT NULL DEFAULT 0,
+        synced_at INTEGER
+      );
+      CREATE TABLE sync_change (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        tbl TEXT NOT NULL,
+        row_id TEXT NOT NULL
+      );
+    `);
+    // Untouched library exercises are the same on every phone; dated 0, an edit anywhere beats them.
+    await db.runAsync('UPDATE exercise SET created_at = 0, updated_at = 0 WHERE is_custom = 0 AND updated_at = created_at');
+    for (const table of [
+      'exercise',
+      'template_folder',
+      'template',
+      'template_exercise',
+      'template_set',
+      'workout',
+      'workout_exercise',
+      'workout_set',
+      'water',
+      'body_weight',
+      'schedule',
+    ]) {
+      await recordChanges(db, table);
+    }
+    // Whether this phone finished onboarding or reads steps is its own business.
+    await recordChanges(
+      db,
+      'setting',
+      'key',
+      "NEW.key NOT IN ('onboarded', 'health_connected', 'background_steps_asked')",
+    );
+  },
 ];
 
 export async function migrate(db: Db): Promise<void> {

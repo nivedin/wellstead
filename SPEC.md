@@ -32,7 +32,7 @@ This document specifies **1a**, then **phase 2** and **1b** (below).
 
 - Expo (latest SDK), Expo Router, TypeScript
 - Development builds, not Expo Go (1b needs native modules)
-- `expo-sqlite` with plain SQL and versioned migrations (`PRAGMA user_version`). Same dialect as Cloudflare D1, which keeps 1b sync simple.
+- `expo-sqlite` with plain SQL and versioned migrations (`PRAGMA user_version`). The server in `server/` is SQLite too, on Cloudflare.
 - Nothing extra for state management: SQLite holds all state, including the workout in progress, so a killed app resumes exactly where it was.
 - `react-native-reanimated`, `react-native-gesture-handler`, `@shopify/flash-list`
 - `expo-symbols` (SF Symbols) on iOS, Material Symbols on Android
@@ -355,9 +355,13 @@ On Android, rest shows as a silent notification counting down, on the lock scree
 
 ### Onboarding
 
-Shown once, before anything else, and to existing users too; their data stays as it was. Five steps on one screen (`src/app/onboarding.tsx`): Welcome, Name, Weight, Daily Goals and Color. Art sits on the accent's gradient above a curved panel, with the step, the title, an arrow and step ticks. Every step can be passed untouched: a blank name stays blank, and untouched weight wheels log nothing. Back goes to the previous step.
+Shown once, before anything else, and to existing users too; their data stays as it was. Five steps on one screen (`src/app/onboarding.tsx`): Welcome, Name, Weight, Goals and Color. The accent's gradient fills the top, with Back, a bar per step and the app's mark: its ring and dumbbell, drawn in on first show (`src/components/brand-mark.tsx`). A curved panel below holds the title, the step's controls and a full-width Continue. As the steps change the gradient grows and shrinks to fit, and the mark glides with it.
 
-It's a one-way door: `onboarded` in `setting` guards the routes with `Stack.Protected`, so once it's set the screen is gone and back can't reach it. The name shows in Today's greeting and as the Profile title, and can be changed in Settings. The illustrations are transparent images in `assets/images/onboarding`, in a neutral palette that sits on any accent. The two with people have a flat bottom edge that hides behind the curved panel. The last step ends in Slide to start: the app's ring rolls along a ridged track and closes, with a haptic at each ridge, firmer toward the end, and a success haptic when it lands. Screen readers get it as a Start button.
+The mark fills with your answers: the dumbbell on Welcome and Color, your initial as you type your name, your weight as the wheels turn, and on Goals the sets per muscle each week that the Training Goal sets (12, 8 or 6). Welcome names what the app tracks: Workouts, Water and Steps. Weight has kg and lb side by side, Goals the three Training Goals side by side with the Water and Step Goal rows below, and Color the accents, which repaint the whole screen as you pick. While the keyboard is up the gradient shrinks above it, the mark smaller if it must, so your initial stays in sight. Every step can be passed untouched: a blank name stays blank, and untouched weight wheels log nothing. Back goes to the previous step.
+
+Welcome also has **Continue with Google**, under Continue. An account with data brings it all back: the big ring closes while it comes down, then Today. A new account fills in the name from Google and carries on at Name.
+
+It's a one-way door: `onboarded` in `setting` guards the routes with `Stack.Protected`, so once it's set the screen is gone and back can't reach it. The name shows in Today's greeting and as the Profile title, and can be changed in Settings. The last step ends in Slide to start: the app's ring rolls along a ridged track and closes, with a haptic at each ridge, firmer toward the end, and a success haptic when it lands. The big ring above closes with it and the gradient brightens. Screen readers get it as a Start button.
 
 ### Profile
 
@@ -383,16 +387,33 @@ Turning it off sets `health_connected` to false and the app stops reading steps,
 
 ### Body weight
 
-One weight a day; logging again that day replaces it. Stored in kg, shown in the app's unit. Entries stay on the device.
+One weight a day; logging again that day replaces it. Stored in kg, shown in the app's unit.
 
 - **Today card:** Latest and 30 Days (the change since the closest weight at least 30 days before the latest, or the oldest there is). It opens the Body Weight page. Until the first weight, the card holds **Log Weight**.
 - **Body Weight page:** the latest weight and its 30-day change, **Log Weight**, then **Last 90 Days**: a line scaled to the range and each day's weight, swiped away to delete.
 - **Log Weight:** a sheet with wheels like the iOS Timer's, one for the whole number and one for the tenth, starting from the last weight (70 kg or 154.3 lb before the first). Each step ticks. The wheels cover 20 to 300 kg, or 44 to 660 lb.
 
+### Sign-in and backup
+
+Optional: the app does everything without an account, and offline. Signing in with Google backs everything up and keeps every phone signed in to the account in step, with nothing to press. Android only for now; iOS needs the Apple Developer Program and an iOS client.
+
+- **Where:** Continue with Google on Welcome (see Onboarding) and at the top of Settings. Signed in, that group shows the Google name, email and photo, **Sync** (Synced just now, Syncing…, Offline · 2 changes waiting) and **Sign Out**. **Delete Account** sits alone at the bottom of Settings.
+- **First sign-in with data on both sides:** a sheet asks which to keep: Both, This Phone or Your Account, each with what it holds ("12 workouts, 3 templates"). Replacing either side asks once more. With data on one side only there's no question: it goes to the other.
+- **Sign Out** sends what's waiting first, then clears the phone back to Welcome; signing in again brings it all back. If changes couldn't be sent, it says how many and asks before losing them.
+- **Delete Account** removes the account and everything on the server, and Google's grant. The phone keeps its data, signed out. Other phones on the account find themselves signed out the next time they sync, and keep theirs.
+- **When it syncs:** on opening the app, two seconds after a change, when the connection returns, 15 seconds after a failure, and every minute while open. Offline, changes wait in `sync_change` and nothing else changes.
+
+How it works:
+
+- **Server** (`server/`): one Cloudflare Worker. A D1 database holds only accounts and sessions. Each account's rows live in its own SQLite Durable Object (`UserData`), so there's no single database to outgrow. Sign-in sends Google's ID token; the Worker checks it against Google's keys and the Web client ID, then hands back its own session token, kept in the phone's secure store. Only the token's hash is stored.
+- **Protocol** (`src/lib/sync-protocol.ts`): the phone sends rows it changed and its cursor; the server keeps the newer of each row by `updated_at`, and answers with rows other phones wrote since the cursor. Rows are stored whole as JSON, so a new table or column syncs without a server change. 500 rows up and 1000 down per request, repeated until both sides agree.
+- **Phone** (`src/db/sync.ts`): triggers on every synced table record inserts and updates in `sync_change` while an account is signed in. Rows pulled in don't count as changes. A table added later needs its own triggers, from `recordChanges` in a migration. `onboarded`, `health_connected` and `background_steps_asked` belong to the phone and don't sync. Untouched library exercises are dated 0, the same on every phone, so an edit anywhere is newer.
+
 ## Development
 
-- **iOS:** Xcode Simulator on the Mac. Running on a device, TestFlight, Sign in with Apple and the App Store all need the Apple Developer Program ($99/yr). It isn't needed for 1a; it is needed before 1b's sign-in and any iOS release.
+- **iOS:** Xcode Simulator on the Mac. Running on a device, TestFlight, Sign in with Apple and the App Store all need the Apple Developer Program ($99/yr). It isn't needed for 1a; it is needed before sign-in on iOS and any iOS release.
 - **Android:** development build installed on the physical phone over USB (`npx expo run:android`, needs Android Studio).
+- **Server:** `cd server && npm run dev` runs it locally with its own D1 and Durable Objects; `npm run deploy` applies D1 migrations and deploys. `API_URL` and `GOOGLE_WEB_CLIENT_ID` in `src/lib/account.ts`, and `GOOGLE_CLIENT_ID` in `server/wrangler.jsonc`, connect the two; sign-in stays hidden until they're set.
 
 ## Not in 1a
 

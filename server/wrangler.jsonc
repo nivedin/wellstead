@@ -1,0 +1,24 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "dailygoals-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-09",
+  "observability": { "enabled": true },
+  // Accounts and sessions only; each user's data lives in their own UserData object.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dailygoals-accounts",
+      "database_id": "da67105a-b017-481a-8577-84a4424cef29"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "USER_DATA", "class_name": "UserData" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["UserData"] }],
+  "vars": {
+    // The Web client from Google Cloud Console; Google's ID tokens name it as their audience.
+    "GOOGLE_CLIENT_ID": "639667856054-uh6qr8f8ofmsgspnu1104mk5lt01ml7k.apps.googleusercontent.com",
+    "GOOGLE_JWKS_URL": "https://www.googleapis.com/oauth2/v3/certs"
+  }
+}

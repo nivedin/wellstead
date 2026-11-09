@@ -8,6 +8,7 @@ import { useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import { AccountSync } from '@/components/account-sync';
 import { RestEnd } from '@/components/rest-bar';
 import { WatchSync } from '@/components/watch-sync';
 import { WidgetSync } from '@/components/widget-sync';
@@ -60,6 +61,7 @@ function Accented() {
       <RootStack onboarded={settings.onboarded} />
       <RestEnd />
       <WidgetSync />
+      <AccountSync />
       {process.env.EXPO_OS === 'android' && <WatchSync />}
     </AccentProvider>
   );

@@ -5,6 +5,7 @@ import * as Sharing from 'expo-sharing';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { AccentPicker } from '@/components/accent-picker';
+import { AccountRows, DeleteAccountRow } from '@/components/account-rows';
 import { Button } from '@/components/button';
 import { FormGroup, FormRow, FormSwitch, FormText } from '@/components/form';
 import { GoalRows } from '@/components/goal-rows';
@@ -56,8 +57,10 @@ export default function SettingsScreen() {
               : undefined,
         }}
       />
+      <AccountRows />
+
       <FormGroup>
-        <FormText label="Name" value={settings.name} onChange={(name) => updateSetting(db, 'name', name)} />
+        <FormText key={settings.name} label="Name" value={settings.name} onChange={(name) => updateSetting(db, 'name', name)} />
       </FormGroup>
 
       <FormGroup>
@@ -130,6 +133,8 @@ export default function SettingsScreen() {
           )}
         </Pressable>
       </FormGroup>
+
+      <DeleteAccountRow />
 
       <Pressable
         accessibilityRole="link"

@@ -1,0 +1,95 @@
+import {
+  PULL_LIMIT,
+  summaryTables,
+  type DataSummary,
+  type SyncRequest,
+  type SyncResponse,
+  type SyncRow,
+} from '../../src/lib/sync-protocol';
+
+type Value = string | number | null;
+
+/** The SQL a user's store runs on: a Durable Object's database, or node:sqlite in tests. */
+export type Sql = {
+  all: <T>(query: string, ...params: Value[]) => T[];
+  run: (query: string, ...params: Value[]) => void;
+};
+
+/**
+ * One user's rows, each kept whole as JSON. `seq` orders every write, so a phone asks only for what
+ * came after the last one it saw; `counter` hands it out and never goes back, even once rows are cleared.
+ */
+export const schema = `
+CREATE TABLE IF NOT EXISTS counter (seq INTEGER NOT NULL);
+INSERT INTO counter (seq) SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM counter);
+CREATE TABLE IF NOT EXISTS row (
+  tbl TEXT NOT NULL,
+  id TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  data TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  PRIMARY KEY (tbl, id)
+);
+CREATE INDEX IF NOT EXISTS row_seq ON row (seq);
+`;
+
+/** Keeps the newer of each row, then returns what the phone hasn't seen. Run it in a transaction. */
+export function sync(sql: Sql, { cursor, changes }: SyncRequest): SyncResponse {
+  let firstWritten = Infinity;
+  for (const row of changes) {
+    // A row that loses to a newer one leaves a gap in seq, which costs nothing.
+    sql.run('UPDATE counter SET seq = seq + 1');
+    const [written] = sql.all<{ seq: number }>(
+      `INSERT INTO row (tbl, id, updated_at, data, seq)
+       VALUES (?, ?, ?, ?, (SELECT seq FROM counter))
+       ON CONFLICT (tbl, id) DO UPDATE SET updated_at = excluded.updated_at, data = excluded.data, seq = excluded.seq
+       WHERE excluded.updated_at > row.updated_at
+       RETURNING seq`,
+      row.tbl,
+      row.id,
+      row.updated_at,
+      JSON.stringify(row.data),
+    );
+    if (written) firstWritten = Math.min(firstWritten, written.seq);
+  }
+
+  // What this phone just wrote comes last, so leaving it out is leaving out the end.
+  const rows = sql.all<{ tbl: string; id: string; updated_at: number; data: string; seq: number }>(
+    'SELECT tbl, id, updated_at, data, seq FROM row WHERE seq > ? AND seq < ? ORDER BY seq LIMIT ?',
+    cursor,
+    Number.isFinite(firstWritten) ? firstWritten : Number.MAX_SAFE_INTEGER,
+    PULL_LIMIT + 1,
+  );
+  const more = rows.length > PULL_LIMIT;
+  const page = rows.slice(0, PULL_LIMIT);
+  const last = more ? page[page.length - 1].seq : latestSeq(sql);
+  return {
+    cursor: Math.max(cursor, last),
+    more,
+    changes: page.map<SyncRow>((r) => ({ tbl: r.tbl, id: r.id, updated_at: r.updated_at, data: JSON.parse(r.data) })),
+  };
+}
+
+function latestSeq(sql: Sql): number {
+  return sql.all<{ seq: number }>('SELECT seq FROM counter')[0].seq;
+}
+
+export function summary(sql: Sql): DataSummary {
+  const count = (tables: readonly string[]) =>
+    sql.all<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM row
+       WHERE tbl IN (${tables.map(() => '?').join(', ')}) AND json_extract(data, '$.deleted_at') IS NULL`,
+      ...tables,
+    )[0].n;
+  return {
+    workouts: count(summaryTables.workouts),
+    templates: count(summaryTables.templates),
+    weigh_ins: count(summaryTables.weigh_ins),
+    drinks: count(summaryTables.drinks),
+  };
+}
+
+/** Removes every row, for a phone whose data replaces the account's. Phones pull from the start again. */
+export function clear(sql: Sql): void {
+  sql.run('DELETE FROM row');
+}

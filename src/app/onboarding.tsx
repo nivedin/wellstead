@@ -1,53 +1,76 @@
 import * as Haptics from 'expo-haptics';
-import { Image } from 'expo-image';
 import { useSQLiteContext } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import {
   BackHandler,
   Keyboard,
-  KeyboardAvoidingView,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
   useWindowDimensions,
   View,
+  type LayoutChangeEvent,
 } from 'react-native';
-import Animated, { Easing, FadeIn, useAnimatedStyle, withTiming } from 'react-native-reanimated';
+import Animated, {
+  Easing,
+  FadeIn,
+  FadeOut,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AccentPicker } from '@/components/accent-picker';
-import { Chip } from '@/components/chip';
+import { BrandMark, Dumbbell } from '@/components/brand-mark';
+import { Button } from '@/components/button';
 import { FormGroup } from '@/components/form';
-import { GoalRows } from '@/components/goal-rows';
+import { GoogleButton } from '@/components/google-button';
+import { DailyGoalRows } from '@/components/goal-rows';
 import { GrainyGradient } from '@/components/grainy-gradient';
-import { Icon } from '@/components/icon';
-import { artFor, OnboardingArt, type ArtScene } from '@/components/onboarding-art';
+import { Icon, type IconName } from '@/components/icon';
+import { Segmented } from '@/components/segmented';
 import { SlideToStart } from '@/components/slide-to-start';
 import { startingKg, WeightWheels } from '@/components/weight-log';
-import { radius, spacing, useColors } from '@/constants/theme';
+import { spacing, useColors } from '@/constants/theme';
 import { listBodyWeight, logBodyWeight } from '@/db/body-weight';
 import { getSettings, updateSetting } from '@/db/settings';
-import type { Unit } from '@/db/types';
+import { trainingGoals, type Unit } from '@/db/types';
 import { useQuery } from '@/db/use-query';
+import { canSignIn, finishSignIn, signInError, signInWithGoogle } from '@/lib/account';
+import { hasData } from '@/lib/sync-protocol';
+import { trainingGoalLabel } from '@/lib/labels';
+import { weeklySets } from '@/lib/recommend';
+import { toDisplayWeight } from '@/lib/units';
 import { scheduleWaterReminders } from '@/lib/water-reminders';
 
-/** `lower` is the room a step needs below the art; the art takes the rest. */
-const steps: { scene: ArtScene; title: string; lower: number }[] = [
-  { scene: 'welcome', title: 'Small goals, every day', lower: 330 },
-  { scene: 'name', title: 'What should we call you?', lower: 400 },
-  { scene: 'weight', title: 'What do you weigh?', lower: 540 },
-  { scene: 'goals', title: 'Your goals', lower: 490 },
-  { scene: 'colour', title: 'Pick your color', lower: 380 },
+type Step = 'welcome' | 'name' | 'weight' | 'goals' | 'colour';
+
+/** `lower` is the room a step needs below the gradient. */
+const steps: { step: Step; title: string; lower: number }[] = [
+  { step: 'welcome', title: 'Small goals, every day', lower: canSignIn ? 400 : 330 },
+  { step: 'name', title: 'What should we call you?', lower: 330 },
+  { step: 'weight', title: 'What do you weigh?', lower: 470 },
+  { step: 'goals', title: 'Your goals', lower: 440 },
+  { step: 'colour', title: 'Pick your color', lower: 330 },
 ];
 
+const features: { title: string; icon: IconName }[] = [
+  { title: 'Workouts', icon: { ios: 'dumbbell.fill', android: 'fitness_center' } },
+  { title: 'Water', icon: { ios: 'drop.fill', android: 'water_drop' } },
+  { title: 'Steps', icon: { ios: 'figure.walk', android: 'directions_walk' } },
+];
+
+/** The room below the gradient while typing: the title, the field and Continue. */
+const TYPING_LOWER = 250;
 /** What the curved edge rises at its middle, for a circle 1.5 screens wide. */
 const ARC = 0.19;
-const BADGE = 76;
-const SMALLEST_PANEL = 190;
-/** How far tucked art runs behind the curve's top. */
-const TUCK = 14;
+/** The bar holding Back and the step bars. */
+const TOP_BAR = 44;
+const WHITE = '#FFFFFF';
+const glide = { duration: 320, easing: Easing.bezier(0.23, 1, 0.32, 1) };
 
 export default function OnboardingScreen() {
   const db = useSQLiteContext();
@@ -56,33 +79,41 @@ export default function OnboardingScreen() {
   const insets = useSafeAreaInsets();
   const settings = useQuery(getSettings, []);
   const weights = useQuery(listBodyWeight, []);
-  const [step, setStep] = useState(0);
+  const [index, setIndex] = useState(0);
   const [name, setName] = useState<string>();
   // Set once the wheels move, so an untouched step logs nothing.
   const [kg, setKg] = useState<number | null>(null);
+  const slid = useSharedValue(0);
+  const keyboard = useKeyboardCover();
+  const [signingIn, setSigningIn] = useState(false);
+  const [signInFailed, setSignInFailed] = useState<string>();
 
   useEffect(() => {
-    if (step === 0) return;
+    if (index === 0) return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      setStep(step - 1);
+      setIndex(index - 1);
       return true;
     });
     return () => back.remove();
-  }, [step]);
+  }, [index]);
 
-  const panel = Math.max(SMALLEST_PANEL, height - steps[step].lower);
-  const panelStyle = useAnimatedStyle(() => ({
-    height: withTiming(panel, { duration: 280, easing: Easing.bezier(0.23, 1, 0.32, 1) }),
-  }));
+  const page = keyboard.page ?? height;
+  const hero = page - (keyboard.open ? TYPING_LOWER : steps[index].lower) - keyboard.cover;
+  const heroStyle = useAnimatedStyle(() => ({ height: withTiming(hero, glide) }));
+  const arc = width * ARC;
+  // One size for every step, so the mark only glides as the gradient grows and shrinks; it shrinks only
+  // when the keyboard leaves too little room.
+  const shortest = page - Math.max(...steps.map((s) => s.lower)) - insets.top - TOP_BAR - arc;
+  const markSize = Math.round(Math.min(width * 0.42, shortest * 0.78));
+  const fits = Math.min(1, ((hero - insets.top - TOP_BAR - arc) * 0.85) / markSize);
+  const markStyle = useAnimatedStyle(() => ({ transform: [{ scale: withTiming(fits, glide) }] }));
 
   if (!settings || !weights) return null;
 
-  const { scene, title } = steps[step];
-  const last = step === steps.length - 1;
-  const arc = width * ARC;
-  const { tucked, ratio } = artFor(scene);
-  const below = tucked ? arc - TUCK : arc + BADGE / 2;
-  const artRoom = panel - insets.top - below - spacing.lg;
+  const { step, title } = steps[index];
+  const last = index === steps.length - 1;
+  const typed = (name ?? settings.name).trim();
+  const shownKg = kg ?? weights[0]?.kg ?? startingKg;
 
   const save = async () => {
     if (name !== undefined) await updateSetting(db, 'name', name.trim());
@@ -96,7 +127,7 @@ export default function OnboardingScreen() {
     Keyboard.dismiss();
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     await save();
-    setStep(step + 1);
+    setIndex(index + 1);
   };
 
   const start = async () => {
@@ -104,39 +135,127 @@ export default function OnboardingScreen() {
     await updateSetting(db, 'onboarded', true);
   };
 
+  const continueWithGoogle = async () => {
+    setSignInFailed(undefined);
+    setSigningIn(true);
+    try {
+      const pending = await signInWithGoogle(db);
+      if (!pending) return;
+      if (hasData(pending.data)) {
+        // Coming back: the ring closes while their data comes down, then they're home.
+        slid.set(withTiming(1, { duration: 600, easing: Easing.bezier(0.23, 1, 0.32, 1) }));
+        await finishSignIn(db, pending);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        await updateSetting(db, 'onboarded', true);
+        return;
+      }
+      await finishSignIn(db, pending);
+      if (!settings.name) setName(pending.profile.given_name);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      setIndex(1);
+    } catch (error) {
+      slid.set(withTiming(0, glide));
+      setSignInFailed(signInError(error));
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
   const setUnit = async (unit: Unit) => {
     await updateSetting(db, 'unit', unit);
     scheduleWaterReminders(db);
   };
 
+  /** What the mark holds on each step: you, as you answer. */
+  const middle = () => {
+    if (step === 'name' && typed) {
+      return <Text style={[styles.initial, { fontSize: markSize * 0.4 }]}>{typed[0].toUpperCase()}</Text>;
+    }
+    if (step === 'name') return <Icon ios="person.fill" android="person" size={markSize * 0.34} color={WHITE} />;
+    if (step === 'weight') {
+      return (
+        <View style={styles.reading}>
+          <Text style={[styles.number, { fontSize: markSize * 0.22 }]}>
+            {toDisplayWeight(shownKg, settings.unit).toFixed(1)}
+          </Text>
+          <Text style={[styles.unit, { fontSize: markSize * 0.09 }]}>{settings.unit}</Text>
+        </View>
+      );
+    }
+    if (step === 'goals') {
+      return (
+        <View style={styles.reading}>
+          <Text style={[styles.number, { fontSize: markSize * 0.26 }]}>{weeklySets[settings.training_goal]}</Text>
+          <Text style={[styles.unit, styles.centred, { fontSize: markSize * 0.07 }]}>
+            {'sets per muscle\nevery week'}
+          </Text>
+        </View>
+      );
+    }
+    return <Dumbbell size={markSize} color={WHITE} />;
+  };
+  const middleKey = {
+    welcome: 'mark',
+    name: `name:${typed[0]?.toUpperCase() ?? ''}`,
+    weight: 'weight',
+    goals: `goals:${settings.training_goal}`,
+    colour: 'mark',
+  }[step];
+
   return (
-    <KeyboardAvoidingView
-      behavior="position"
-      style={[styles.page, { backgroundColor: c.background }]}
-      contentContainerStyle={styles.page}>
+    <View onLayout={keyboard.onLayout} style={[styles.page, { backgroundColor: c.background }]}>
       <StatusBar style="light" />
-      <Animated.View style={[panelStyle, { paddingTop: insets.top + spacing.sm, paddingBottom: below }]}>
-        <GrainyGradient />
-        <Animated.View
-          key={scene}
-          entering={FadeIn.duration(260)}
-          style={[styles.art, tucked && styles.artTucked]}>
-          <OnboardingArt scene={scene} width={Math.min(width, artRoom * ratio)} />
-        </Animated.View>
-        {step > 0 && (
+      <Animated.View style={heroStyle}>
+        <GrainyGradient pressed={slid} />
+        <View style={[styles.topBar, { marginTop: insets.top }]}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Back"
+            disabled={index === 0}
             hitSlop={12}
-            onPress={() => setStep(step - 1)}
-            style={[styles.back, { top: insets.top + spacing.sm }]}>
-            <Icon ios="chevron.left" android="arrow_back" color="#FFFFFF" />
+            onPress={() => setIndex(index - 1)}
+            style={[styles.back, { opacity: index === 0 ? 0 : 1 }]}>
+            <Icon ios="chevron.left" android="arrow_back" color={WHITE} />
           </Pressable>
-        )}
+          <View
+            style={styles.bars}
+            accessibilityRole="progressbar"
+            accessibilityValue={{ min: 1, max: steps.length, now: index + 1 }}>
+            {steps.map((s, i) => (
+              <View
+                key={s.step}
+                style={[
+                  styles.bar,
+                  { opacity: i <= index ? 1 : 0.28, transitionProperty: 'opacity', transitionDuration: 250 },
+                ]}
+              />
+            ))}
+          </View>
+          <View style={styles.back} />
+        </View>
+        <View style={[styles.stage, { paddingBottom: arc }]}>
+          <Animated.View style={markStyle}>
+            <BrandMark size={markSize} color={WHITE} close={slid} drawIn>
+              <Animated.View
+                key={middleKey}
+                entering={FadeIn.duration(180)}
+                exiting={FadeOut.duration(120)}
+                style={styles.middle}>
+                {middle()}
+              </Animated.View>
+            </BrandMark>
+          </Animated.View>
+        </View>
       </Animated.View>
 
       <View
-        style={[styles.lower, { backgroundColor: c.background, paddingBottom: insets.bottom + spacing.md }]}>
+        style={[
+          styles.lower,
+          {
+            backgroundColor: c.background,
+            paddingBottom: (keyboard.open ? keyboard.cover : insets.bottom) + spacing.md,
+          },
+        ]}>
         <View
           style={[
             styles.curve,
@@ -150,24 +269,32 @@ export default function OnboardingScreen() {
             },
           ]}
         />
-        <View style={[styles.badge, { marginTop: -arc - BADGE / 2, backgroundColor: c.gradient.base }]}>
-          <Image source={require('../../assets/images/splash-icon.png')} style={styles.mark} />
-        </View>
-        <View style={[styles.pill, { backgroundColor: c.accentTint }]}>
-          <Text style={[styles.pillText, { color: c.accent }]}>Step {step + 1}</Text>
-        </View>
         <Animated.Text
           key={title}
           entering={FadeIn.duration(200)}
+          accessibilityRole="header"
           style={[styles.title, { color: c.text }]}
           numberOfLines={2}>
           {title}
         </Animated.Text>
 
-        <Animated.View key={`form${step}`} entering={FadeIn.duration(200)} style={styles.form}>
-          {step === 1 && (
+        <Animated.View key={step} entering={FadeIn.duration(200)} style={styles.form}>
+          {step === 'welcome' && (
+            <View style={styles.features}>
+              {features.map((f) => (
+                <View key={f.title} style={styles.feature}>
+                  <View style={[styles.featureIcon, { backgroundColor: c.accentTint }]}>
+                    <Icon ios={f.icon.ios} android={f.icon.android} size={22} color={c.accent} />
+                  </View>
+                  <Text style={[styles.featureTitle, { color: c.textSecondary }]}>{f.title}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+          {step === 'name' && (
             <TextInput
               accessibilityLabel="Name"
+              autoFocus
               defaultValue={name ?? settings.name}
               onChangeText={setName}
               onSubmitEditing={next}
@@ -180,108 +307,141 @@ export default function OnboardingScreen() {
               maxLength={40}
               returnKeyType="next"
               selectionColor={c.accent}
-              style={[styles.input, { backgroundColor: c.surface, color: c.text }]}
+              style={[styles.input, { color: c.text, borderBottomColor: c.separator }]}
             />
           )}
-          {step === 2 && (
+          {step === 'weight' && (
             <>
-              <View style={styles.units}>
-                {(['kg', 'lb'] as Unit[]).map((unit) => (
-                  <Chip key={unit} title={unit} selected={settings.unit === unit} onPress={() => setUnit(unit)} />
-                ))}
-              </View>
+              <Segmented
+                options={[
+                  { value: 'kg', title: 'kg' },
+                  { value: 'lb', title: 'lb' },
+                ]}
+                value={settings.unit}
+                onChange={setUnit}
+              />
               <WeightWheels
                 key={settings.unit}
                 unit={settings.unit}
-                startKg={kg ?? weights[0]?.kg ?? startingKg}
+                startKg={shownKg}
                 band={c.surface}
                 onChange={setKg}
               />
             </>
           )}
-          {step === 3 && (
-            <FormGroup>
-              <GoalRows settings={settings} />
-            </FormGroup>
-          )}
-          {step === 4 && (
-            <FormGroup>
-              <AccentPicker
-                value={settings.accent}
-                onChange={(accent) => updateSetting(db, 'accent', accent)}
+          {step === 'goals' && (
+            <>
+              <Segmented
+                options={trainingGoals.map((goal) => ({ value: goal, title: trainingGoalLabel[goal] }))}
+                value={settings.training_goal}
+                onChange={(goal) => updateSetting(db, 'training_goal', goal)}
               />
+              <FormGroup>
+                <DailyGoalRows settings={settings} />
+              </FormGroup>
+            </>
+          )}
+          {step === 'colour' && (
+            <FormGroup>
+              <AccentPicker value={settings.accent} onChange={(accent) => updateSetting(db, 'accent', accent)} />
             </FormGroup>
           )}
         </Animated.View>
 
         {last ? (
-          <Animated.View entering={FadeIn.duration(200)}>
-            <SlideToStart width={width - spacing.lg * 2} onStart={start} />
+          <Animated.View key="slide" entering={FadeIn.duration(200)}>
+            <SlideToStart width={width - spacing.lg * 2} onStart={start} progress={slid} />
           </Animated.View>
         ) : (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Next"
-            onPress={next}
-            style={({ pressed }) => [styles.next, { backgroundColor: c.accentFill, opacity: pressed ? 0.8 : 1 }]}>
-            <Icon ios="arrow.right" android="arrow_forward" color={c.onAccent} />
-          </Pressable>
+          <Button title="Continue" onPress={next} disabled={signingIn} style={styles.continue} />
         )}
-        <View style={styles.ticks}>
-          {steps.map((s, i) => (
-            <View
-              key={s.scene}
-              style={[styles.tick, { backgroundColor: i === step ? c.accent : c.separator }]}
-            />
-          ))}
-        </View>
+        {step === 'welcome' && canSignIn && (
+          <View>
+            <GoogleButton onPress={continueWithGoogle} busy={signingIn} style={styles.continue} />
+            {signInFailed && (
+              <Animated.Text
+                entering={FadeIn.duration(150)}
+                accessibilityLiveRegion="polite"
+                style={[styles.failed, { color: c.destructive }]}>
+                {signInFailed}
+              </Animated.Text>
+            )}
+          </View>
+        )}
       </View>
-    </KeyboardAvoidingView>
+    </View>
   );
+}
+
+/**
+ * How much of the page the keyboard covers while it's up, from its top edge: nothing where the
+ * window already shrinks for it, and the navigation bar under it where it doesn't.
+ */
+function useKeyboardCover() {
+  const [top, setTop] = useState<number | null>(null);
+  const [page, setPage] = useState<number>();
+
+  useEffect(() => {
+    const ios = process.env.EXPO_OS === 'ios';
+    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (e) =>
+      setTop(e.endCoordinates.screenY),
+    );
+    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setTop(null));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+
+  return {
+    open: top !== null,
+    cover: top !== null && page ? Math.max(0, page - top) : 0,
+    page,
+    onLayout: (e: LayoutChangeEvent) => setPage(e.nativeEvent.layout.height),
+  };
 }
 
 const styles = StyleSheet.create({
   page: { flex: 1, overflow: 'hidden' },
-  art: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  artTucked: { justifyContent: 'flex-end' },
-  back: { position: 'absolute', left: spacing.md },
-  lower: { flex: 1, paddingHorizontal: spacing.lg, alignItems: 'center', gap: spacing.sm },
+  topBar: { height: TOP_BAR, flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.sm },
+  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  bars: { flex: 1, flexDirection: 'row', gap: 6, paddingHorizontal: spacing.sm },
+  bar: { flex: 1, height: 3, borderRadius: 1.5, backgroundColor: WHITE },
+  stage: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  middle: { alignItems: 'center', justifyContent: 'center' },
+  initial: { color: WHITE, fontWeight: '700' },
+  reading: { alignItems: 'center' },
+  centred: { textAlign: 'center' },
+  number: { color: WHITE, fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: -0.5 },
+  unit: { color: WHITE, fontWeight: '600', opacity: 0.7, marginTop: -2 },
+  lower: { flex: 1, paddingHorizontal: spacing.lg, alignItems: 'stretch', gap: spacing.md },
   curve: { position: 'absolute' },
-  mark: { width: 46, height: 46 },
-  badge: {
-    width: BADGE,
-    height: BADGE,
-    borderRadius: 22,
-    borderCurve: 'continuous',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pill: {
-    paddingHorizontal: spacing.sm + 2,
-    paddingVertical: 3,
-    borderRadius: radius.pill,
+  title: {
+    fontSize: 30,
+    fontWeight: '700',
+    letterSpacing: -0.4,
+    textAlign: 'center',
     marginTop: spacing.xs,
   },
-  pillText: { fontSize: 12, fontWeight: '600' },
-  title: { fontSize: 30, fontWeight: '700', letterSpacing: -0.4, textAlign: 'center' },
-  form: { flex: 1, alignSelf: 'stretch', justifyContent: 'center', gap: spacing.sm },
-  units: { flexDirection: 'row', justifyContent: 'center', gap: spacing.sm },
-  input: {
-    height: 54,
-    borderRadius: radius.input,
-    borderCurve: 'continuous',
-    paddingHorizontal: spacing.md,
-    fontSize: 20,
-    textAlign: 'center',
-  },
-  next: {
-    width: 60,
-    height: 60,
-    borderRadius: 20,
+  form: { flex: 1, justifyContent: 'center', gap: spacing.md },
+  features: { flexDirection: 'row', justifyContent: 'center', gap: spacing.xl },
+  feature: { alignItems: 'center', gap: spacing.sm },
+  featureIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 16,
     borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  ticks: { flexDirection: 'row', gap: 5, paddingTop: spacing.sm, height: 26 },
-  tick: { width: 3, height: 12, borderRadius: 1.5 },
+  featureTitle: { fontSize: 13, fontWeight: '600' },
+  input: {
+    height: 56,
+    borderBottomWidth: StyleSheet.hairlineWidth * 2,
+    fontSize: 26,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  continue: { height: 56 },
+  failed: { position: 'absolute', top: 56 + spacing.xs, alignSelf: 'center', fontSize: 13, fontWeight: '500' },
 });

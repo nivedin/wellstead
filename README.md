@@ -27,16 +27,16 @@ It's built to be obvious on sight: no tooltips, no explanations under every butt
 ## First run
 
 <p align="center">
-  <img src="docs/images/onboarding-welcome.png" width="260" alt="The welcome step: an illustrated lifter above a curved panel">
+  <img src="docs/images/onboarding-welcome.png" width="260" alt="The welcome step: the app's ring and dumbbell on the accent gradient, above a curved panel">
   &nbsp;
-  <img src="docs/images/onboarding-weight.png" width="260" alt="The weight step with wheels for kilograms">
+  <img src="docs/images/onboarding-weight.png" width="260" alt="The weight step: the weight on the wheels shows inside the ring">
   &nbsp;
-  <img src="docs/images/onboarding-slide.png" width="260" alt="The colour step with Slide to start halfway along its track">
+  <img src="docs/images/onboarding-slide.png" width="260" alt="The colour step with Slide to start halfway, the big ring closing with it">
 </p>
 
-Five short steps, shown once: a welcome, your name, your weight, your daily goals and a colour. Every one can be passed untouched.
+Five short steps, shown once: a welcome, your name, your weight, your goals and a colour. Every one can be passed untouched. The app's mark sits on the accent's gradient throughout and fills with your answers: your initial as you type, your weight as the wheels turn, the weekly sets your training goal sets. Picking a colour repaints the whole screen.
 
-The last ends in **Slide to start**. The app's ring rolls along a ridged track with a haptic at each ridge, firmer toward the end, and closes as it lands.
+The last ends in **Slide to start**. The app's ring rolls along a ridged track with a haptic at each ridge, firmer toward the end, and the big ring above closes with it as it lands.
 
 ## Today
 
