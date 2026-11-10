@@ -5,23 +5,28 @@ import { Icon, type IconName } from '@/components/icon';
 import { PressScale } from '@/components/press-scale';
 import { radius, spacing, useColors } from '@/constants/theme';
 
-/** A pill that filters a list. Selected is filled with the accent. `lead` sits before the title, `icon` after it. */
+/**
+ * A pill that filters a list, or is one of a few to pick from. Selected is filled with the accent.
+ * `lead` sits before the title, `icon` after it, and `sheet` is for one on a sheet.
+ */
 export function Chip({
   title,
   selected,
   lead,
   icon,
+  sheet,
   onPress,
 }: {
   title: string;
   selected: boolean;
   lead?: IconName;
   icon?: IconName;
+  sheet?: boolean;
   onPress?: () => void;
 }) {
   const c = useColors();
   const body = (
-    <View style={[styles.chip, { backgroundColor: c.surface }]}>
+    <View style={[styles.chip, { backgroundColor: sheet ? c.sheetGroup : c.surface }]}>
       {selected && (
         <Animated.View
           entering={FadeIn.duration(150)}

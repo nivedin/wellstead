@@ -7,6 +7,7 @@ import { Easing, useDerivedValue, useReducedMotion, useSharedValue, withTiming }
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { Button } from '@/components/button';
+import { Chip } from '@/components/chip';
 import { Sheet } from '@/components/sheet';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { DIAL_STEP, DIAL_TURN, dialAngle, dialDrag, dialSeconds, dialStep } from '@/lib/dial';
@@ -29,6 +30,8 @@ const FULL = 2 * Math.PI;
 const REACH = RING * 0.45;
 /** A touch this near the knob picks it up where it is; one elsewhere on the ring brings it there. */
 const GRAB = 0.3;
+/** The rests most often wanted, a tap away under the dial. */
+const REST_PRESETS = [60, 90, 120, 150, 180];
 
 const ring = Skia.Path.Circle(CENTER, CENTER, RING);
 const ticks = Skia.Path.Circle(CENTER, CENTER, TICKS);
@@ -60,19 +63,22 @@ type Props = {
   onDone: (seconds: number) => void;
   /** The least it can be set to. Zero, shown as Off, unless the time is for starting a timer now. */
   min?: number;
+  /** Times a tap away under the dial. The usual rests, unless what's set here isn't a rest between sets. */
+  presets?: number[];
   /** A second choice under the button, for a rest time that can follow another: "Default (1:30)". */
   other?: { title: string; onPress: () => void };
 };
 
 /**
- * Setting a rest time on a clock face: the knob is dragged round the ring, a tick for each 5
- * seconds, and one turn is 5 minutes.
+ * Setting a rest time, or an interval's work time, on a clock face: the knob is dragged round the
+ * ring, a tick for each 5 seconds, and one turn is 5 minutes. A preset under it turns the knob there.
  */
 export function RestDial({ visible, onClose, title = 'Rest Timer', onDone, other, ...dial }: Props) {
   return (
     <Sheet visible={visible} onClose={onClose} title={title} fixed>
       <Dial
         {...dial}
+        label={title}
         onDone={(seconds) => {
           onClose();
           onDone(seconds);
@@ -117,7 +123,16 @@ export function OwnRestDial({ visible, onClose, own, fallback, onChange }: OwnPr
   );
 }
 
-function Dial({ seconds, action, onDone, min = 0, other }: Omit<Props, 'visible' | 'onClose' | 'title'>) {
+/** `label` names what's being set, for a screen reader. */
+function Dial({
+  label,
+  seconds,
+  action,
+  onDone,
+  min = 0,
+  presets = REST_PRESETS,
+  other,
+}: Omit<Props, 'visible' | 'onClose' | 'title'> & { label: string }) {
   const c = useColors();
   const dark = useColorScheme() === 'dark';
   const still = useReducedMotion();
@@ -191,12 +206,19 @@ function Dial({ seconds, action, onDone, min = 0, other }: Omit<Props, 'visible'
   const knobY = useDerivedValue(() => CENTER - RING * Math.cos(end.get() * FULL));
   const knobRadius = useDerivedValue(() => KNOB + press.get() * 2);
 
-  const nudge = (by: number) => {
-    const next = Math.min(Math.max(shown + by, min), DIAL_TURN);
+  const jump = (next: number, glide: boolean) => {
     raw.set(next);
     set.set(next);
-    value.set(next);
+    value.set(glide ? withTiming(next, { duration: 280, easing: Easing.bezier(0.23, 1, 0.32, 1) }) : next);
     setShown(next);
+  };
+
+  const nudge = (by: number) => jump(Math.min(Math.max(shown + by, min), DIAL_TURN), false);
+
+  const preset = (next: number) => {
+    if (next === shown) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    jump(next, !still);
   };
 
   const faint = dark ? 'rgba(235, 235, 245, 0.28)' : 'rgba(60, 60, 67, 0.28)';
@@ -208,7 +230,7 @@ function Dial({ seconds, action, onDone, min = 0, other }: Omit<Props, 'visible'
         <View
           accessible
           accessibilityRole="adjustable"
-          accessibilityLabel="Rest time"
+          accessibilityLabel={label}
           accessibilityValue={{ text: time }}
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
           onAccessibilityAction={(e) => nudge(e.nativeEvent.actionName === 'increment' ? 15 : -15)}
@@ -253,6 +275,17 @@ function Dial({ seconds, action, onDone, min = 0, other }: Omit<Props, 'visible'
           </View>
         </View>
       </GestureDetector>
+      <View style={styles.presets}>
+        {presets.map((seconds) => (
+          <Chip
+            key={seconds}
+            sheet
+            title={formatDuration(seconds)}
+            selected={seconds === shown}
+            onPress={() => preset(seconds)}
+          />
+        ))}
+      </View>
       <View style={styles.actions}>
         <Button title={action} onPress={() => onDone(shown)} />
         {other && <Button title={other.title} variant="plain" onPress={other.onPress} />}
@@ -284,5 +317,7 @@ const styles = StyleSheet.create({
   },
   middle: { alignItems: 'center', justifyContent: 'center' },
   time: { fontSize: 40, fontWeight: '700', letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
+  // From one edge of the button under them to the other.
+  presets: { flexDirection: 'row', justifyContent: 'space-between' },
   actions: { gap: spacing.xs },
 });

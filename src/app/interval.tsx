@@ -4,29 +4,30 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { router, Stack, usePreventRemove } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
 import { useConfirm } from '@/components/confirm';
 import { FormGroup, FormRow } from '@/components/form';
 import { Menu } from '@/components/menu';
+import { RestDial, restTitle } from '@/components/rest-dial';
 import { Ring } from '@/components/ring';
 import { hex, spacing, useColors } from '@/constants/theme';
 import { updateSetting } from '@/db/settings';
 import { useSettings } from '@/db/use-query';
+import { DIAL_STEP } from '@/lib/dial';
 import { intervalAt, type IntervalPlan } from '@/lib/interval';
 import { cancelIntervalAlerts, scheduleIntervalAlerts } from '@/lib/interval-alerts';
 import { formatDuration } from '@/lib/units';
 import { useNow } from '@/lib/use-now';
 
-const workChoices = [10, 15, 20, 30, 40, 45, 60, 90, 120, 180, 240, 300];
-const restChoices = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180];
 const roundChoices = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30];
+/** Under the dial: an interval's times are shorter than a rest between sets. */
+const workPresets = [20, 30, 40, 45, 60];
+const restPresets = [10, 15, 20, 30, 60];
 
 const beep = createAudioPlayer(require('../../assets/sounds/beep.wav'));
-
-const secondsTitle = (seconds: number) => (seconds === 0 ? 'None' : formatDuration(seconds));
 
 /** Work and rest in rounds, chosen here and then run on one screen. */
 export default function IntervalScreen() {
@@ -35,6 +36,8 @@ export default function IntervalScreen() {
   const insets = useSafeAreaInsets();
   const settings = useSettings();
   const [startedAt, setStartedAt] = useState<number | null>(null);
+  // Work and Rest are set on the same dial, one at a time.
+  const [dial, setDial] = useState<{ part: 'work' | 'rest'; open: boolean }>({ part: 'work', open: false });
 
   if (!settings) return null;
 
@@ -61,26 +64,18 @@ export default function IntervalScreen() {
       />
       <ScrollView contentInsetAdjustmentBehavior="automatic" style={styles.fill}>
         <FormGroup>
-          <Menu
-            fill
-            title="Work"
-            actions={workChoices.map((seconds) => ({
-              title: secondsTitle(seconds),
-              selected: seconds === plan.work,
-              onPress: () => updateSetting(db, 'interval_work', seconds),
-            }))}>
-            <FormRow label="Work" value={secondsTitle(plan.work)} />
-          </Menu>
-          <Menu
-            fill
-            title="Rest"
-            actions={restChoices.map((seconds) => ({
-              title: secondsTitle(seconds),
-              selected: seconds === plan.rest,
-              onPress: () => updateSetting(db, 'interval_rest', seconds),
-            }))}>
-            <FormRow label="Rest" value={secondsTitle(plan.rest)} separator />
-          </Menu>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setDial({ part: 'work', open: true })}
+            style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+            <FormRow label="Work" value={formatDuration(plan.work)} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setDial({ part: 'rest', open: true })}
+            style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+            <FormRow label="Rest" value={restTitle(plan.rest)} separator />
+          </Pressable>
           <Menu
             fill
             title="Rounds"
@@ -93,6 +88,17 @@ export default function IntervalScreen() {
           </Menu>
         </FormGroup>
       </ScrollView>
+      <RestDial
+        visible={dial.open}
+        onClose={() => setDial({ ...dial, open: false })}
+        title={dial.part === 'work' ? 'Work' : 'Rest'}
+        seconds={plan[dial.part]}
+        // A round has to have some work in it; rest can be off.
+        min={dial.part === 'work' ? DIAL_STEP : 0}
+        presets={dial.part === 'work' ? workPresets : restPresets}
+        action="Done"
+        onDone={(seconds) => updateSetting(db, dial.part === 'work' ? 'interval_work' : 'interval_rest', seconds)}
+      />
       <Button
         title="Start"
         onPress={() => {
