@@ -57,9 +57,9 @@ export async function getWatchPlan(
   const templates = await db.getAllAsync<Template>(`SELECT * FROM template WHERE ${live} ORDER BY position`);
   const entries = await db.getAllAsync<
     Pick<TemplateExercise, 'id' | 'template_id' | 'exercise_id' | 'superset_id'> &
-      Pick<Exercise, 'name' | 'kind' | 'equipment'> & { rest_seconds: number }
+      Pick<Exercise, 'name' | 'kind' | 'equipment' | 'unit'> & { rest_seconds: number }
   >(
-    `SELECT te.id, te.template_id, te.exercise_id, te.superset_id, e.name, e.kind, e.equipment,
+    `SELECT te.id, te.template_id, te.exercise_id, te.superset_id, e.name, e.kind, e.equipment, e.unit,
        COALESCE(te.rest_seconds, e.rest_seconds, ?) AS rest_seconds
      FROM template_exercise te
      JOIN exercise e ON e.id = te.exercise_id
@@ -87,7 +87,7 @@ export async function getWatchPlan(
   for (const entry of [...entries, ...exercises, ...fromPlan]) {
     if (targets.has(entry.exercise_id)) continue;
     const sessions = await getExerciseSessions(db, entry.exercise_id, null);
-    targets.set(entry.exercise_id, suggestTarget({ sessions, exercise: entry, goal, unit, now }));
+    targets.set(entry.exercise_id, suggestTarget({ sessions, exercise: entry, goal, unit: entry.unit ?? unit, now }));
     previous.set(entry.exercise_id, await getPreviousSets(db, entry.exercise_id, null));
   }
 
@@ -113,7 +113,8 @@ export async function getWatchPlan(
                 kind: exercise.kind,
                 superset_id: null,
                 rest_seconds: exercise.rest_seconds ?? defaultRest,
-                step: usualJump(exercise.equipment, unit),
+                unit: exercise.unit,
+                step: usualJump(exercise.equipment, exercise.unit ?? unit),
                 target: targets.get(id) ?? null,
                 sets: sets.map(({ tag, weight_kg, reps, seconds }) => ({
                   tag,
@@ -143,7 +144,8 @@ export async function getWatchPlan(
           kind: entry.exercise.kind,
           superset_id: entry.superset_id,
           rest_seconds: entry.rest_seconds ?? entry.exercise.rest_seconds ?? defaultRest,
-          step: usualJump(entry.exercise.equipment, unit),
+          unit: entry.exercise.unit,
+          step: usualJump(entry.exercise.equipment, entry.exercise.unit ?? unit),
           target: targets.get(entry.exercise_id) ?? null,
           sets: entry.sets.map(({ id, tag, weight_kg, reps, seconds }) => ({
             tag,
@@ -172,7 +174,8 @@ export async function getWatchPlan(
             kind: entry.kind,
             superset_id: entry.superset_id,
             rest_seconds: entry.rest_seconds,
-            step: usualJump(entry.equipment, unit),
+            unit: entry.unit,
+            step: usualJump(entry.equipment, entry.unit ?? unit),
             target: targets.get(entry.exercise_id) ?? null,
             sets: starting.map(({ id, tag, weight_kg, reps, seconds }) => ({
               tag,
@@ -210,14 +213,16 @@ export async function getWatchWorkout(db: Db, id: string): Promise<WatchWorkout 
   const targets = new Map<string, Suggestion | null>();
   const previous = new Map<string, SetValues>();
   for (const { exercise_id, exercise, sets } of detail.exercises) {
-    let known = past.exercises.get(exercise_id);
+    // Its target is rounded to its own unit, so a change of that asks again.
+    const own = exercise.unit ?? unit;
+    let known = past.exercises.get(`${exercise_id}|${own}`);
     if (!known) {
       const sessions = await getExerciseSessions(db, exercise_id, id);
       known = {
-        target: suggestTarget({ sessions, exercise, goal, unit, now: detail.started_at }),
+        target: suggestTarget({ sessions, exercise, goal, unit: own, now: detail.started_at }),
         previous: await getPreviousSets(db, exercise_id, id),
       };
-      past.exercises.set(exercise_id, known);
+      past.exercises.set(`${exercise_id}|${own}`, known);
     }
     targets.set(exercise_id, known.target);
     for (const [setId, match] of matchPrevious(sets, known.previous)) previous.set(setId, values(match)!);

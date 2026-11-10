@@ -12,17 +12,20 @@ import {
   getExerciseHistory,
   listExercises,
   listRecentExercises,
+  mergeExercise,
 } from './exercises';
-import { addLibraryExercises, migrate } from './migrations';
+import { addLibraryExercises, migrate, migrations } from './migrations';
 import { getSettings, updateSetting } from './settings';
 import {
   createFolder,
   deleteFolder,
+  duplicateTemplate,
   getTemplateDraft,
   getTemplatePreview,
   lastDoneByTemplate,
   listTemplates,
   newTemplateDraft,
+  reorderTemplates,
   saveTemplate,
   saveWorkoutAsTemplate,
 } from './templates';
@@ -89,6 +92,7 @@ describe('migrations', () => {
       water_goal_ml: 2500,
       step_goal: 10000,
       water_reminders: true,
+      workout_reminder: '',
       interval_work: 40,
       interval_rest: 20,
       interval_rounds: 8,
@@ -96,6 +100,8 @@ describe('migrations', () => {
       training_goal: 'muscle',
       health_connected: true,
       background_steps_asked: false,
+      health_write: false,
+      health_write_since: 0,
       name: '',
       onboarded: false,
     });
@@ -151,9 +157,8 @@ describe('migrations', () => {
         reps,
       );
     }
-    const { user_version } = (await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version'))!;
-    await db.execAsync(`PRAGMA user_version = ${user_version - 1}`);
-    await migrate(db);
+    // The migration that does it, run again over what an older version left.
+    await migrations[7](db);
 
     const after = (await getWorkoutDetail(db, id))!;
     assert.deepEqual(
@@ -206,6 +211,7 @@ describe('settings', () => {
       water_goal_ml: 2500,
       step_goal: 10000,
       water_reminders: false,
+      workout_reminder: '',
       interval_work: 40,
       interval_rest: 20,
       interval_rounds: 8,
@@ -213,6 +219,8 @@ describe('settings', () => {
       training_goal: 'muscle',
       health_connected: true,
       background_steps_asked: false,
+      health_write: false,
+      health_write_since: 0,
       name: '',
       onboarded: false,
     });
@@ -351,6 +359,71 @@ describe('exercises', () => {
     });
     await deleteExercise(db, id);
     assert.equal(await findExerciseByName(db, 'zercher squat'), null);
+  });
+
+  it('merges a custom exercise into another: its workouts and templates follow, and it is deleted', async () => {
+    const db = await openTestDb();
+    const mine = await createExercise(db, {
+      name: 'Bench',
+      kind: 'weight_reps',
+      equipment: 'barbell',
+      muscle: 'chest',
+    });
+    const workoutId = await logWorkout(db, mine, [{ weight: 80, reps: 5 }]);
+    const draft = newTemplateDraft();
+    draft.name = 'Push';
+    draft.exercises = [{ id: 'te', exercise_id: mine, superset_id: null, rest_seconds: null, notes: '', sets: [] }];
+    await saveTemplate(db, draft);
+    // One of each that's deleted, and one that never used it.
+    await deleteWorkout(db, await logWorkout(db, mine, [{ weight: 60, reps: 5 }]));
+    await logWorkout(db, 'squat-barbell', [{ weight: 100, reps: 5 }]);
+    const uses = () =>
+      db.getAllAsync<{ id: string; exercise_id: string; updated_at: number }>(
+        `SELECT id, exercise_id, updated_at FROM workout_exercise
+         UNION ALL SELECT id, exercise_id, updated_at FROM template_exercise ORDER BY id`,
+      );
+    const before = await uses();
+
+    await mergeExercise(db, mine, 'bench-press-barbell');
+
+    assert.deepEqual(
+      (await getExerciseHistory(db, 'bench-press-barbell')).map((s) => s.workout_id),
+      [workoutId],
+    );
+    assert.equal((await getTemplateDraft(db, draft.id))!.exercises[0].exercise_id, 'bench-press-barbell');
+    assert.ok((await getExercise(db, mine))!.deleted_at);
+    assert.equal(
+      (await listExercises(db, { search: 'bench' })).some((e) => e.id === mine),
+      false,
+    );
+    // Every row that moved is newer, for sync to send, and nothing else is.
+    assert.deepEqual((await uses()).map((row, i) => [row.exercise_id, row.updated_at > before[i].updated_at]).sort(), [
+      ['bench-press-barbell', true],
+      ['bench-press-barbell', true],
+      ['bench-press-barbell', true],
+      ['squat-barbell', false],
+    ]);
+  });
+
+  it('merges only a custom exercise, and only into one that is still there', async () => {
+    const db = await openTestDb();
+    const custom = (name: string) =>
+      createExercise(db, { name, kind: 'weight_reps', equipment: 'barbell', muscle: 'chest' });
+    const mine = await custom('Bench');
+    const gone = await custom('Press');
+    await deleteExercise(db, gone);
+    await logWorkout(db, mine, [{ weight: 80, reps: 5 }]);
+    await logWorkout(db, 'squat-barbell', [{ weight: 100, reps: 5 }]);
+
+    await mergeExercise(db, 'squat-barbell', mine);
+    await mergeExercise(db, mine, mine);
+    await mergeExercise(db, mine, gone);
+    await mergeExercise(db, mine, 'no-such-exercise');
+
+    assert.equal((await getExercise(db, 'squat-barbell'))!.deleted_at, null);
+    assert.equal((await getExercise(db, mine))!.deleted_at, null);
+    assert.equal((await getExerciseHistory(db, 'squat-barbell')).length, 1);
+    assert.equal((await getExerciseHistory(db, mine)).length, 1);
   });
 });
 
@@ -944,5 +1017,107 @@ describe('templates', () => {
     const [template] = await listTemplates(db);
     assert.equal(template.name, 'Legs');
     assert.equal(template.folder_id, null);
+  });
+
+  it('duplicates a template under the next free name, right after it, with everything in it', async () => {
+    const db = await openTestDb();
+    const folderId = await createFolder(db, 'PPL');
+    const named = async (name: string, folder: string | null = null) => {
+      const draft = newTemplateDraft(folder);
+      draft.name = name;
+      await saveTemplate(db, draft);
+      return draft.id;
+    };
+    const push = newTemplateDraft(folderId);
+    push.name = 'Push Day';
+    push.notes = 'Slow negatives';
+    push.exercises = [
+      {
+        id: 'te1',
+        exercise_id: 'bench-press-barbell',
+        superset_id: 'ss',
+        rest_seconds: 120,
+        notes: 'Pause',
+        sets: [
+          { id: 's1', tag: 'warmup', weight_kg: 40, reps: 10, seconds: null },
+          { id: 's2', tag: 'normal', weight_kg: 80, reps: 5, seconds: null },
+        ],
+      },
+      { id: 'te2', exercise_id: 'triceps-pushdown-cable', superset_id: 'ss', rest_seconds: null, notes: '', sets: [] },
+      { id: 'te3', exercise_id: 'plank', superset_id: null, rest_seconds: 30, notes: '', sets: [] },
+    ];
+    await saveTemplate(db, push);
+    await named('Pull Day');
+
+    const copyId = (await duplicateTemplate(db, push.id))!;
+    const names = async () => (await listTemplates(db)).map((t) => t.name);
+    assert.deepEqual(await names(), ['Push Day', 'Push Day 2', 'Pull Day']);
+
+    const copy = (await getTemplateDraft(db, copyId))!;
+    assert.equal(copy.folder_id, folderId);
+    assert.equal(copy.notes, 'Slow negatives');
+    // The same contents in rows of its own, the superset under an id of its own.
+    const [a, b, c] = copy.exercises;
+    assert.ok(a.superset_id && a.superset_id !== 'ss');
+    assert.equal(b.superset_id, a.superset_id);
+    assert.equal(c.superset_id, null);
+    const contents = (draft: typeof copy) =>
+      draft.exercises.map(({ exercise_id, rest_seconds, notes, sets }) => ({
+        exercise_id,
+        rest_seconds,
+        notes,
+        sets: sets.map(({ id: _, ...set }) => set),
+      }));
+    assert.deepEqual(contents(copy), contents(push));
+    const ids = (draft: typeof copy) => draft.exercises.flatMap((e) => [e.id, ...e.sets.map((s) => s.id)]);
+    assert.equal(
+      ids(copy).some((id) => ids(push).includes(id)),
+      false,
+    );
+    assert.deepEqual(ids((await getTemplateDraft(db, push.id))!), ids(push));
+
+    // The number counts on from the name's own, past any that's taken, whatever its case.
+    await named('push day 3');
+    await duplicateTemplate(db, copyId);
+    await duplicateTemplate(db, push.id);
+    assert.deepEqual(await names(), ['Push Day', 'Push Day 5', 'Push Day 2', 'Push Day 4', 'Pull Day', 'push day 3']);
+    assert.equal(await duplicateTemplate(db, 'no-such-template'), null);
+  });
+
+  it('reorders the templates of a folder in the places they held, leaving the rest alone', async () => {
+    const db = await openTestDb();
+    const folderId = await createFolder(db, 'PPL');
+    const ids: Record<string, string> = {};
+    for (const [name, folder] of [
+      ['Push', folderId],
+      ['Run', null],
+      ['Pull', folderId],
+      ['Legs', folderId],
+    ] as const) {
+      const draft = newTemplateDraft(folder);
+      draft.name = name;
+      await saveTemplate(db, draft);
+      ids[name] = draft.id;
+    }
+    const before = new Map((await listTemplates(db)).map((t) => [t.id, t.updated_at]));
+
+    await reorderTemplates(db, [ids.Legs, ids.Push, ids.Pull]);
+
+    const templates = await listTemplates(db);
+    assert.deepEqual(
+      templates.map((t) => t.name),
+      ['Legs', 'Run', 'Push', 'Pull'],
+    );
+    // Only those that moved are newer, for sync to send.
+    assert.deepEqual(
+      templates.map((t) => t.updated_at > before.get(t.id)!),
+      [true, false, true, true],
+    );
+
+    await reorderTemplates(db, [ids.Run, ids.Pull, ids.Push, ids.Legs]);
+    assert.deepEqual(
+      (await listTemplates(db)).map((t) => t.name),
+      ['Run', 'Pull', 'Push', 'Legs'],
+    );
   });
 });

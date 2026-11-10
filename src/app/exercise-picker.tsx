@@ -2,12 +2,13 @@ import { FlashList } from '@shopify/flash-list';
 import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
+import { useConfirm } from '@/components/confirm';
 import { headerIcon } from '@/components/tap-target';
 import { Icon, type IconName } from '@/components/icon';
 import { Menu } from '@/components/menu';
@@ -33,11 +34,18 @@ export default function ExercisePicker() {
     single,
     around = '',
     replacing,
+    merging,
+    kind,
   } = useLocalSearchParams<{
     single?: string;
     around?: string;
     replacing?: string;
+    merging?: string;
+    kind?: string;
   }>();
+  // Replacing and merging each take one exercise, at a tap.
+  const one = !!single || !!merging;
+  const [ask, askSheet] = useConfirm();
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
   const [muscle, setMuscle] = useState<Muscle | null>(null);
@@ -50,21 +58,27 @@ export default function ExercisePicker() {
     tables: ['exercise'],
     keep: true,
   });
-  const recent = useQuery(listRecentExercises, []);
+  // A merge is into a name the user has in mind: only the list, without the exercise itself.
+  const recent = useQuery((db) => (merging ? Promise.resolve([]) : listRecentExercises(db)), [merging]);
   const recommended = useQuery(
-    (db) => getRecommendedExercises(db, around ? around.split(',') : [], replacing ?? null, Date.now()),
-    [around, replacing],
+    (db) =>
+      merging
+        ? Promise.resolve([])
+        : getRecommendedExercises(db, around ? around.split(',') : [], replacing ?? null, Date.now()),
+    [around, replacing, merging],
   );
+  // Its sets only read right under an exercise logged the same way.
+  const offered = merging ? exercises?.filter((e) => e.id !== merging && e.kind === kind) : exercises;
 
   // What the workout or template already holds, marked so it isn't added twice by accident.
   const added = new Set(around ? around.split(',') : []);
   const typed = search.trim();
   const filtered = !!typed || !!muscle || !!equipment;
   // The best few that fit the search and filters, above the rest.
-  const matching = new Set(exercises?.map((e) => e.id));
+  const matching = new Set(offered?.map((e) => e.id));
   const suggested = (recommended ?? []).filter((e) => matching.has(e.id)).slice(0, RECOMMENDED);
   const shown = new Set(suggested.map((e) => e.id));
-  const rest = filtered ? (exercises ?? []).filter((e) => !shown.has(e.id)) : (exercises ?? []);
+  const rest = filtered ? (offered ?? []).filter((e) => !shown.has(e.id)) : (offered ?? []);
   const all = rest.map((e): Item => ({ type: 'exercise', exercise: e, key: e.id }));
   const top: Item[] = suggested.length
     ? [
@@ -74,7 +88,7 @@ export default function ExercisePicker() {
     : [];
   // A search with no exercise of exactly that name offers to make one, after the matches.
   const create: Item[] =
-    typed && exercises && !exercises.some((e) => e.name.toLowerCase() === typed.toLowerCase())
+    typed && !merging && exercises && !exercises.some((e) => e.name.toLowerCase() === typed.toLowerCase())
       ? [{ type: 'create', name: typed }]
       : [];
   // Recommended leads; Recent follows only on the unfiltered list.
@@ -94,11 +108,16 @@ export default function ExercisePicker() {
       ? [...top, { type: 'header', title: 'Other Matches' }, ...all, ...create]
       : [...top, ...all, ...create];
 
-  const addBelow = searchOpen && !single && selected.length > 0;
+  const addBelow = searchOpen && !one && selected.length > 0;
 
   const confirm = (ids: string[]) => {
     router.back();
     resolvePick(ids);
+  };
+
+  const mergeInto = async (exercise: Exercise) => {
+    Keyboard.dismiss();
+    if (await ask({ title: `Merge into ${exercise.name}?`, action: 'Merge' })) confirm([exercise.id]);
   };
 
   /** Saving a new exercise finishes the pick with it, leaving New Exercise and the picker together. */
@@ -112,7 +131,7 @@ export default function ExercisePicker() {
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <Stack.Screen
         options={{
-          title: single ? 'Replace Exercise' : 'Add Exercises',
+          title: merging ? 'Merge Into' : single ? 'Replace Exercise' : 'Add Exercises',
           headerSearchBarOptions: {
             placeholder: 'Search',
             hideWhenScrolling: false,
@@ -121,26 +140,28 @@ export default function ExercisePicker() {
             onClose: () => setSearchOpen(false),
           },
           headerLeft: () => <Button title="Cancel" variant="plain" size="small" header onPress={() => router.back()} />,
-          headerRight: () => (
-            <View style={styles.headerRight}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="New Exercise"
-                onPress={() => startNew(typed)}
-                style={single ? headerIcon : styles.plus}>
-                <Icon ios="plus" android="add" color={c.accent} />
-              </Pressable>
-              {!single && (
-                <Button
-                  title={selected.length ? `Add (${selected.length})` : 'Add'}
-                  size="small"
-                  header
-                  disabled={selected.length === 0}
-                  onPress={() => confirm(selected)}
-                />
-              )}
-            </View>
-          ),
+          headerRight: merging
+            ? undefined
+            : () => (
+                <View style={styles.headerRight}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="New Exercise"
+                    onPress={() => startNew(typed)}
+                    style={one ? headerIcon : styles.plus}>
+                    <Icon ios="plus" android="add" color={c.accent} />
+                  </Pressable>
+                  {!one && (
+                    <Button
+                      title={selected.length ? `Add (${selected.length})` : 'Add'}
+                      size="small"
+                      header
+                      disabled={selected.length === 0}
+                      onPress={() => confirm(selected)}
+                    />
+                  )}
+                </View>
+              ),
         }}
       />
       <FlashList
@@ -199,9 +220,10 @@ export default function ExercisePicker() {
           return (
             <Pressable
               accessibilityRole="button"
-              accessibilityState={single ? undefined : { selected: index >= 0 }}
+              accessibilityState={one ? undefined : { selected: index >= 0 }}
               onPress={() => {
                 Haptics.selectionAsync();
+                if (merging) return mergeInto(exercise);
                 if (single) return confirm([exercise.id]);
                 setSelected(index >= 0 ? selected.filter((id) => id !== exercise.id) : [...selected, exercise.id]);
               }}
@@ -237,6 +259,7 @@ export default function ExercisePicker() {
           <Button title={`Add (${selected.length})`} onPress={() => confirm(selected)} />
         </Animated.View>
       )}
+      {askSheet}
     </View>
   );
 }

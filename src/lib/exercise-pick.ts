@@ -1,15 +1,18 @@
 import { router } from 'expo-router';
 
+import type { Exercise } from '@/db/types';
+
 let pending: ((exerciseIds: string[]) => void) | null = null;
 
 /**
  * Opens the exercise picker; `onPick` receives the chosen ids when the user confirms. `around` is
  * what the workout or template already holds and `replacing` the exercise to swap, which shape what
- * it recommends.
+ * it recommends. `merging` is an exercise to fold into another: one choice of its own kind, never
+ * itself, and confirmed in the picker before `onPick` hears of it.
  */
 export function pickExercises(
   onPick: (exerciseIds: string[]) => void,
-  options: { single?: boolean; around?: string[]; replacing?: string } = {},
+  options: { single?: boolean; around?: string[]; replacing?: string; merging?: Pick<Exercise, 'id' | 'kind'> } = {},
 ) {
   pending = onPick;
   router.push({
@@ -18,6 +21,7 @@ export function pickExercises(
       ...(options.single && { single: '1' }),
       ...(options.around?.length && { around: options.around.join(',') }),
       ...(options.replacing && { replacing: options.replacing }),
+      ...(options.merging && { merging: options.merging.id, kind: options.merging.kind }),
     },
   });
 }

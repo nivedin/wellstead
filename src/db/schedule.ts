@@ -13,6 +13,15 @@ export async function getSchedule(db: Db): Promise<Map<number, string>> {
   return new Map(rows.map((r) => [r.weekday, r.template_id]));
 }
 
+/** The planned template's name by weekday (0 is Sunday). A day whose template has been deleted is a rest day. */
+export async function getPlannedNames(db: Db): Promise<Map<number, string>> {
+  const rows = await db.getAllAsync<{ weekday: number; name: string }>(
+    `SELECT s.weekday, t.name FROM schedule s JOIN template t ON t.id = s.template_id
+     WHERE s.deleted_at IS NULL AND t.deleted_at IS NULL ORDER BY s.updated_at`,
+  );
+  return new Map(rows.map((r) => [r.weekday, r.name]));
+}
+
 /** Plans a template for a weekday, replacing what was there; null makes it a rest day. */
 export async function setScheduleDay(db: Db, weekday: number, templateId: string | null): Promise<void> {
   const now = Date.now();

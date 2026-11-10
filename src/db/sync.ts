@@ -29,7 +29,13 @@ const syncedTables = new Map([
 ]);
 
 /** Settings that stay on this phone. Changing these needs a migration that remakes the setting triggers. */
-const localSettings = ['onboarded', 'health_connected', 'background_steps_asked'];
+const localSettings = [
+  'onboarded',
+  'health_connected',
+  'background_steps_asked',
+  'health_write',
+  'health_write_since',
+];
 const notLocal = `key NOT IN (${localSettings.map((k) => `'${k}'`).join(', ')})`;
 
 /** Hands the server a request and resolves with its answer. Throws when it can't be reached. */

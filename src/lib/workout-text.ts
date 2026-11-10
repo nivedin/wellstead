@@ -8,7 +8,7 @@ type Workout = {
   started_at: number;
   ended_at: number | null;
   exercises: {
-    exercise: { name: string; kind: ExerciseKind };
+    exercise: { name: string; kind: ExerciseKind; unit?: Unit | null };
     sets: (Pick<WorkoutSet, 'weight_kg' | 'reps' | 'seconds'> & { tag: SetTag })[];
   }[];
 };
@@ -27,7 +27,7 @@ export function workoutText(workout: Workout, unit: Unit): string {
     lines.push(
       '',
       exercise.name,
-      ...sets.map((set, i) => `${labels[i]}  ${formatSetWithUnit(set, exercise.kind, unit)}`),
+      ...sets.map((set, i) => `${labels[i]}  ${formatSetWithUnit(set, exercise.kind, exercise.unit ?? unit)}`),
     );
   }
   return lines.join('\n');

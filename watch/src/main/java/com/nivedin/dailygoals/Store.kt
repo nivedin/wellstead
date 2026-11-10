@@ -38,6 +38,7 @@ enum class SyncState { IDLE, SYNCING, SYNCED, NO_PHONE, APP_CLOSED }
 /**
  * The running workout and what can be started. The workout is kept in a file, so it survives the
  * app being closed, and published whole; see `src/lib/watch-sync.ts` for how the two sides settle.
+ * A stopwatch running on one of its sets is part of it, and is kept the same way.
  * One that ends stays in a file of its own until the Data Layer has it.
  */
 object Store {
@@ -66,6 +67,7 @@ object Store {
   private val _sync = MutableStateFlow(SyncState.IDLE)
   private var planDigest: String? = null
   private var followed: Pair<String?, Long?>? = null
+  private var timedUntil: Long? = null
   private var syncAnswer: CompletableDeferred<Unit>? = null
 
   val plan: StateFlow<Plan?> = _plan
@@ -215,7 +217,7 @@ object Store {
   fun discard() = end { it.copy(discarded = true) }
 
   private fun end(change: (Workout) -> Workout) {
-    val last = change(_workout.value ?: return).copy(updatedAt = System.currentTimeMillis())
+    val last = change(_workout.value ?: return).copy(updatedAt = System.currentTimeMillis(), stopwatch = null)
     publishing?.cancel()
     waiting += last
     val text = last.toJson()
@@ -259,6 +261,11 @@ object Store {
   }
 
   private fun following(workout: Workout?) {
+    val reaches = workout?.stopwatchReachesAt()
+    if (reaches != timedUntil) {
+      timedUntil = reaches
+      StopwatchAlarm.set(context, reaches)
+    }
     val next = workout?.name to workout?.restEndsAt
     if (next == followed) return
     followed = next

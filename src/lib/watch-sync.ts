@@ -35,7 +35,9 @@ export type WatchExercise = {
   kind: ExerciseKind;
   superset_id: string | null;
   rest_seconds: number;
-  /** One press of the bezel, in the display unit. */
+  /** The unit this exercise is shown in, when it isn't the workout's or the plan's. */
+  unit?: Unit | null;
+  /** One press of the bezel, in the unit it's shown in. */
   step: number;
   target: Suggestion | null;
   sets: WatchSet[];
@@ -126,7 +128,8 @@ export function watchWorkout(
       kind: entry.exercise.kind,
       superset_id: entry.superset_id,
       rest_seconds: entry.rest_seconds ?? entry.exercise.rest_seconds ?? defaultRest,
-      step: usualJump(entry.exercise.equipment, unit),
+      unit: entry.exercise.unit,
+      step: usualJump(entry.exercise.equipment, entry.exercise.unit ?? unit),
       target: targets.get(entry.exercise_id) ?? null,
       sets: entry.sets.map((s) => ({
         id: s.id,

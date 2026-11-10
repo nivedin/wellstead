@@ -16,13 +16,26 @@ type Props = {
   unit: Unit;
   /** Bodyweight's added weight, which goes negative for assisted sets. */
   signed?: boolean;
+  /** A line the keypad shows about what's typed. */
+  note?: (text: string) => string | null;
   onChange: (text: string) => void;
   done?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
 /** A weight, reps or time field, typed into with the keypad. */
-export function SetInput({ id, kind, value, placeholder = '', unit, signed = false, onChange, done, style }: Props) {
+export function SetInput({
+  id,
+  kind,
+  value,
+  placeholder = '',
+  unit,
+  signed = false,
+  note,
+  onChange,
+  done,
+  style,
+}: Props) {
   const c = useColors();
   const keypad = useKeypad();
   const view = useRef<ComponentRef<typeof View>>(null);
@@ -31,7 +44,7 @@ export function SetInput({ id, kind, value, placeholder = '', unit, signed = fal
 
   // The keypad reads the field's latest value and handler each time it's used.
   useEffect(() => {
-    register(id, { kind, value, placeholder, unit, signed, onChange, view });
+    register(id, { kind, value, placeholder, unit, signed, note, onChange, view });
   });
   useEffect(() => () => unregister(id), [id, unregister]);
 

@@ -64,6 +64,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -88,6 +89,7 @@ import androidx.wear.compose.material3.ColorScheme
 import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ListHeader
+import androidx.wear.compose.material3.LocalTextStyle
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
@@ -254,7 +256,7 @@ private fun HistoryDetail(entry: HistoryEntry, unit: String, accent: Color) {
               "drop" -> "D  "
               "failure" -> "F  "
               else -> ""
-            } + formatValues(set.weightKg, set.reps, set.seconds, unit),
+            } + formatValues(set.weightKg, set.reps, set.seconds, exercise.unitIn(unit)),
             fontSize = 14.sp,
             color = Muted,
             textAlign = TextAlign.Center,
@@ -369,7 +371,10 @@ private fun WorkoutScreen(workout: Workout, unit: String, accent: Color, fill: C
   val last = order.lastIndex.coerceAtLeast(0)
   val pager = rememberPagerState { 2 }
   val list = rememberScalingLazyListState()
-  var page by remember(workout.id) { mutableIntStateOf(workout.nextPage().coerceAtMost(last)) }
+  // A stopwatch left running is what to come back to, as after the app was closed.
+  var page by remember(workout.id) {
+    mutableIntStateOf((workout.stopwatchAt()?.let(order::indexOf) ?: workout.nextPage()).coerceAtMost(last))
+  }
   val heartRate = rememberHeartRate()
   // Rest covers the set until it's asked for, and the next rest covers it again.
   var editing by remember(workout.id) { mutableStateOf(false) }
@@ -389,6 +394,8 @@ private fun WorkoutScreen(workout: Workout, unit: String, accent: Color, fill: C
     }
     done = workout.doneCount
   }
+
+  StopwatchSignal(workout)
 
   HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { index ->
     if (index == SET_PAGE) {
@@ -425,6 +432,21 @@ private fun WorkoutScreen(workout: Workout, unit: String, accent: Color, fill: C
         scope.launch { pager.animateScrollToPage(SET_PAGE) }
       }
     }
+  }
+}
+
+/** Says when the stopwatch reaches its set's time, on whichever page of the workout is showing. */
+@Composable
+private fun StopwatchSignal(workout: Workout) {
+  val stopwatch = workout.stopwatch ?: return
+  val target = workout.stopwatchTarget() ?: return
+  val context = LocalContext.current
+  val now by rememberTime(from = stopwatch.startedAt)
+  var seen by remember(stopwatch) { mutableIntStateOf(stopwatch.elapsed(now)) }
+  LaunchedEffect(now) {
+    val elapsed = stopwatch.elapsed(now)
+    if (justReached(target, seen, elapsed)) StopwatchAlarm.reached(context, stopwatch)
+    seen = elapsed
   }
 }
 
@@ -537,19 +559,25 @@ private fun SetPage(
   val at = order[index]
   val exercise = workout.exercises[at.exercise]
   val set = workout.setAt(at)
+  val shownIn = exercise.unitIn(unit)
   val fields = fieldsOf(exercise)
+  val timed = exercise.kind == "duration" && !set.done
+  val stopwatch = workout.stopwatch?.takeIf { timed && it.setId == set.id }
   var field by remember(set.id) { mutableStateOf(fields.first()) }
   var turned by remember { mutableFloatStateOf(0f) }
   val focus = remember { FocusRequester() }
   val compact = LocalConfiguration.current.screenHeightDp < COMPACT_HEIGHT_DP
   val roundSize = if (compact) 32.dp else 36.dp
+  val wheelHeight = if (compact) 54.dp else 62.dp
 
   fun adjust(which: Field, up: Boolean) {
+    // The count is in the time's place, so the bezel has nothing to turn.
+    if (stopwatch != null) return
     val now = System.currentTimeMillis()
     Store.edit(atOnce = false) { current ->
       current?.withSet(at, now) {
         when (which) {
-          Field.Weight -> it.copy(weightKg = stepWeight(it.weightKg, exercise.step, up, unit))
+          Field.Weight -> it.copy(weightKg = stepWeight(it.weightKg, exercise.step, up, shownIn))
           Field.Reps -> it.copy(reps = ((it.reps ?: 0) + if (up) 1 else -1).coerceAtLeast(0))
           Field.Seconds -> it.copy(
             seconds = ((it.seconds ?: 0) + if (up) SECONDS_STEP else -SECONDS_STEP).coerceAtLeast(0),
@@ -611,21 +639,31 @@ private fun SetPage(
       }
     }
     Spacer(Modifier.height(2.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      fields.forEach { each ->
-        Wheel(
-          label = if (each == Field.Weight) unit.replaceFirstChar(Char::uppercase) else each.label,
-          dial = dialOf(each, set, exercise, unit),
-          selected = each == field,
-          accent = accent,
-          width = if (fields.size == 1) 96.dp else 76.dp,
-          height = if (compact) 54.dp else 62.dp,
-          onSelect = { field = each },
-          onStep = { up -> adjust(each, up) },
-        )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+      if (stopwatch != null) {
+        Counting(stopwatch, set.timeToReach(), accent, wheelHeight)
+      } else {
+        fields.forEach { each ->
+          Wheel(
+            label = if (each == Field.Weight) shownIn.replaceFirstChar(Char::uppercase) else each.label,
+            dial = dialOf(each, set, exercise, shownIn),
+            selected = each == field,
+            accent = accent,
+            width = if (fields.size == 1 && !timed) 96.dp else 76.dp,
+            height = wheelHeight,
+            onSelect = { field = each },
+            onStep = { up -> adjust(each, up) },
+          )
+        }
+        if (timed) {
+          PlayButton(wheelHeight) {
+            view.performHapticFeedback(LIGHT_TAP)
+            Store.edit { it?.startStopwatch(at, System.currentTimeMillis()) }
+          }
+        }
       }
     }
-    Hint(set, exercise, unit, accent, at)
+    Hint(set, exercise, shownIn, accent, at)
     // The row reaches down and out to the edge of the screen, not up into the line above it.
     val below = Touch - roundSize
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -636,23 +674,76 @@ private fun SetPage(
         modifier = Modifier
           .tap(left = 3.dp, right = 3.dp, bottom = below - 2.dp) {
             val now = System.currentTimeMillis()
-            view.performHapticFeedback(if (set.done) LIGHT_TAP else SUCCESS)
-            Store.edit { current -> if (set.done) current?.uncomplete(at, now) else current?.complete(at, now) }
+            // Stopped before its first second, the stopwatch goes and the set isn't checked.
+            val checks = !set.done && stopwatch?.elapsed(now) != 0
+            view.performHapticFeedback(if (checks) SUCCESS else LIGHT_TAP)
+            Store.edit { current ->
+              when {
+                stopwatch != null -> current?.stopStopwatch(now)
+                set.done -> current?.uncomplete(at, now)
+                else -> current?.complete(at, now)
+              }
+            }
           }
           .size(width = if (compact) 56.dp else 66.dp, height = roundSize + 2.dp)
           .background(fill),
         contentAlignment = Alignment.Center,
       ) {
-        Icon(
-          painterResource(if (set.done) R.drawable.ic_undo else R.drawable.ic_check),
-          contentDescription = if (set.done) "Undo" else "Done",
-          tint = Color.White,
-          modifier = Modifier.size(24.dp),
-        )
+        // While the stopwatch counts, the one way on is to stop it, which checks the set.
+        val (icon, description) = when {
+          stopwatch != null -> R.drawable.ic_stop to "Stop"
+          set.done -> R.drawable.ic_undo to "Undo"
+          else -> R.drawable.ic_check to "Done"
+        }
+        Icon(painterResource(icon), contentDescription = description, tint = Color.White, modifier = Modifier.size(24.dp))
       }
       RoundButton(R.drawable.ic_forward, "Next set", index < order.lastIndex, roundSize, left = 3.dp, right = below) {
         move(index + 1)
       }
+    }
+  }
+}
+
+/** Starts the stopwatch. As big as the wheel beside it, for a hand about to be busy. */
+@Composable
+private fun PlayButton(height: Dp, onClick: () -> Unit) {
+  Box(
+    modifier = Modifier
+      .size(width = 76.dp, height = height)
+      .clip(RoundedCornerShape(14.dp))
+      .background(Surface)
+      .clickable(onClick = onClick),
+    contentAlignment = Alignment.Center,
+  ) {
+    Icon(
+      painterResource(R.drawable.ic_play),
+      contentDescription = "Start stopwatch",
+      tint = Color.White,
+      modifier = Modifier.size(28.dp),
+    )
+  }
+}
+
+/** The stopwatch, counting up where the set's time was, and in the accent once it's reached that time. */
+@Composable
+private fun Counting(stopwatch: Stopwatch, target: Int?, accent: Color, height: Dp) {
+  val now by rememberTime(from = stopwatch.startedAt)
+  val seconds = stopwatch.elapsed(now)
+  Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Text(Field.Seconds.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accent)
+    Box(
+      modifier = Modifier.size(width = 160.dp, height = height).border(1.dp, accent, RoundedCornerShape(14.dp)),
+      contentAlignment = Alignment.Center,
+    ) {
+      Text(
+        seconds.toString(),
+        fontSize = 34.sp,
+        fontWeight = FontWeight.Bold,
+        color = if (target != null && seconds >= target) accent else Color.White,
+        maxLines = 1,
+        // Digits of one width, so the count doesn't shift as it turns over.
+        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+      )
     }
   }
 }
@@ -848,9 +939,10 @@ private fun RestPage(
       Text(formatClock(secondsLeft(endsAt, now.value)), fontSize = 38.sp, fontWeight = FontWeight.Bold, color = accent)
       if (next != null) {
         val set = workout.setAt(next)
+        val exercise = workout.exercises[next.exercise]
         // The set that's next, which a tap opens to change while the rest runs on.
         Text(
-          "${workout.exercises[next.exercise].name} · ${formatValues(set.weightKg, set.reps, set.seconds, unit)}",
+          "${exercise.name} · ${formatValues(set.weightKg, set.reps, set.seconds, exercise.unitIn(unit))}",
           fontSize = 12.sp,
           color = Muted,
           maxLines = 1,

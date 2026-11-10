@@ -21,6 +21,8 @@
       "package": "com.nivedin.dailygoals",
       "permissions": [
         "android.permission.health.READ_STEPS",
+        "android.permission.health.WRITE_EXERCISE",
+        "android.permission.health.WRITE_WEIGHT",
         "android.permission.USE_EXACT_ALARM"
       ],
       "blockedPermissions": [

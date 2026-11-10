@@ -42,7 +42,7 @@ type LiveSet = {
 };
 type LiveExercise = {
   superset_id: string | null;
-  exercise: { name: string; kind: ExerciseKind };
+  exercise: { name: string; kind: ExerciseKind; unit?: Unit | null };
   sets: LiveSet[];
 };
 
@@ -60,7 +60,8 @@ function nextSet(exercises: LiveExercise[], unit: Unit) {
   const working = entry.sets.filter((s) => s.tag !== 'warmup');
   const place = set.tag === 'warmup' ? 'Warm-up' : `Set ${working.indexOf(set) + 1} of ${working.length}`;
   const filled = kind === 'duration' ? set.seconds != null : set.reps != null;
-  return { name: entry.exercise.name, detail: filled ? `${place} · ${formatSetWithUnit(set, kind, unit)}` : place };
+  const shown = formatSetWithUnit(set, kind, entry.exercise.unit ?? unit);
+  return { name: entry.exercise.name, detail: filled ? `${place} · ${shown}` : place };
 }
 
 export function widgetData({

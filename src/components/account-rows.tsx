@@ -1,13 +1,14 @@
+import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { useNetworkState } from 'expo-network';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactElement } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useConfirm } from '@/components/confirm';
 import { FormError, FormGroup } from '@/components/form';
 import { GoogleMark } from '@/components/google-button';
-import { Sheet, SheetGroup, SheetRow } from '@/components/sheet';
+import { Sheet, SheetButton, SheetGroup, SheetRow } from '@/components/sheet';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { countUnsent, getAccount, type Account } from '@/db/sync';
 import { accountTables, useQuery } from '@/db/use-query';
@@ -48,16 +49,17 @@ export function AccountRows() {
   const [choiceOpen, setChoiceOpen] = useState(false);
   const chosen = useRef<Keep | null>(null);
   const [confirm, confirmSheet] = useConfirm();
+  const [askWhere, signOutSheet] = useSignOutSheet();
 
   if (account === undefined || (!account && !canSignIn)) return null;
 
-  const run = async (state: Busy, task: () => Promise<void>) => {
+  const run = async (state: Busy, task: () => Promise<void>, otherwise?: string) => {
     setFailed(undefined);
     setBusy(state);
     try {
       await task();
     } catch (error) {
-      setFailed(signInError(error));
+      setFailed(signInError(error, otherwise));
     } finally {
       setBusy(undefined);
     }
@@ -100,12 +102,17 @@ export function AccountRows() {
 
   // Sends what's waiting first, so the one question asked is the right one.
   const leave = () =>
-    run('signing-out', async () => {
-      await requestSync(db);
-      const unsent = await countUnsent(db);
-      const title = unsent === 0 ? 'Sign out?' : `Lose ${unsent} unsynced ${unsent === 1 ? 'change' : 'changes'}?`;
-      if (await confirm({ title, action: 'Sign Out' })) await signOut(db, { discard: true });
-    });
+    run(
+      'signing-out',
+      async () => {
+        await requestSync(db);
+        const unsent = await countUnsent(db);
+        const title = unsent === 0 ? 'Sign out?' : `Lose ${unsent} unsynced ${unsent === 1 ? 'change' : 'changes'}?`;
+        const where = await askWhere(title);
+        if (where) await signOut(db, { discard: true, everywhere: where === 'everywhere' });
+      },
+      'Couldn’t sign out. Try again.',
+    );
 
   return (
     <View>
@@ -160,8 +167,49 @@ export function AccountRows() {
         )}
       </Sheet>
       {confirmSheet}
+      {signOutSheet}
     </View>
   );
+}
+
+/** Signing out of this phone alone, or of every phone the account is on. */
+type Where = 'here' | 'everywhere';
+
+/**
+ * Asks which sign-out is meant, under `title`. Render the returned element; asking resolves once
+ * the sheet has closed, with null if it was backed out of.
+ */
+function useSignOutSheet(): [(title: string) => Promise<Where | null>, ReactElement] {
+  const [request, setRequest] = useState<{ title: string; resolve: (where: Where | null) => void }>();
+  const [open, setOpen] = useState(false);
+  const chosen = useRef<Where | null>(null);
+
+  const ask = (title: string) =>
+    new Promise<Where | null>((resolve) => {
+      chosen.current = null;
+      setRequest({ title, resolve });
+      setOpen(true);
+    });
+
+  const choose = (where: Where) => {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+    chosen.current = where;
+    setOpen(false);
+  };
+
+  const element = (
+    <Sheet
+      visible={open}
+      onClose={() => setOpen(false)}
+      onClosed={() => request?.resolve(chosen.current)}
+      title={request?.title}>
+      <SheetButton title="Sign Out" tone="destructive" onPress={() => choose('here')} />
+      <SheetButton title="Sign Out Everywhere" tone="destructive" onPress={() => choose('everywhere')} />
+      <SheetButton title="Cancel" tone="cancel" onPress={() => setOpen(false)} />
+    </Sheet>
+  );
+
+  return [ask, element];
 }
 
 function Profile({ account }: { account: Account }) {

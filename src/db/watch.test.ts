@@ -6,7 +6,7 @@ import { describe, it } from 'node:test';
 
 import { startOfDay } from '../lib/days';
 import { WATCH_VERSION, watchWorkout, type WatchWorkout } from '../lib/watch-sync';
-import { listExercises } from './exercises';
+import { listExercises, updateExercise } from './exercises';
 import { newId } from './id';
 import { newTemplateDraft, saveTemplate } from './templates';
 import { openTestDb } from './test-db';
@@ -115,6 +115,18 @@ describe('getWatchPlan', () => {
     assert.equal(bench.rest_seconds, 120);
     assert.equal(bench.step, 2.5);
     assert.deepEqual(bench.sets, [{ tag: 'normal', weight_kg: 60, reps: 8, seconds: null, previous: null }]);
+  });
+
+  it("sends an exercise's own unit, with its step in that unit", async () => {
+    const db = await openTestDb();
+    await template(db);
+    assert.equal((await getWatchPlan(db, colors, Date.now())).templates[0].exercises[0].unit, null);
+
+    await updateExercise(db, await benchId(db), { unit: 'lb' });
+    const { unit, templates } = await getWatchPlan(db, colors, Date.now());
+    assert.equal(unit, 'kg');
+    assert.equal(templates[0].exercises[0].unit, 'lb');
+    assert.equal(templates[0].exercises[0].step, 5);
   });
 
   it('works out a target from past workouts', async () => {
@@ -282,6 +294,18 @@ describe('getWatchWorkout', () => {
     assert.equal(doc?.exercises[0].rest_seconds, 120);
     assert.deepEqual(doc?.exercises[0].sets[0].previous, { weight_kg: 60, reps: 8, seconds: null });
     assert.equal(typeof doc?.exercises[0].target?.why, 'string');
+  });
+
+  it("follows an exercise's unit when it changes mid-workout", async () => {
+    const db = await openTestDb();
+    const workout = await startWorkout(db, await template(db));
+    assert.equal((await getWatchWorkout(db, workout))?.exercises[0].step, 2.5);
+
+    await updateExercise(db, await benchId(db), { unit: 'lb' });
+    const doc = await getWatchWorkout(db, workout);
+    assert.equal(doc?.unit, 'kg');
+    assert.equal(doc?.exercises[0].unit, 'lb');
+    assert.equal(doc?.exercises[0].step, 5);
   });
 });
 

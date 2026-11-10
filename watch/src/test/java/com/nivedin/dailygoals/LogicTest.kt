@@ -434,6 +434,141 @@ class LogicTest {
     assertNull(parsePlan("""{"unit":"lb","fill":"#000000","text":"#FFFFFF","templates":[]}""").day)
   }
 
+  @Test fun anExerciseKeepsItsOwnUnit() {
+    fun row(unit: String) =
+      """{"exercise_id":"e","name":"Leg Press","kind":"weight_reps","superset_id":null,"rest_seconds":90,"step":10,$unit
+        "target":null,"sets":[{"tag":"normal","weight_kg":45.359237,"reps":10,"seconds":null,"previous":null}]}"""
+    val units = listOf(""""unit":"lb",""", "", """"unit":null,""", """"unit":"stone",""")
+    val plan = parsePlan(
+      """{"unit":"kg","templates":[{"id":"t","name":"Legs","exercises":[${units.joinToString(",", transform = ::row)}]}],
+        "history":[{"id":"h","template_id":null,"name":"Legs","started_at":1,"ended_at":2,"volume_kg":0,"record_count":0,
+          "exercises":[${row(units[0])}]}]}""",
+    )
+    // Absent, null or anything this app doesn't know is the workout's own unit.
+    assertEquals(listOf("lb", null, null, null), plan.templates.single().exercises.map { it.unit })
+
+    val started = plan.templates.single().start(500, plan.unit) { "id" }
+    val read = parseWorkout(started.toJson())!!
+    assertEquals(started, read)
+    assertEquals(listOf("lb", "kg", "kg", "kg"), read.exercises.map { it.unitIn(read.unit!!) })
+    // Only an exercise with a unit of its own says so, which leaves the others as an older phone app knows them.
+    val sent = org.json.JSONObject(started.toJson()).getJSONArray("exercises")
+    assertEquals(listOf(true, false, false, false), List(sent.length()) { sent.getJSONObject(it).has("unit") })
+
+    val again = plan.history.single().copyWorkout(900, plan.unit) { "id" }
+    assertEquals("lb", again.exercises.single().unit)
+    assertEquals("lb", again.copy(endedAt = 950).complete(SetAt(0, 0), 920).toHistory().exercises.single().unit)
+    // The phone's exercise is the one kept, with its unit or without.
+    assertNull(again.merge(again.copy(exercises = again.exercises.map { it.copy(unit = null) })).exercises.single().unit)
+  }
+
+  @Test fun anExercisesWeightsReadAndStepInItsUnit() {
+    val press = exercise("a", listOf(set("1").copy(weightKg = 45.359237))).copy(unit = "lb", step = 10.0)
+    val shownIn = press.unitIn("kg")
+    assertEquals("lb", shownIn)
+    assertEquals("kg", exercise("b", emptyList()).unitIn("kg"))
+    assertEquals("100 × 8", press.sets[0].run { formatValues(weightKg, reps, seconds, shownIn) })
+    assertEquals(110.0, displayWeight(stepWeight(press.sets[0].weightKg, press.step, true, shownIn), shownIn), 0.001)
+  }
+
+  private fun timed(id: String, seconds: Int? = 60, done: Boolean = false) =
+    SetRow(id, "normal", null, null, seconds, if (done) 1 else null, 0)
+
+  private fun plank(vararg sets: SetRow) = exercise("p", sets.toList()).copy(kind = "duration")
+
+  @Test fun aStopwatchCountsWholeSecondsFromItsStart() {
+    val running = Stopwatch("1", 10_000)
+    assertEquals(0, running.elapsed(10_999))
+    assertEquals(1, running.elapsed(11_000))
+    assertEquals(95, running.elapsed(105_400))
+    // The clock was set back.
+    assertEquals(0, running.elapsed(4000))
+  }
+
+  @Test fun aStopwatchCountsTowardsTheSetsTimeElseLastTimes() {
+    assertEquals(60, timed("1").timeToReach())
+    assertEquals(45, timed("1", null).copy(previous = Past(null, null, 45)).timeToReach())
+    assertNull(timed("1", 0).copy(previous = Past(null, null, 45)).timeToReach())
+    assertEquals(60, timed("1").copy(previous = Past(null, null, 45)).timeToReach())
+    assertNull(timed("1", null).timeToReach())
+  }
+
+  @Test fun reachingTheTimeIsSaidOnce() {
+    assertFalse(justReached(60, 58, 59))
+    assertTrue(justReached(60, 59, 60))
+    assertFalse(justReached(60, 60, 61))
+    // The screen was off as it passed.
+    assertTrue(justReached(60, 10, 75))
+    assertFalse(justReached(null, 59, 60))
+  }
+
+  @Test fun aStopwatchStartsOnATimedSetLeftToDo() {
+    val w = workout(plank(timed("1", done = true), timed("2"), timed("3")), exercise("a", listOf(set("4"))))
+    assertNull(w.startStopwatch(SetAt(0, 0), 1000).stopwatch)
+    assertNull(w.startStopwatch(SetAt(1, 0), 1000).stopwatch)
+
+    val running = w.startStopwatch(SetAt(0, 1), 1000)
+    assertEquals(Stopwatch("2", 1000), running.stopwatch)
+    assertEquals(SetAt(0, 1), running.stopwatchAt())
+    assertEquals(60, running.stopwatchTarget())
+    assertEquals(61_000L, running.stopwatchReachesAt())
+    // Nothing the phone needs to hear of.
+    assertEquals(w.updatedAt, running.updatedAt)
+    // Only one runs: another takes its place.
+    assertEquals(Stopwatch("3", 5000), running.startStopwatch(SetAt(0, 2), 5000).stopwatch)
+  }
+
+  @Test fun aStopwatchWithNoTimeToReachHasNoAlarm() {
+    val w = workout(plank(timed("1", null))).startStopwatch(SetAt(0, 0), 1000)
+    assertNull(w.stopwatchTarget())
+    assertNull(w.stopwatchReachesAt())
+    assertNull(workout(plank(timed("1"))).stopwatchReachesAt())
+  }
+
+  @Test fun stoppingWritesTheTimeAndChecksTheSetAsByHand() {
+    val w = workout(plank(timed("1"), timed("2")), updatedAt = 1).startStopwatch(SetAt(0, 0), 1000)
+    val stopped = w.stopStopwatch(73_900)
+    val byHand = w.withSet(SetAt(0, 0), 73_900) { it.copy(seconds = 72) }.complete(SetAt(0, 0), 73_900)
+
+    assertEquals(72, stopped.exercises[0].sets[0].seconds)
+    assertEquals(73_900L, stopped.exercises[0].sets[0].completedAt)
+    assertEquals(73_900L + 90_000, stopped.restEndsAt)
+    assertNull(stopped.stopwatch)
+    assertEquals(byHand, stopped)
+    assertEquals(stopped, stopped.stopStopwatch(80_000))
+  }
+
+  @Test fun aStopwatchStoppedBeforeASecondLeavesTheSetAlone() {
+    val w = workout(plank(timed("1")))
+    assertEquals(w, w.startStopwatch(SetAt(0, 0), 1000).stopStopwatch(1900))
+  }
+
+  @Test fun aStopwatchGoesWhenItsSetIsCheckedOrDeleted() {
+    val w = workout(plank(timed("1"), timed("2"))).startStopwatch(SetAt(0, 0), 1000)
+    // By hand, which keeps the time the set had.
+    val checked = w.complete(SetAt(0, 0), 5000)
+    assertNull(checked.stopwatch)
+    assertEquals(60, checked.exercises[0].sets[0].seconds)
+    // Another set checked leaves it running.
+    assertEquals(w.stopwatch, w.complete(SetAt(0, 1), 5000).stopwatch)
+
+    val onPhone = workout(plank(timed("1"), timed("2")))
+    assertEquals(w.stopwatch, w.merge(onPhone).stopwatch)
+    assertEquals(FromPhone.Keep, settle(w.copy(onPhone = true), onPhone, emptySet()))
+    val checkedThere = workout(plank(timed("1", done = true).copy(updatedAt = 9), timed("2")))
+    assertNull(w.merge(checkedThere).stopwatch)
+    assertNull(w.merge(workout(plank(timed("2")))).stopwatch)
+  }
+
+  @Test fun aRunningStopwatchIsKeptWithTheWorkout() {
+    val w = workout(plank(timed("1"))).startStopwatch(SetAt(0, 0), 1000)
+    assertEquals(w, parseWorkout(w.toJson()))
+    assertFalse(org.json.JSONObject(w.stopStopwatch(9000).toJson()).has("stopwatch"))
+    // One that won't read costs the stopwatch, not the workout.
+    val broken = org.json.JSONObject(w.toJson()).put("stopwatch", org.json.JSONObject().put("set_id", 7))
+    assertEquals(w.copy(stopwatch = null), parseWorkout(broken.toString()))
+  }
+
   /** `src/db/watch.test.ts` writes this file from what the phone really sends. */
   @Test fun whatThePhoneSendsReads() {
     val sent = org.json.JSONObject(javaClass.getResource("/phone.json")!!.readText())

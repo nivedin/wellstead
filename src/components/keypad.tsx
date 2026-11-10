@@ -20,7 +20,7 @@ import {
   View,
   type ScrollViewProps,
 } from 'react-native';
-import Animated, { SlideInDown } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/icon';
@@ -45,6 +45,8 @@ export type KeypadField = {
   placeholder: string;
   unit: Unit;
   signed: boolean;
+  /** A line above the keys about what's typed, such as a bar's plates. Null says nothing. */
+  note?: (text: string) => string | null;
   onChange: (text: string) => void;
   view: RefObject<ComponentRef<typeof View> | null>;
 };
@@ -88,11 +90,13 @@ const REVEAL_MARGIN = 104;
 export function KeypadArea({ order, children }: { order: string[]; children: ReactNode }) {
   const [active, setActive] = useState<Keypad['active']>(null);
   const [entry, setEntry] = useState<Entry>({ text: '', fresh: true });
+  const [note, setNote] = useState<string | null>(null);
   // The entry as of the last key. Two keys can arrive before a render, and the second builds on the first.
   const latest = useRef(entry);
-  const show = (next: Entry) => {
+  const show = (next: Entry, field: KeypadField) => {
     latest.current = next;
     setEntry(next);
+    setNote(field.note?.(entryText(field.kind, next.text)) ?? null);
   };
   const fields = useRef(new Map<string, KeypadField>());
   const fieldTouched = useRef(false);
@@ -134,7 +138,7 @@ export function KeypadArea({ order, children }: { order: string[]; children: Rea
     if (!next) return;
     Keyboard.dismiss();
     setActive({ id, kind: next.kind });
-    show(startEntry(next.kind, next.value));
+    show(startEntry(next.kind, next.value), next);
   };
 
   const close = () => setActive(null);
@@ -169,7 +173,7 @@ export function KeypadArea({ order, children }: { order: string[]; children: Rea
     const field = active && fields.current.get(active.id);
     if (!field) return;
     Haptics.selectionAsync();
-    show(next);
+    show(next, field);
     field.onChange(entryText(field.kind, next.text));
   };
 
@@ -188,10 +192,12 @@ export function KeypadArea({ order, children }: { order: string[]; children: Rea
         {active && (
           <KeypadKeys
             kind={active.kind}
+            note={note}
             onKey={(key) => apply(pressKey(active.kind, latest.current, key))}
             onStep={(direction) => {
               const field = fields.current.get(active.id);
-              if (field) apply(stepEntry(field.kind, latest.current, field.placeholder, direction, field.unit, field.signed));
+              if (field)
+                apply(stepEntry(field.kind, latest.current, field.placeholder, direction, field.unit, field.signed));
             }}
             onNext={goNext}
             onHide={close}
@@ -238,12 +244,14 @@ const digits: Key[][] = [
 
 function KeypadKeys({
   kind,
+  note,
   onKey,
   onStep,
   onNext,
   onHide,
 }: {
   kind: FieldKind;
+  note: string | null;
   onKey: (key: Key) => void;
   onStep: (direction: 1 | -1) => void;
   onNext: () => void;
@@ -259,32 +267,45 @@ function KeypadKeys({
         styles.keypad,
         { backgroundColor: c.background, borderTopColor: c.separator, paddingBottom: insets.bottom + spacing.xs },
       ]}>
-      <View style={styles.grid}>
-        {digits.map((row, i) => (
-          <View key={i} style={styles.row}>
-            {row.map((key) =>
-              key === '.' && kind !== 'weight' ? (
-                <View key={key} style={styles.key} />
-              ) : (
-                <KeyButton
-                  key={key}
-                  label={key}
-                  onPress={() => onKey(key)}
-                  accessibilityLabel={key === 'back' ? 'Delete' : key}>
-                  {key === 'back' ? <Icon ios="delete.left" android="backspace" color={c.text} /> : undefined}
-                </KeyButton>
-              ),
-            )}
-          </View>
-        ))}
-      </View>
-      <View style={styles.side}>
-        <KeyButton accessibilityLabel="Hide Keypad" onPress={onHide}>
-          <Icon ios="keyboard.chevron.compact.down" android="keyboard_hide" color={c.text} />
-        </KeyButton>
-        <KeyButton label="−" accessibilityLabel="Less" onPress={() => onStep(-1)} />
-        <KeyButton label="+" accessibilityLabel="More" onPress={() => onStep(1)} />
-        <KeyButton label="Next" accessibilityLabel="Next" onPress={onNext} primary />
+      {note && (
+        <Animated.Text
+          entering={FadeIn.duration(150)}
+          exiting={FadeOut.duration(100)}
+          accessibilityLiveRegion="polite"
+          maxFontSizeMultiplier={MAX_TEXT_SCALE}
+          numberOfLines={1}
+          style={[styles.note, { color: c.textSecondary }]}>
+          {note}
+        </Animated.Text>
+      )}
+      <View style={styles.keys}>
+        <View style={styles.grid}>
+          {digits.map((row, i) => (
+            <View key={i} style={styles.row}>
+              {row.map((key) =>
+                key === '.' && kind !== 'weight' ? (
+                  <View key={key} style={styles.key} />
+                ) : (
+                  <KeyButton
+                    key={key}
+                    label={key}
+                    onPress={() => onKey(key)}
+                    accessibilityLabel={key === 'back' ? 'Delete' : key}>
+                    {key === 'back' ? <Icon ios="delete.left" android="backspace" color={c.text} /> : undefined}
+                  </KeyButton>
+                ),
+              )}
+            </View>
+          ))}
+        </View>
+        <View style={styles.side}>
+          <KeyButton accessibilityLabel="Hide Keypad" onPress={onHide}>
+            <Icon ios="keyboard.chevron.compact.down" android="keyboard_hide" color={c.text} />
+          </KeyButton>
+          <KeyButton label="−" accessibilityLabel="Less" onPress={() => onStep(-1)} />
+          <KeyButton label="+" accessibilityLabel="More" onPress={() => onStep(1)} />
+          <KeyButton label="Next" accessibilityLabel="Next" onPress={onNext} primary />
+        </View>
       </View>
     </Animated.View>
   );
@@ -327,12 +348,13 @@ function KeyButton({
 const styles = StyleSheet.create({
   area: { flex: 1 },
   keypad: {
-    flexDirection: 'row',
     gap: spacing.xs + 2,
     paddingHorizontal: spacing.xs + 2,
     paddingTop: spacing.xs + 2,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
+  keys: { flexDirection: 'row', gap: spacing.xs + 2 },
+  note: { fontSize: 15, fontWeight: '600', textAlign: 'center', paddingVertical: 2, fontVariant: ['tabular-nums'] },
   grid: { flex: 3, gap: spacing.xs + 2 },
   row: { flexDirection: 'row', gap: spacing.xs + 2 },
   side: { flex: 1, gap: spacing.xs + 2 },

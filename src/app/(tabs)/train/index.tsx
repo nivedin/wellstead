@@ -1,4 +1,5 @@
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
+import * as Haptics from 'expo-haptics';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
@@ -16,7 +17,7 @@ import { TemplateRail } from '@/components/template-rail';
 import { TemplateSheet } from '@/components/template-sheet';
 import { WorkoutHero } from '@/components/workout-hero';
 import { spacing, useColors } from '@/constants/theme';
-import { deleteFolder, listFolders, listTemplates, type TemplateSummary } from '@/db/templates';
+import { deleteFolder, duplicateTemplate, listFolders, listTemplates, type TemplateSummary } from '@/db/templates';
 import { useActiveWorkout, useQuery, useSettings, workoutTables } from '@/db/use-query';
 import { listHistory, startWorkout, type WorkoutSummary } from '@/db/workouts';
 
@@ -77,6 +78,11 @@ export default function WorkoutTab() {
   const newTemplate = () =>
     router.push({ pathname: '/template/[id]', params: { id: 'new', ...(folder && { folder: folder.id }) } });
 
+  const duplicate = async (templateId: string) => {
+    const copy = await duplicateTemplate(db, templateId);
+    if (copy) router.push({ pathname: '/template/[id]', params: { id: copy } });
+  };
+
   return (
     <>
       <FlashList
@@ -122,6 +128,12 @@ export default function WorkoutTab() {
                         title: 'New Folder',
                         icon: { ios: 'folder.badge.plus', android: 'create_new_folder' },
                         onPress: () => router.push('/folder'),
+                      },
+                      shown.length > 1 && {
+                        title: 'Reorder Templates',
+                        icon: { ios: 'arrow.up.arrow.down', android: 'swap_vert' },
+                        onPress: () =>
+                          router.push({ pathname: '/template-reorder', params: folder ? { folder: folder.id } : {} }),
                       },
                       {
                         title: 'Interval Timer',
@@ -219,6 +231,10 @@ export default function WorkoutTab() {
         }}
         onStart={() => closeSheet(() => opened && start(opened.id))}
         onEdit={() => closeSheet(() => opened && router.push({ pathname: '/template/[id]', params: { id: opened.id } }))}
+        onDuplicate={() => {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          closeSheet(() => opened && duplicate(opened.id));
+        }}
         startDisabled={!!active}
       />
       {confirmSheet}

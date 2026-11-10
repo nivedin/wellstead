@@ -10,6 +10,8 @@ export type Settings = {
   water_goal_ml: number;
   step_goal: number;
   water_reminders: boolean;
+  /** When planned days remind, as "18:30". Empty while the reminder is off. */
+  workout_reminder: string;
   interval_work: number;
   interval_rest: number;
   interval_rounds: number;
@@ -18,6 +20,10 @@ export type Settings = {
   /** Off once the health app is disconnected in Settings: steps aren't read, whatever the system allows. */
   health_connected: boolean;
   background_steps_asked: boolean;
+  /** Whether finished workouts and body weights are saved to Health Connect from this phone. */
+  health_write: boolean;
+  /** Nothing logged before this is saved to Health Connect: 30 days before saving was first turned on. */
+  health_write_since: number;
   /** Empty until it's given. */
   name: string;
   onboarded: boolean;
@@ -32,6 +38,7 @@ export async function getSettings(db: Db): Promise<Settings> {
     water_goal_ml: Number(map.water_goal_ml ?? 2500),
     step_goal: Number(map.step_goal ?? 10000),
     water_reminders: map.water_reminders !== 'false',
+    workout_reminder: map.workout_reminder ?? '',
     interval_work: Number(map.interval_work ?? 40),
     interval_rest: Number(map.interval_rest ?? 20),
     interval_rounds: Number(map.interval_rounds ?? 8),
@@ -39,6 +46,8 @@ export async function getSettings(db: Db): Promise<Settings> {
     training_goal: trainingGoals.find((goal) => goal === map.training_goal) ?? 'muscle',
     health_connected: map.health_connected !== 'false',
     background_steps_asked: map.background_steps_asked === 'true',
+    health_write: map.health_write === 'true',
+    health_write_since: Number(map.health_write_since ?? 0),
     name: map.name ?? '',
     onboarded: map.onboarded === 'true',
   };
@@ -49,7 +58,8 @@ export async function updateSetting<K extends keyof Settings>(db: Db, key: K, va
   await exclusive(db, () => writeSetting(db, key, value));
 }
 
-async function writeSetting<K extends keyof Settings>(db: Db, key: K, value: Settings[K]): Promise<void> {
+/** The write itself, for use inside a transaction. Anywhere else, `updateSetting`. */
+export async function writeSetting<K extends keyof Settings>(db: Db, key: K, value: Settings[K]): Promise<void> {
   await db.runAsync(
     `INSERT INTO setting (key, value, updated_at) VALUES (?, ?, ?)
      ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,

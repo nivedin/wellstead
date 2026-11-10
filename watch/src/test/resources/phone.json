@@ -26,6 +26,7 @@
             "kind": "weight_reps",
             "superset_id": null,
             "rest_seconds": 90,
+            "unit": null,
             "step": 2.5,
             "target": {
               "weight_kg": 55,
@@ -64,6 +65,7 @@
             "kind": "weight_reps",
             "superset_id": null,
             "rest_seconds": 120,
+            "unit": null,
             "step": 2.5,
             "target": {
               "weight_kg": 55,
@@ -108,6 +110,7 @@
         "kind": "weight_reps",
         "superset_id": null,
         "rest_seconds": 90,
+        "unit": null,
         "step": 2.5,
         "target": {
           "weight_kg": 55,

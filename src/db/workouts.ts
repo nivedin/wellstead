@@ -395,6 +395,27 @@ export async function addSet(db: Db, workoutExerciseId: string): Promise<string>
 
 const pickValues = ({ weight_kg, reps, seconds }: SetValues): SetValues => ({ weight_kg, reps, seconds });
 
+/** Puts warm-up sets before an exercise's sets, in the order given. */
+export async function addWarmupSets(
+  db: Db,
+  workoutExerciseId: string,
+  warmups: { weight_kg: number; reps: number }[],
+): Promise<void> {
+  if (warmups.length === 0) return;
+  await transaction(db, async () => {
+    const now = Date.now();
+    await db.runAsync(
+      `UPDATE workout_set SET position = position + ?, updated_at = ? WHERE workout_exercise_id = ? AND ${live}`,
+      warmups.length,
+      now,
+      workoutExerciseId,
+    );
+    for (const [position, { weight_kg, reps }] of warmups.entries()) {
+      await insertSet(db, workoutExerciseId, position, 'warmup', { weight_kg, reps, seconds: null }, now);
+    }
+  });
+}
+
 export async function updateSet(
   db: Db,
   id: string,

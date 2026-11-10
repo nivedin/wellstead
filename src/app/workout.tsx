@@ -37,6 +37,7 @@ import { DIAL_STEP } from '@/lib/dial';
 import { pickExercises } from '@/lib/exercise-pick';
 import { suggestTarget, type Suggestion } from '@/lib/progression';
 import { cancelRestAlert, scheduleRestAlert } from '@/lib/rest-alert';
+import { stopStopwatch } from '@/lib/stopwatch';
 import { setFields, supersetLabels } from '@/lib/set-format';
 import { clearUndo } from '@/lib/undo';
 import { useScreenReader } from '@/lib/use-screen-reader';
@@ -93,6 +94,8 @@ export default function WorkoutScreen() {
   const live = workout?.ended_at == null;
   const goal = settings?.training_goal;
   const unit = settings?.unit;
+  // A target is rounded to its exercise's own unit, so a change of one asks again.
+  const ownUnits = workout?.exercises.map((e) => e.exercise.unit ?? '').join(',') ?? '';
   // What to try next, per exercise, while the workout is running.
   const targets = useQuery(
     async (db) => {
@@ -102,11 +105,11 @@ export default function WorkoutScreen() {
         const exercise = await getExercise(db, exerciseId);
         if (!exercise) continue;
         const sessions = await getExerciseSessions(db, exerciseId, id);
-        map.set(exerciseId, suggestTarget({ sessions, exercise, goal, unit, now: Date.now() }));
+        map.set(exerciseId, suggestTarget({ sessions, exercise, goal, unit: exercise.unit ?? unit, now: Date.now() }));
       }
       return map;
     },
-    [id, exerciseIds, live, goal, unit],
+    [id, exerciseIds, live, goal, unit, ownUnits],
     past,
   );
   const [confirm, confirmSheet] = useConfirm();
@@ -124,6 +127,11 @@ export default function WorkoutScreen() {
 
   // An Undo offered here puts back a set on this page only.
   useEffect(() => clearUndo, []);
+
+  // A stopwatch belongs to a set of a workout still running.
+  useEffect(() => {
+    if (!live) stopStopwatch();
+  }, [live]);
 
   if (!workout || !settings) return null;
 

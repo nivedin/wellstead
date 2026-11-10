@@ -56,6 +56,8 @@ export type Exercise = Row & {
   muscle: Muscle;
   rest_seconds: number | null;
   is_custom: 0 | 1;
+  /** The unit this exercise's weights are shown and typed in. Null follows the app's. */
+  unit: Unit | null;
 };
 
 export type TemplateFolder = Row & {

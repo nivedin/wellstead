@@ -2,7 +2,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { waterReminderTimes } from './reminder-times';
+import {
+  formatReminderTime,
+  glassTap,
+  parseReminderTime,
+  reminderSetting,
+  waterReminderTimes,
+  workoutReminders,
+} from './reminder-times';
 
 const today = (hour: number, minute = 0) => new Date(2026, 10, 5, hour, minute).getTime();
 const tomorrow = (hour: number) => new Date(2026, 10, 6, hour).getTime();
@@ -51,5 +58,85 @@ describe('waterReminderTimes', () => {
 
   it('stays quiet until the first drink', () => {
     assert.deepEqual(waterReminderTimes(null, today(10), false), []);
+  });
+});
+
+describe('reminder time', () => {
+  it('reads the setting, and nothing from an empty or broken one', () => {
+    assert.deepEqual(parseReminderTime('18:30'), { hour: 18, minute: 30 });
+    assert.deepEqual(parseReminderTime('06:05'), { hour: 6, minute: 5 });
+    for (const off of ['', 'true', '24:00', '12:60', '7']) assert.equal(parseReminderTime(off), null);
+  });
+
+  it('writes the setting it reads', () => {
+    assert.equal(reminderSetting({ hour: 6, minute: 5 }), '06:05');
+    assert.deepEqual(parseReminderTime(reminderSetting({ hour: 0, minute: 0 })), { hour: 0, minute: 0 });
+  });
+
+  it('shows on a 12-hour clock or a 24-hour one', () => {
+    assert.equal(formatReminderTime({ hour: 18, minute: 30 }, true), '6:30 PM');
+    assert.equal(formatReminderTime({ hour: 0, minute: 5 }, true), '12:05 AM');
+    assert.equal(formatReminderTime({ hour: 12, minute: 0 }, true), '12:00 PM');
+    assert.equal(formatReminderTime({ hour: 18, minute: 30 }, false), '18:30');
+    assert.equal(formatReminderTime({ hour: 6, minute: 5 }, false), '6:05');
+  });
+});
+
+describe('workoutReminders', () => {
+  // 5 November 2026 is a Thursday.
+  const thursday = new Date(2026, 10, 5).getDay();
+  const plan = new Map([
+    [thursday, 'Push'],
+    [1, 'Legs'],
+  ]);
+  const evening = { hour: 18, minute: 30 };
+
+  it('reminds every week on each planned day, and on no other', () => {
+    assert.deepEqual(workoutReminders(plan, evening, today(10), false), [
+      { weekday: 1, title: 'Legs' },
+      { weekday: thursday, title: 'Push' },
+    ]);
+    assert.deepEqual(workoutReminders(new Map(), evening, today(10), false), []);
+  });
+
+  it('skips today once trained, and picks the day up again from next week', () => {
+    const at = (day: number) => new Date(2026, 10, day, 18, 30).getTime();
+    assert.deepEqual(workoutReminders(plan, evening, today(10), true), [
+      { weekday: 1, title: 'Legs' },
+      { weekday: thursday, title: 'Push', at: at(12) },
+      { weekday: thursday, title: 'Push', at: at(19) },
+      { weekday: thursday, title: 'Push', at: at(26) },
+      { weekday: thursday, title: 'Push', at: at(33) },
+    ]);
+  });
+
+  it('repeats weekly again once today\u2019s time has passed', () => {
+    assert.deepEqual(workoutReminders(plan, evening, today(18, 30), true), [
+      { weekday: 1, title: 'Legs' },
+      { weekday: thursday, title: 'Push' },
+    ]);
+  });
+
+  it('leaves other days alone when today is a rest day', () => {
+    const rest = new Map([[1, 'Legs']]);
+    assert.deepEqual(workoutReminders(rest, evening, today(10), true), [{ weekday: 1, title: 'Legs' }]);
+  });
+});
+
+describe('glassTap', () => {
+  const tap = (actionIdentifier: string, date = 1000, identifier = 'water-0') => ({
+    actionIdentifier,
+    notification: { date, request: { identifier } },
+  });
+
+  it('is only the + Glass button', () => {
+    assert.equal(glassTap(tap('expo.modules.notifications.actions.DEFAULT')), null);
+    assert.notEqual(glassTap(tap('glass')), null);
+  });
+
+  it('is the same tap when it arrives twice, and another on a later reminder', () => {
+    assert.equal(glassTap(tap('glass')), glassTap(tap('glass')));
+    assert.notEqual(glassTap(tap('glass')), glassTap(tap('glass', 2000)));
+    assert.notEqual(glassTap(tap('glass')), glassTap(tap('glass', 1000, 'water-1')));
   });
 });

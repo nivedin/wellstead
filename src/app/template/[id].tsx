@@ -15,8 +15,9 @@ import { SetInput } from '@/components/set-input';
 import { SetUndo } from '@/components/set-undo';
 import { SwipeToDelete } from '@/components/swipe-to-delete';
 import { OwnRestDial, restTitle } from '@/components/rest-dial';
+import { unitAction } from '@/components/unit-action';
 import { radius, spacing, useColors } from '@/constants/theme';
-import { listExercises } from '@/db/exercises';
+import { listExercises, updateExercise as saveExercise } from '@/db/exercises';
 import { newId } from '@/db/id';
 import {
   deleteTemplate,
@@ -30,6 +31,7 @@ import type { SetTag } from '@/db/types';
 import { useQuery, useSettings } from '@/db/use-query';
 import { pickExercises } from '@/lib/exercise-pick';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
+import { platesLine } from '@/lib/plates';
 import {
   isAssisted,
   parseDuration,
@@ -100,8 +102,6 @@ export default function TemplateEditor() {
   const byId = new Map(exercises.map((e) => [e.id, e]));
   const resting = draft.exercises.find((e) => e.id === restFor.id);
   const labels = supersetLabels(draft.exercises);
-  const unit = settings.unit;
-
   const update = (patch: Partial<TemplateDraft>) => {
     setDraft({ ...draft, ...patch });
     setDirty(true);
@@ -254,6 +254,7 @@ export default function TemplateEditor() {
               const kind = exercise.kind;
               const weighed = setFields(exercise, entry.sets).includes('weight');
               const assisted = isAssisted(exercise);
+              const unit = exercise.unit ?? settings.unit;
               const others = draft.exercises.filter((e) => e.id !== entry.id);
               const defaultRest = exercise.rest_seconds ?? settings.default_rest_seconds;
               const rest = entry.rest_seconds ?? defaultRest;
@@ -264,6 +265,8 @@ export default function TemplateEditor() {
                   icon: { ios: 'timer', android: 'timer' },
                   onPress: () => setRestFor({ id: entry.id, open: true }),
                 },
+                // The exercise's own, wherever it's used: it's saved at once, not with the template.
+                weighed && unitAction(exercise.unit, settings.unit, (unit) => saveExercise(db, exercise.id, { unit })),
                 others.length > 0 && {
                   title: 'Superset With',
                   icon: { ios: 'link', android: 'link' },
@@ -440,6 +443,7 @@ export default function TemplateEditor() {
                                 unit={unit}
                                 signed={kind === 'bodyweight_reps' && !assisted}
                                 value={weightFieldText(set.weight_kg, unit, assisted)}
+                                note={(text) => platesLine(exercise, parseNumber(text), unit)}
                                 onChange={(t) => updateSet(set.id, { weight_kg: weightFromField(t, unit, assisted) })}
                                 style={styles.valueCol}
                               />

@@ -19,6 +19,7 @@ import { exportCsv } from '@/db/transfer';
 import type { Unit } from '@/db/types';
 import { useSettings } from '@/db/use-query';
 import { startOfDay } from '@/lib/days';
+import { turnOnHealthWrite } from '@/lib/health-write';
 import { pickWorkoutFile } from '@/lib/pick-workout-file';
 import { stepsSource } from '@/lib/steps';
 import { useNow } from '@/lib/use-now';
@@ -34,6 +35,7 @@ export default function SettingsScreen() {
   const [exporting, setExporting] = useState(false);
   const [exportFailed, setExportFailed] = useState(false);
   const [restOpen, setRestOpen] = useState(false);
+  const [healthFailed, setHealthFailed] = useState(false);
   const insets = useSafeAreaInsets();
   if (!settings) return null;
 
@@ -55,6 +57,17 @@ export default function SettingsScreen() {
       setExportFailed(true);
     } finally {
       setExporting(false);
+    }
+  };
+
+  // Turning it on asks Health Connect for what it needs, and it stays off if that's refused.
+  const saveToHealth = async (on: boolean) => {
+    setHealthFailed(false);
+    try {
+      if (on) await turnOnHealthWrite(db);
+      else await updateSetting(db, 'health_write', false);
+    } catch {
+      setHealthFailed(true);
     }
   };
 
@@ -138,6 +151,16 @@ export default function SettingsScreen() {
             value={steps.access === 'connected' || (steps.access === undefined && settings.health_connected)}
             onChange={(on) => (on ? steps.connect() : steps.disconnect())}
           />
+          {/* Health Connect takes what's written to it; Apple Health isn't written to. */}
+          {Platform.OS === 'android' && (
+            <FormSwitch
+              label="Save Workouts and Weight"
+              value={settings.health_write}
+              separator
+              onChange={saveToHealth}
+            />
+          )}
+          {healthFailed && <FormError text="Couldn’t turn on. Try again." />}
         </FormGroup>
       )}
 

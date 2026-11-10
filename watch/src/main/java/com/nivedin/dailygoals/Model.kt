@@ -37,7 +37,12 @@ data class ExerciseRow(
   val step: Double,
   val target: Target?,
   val sets: List<SetRow>,
+  /** What its weights are shown and stepped in, when that isn't the workout's unit. */
+  val unit: String? = null,
 )
+
+/** A stopwatch counting up on a timed set since `startedAt`. It's the watch's own: the phone never sends one. */
+data class Stopwatch(val setId: String, val startedAt: Long)
 
 data class Workout(
   val id: String,
@@ -54,6 +59,7 @@ data class Workout(
   val onPhone: Boolean = false,
   /** The unit it's shown in. An older phone app sends it with the plan only. */
   val unit: String? = null,
+  val stopwatch: Stopwatch? = null,
 )
 
 /** A planned workout has no template, and is one of these with an empty id. */
@@ -128,7 +134,12 @@ private fun exerciseRow(json: JSONObject) = ExerciseRow(
     Target(it.double("weight_kg"), it.int("reps"), it.int("seconds"), it.getString("why"))
   },
   sets = json.getJSONArray("sets").list { setRow(it, "", 0) },
+  // Anything else, as from a newer phone app, reads as the workout's own.
+  unit = json.text("unit")?.takeIf { it == "kg" || it == "lb" },
 )
+
+private fun stopwatch(json: JSONObject) =
+  runCatching { Stopwatch(json.getString("set_id"), json.getLong("started_at")) }.getOrNull()
 
 private fun historyEntry(json: JSONObject) = HistoryEntry(
   id = json.getString("id"),
@@ -183,6 +194,7 @@ fun parseWorkout(text: String): Workout? {
     exercises = json.getJSONArray("exercises").list(::exerciseRow),
     onPhone = json.optBoolean("on_phone"),
     unit = json.text("unit"),
+    stopwatch = json.optJSONObject("stopwatch")?.let(::stopwatch),
   )
 }
 
@@ -199,6 +211,8 @@ fun Workout.toJson(): String = JSONObject()
   .put("updated_at", updatedAt)
   .put("on_phone", onPhone)
   .put("unit", unit ?: JSONObject.NULL)
+  // Left out when there's none, as with an exercise's unit, so the document is what it was before either.
+  .putOpt("stopwatch", stopwatch?.let { JSONObject().put("set_id", it.setId).put("started_at", it.startedAt) })
   .put("exercises", JSONArray(exercises.map { it.toJson() }))
   .toString()
 
@@ -210,6 +224,7 @@ private fun ExerciseRow.toJson() = JSONObject()
   .put("superset_id", supersetId ?: JSONObject.NULL)
   .put("rest_seconds", restSeconds)
   .put("step", step)
+  .putOpt("unit", unit)
   .put(
     "target",
     target?.let {

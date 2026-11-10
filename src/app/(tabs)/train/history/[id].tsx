@@ -132,7 +132,7 @@ export default function WorkoutDetailScreen() {
               <SetRows
                 sets={entry.sets}
                 kind={entry.exercise.kind}
-                unit={unit}
+                unit={entry.exercise.unit ?? unit}
                 stripe={c.inset}
                 isRecord={(set) => records.has(set.id)}
               />

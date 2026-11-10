@@ -19,6 +19,9 @@ data class SetAt(val exercise: Int, val set: Int)
 
 fun Workout.setAt(at: SetAt) = exercises[at.exercise].sets[at.set]
 
+/** The unit one exercise's weights are shown, typed and stepped in: its own, else the workout's. */
+fun ExerciseRow.unitIn(workout: String) = unit ?: workout
+
 /** Starts a workout from a template, giving every row an id the phone will keep. */
 fun Template.start(now: Long, unit: String? = null, newId: () -> String) = Workout(
   id = newId(),
@@ -106,7 +109,46 @@ fun Workout.complete(at: SetAt, now: Long): Workout {
     )
   }
   val rest = restAfter(at)
-  return if (rest > 0) done.withRest(now + rest * 1000L, rest, now) else done
+  return (if (rest > 0) done.withRest(now + rest * 1000L, rest, now) else done).timingWhatsLeft()
+}
+
+/** Whole seconds counted so far. Never below zero, as when the clock is set back. */
+fun Stopwatch.elapsed(now: Long): Int = ((now - startedAt).coerceAtLeast(0) / 1000).toInt()
+
+/** The time a stopwatch on this set is counting towards: the set's own, else last time's. Zero is none, as on the phone. */
+fun SetRow.timeToReach(): Int? = (seconds ?: previous?.seconds)?.takeIf { it > 0 }
+
+/** Whether a stopwatch got to its time between two readings, which is when to say so, once. */
+fun justReached(target: Int?, before: Int, now: Int) = target != null && before < target && now >= target
+
+/** The set the stopwatch is timing, while it's still there and not done. */
+fun Workout.stopwatchAt(): SetAt? {
+  val id = stopwatch?.setId ?: return null
+  return order().firstOrNull { setAt(it).id == id && !setAt(it).done }
+}
+
+/** The time the running stopwatch is counting towards, if its set has one. */
+fun Workout.stopwatchTarget(): Int? = stopwatchAt()?.let { setAt(it).timeToReach() }
+
+/** When it gets there. */
+fun Workout.stopwatchReachesAt(): Long? = stopwatchTarget()?.let { target -> stopwatch?.let { it.startedAt + target * 1000L } }
+
+/** A stopwatch goes with its set: once that's checked or deleted there's nothing for it to time. */
+private fun Workout.timingWhatsLeft() = if (stopwatch != null && stopwatchAt() == null) copy(stopwatch = null) else this
+
+/** Starts counting on a timed set that isn't done, in place of any stopwatch already running. */
+fun Workout.startStopwatch(at: SetAt, now: Long): Workout =
+  if (exercises[at.exercise].kind != "duration" || setAt(at).done) this else copy(stopwatch = Stopwatch(setAt(at).id, now))
+
+/**
+ * Stops the stopwatch: its whole seconds go into the set, which is then checked as by hand. One
+ * stopped before its first second was started by mistake, and leaves the set as it was.
+ */
+fun Workout.stopStopwatch(now: Long): Workout {
+  val seconds = stopwatch?.elapsed(now) ?: return this
+  val at = stopwatchAt()
+  if (at == null || seconds == 0) return copy(stopwatch = null)
+  return withSet(at, now) { it.copy(seconds = seconds) }.complete(at, now)
 }
 
 /** Whether a set already holds this target, leaving nothing to try. */
@@ -154,6 +196,7 @@ fun Workout.merge(phone: Workout): Workout {
   return phone.copy(
     onPhone = true,
     unit = phone.unit ?: unit,
+    stopwatch = stopwatch,
     restEndsAt = if (restIsMine) restEndsAt else phone.restEndsAt,
     restSeconds = if (restIsMine) restSeconds else phone.restSeconds,
     updatedAt = max(updatedAt, phone.updatedAt),
@@ -165,7 +208,7 @@ fun Workout.merge(phone: Workout): Workout {
         },
       )
     },
-  )
+  ).timingWhatsLeft()
 }
 
 /** What to do about the workout the phone says is running. */

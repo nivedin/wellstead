@@ -62,10 +62,10 @@ const sender =
   (request) =>
     call<SyncResponse>('/sync', { token, body: request });
 
-/** What went wrong signing in, in a few words. */
-export function signInError(error: unknown): string {
+/** What went wrong signing in, or doing what `otherwise` speaks for, in a few words. */
+export function signInError(error: unknown, otherwise = 'Couldn’t sign in. Try again.'): string {
   const offline = error instanceof TypeError || (error instanceof Error && error.name === 'AbortError');
-  return offline ? 'No internet connection' : 'Couldn’t sign in. Try again.';
+  return offline ? 'No internet connection' : otherwise;
 }
 
 /** A Google sign-in the server has accepted, waiting on what to keep. */
@@ -120,17 +120,27 @@ export function abandonSignIn(pending: PendingSignIn): void {
 /**
  * Sends what's left, then signs out and clears this phone. Returns the number of changes that
  * couldn't be sent instead, unless `discard`.
+ *
+ * With `everywhere`, the account's sessions on every other phone end too: each finds itself signed
+ * out at its next sync, and keeps its data. That's the server's to do, so it throws when the server
+ * can't be reached, and this phone stays signed in to try again.
  */
-export async function signOut(db: Db, { discard = false } = {}): Promise<number> {
+export async function signOut(db: Db, { discard = false, everywhere = false } = {}): Promise<number> {
   if ((await countUnsent(db)) > 0) await requestSync(db);
   const unsent = await countUnsent(db);
   if (unsent > 0 && !discard) return unsent;
 
   const token = await SecureStore.getItemAsync(TOKEN);
+  if (everywhere && token) {
+    await call('/auth/sign-out/all', { token }).catch((error) => {
+      // Already ended, by another phone doing the same: there's nothing left to end.
+      if (!(error instanceof ApiError && error.status === 401)) throw error;
+    });
+  }
   await endAccount(db, { keepData: false });
   await SecureStore.deleteItemAsync(TOKEN);
   // Courtesies that needn't hold the phone up: ending the session on the server, and Google's.
-  if (token) call('/auth/sign-out', { token }).catch(() => {});
+  if (token && !everywhere) call('/auth/sign-out', { token }).catch(() => {});
   forgetGoogle();
   return 0;
 }
@@ -199,10 +209,12 @@ async function syncOnce(db: Db): Promise<boolean> {
     await sync(db, sender(token));
     return true;
   } catch (error) {
-    // The account was deleted from another phone: this one keeps what it has.
+    // Signed out everywhere, or the account deleted, from another phone: this one keeps what it has.
     if (error instanceof ApiError && error.status === 401) {
       await endAccount(db, { keepData: true });
       await SecureStore.deleteItemAsync(TOKEN);
+      // Signed out as Sign Out leaves it: the next sign-in asks which Google account.
+      forgetGoogle();
       return true;
     }
     return false;

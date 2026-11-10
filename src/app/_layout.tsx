@@ -9,6 +9,8 @@ import { useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AccountSync } from '@/components/account-sync';
+import { HealthSync } from '@/components/health-sync';
+import { Reminders } from '@/components/reminders';
 import { RestEnd } from '@/components/rest-bar';
 import { WatchSync } from '@/components/watch-sync';
 import { WidgetSync } from '@/components/widget-sync';
@@ -61,6 +63,8 @@ function Accented() {
       <RestEnd />
       <WidgetSync />
       <AccountSync />
+      <Reminders />
+      {process.env.EXPO_OS === 'android' && <HealthSync />}
       {process.env.EXPO_OS === 'android' && <WatchSync />}
     </AccentProvider>
   );
@@ -139,6 +143,7 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
           <Stack.Screen name="settings" />
           <Stack.Screen name="start" options={{ headerShown: false, animation: 'none' }} />
           <Stack.Screen name="template/[id]" />
+          <Stack.Screen name="template-reorder" options={{ title: 'Reorder Templates' }} />
           {/* Its header comes with its data; until then the default back arrow would flash. */}
           <Stack.Screen
             name="workout"

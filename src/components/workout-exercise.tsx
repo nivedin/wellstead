@@ -15,15 +15,19 @@ import { Menu, type MenuAction, type MenuProps } from '@/components/menu';
 import { OwnRestDial, restTitle } from '@/components/rest-dial';
 import { ReorderHandle } from '@/components/reorder';
 import { SetInput } from '@/components/set-input';
+import { StopwatchButton, StopwatchTime } from '@/components/set-stopwatch';
 import { SavedInput } from '@/components/saved-input';
+import { unitAction } from '@/components/unit-action';
 import { SwipeToDelete } from '@/components/swipe-to-delete';
 import { tapTarget } from '@/components/tap-target';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { fillSets } from '@/db/recommend';
 import type { Settings } from '@/db/settings';
-import type { ExerciseKind, SetTag, WorkoutSet } from '@/db/types';
+import { updateExercise } from '@/db/exercises';
+import type { SetTag, Unit, WorkoutSet } from '@/db/types';
 import {
   addSet,
+  addWarmupSets,
   completeSet,
   createSuperset,
   deleteSet,
@@ -41,6 +45,7 @@ import {
 } from '@/db/workouts';
 import { pickExercises } from '@/lib/exercise-pick';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
+import { platesLine, warmupSets } from '@/lib/plates';
 import { exerciseMuscles } from '@/lib/muscle-progress';
 import { recordSetId } from '@/lib/progress';
 import { setsToFill, type Suggestion } from '@/lib/progression';
@@ -58,6 +63,7 @@ import {
   weightFieldText,
   weightFromField,
 } from '@/lib/set-format';
+import { startStopwatch, stopStopwatch, useStopwatch } from '@/lib/stopwatch';
 import { offerUndo } from '@/lib/undo';
 import { formatDuration } from '@/lib/units';
 
@@ -118,6 +124,15 @@ export function WorkoutExercise({
   const toFill = live && target ? setsToFill(entry.sets, target) : [];
   const worked = exerciseMuscles(entry.exercise.name, entry.exercise.muscle);
   const weighed = setFields(entry.exercise, entry.sets).includes('weight');
+  // One machine can be marked in the other unit from the rest of the gym.
+  const unit = entry.exercise.unit ?? settings.unit;
+  // Warm-ups lead up to the first working set, at the weight it has or will take from last time.
+  const firstWorking = entry.sets.find((s) => s.tag === 'normal' || s.tag === 'failure');
+  const workingKg = firstWorking && (firstWorking.weight_kg ?? matches.get(firstWorking.id)?.weight_kg);
+  const warmups =
+    live && kind === 'weight_reps' && workingKg && !entry.sets.some((s) => s.tag === 'warmup')
+      ? warmupSets(entry.exercise, workingKg, unit)
+      : [];
 
   const restAfter = () => {
     if (!entry.superset_id) return rest;
@@ -147,6 +162,16 @@ export function WorkoutExercise({
       icon: { ios: 'chart.bar', android: 'bar_chart' },
       onPress: () => router.push({ pathname: '/exercise/[id]', params: { id: entry.exercise_id } }),
     },
+    warmups.length > 0 && {
+      title: 'Add Warm-up Sets',
+      icon: { ios: 'flame', android: 'local_fire_department' },
+      onPress: () => {
+        Haptics.selectionAsync();
+        addWarmupSets(db, entry.id, warmups);
+      },
+    },
+    weighed &&
+      unitAction(entry.exercise.unit, settings.unit, (unit) => updateExercise(db, entry.exercise_id, { unit })),
     noteOpen && {
       title: 'Remove Note',
       icon: { ios: 'note.text', android: 'sticky_note_2' },
@@ -277,7 +302,7 @@ export function WorkoutExercise({
                 maxFontSizeMultiplier={MAX_TEXT_SCALE}
                 style={[styles.column, styles.valueCol, { color: c.textSecondary }]}>
                 {/* Weight a machine takes off, weight added to the body, or the weight itself. */}
-                {(assisted ? '−' : kind === 'bodyweight_reps' ? '+' : '') + settings.unit.toUpperCase()}
+                {(assisted ? '−' : kind === 'bodyweight_reps' ? '+' : '') + unit.toUpperCase()}
               </Text>
             )}
             <Text
@@ -299,12 +324,11 @@ export function WorkoutExercise({
           <SetRow
             set={set}
             label={labels[i]}
-            kind={kind}
+            exercise={entry.exercise}
             weighed={weighed}
-            assisted={assisted}
             previous={matches.get(set.id)}
             record={set.id === recordId}
-            settings={settings}
+            unit={unit}
             live={live}
             onCompleted={async () => {
               const seconds = restAfter();
@@ -322,9 +346,7 @@ export function WorkoutExercise({
                 }}
                 style={styles.hint}>
                 <Text style={[styles.hintText, { color: c.textSecondary }]}>
-                  <Text style={[styles.hintTry, { color: c.accent }]}>
-                    Try {formatSetWithUnit(target, kind, settings.unit)}
-                  </Text>
+                  <Text style={[styles.hintTry, { color: c.accent }]}>Try {formatSetWithUnit(target, kind, unit)}</Text>
                   {` · ${target.why}`}
                 </Text>
               </Pressable>
@@ -356,26 +378,24 @@ export function WorkoutExercise({
 function SetRow({
   set,
   label,
-  kind,
+  exercise,
   weighed,
-  assisted,
   previous,
   record,
-  settings,
+  unit,
   live,
   onCompleted,
 }: {
   set: WorkoutSet;
   label: string;
-  kind: ExerciseKind;
+  exercise: Entry['exercise'];
   /** It has a weight field: see `setFields`. */
   weighed: boolean;
-  /** Its weight is help from a machine: see `isAssisted`. */
-  assisted: boolean;
   previous?: WorkoutSet;
   /** This set beats every earlier workout. */
   record: boolean;
-  settings: Settings;
+  /** The unit this exercise's weights are shown and typed in. */
+  unit: Unit;
   /** A finished workout's sets are all done, so they have no check. */
   live: boolean;
   onCompleted: () => void;
@@ -383,8 +403,11 @@ function SetRow({
   const db = useSQLiteContext();
   const c = useColors();
   const keypad = useKeypad();
-  const { unit } = settings;
+  const kind = exercise.kind;
+  // Its weight is help from a machine.
+  const assisted = isAssisted(exercise);
   const done = set.completed_at != null;
+  const timing = useStopwatch(set.id);
   const weightText = (kg: number | null) => weightFieldText(kg, unit, assisted);
   // What checking the set logs: empty fields take last time's.
   const filled = {
@@ -396,6 +419,7 @@ function SetRow({
 
   // Gone at once, with a few seconds to take it back.
   const remove = () => {
+    stopStopwatch(set.id);
     deleteSet(db, set.id);
     offerUndo(() => restoreSet(db, set.id));
   };
@@ -426,7 +450,19 @@ function SetRow({
     },
   ];
 
+  // Stopping logs the time it ran and checks the set. Under a second in, it was a slip: nothing is logged.
+  const stopTiming = async () => {
+    const seconds = stopStopwatch(set.id);
+    if (seconds == null) return;
+    keypad.close();
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid);
+    await updateSet(db, set.id, { seconds });
+    await completeSet(db, set.id, filled);
+    onCompleted();
+  };
+
   const toggle = async () => {
+    if (timing != null) return stopTiming();
     if (!done && !hasValues(filled, kind)) {
       // Nothing to log yet: straight to the field that's missing.
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -515,16 +551,33 @@ function SetRow({
         </Pressable>
 
         {kind === 'duration' ? (
-          <SetInput
-            id={`${set.id}:time`}
-            kind="time"
-            unit={unit}
-            value={set.seconds == null ? '' : formatDuration(set.seconds)}
-            placeholder={previous?.seconds != null ? formatDuration(previous.seconds) : ''}
-            done={done}
-            onChange={(t) => updateSet(db, set.id, { seconds: parseDuration(t) })}
-            style={[styles.timeCol, styles.field, field]}
-          />
+          <View style={[styles.timeCol, styles.timeRow]}>
+            {timing != null ? (
+              <StopwatchTime startedAt={timing} style={styles.time} />
+            ) : (
+              <SetInput
+                id={`${set.id}:time`}
+                kind="time"
+                unit={unit}
+                value={set.seconds == null ? '' : formatDuration(set.seconds)}
+                placeholder={previous?.seconds != null ? formatDuration(previous.seconds) : ''}
+                done={done}
+                onChange={(t) => updateSet(db, set.id, { seconds: parseDuration(t) })}
+                style={[styles.time, styles.field, field]}
+              />
+            )}
+            {live && !done && (
+              <StopwatchButton
+                running={timing != null}
+                onPress={() => {
+                  if (timing != null) return stopTiming();
+                  keypad.close();
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  startStopwatch(set.id, filled.seconds, exercise.name);
+                }}
+              />
+            )}
+          </View>
         ) : (
           <>
             {weighed && (
@@ -535,6 +588,10 @@ function SetRow({
                 signed={kind === 'bodyweight_reps' && !assisted}
                 value={weightText(set.weight_kg)}
                 placeholder={weightText(previous?.weight_kg ?? null)}
+                // An empty field takes last time's weight, so that's what gets loaded.
+                note={(text) =>
+                  platesLine(exercise, parseNumber(text || weightText(previous?.weight_kg ?? null)), unit)
+                }
                 done={done}
                 onChange={(t) => updateSet(db, set.id, { weight_kg: weightFromField(t, unit, assisted) })}
                 style={[styles.valueCol, styles.field, field]}
@@ -610,6 +667,8 @@ const styles = StyleSheet.create({
   prevCell: { flex: 1, alignSelf: 'stretch', justifyContent: 'center' },
   valueCol: { width: 64 },
   timeCol: { width: 136 },
+  timeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  time: { flex: 1 },
   field: { height: 40 },
   checkCol: { width: 40, alignItems: 'center' },
   check: { height: 40, borderRadius: radius.input, borderCurve: 'continuous', justifyContent: 'center' },

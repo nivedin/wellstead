@@ -38,3 +38,84 @@ export function waterReminderTimes(lastDrinkAt: number | null, now: number, goal
   }
   return times;
 }
+
+/** A time of day. */
+export type ReminderTime = { hour: number; minute: number };
+
+/** Reads the `workout_reminder` setting: "18:30", or null while it's empty and the reminder is off. */
+export function parseReminderTime(setting: string): ReminderTime | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(setting);
+  if (!match) return null;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  return hour < 24 && minute < 60 ? { hour, minute } : null;
+}
+
+/** A time as the `workout_reminder` setting holds it. */
+export function reminderSetting({ hour, minute }: ReminderTime): string {
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
+
+/** "6:30 PM", or "18:30" where the clock runs to 24. */
+export function formatReminderTime({ hour, minute }: ReminderTime, hour12: boolean): string {
+  const minutes = String(minute).padStart(2, '0');
+  return hour12 ? `${hour % 12 || 12}:${minutes} ${hour < 12 ? 'AM' : 'PM'}` : `${hour}:${minutes}`;
+}
+
+export type WorkoutReminder = {
+  /** As `Date.getDay` numbers it. */
+  weekday: number;
+  /** The day's template. */
+  title: string;
+  /** When it fires, for one that fires once. Without it, it repeats every week. */
+  at?: number;
+};
+
+/** How many weeks a day that can't repeat yet is reminded for, should the app stay closed. */
+const WEEKS_AHEAD = 4;
+
+/**
+ * The reminders for a week's plan, `planned` holding each planned weekday's template name: one a
+ * week for each, at `time`. A weekly reminder can't skip a week, so on a day already trained whose
+ * time is still to come, that day's is set for each of the coming weeks instead, and repeats again
+ * from the next time this runs after today's has passed.
+ */
+export function workoutReminders(
+  planned: ReadonlyMap<number, string>,
+  time: ReminderTime,
+  now: number,
+  trainedToday: boolean,
+): WorkoutReminder[] {
+  const today = startOfDay(now);
+  const onDay = (day: number) => {
+    const d = new Date(day);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate(), time.hour, time.minute).getTime();
+  };
+  const skipToday = trainedToday && onDay(today) > now;
+  return [...planned]
+    .sort(([a], [b]) => a - b)
+    .flatMap(([weekday, title]): WorkoutReminder[] => {
+      if (!skipToday || weekday !== new Date(today).getDay()) return [{ weekday, title }];
+      return Array.from({ length: WEEKS_AHEAD }, (_, week) => ({
+        weekday,
+        title,
+        at: onDay(addDays(today, 7 * (week + 1))),
+      }));
+    });
+}
+
+/** The action a water reminder's button sends. */
+export const GLASS_ACTION = 'glass';
+
+/**
+ * What tells one tap on a reminder's + Glass from the next: the reminder it was on and when that
+ * one was shown. Null for any other answer to a notification. The same tap can arrive twice, as it
+ * happens and again as the last one the app was opened with, and must count once.
+ */
+export function glassTap(response: {
+  actionIdentifier: string;
+  notification: { date: number; request: { identifier: string } };
+}): string | null {
+  if (response.actionIdentifier !== GLASS_ACTION) return null;
+  return `${response.notification.request.identifier}@${response.notification.date}`;
+}

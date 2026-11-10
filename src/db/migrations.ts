@@ -157,7 +157,7 @@ async function keepNewer(db: Db, table: string, key = 'id'): Promise<void> {
   `);
 }
 
-const migrations: ((db: Db) => Promise<void>)[] = [
+export const migrations: ((db: Db) => Promise<void>)[] = [
   async (db) => {
     await db.execAsync(v1);
     const now = Date.now();
@@ -311,6 +311,47 @@ const migrations: ((db: Db) => Promise<void>)[] = [
       now,
     );
     await db.runAsync(`UPDATE workout_set SET deleted_at = ?, updated_at = ? WHERE ${unchecked}`, now, now);
+  },
+  async (db) => {
+    // The unit one exercise is shown and typed in, for a machine marked in the other one. Null follows the app's.
+    await db.execAsync('ALTER TABLE exercise ADD COLUMN unit TEXT');
+  },
+  // Saving to Health Connect is each phone's own business too: its switch stays out of sync, and
+  // health_change holds the finished workouts and weights it has yet to write while it's on.
+  async (db) => {
+    const saving = `EXISTS (SELECT 1 FROM setting WHERE key = 'health_write' AND value = 'true')`;
+    await db.execAsync(`
+      DROP TRIGGER setting_insert_sync;
+      DROP TRIGGER setting_update_sync;
+
+      CREATE TABLE health_change (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        tbl TEXT NOT NULL,
+        row_id TEXT NOT NULL
+      );
+      CREATE TRIGGER workout_insert_health AFTER INSERT ON workout
+      WHEN NEW.ended_at IS NOT NULL AND ${saving}
+      BEGIN
+        INSERT INTO health_change (tbl, row_id) VALUES ('workout', NEW.id);
+      END;
+      CREATE TRIGGER workout_update_health AFTER UPDATE OF name, started_at, ended_at, deleted_at ON workout
+      WHEN NEW.ended_at IS NOT NULL AND ${saving}
+      BEGIN
+        INSERT INTO health_change (tbl, row_id) VALUES ('workout', NEW.id);
+      END;
+      CREATE TRIGGER body_weight_insert_health AFTER INSERT ON body_weight
+      WHEN ${saving}
+      BEGIN
+        INSERT INTO health_change (tbl, row_id) VALUES ('body_weight', NEW.id);
+      END;
+      CREATE TRIGGER body_weight_update_health AFTER UPDATE OF kg, logged_at, deleted_at ON body_weight
+      WHEN ${saving}
+      BEGIN
+        INSERT INTO health_change (tbl, row_id) VALUES ('body_weight', NEW.id);
+      END;
+    `);
+    const local = ['onboarded', 'health_connected', 'background_steps_asked', 'health_write', 'health_write_since'];
+    await recordChanges(db, 'setting', 'key', `NEW.key NOT IN (${local.map((key) => `'${key}'`).join(', ')})`);
   },
 ];
 

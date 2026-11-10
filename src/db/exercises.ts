@@ -1,6 +1,7 @@
 import { newId } from './id';
 import { patchRow } from './patch';
 import { scoreSql } from './score';
+import { transaction } from './transaction';
 import type { Db, Equipment, Exercise, ExerciseKind, Muscle, WorkoutSet } from './types';
 
 export type ExerciseFilter = {
@@ -87,7 +88,7 @@ export async function createExercise(
 export async function updateExercise(
   db: Db,
   id: string,
-  patch: Partial<Pick<Exercise, 'name' | 'kind' | 'equipment' | 'muscle' | 'rest_seconds'>>,
+  patch: Partial<Pick<Exercise, 'name' | 'kind' | 'equipment' | 'muscle' | 'rest_seconds' | 'unit'>>,
 ): Promise<void> {
   await patchRow(db, 'exercise', id, { ...patch, name: patch.name?.trim() || undefined });
 }
@@ -99,6 +100,29 @@ export async function deleteExercise(db: Db, id: string): Promise<void> {
     Date.now(),
     id,
   );
+}
+
+/**
+ * Folds a custom exercise into `intoId`: every workout and template that used it uses that one
+ * instead, and it is deleted. Never a built-in, and never into itself or one that's gone.
+ */
+export async function mergeExercise(db: Db, id: string, intoId: string): Promise<void> {
+  if (id === intoId) return;
+  const now = Date.now();
+  await transaction(db, async () => {
+    const pair = await db.getFirstAsync(
+      `SELECT 1 FROM exercise a JOIN exercise b ON b.id = ? AND b.deleted_at IS NULL
+       WHERE a.id = ? AND a.is_custom = 1`,
+      intoId,
+      id,
+    );
+    if (!pair) return;
+    // Deleted rows too: one that comes back, on this phone or another, mustn't bring the exercise with it.
+    for (const table of ['workout_exercise', 'template_exercise']) {
+      await db.runAsync(`UPDATE ${table} SET exercise_id = ?, updated_at = ? WHERE exercise_id = ?`, intoId, now, id);
+    }
+    await db.runAsync('UPDATE exercise SET deleted_at = ?, updated_at = ? WHERE id = ?', now, now, id);
+  });
 }
 
 export type ExerciseSession = {

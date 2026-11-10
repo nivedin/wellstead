@@ -12,11 +12,13 @@ import { Icon } from '@/components/icon';
 import { Menu } from '@/components/menu';
 import { Segmented } from '@/components/segmented';
 import { headerIcon } from '@/components/tap-target';
+import { unitAction } from '@/components/unit-action';
 import { useWorkoutBarPadding, WorkoutBar } from '@/components/workout-bar';
 import { OwnRestDial, restTitle } from '@/components/rest-dial';
 import { radius, spacing, useColors } from '@/constants/theme';
-import { deleteExercise, getExercise, getExerciseHistory, updateExercise } from '@/db/exercises';
+import { deleteExercise, getExercise, getExerciseHistory, mergeExercise, updateExercise } from '@/db/exercises';
 import { useQuery, useSettings } from '@/db/use-query';
+import { pickExercises } from '@/lib/exercise-pick';
 import { equipmentLabel, kindLabel, muscleLabel } from '@/lib/labels';
 import { exerciseMuscles } from '@/lib/muscle-progress';
 import { formatSet, setLabels } from '@/lib/set-format';
@@ -64,10 +66,26 @@ export default function ExerciseDetail() {
                     value: restTitle(exercise.rest_seconds ?? settings.default_rest_seconds),
                     onPress: () => setRestOpen(true),
                   },
+                  exercise.kind !== 'duration' &&
+                    unitAction(exercise.unit, settings.unit, (unit) => updateExercise(db, exercise.id, { unit })),
                   exercise.is_custom === 1 && {
                     title: 'Edit Exercise',
                     icon: { ios: 'pencil', android: 'edit' },
                     onPress: () => router.push({ pathname: '/exercise-new', params: { id: exercise.id } }),
+                  },
+                  exercise.is_custom === 1 && {
+                    title: 'Merge Into…',
+                    icon: { ios: 'arrow.triangle.merge', android: 'merge' },
+                    onPress: () =>
+                      pickExercises(
+                        async ([keptId]) => {
+                          if (!keptId) return;
+                          await mergeExercise(db, exercise.id, keptId);
+                          // Back from the kept exercise mustn't land on the one that's gone.
+                          router.replace({ pathname: '/exercise/[id]', params: { id: keptId } });
+                        },
+                        { merging: exercise },
+                      ),
                   },
                   exercise.is_custom === 1 && {
                     title: 'Delete Exercise',
@@ -107,7 +125,7 @@ export default function ExerciseDetail() {
         />
 
         {tab === 'progress' ? (
-          <ExerciseProgress kind={exercise.kind} history={history} unit={settings.unit} />
+          <ExerciseProgress kind={exercise.kind} history={history} unit={exercise.unit ?? settings.unit} />
         ) : (
           <Animated.View entering={FadeIn.duration(200)} style={styles.history}>
             {history.length === 0 && <Text style={[styles.empty, { color: c.textSecondary }]}>No workouts</Text>}
@@ -130,7 +148,7 @@ export default function ExerciseDetail() {
                     <View key={set.id} style={styles.setRow}>
                       <Text style={[styles.setLabel, { color: c.textSecondary }]}>{labels[i]}</Text>
                       <Text style={[styles.setValue, { color: c.text }]}>
-                        {formatSet(set, exercise.kind, settings.unit)}
+                        {formatSet(set, exercise.kind, exercise.unit ?? settings.unit)}
                       </Text>
                       {set.rpe != null && <Text style={{ color: c.textSecondary }}>@{set.rpe}</Text>}
                     </View>
