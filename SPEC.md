@@ -9,8 +9,9 @@ The fastest way to log a workout, and later, the rest of your daily goals.
 | **1a** | Workout logging, templates, rest timer, history. On-device only. |
 | 1b | Live Activity / lock-screen timer, interval timer, PRs, charts, body weight, weekly schedule, sign-in backup. Specified below. |
 | 2+ | Water intake, steps (Apple Health, Health Connect, Samsung). |
+| 3 | Paid plans: Daily Goals Plus (AI) and Daily Goals Coach (trainers). Planned, not built. |
 
-This document specifies **1a**, then **phase 2** and **1b** (below).
+This document specifies **1a**, then **phase 2** and **1b** (below), and ends with the plan for **phase 3**.
 
 ## 1a features
 
@@ -440,6 +441,58 @@ How it works:
 - **Protocol** (`src/lib/sync-protocol.ts`): the phone sends rows it changed and its cursor; the server keeps the newer of each row by `updated_at`, and answers with rows other phones wrote since the cursor. Rows are stored whole as JSON, so a new table or column syncs without a server change, and a column a phone on an older version doesn't send stays as a newer one left it. 500 rows up and 1000 down per request, repeated until both sides agree. The server counts the times an account's data was replaced whole, its `epoch`, and sends it with every answer; it takes nothing in from a phone that names an older one, and that phone starts over from what the account has.
 - **Phone** (`src/db/sync.ts`): triggers on every synced table record inserts and updates in `sync_change` while an account is signed in. Rows pulled in don't count as changes. A table added later needs its own triggers, from `recordChanges` in a migration. `onboarded`, `health_connected` and `background_steps_asked` belong to the phone and don't sync. Untouched library exercises are dated 0, the same on every phone, so an edit anywhere is newer. A change is always dated after the row it replaces (the `_newer` triggers), so one made after a row arrived from a phone whose clock runs fast still wins. A row this version of the app can't store is left out without holding up the rest.
 - **One transaction at a time** (`src/db/transaction.ts`): every transaction waits its turn in a queue. The app has one database connection, and expo-sqlite lets a second transaction begin inside the first and undo it, which sync running beside a tap on Finish would otherwise do.
+
+## Phase 3: paid plans
+
+Planned on 2026-11-10 and not built. Everything in phases 1 and 2 stays free for everyone; nothing that exists moves behind a price. Two plans are sold, by the month or the year, to the USA and Europe first, in English.
+
+| Plan | For | Monthly | Yearly |
+|---|---|---|---|
+| **Daily Goals Plus** | A lifter who wants AI | $5.99 | $39.99 |
+| **Daily Goals Coach**, up to 15 clients | A trainer | $14.99 | $119.99 |
+| **Daily Goals Coach**, unlimited clients | A trainer | $29.99 | $249.99 |
+
+Coach includes Plus. A trainer's first client is free. Prices are set in USD and the stores convert them elsewhere. There's no one-time purchase.
+
+### Order
+
+1. **The free app on both stores:** the app's own signing key in place of the debug one, Sign in with Apple beside Google on iOS (App Review guideline 4.8), Terms and a Privacy Policy, store listings, and a pass on a real iPhone.
+2. **Plus.**
+3. **Coach**, the larger build: it's the first time one account reads another's data.
+
+### Plus
+
+AI works one level above the free recommendations. Up Next and each exercise's `Try` target stay on-device rules, offline and on the watch; AI sets the plan those rules carry out.
+
+- **Build My Program:** from a goal, days a week, equipment and experience, it writes templates and a weekly schedule.
+- **Weekly Review:** a card on Today once a week's training is logged. Nothing is generated until it's tapped. It reads the real history and proposes changes, each with its reason: swap this exercise, add a set here, slow this lift down.
+- **Apply:** every result is a proposal. A program shows its templates and schedule first, a review lists its changes, and nothing changes until **Apply**.
+- **Allowance:** a build or a review is one request. Plus has 20 a month, Coach 100, unlimited Coach 300. A request is estimated at 5 to 15 US cents; that's to be measured on real histories before the numbers are fixed.
+- **Trying it:** every signed-in user gets one build and one review free. There's no timed trial.
+- **Privacy:** the app asks once, before the first request. Only training data is sent, with no name or email. Requests go from the app's own server to Anthropic's Claude, so no key is in the app and the allowance is counted on the server.
+
+Not in the first version: free-form chat, advice on form from video, nutrition.
+
+### Coach
+
+- **Turning it on:** one switch in Profile, **I'm a Trainer**, reveals a Clients area. Anyone can turn it on; nothing is verified. A trainer still logs their own workouts and can be another trainer's client. It isn't asked in onboarding, and a lifter's app gains one row, **Join a Trainer**.
+- **Joining:** the trainer shares a code or QR. The client enters it, sees what will be shared, and accepts. A client has one trainer at a time and can leave whenever they like. There's no directory of trainers.
+- **A trainer can** see a client's workouts, history and progress, build templates and a weekly schedule and assign them, leave a note on a workout, and run Build My Program or a review for a client, edit the result and assign it, from the trainer's own allowance.
+- **A trainer can't** edit what the client logged, or see water, steps or body weight unless the client shares them.
+- **On the client's phone:** assigned templates sit among their own, marked as the trainer's. The client can't edit them, logs freely inside a workout, and keeps their own templates. The trainer's schedule replaces the client's Weekly Schedule while they're linked, so Up Next follows the trainer. A client who has Plus gets the review's advice, but it never changes a template the trainer assigned.
+- **Notes** are read-only for the client: no replies.
+- **Hearing about it:** a feed when the app opens. Push notifications come after the first version.
+- **Parting:** the trainer loses access at once. The client keeps the assigned templates as their own, the schedule as an ordinary one, and the notes.
+
+### Buying
+
+- Buying or using either plan needs an account. Terms and the Privacy Policy are accepted at sign-in.
+- Both stores require their own billing for a subscription that unlocks features in the app, a trainer's plan included, and each keeps 15%. RevenueCat sits on top of both and tells the server who is subscribed, so a plan bought on one phone holds on another, Android or iPhone.
+- **When a plan lapses nothing is deleted.** After Plus, what the AI built stays as ordinary templates and new requests stop. After Coach, every link stays, the trainer picks one client to keep active, the rest pause until the plan returns, and clients keep what was assigned.
+
+### Later
+
+A one-time purchase, push notifications, a web dashboard for trainers, a web checkout for Coach, translations, and an Apple Watch app.
 
 ## Development
 
