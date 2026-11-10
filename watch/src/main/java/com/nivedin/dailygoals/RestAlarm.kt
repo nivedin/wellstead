@@ -15,6 +15,7 @@ import android.os.Vibrator
 class RestAlarm : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     buzz(context, longArrayOf(0, 200, 120, 200, 120, 400))
+    Store.alarmed()
     // The watch face goes back from the rest to the workout's clock.
     Store.workout.value?.let { WorkoutNotice.show(context, it) }
   }
@@ -34,6 +35,7 @@ class StopwatchAlarm : BroadcastReceiver() {
     val workout = Store.workout.value ?: return
     val at = workout.stopwatchReachesAt() ?: return
     if (at <= System.currentTimeMillis()) workout.stopwatch?.let { reached(context, it) }
+    Store.alarmed()
   }
 
   companion object {

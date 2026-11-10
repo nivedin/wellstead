@@ -359,6 +359,8 @@ A standalone Wear OS app in `watch/` (Kotlin and Compose for Wear OS), for a Gal
 - **Sync**, above History, asks the phone to take in what's waiting and send everything again. The phone can only answer while its app is running; otherwise the button says to open it.
 - **An ongoing activity** brings the workout back after the screen sleeps, and its chip on the watch face shows rest counting down or the workout's clock. The workout is kept in a file, written whole or not at all, so a closed app reopens where it was.
 - **A workout with no exercises**, started empty on the phone, shows its name, clock and "Add exercises on your phone".
+- **Always-on display.** With the watch's Always On Display turned on, a workout stays on the dimmed screen in place of the watch face: the exercise, the set's place (`2/4`, then `Rest`, `Timing` or `Done` where that's so) and its values, under the time of day. Nothing there counts seconds, since the display is only redrawn about once a minute: a rest's end still buzzes, and `Rest` goes from the display then. Heart rate, the clocks and sliding names stop until the screen is fully on again, where the page, the set and the wheel the bezel turns are as they were left. A watch whose system doesn't report its always-on display behaves as before.
+- **Long names slide.** A name too long for its line slides past and rests at its start before going again, for as long as the screen is fully on: a template's or workout's name in the lists, the exercise on the set's page, the next set on the rest page and the workout's name on the second page. A name that fits keeps still.
 
 How the two sides stay together, in `src/lib/watch-sync.ts`, `src/db/watch.ts` and `watch/src/main/java/com/nivedin/dailygoals/Store.kt`:
 

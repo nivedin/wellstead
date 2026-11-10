@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -76,12 +77,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
+import androidx.wear.compose.foundation.AmbientMode
+import androidx.wear.compose.foundation.AmbientModeManager
+import androidx.wear.compose.foundation.AmbientTickEffect
 import androidx.wear.compose.foundation.BasicSwipeToDismissBox
+import androidx.wear.compose.foundation.LocalAmbientModeManager
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.itemsIndexed
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
+import androidx.wear.compose.foundation.rememberAmbientModeManager
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.CircularProgressIndicator
@@ -117,6 +123,9 @@ private const val OVERVIEW_PAGE = 1
 // Turning the bezel by a notch sends about this many pixels.
 private const val PIXELS_PER_STEP = 30f
 
+// How long a sliding name rests at its start, to be read from the beginning.
+private const val NAME_PAUSE = 1500
+
 // The least a finger can be asked to hit. Controls drawn smaller take touches out to this.
 private val Touch = 48.dp
 
@@ -130,6 +139,19 @@ private const val SUCCESS = HapticFeedbackConstants.CONFIRM
 private const val WARNING = HapticFeedbackConstants.REJECT
 
 private fun color(hex: String) = Color(android.graphics.Color.parseColor(hex))
+
+/**
+ * Whether the screen is fully on. On the always-on display it's dimmed and redrawn about once a
+ * minute, so nothing may animate or count seconds there.
+ */
+private val LocalLit = compositionLocalOf { true }
+
+/**
+ * Whether the watch's system says when its always-on display takes over. An older one doesn't,
+ * and there the app goes on as if always lit: the system covers it while the screen is dimmed.
+ */
+private val tellsAmbient = listOf("AmbientManager", "AmbientOptions", "AmbientComponentState")
+  .all { runCatching { Class.forName("com.google.wear.services.ambient.$it") }.isSuccess }
 
 @Composable
 fun App() {
@@ -152,11 +174,17 @@ fun App() {
     onBackground = Color.White,
   )
 
+  // Asking for it is also what keeps the app on the always-on display, in place of the watch face.
+  val ambient = if (tellsAmbient) rememberAmbientModeManager() else null
+  val lit = ambient == null || ambient.currentAmbientMode is AmbientMode.Interactive
+
   MaterialTheme(colorScheme = colors) {
-    AppScaffold {
-      when (val running = workout) {
-        null -> if (outdated) Outdated() else if (loaded) Home(plan, finished, text)
-        else -> WorkoutScreen(running, running.unit ?: plan?.unit ?: "kg", text, fill)
+    CompositionLocalProvider(LocalAmbientModeManager provides ambient, LocalLit provides lit) {
+      AppScaffold {
+        when (val running = workout) {
+          null -> if (outdated) Outdated() else if (loaded) Home(plan, finished, text)
+          else -> WorkoutScreen(running, running.unit ?: plan?.unit ?: "kg", text, fill, ambient)
+        }
       }
     }
   }
@@ -297,7 +325,7 @@ private fun Templates(
           Button(
             onClick = { start(upNext) },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text(upNext.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            label = { Text(upNext.name, maxLines = 1, modifier = Modifier.scrollingName()) },
             secondaryLabel = {
               Text(
                 pick?.reason ?: upNext.exercises.joinToString { it.name },
@@ -314,7 +342,7 @@ private fun Templates(
         FilledTonalButton(
           onClick = { start(template) },
           modifier = Modifier.fillMaxWidth(),
-          label = { Text(template.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+          label = { Text(template.name, maxLines = 1, modifier = Modifier.scrollingName()) },
           secondaryLabel = {
             Text(template.exercises.joinToString { it.name }, maxLines = 1, overflow = TextOverflow.Ellipsis)
           },
@@ -326,7 +354,7 @@ private fun Templates(
         FilledTonalButton(
           onClick = { onOpen(entry) },
           modifier = Modifier.fillMaxWidth(),
-          label = { Text(entry.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+          label = { Text(entry.name, maxLines = 1, modifier = Modifier.scrollingName()) },
           secondaryLabel = {
             Column {
               Text("${dayLabel(entry.startedAt, now)} · ${setsLabel(entry.setCount)}", maxLines = 1)
@@ -365,8 +393,9 @@ private fun SyncButton() {
 }
 
 @Composable
-private fun WorkoutScreen(workout: Workout, unit: String, accent: Color, fill: Color) {
+private fun WorkoutScreen(workout: Workout, unit: String, accent: Color, fill: Color, ambient: AmbientModeManager?) {
   val scope = rememberCoroutineScope()
+  val lit = LocalLit.current
   val order = workout.order()
   val last = order.lastIndex.coerceAtLeast(0)
   val pager = rememberPagerState { 2 }
@@ -375,9 +404,11 @@ private fun WorkoutScreen(workout: Workout, unit: String, accent: Color, fill: C
   var page by remember(workout.id) {
     mutableIntStateOf((workout.stopwatchAt()?.let(order::indexOf) ?: workout.nextPage()).coerceAtMost(last))
   }
-  val heartRate = rememberHeartRate()
+  val heartRate = rememberHeartRate(lit)
   // Rest covers the set until it's asked for, and the next rest covers it again.
   var editing by remember(workout.id) { mutableStateOf(false) }
+  // The wheel the bezel turns, and the set it was picked on. Kept here so it's still the one after the always-on display.
+  var chosen by remember(workout.id) { mutableStateOf<Pair<String, Field>?>(null) }
 
   // Moves on when a set is checked, here or on the phone, and to Finish after the last.
   var done by remember(workout.id) { mutableIntStateOf(workout.doneCount) }
@@ -393,6 +424,12 @@ private fun WorkoutScreen(workout: Workout, unit: String, accent: Color, fill: C
       }
     }
     done = workout.doneCount
+  }
+
+  if (ambient != null && !lit) {
+    // The pages leave with their clocks. The alarms still buzz, and where it was is kept for coming back.
+    AmbientPage(workout, order.getOrNull(page.coerceAtMost(last)), unit, ambient)
+    return
   }
 
   StopwatchSignal(workout)
@@ -420,6 +457,8 @@ private fun WorkoutScreen(workout: Workout, unit: String, accent: Color, fill: C
               rest = if (resting) secondsLeft(restEndsAt, now.value) else null,
               onRest = { editing = false },
               active = pager.currentPage == SET_PAGE,
+              chosen = chosen,
+              onChoose = { chosen = it },
             )
           }
         }
@@ -430,6 +469,43 @@ private fun WorkoutScreen(workout: Workout, unit: String, accent: Color, fill: C
         // Asked for by name, so a rest in progress doesn't cover it.
         editing = (workout.restEndsAt ?: 0L) > System.currentTimeMillis()
         scope.launch { pager.animateScrollToPage(SET_PAGE) }
+      }
+    }
+  }
+}
+
+/**
+ * The workout on the always-on display: the set it's at, in a few lit pixels. Nothing here counts
+ * seconds, and a time that only moved each minute would read as the rest that's left. Whether it's
+ * resting is looked at again when the minute turns, an alarm goes off or the workout changes.
+ */
+@Composable
+private fun AmbientPage(workout: Workout, at: SetAt?, unit: String, ambient: AmbientModeManager) {
+  var minutes by remember { mutableIntStateOf(0) }
+  ambient.AmbientTickEffect { minutes++ }
+  val alarms by Store.alarms.collectAsState()
+  val now = remember(minutes, alarms, workout) { System.currentTimeMillis() }
+
+  ScreenScaffold {
+    Column(
+      modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.Center,
+    ) {
+      if (at == null) {
+        Text(workout.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(formatMinutes(now - workout.startedAt), fontSize = 12.sp, color = Muted)
+      } else {
+        val exercise = workout.exercises[at.exercise]
+        val set = workout.setAt(at)
+        Text(exercise.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(workout.glance(at, now), fontSize = 12.sp, color = Muted, maxLines = 1)
+        Text(
+          formatValues(set.weightKg, set.reps, set.seconds, exercise.unitIn(unit)),
+          fontSize = 26.sp,
+          fontWeight = FontWeight.Medium,
+          maxLines = 1,
+        )
       }
     }
   }
@@ -554,6 +630,8 @@ private fun SetPage(
   rest: Long?,
   onRest: () -> Unit,
   active: Boolean,
+  chosen: Pair<String, Field>?,
+  onChoose: (Pair<String, Field>) -> Unit,
 ) {
   val view = LocalView.current
   val at = order[index]
@@ -563,7 +641,7 @@ private fun SetPage(
   val fields = fieldsOf(exercise)
   val timed = exercise.kind == "duration" && !set.done
   val stopwatch = workout.stopwatch?.takeIf { timed && it.setId == set.id }
-  var field by remember(set.id) { mutableStateOf(fields.first()) }
+  val field = chosen?.takeIf { it.first == set.id }?.second?.takeIf { it in fields } ?: fields.first()
   var turned by remember { mutableFloatStateOf(0f) }
   val focus = remember { FocusRequester() }
   val compact = LocalConfiguration.current.screenHeightDp < COMPACT_HEIGHT_DP
@@ -651,7 +729,7 @@ private fun SetPage(
             accent = accent,
             width = if (fields.size == 1 && !timed) 96.dp else 76.dp,
             height = wheelHeight,
-            onSelect = { field = each },
+            onSelect = { onChoose(set.id to each) },
             onStep = { up -> adjust(each, up) },
           )
         }
@@ -1008,11 +1086,15 @@ private fun rememberTime(from: Long, until: Long = Long.MAX_VALUE): State<Long> 
   return time
 }
 
-/** Runs a name too long to fit past twice each time the screen comes on, then keeps still. */
+/** Slides a name too long to fit past, again and again while the screen is fully on. One that fits keeps still. */
 @Composable
 private fun Modifier.scrollingName(): Modifier {
   val state by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-  return if (state.isAtLeast(Lifecycle.State.STARTED)) basicMarquee(iterations = 2) else this
+  return if (LocalLit.current && state.isAtLeast(Lifecycle.State.STARTED)) {
+    basicMarquee(iterations = Int.MAX_VALUE, repeatDelayMillis = NAME_PAUSE, initialDelayMillis = NAME_PAUSE)
+  } else {
+    this
+  }
 }
 
 @Composable

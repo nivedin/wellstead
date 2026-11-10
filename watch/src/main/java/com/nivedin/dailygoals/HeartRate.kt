@@ -26,16 +26,16 @@ val heartRatePermission =
 /** `on` with a sensor the app may read. `beats` per minute is null until it reports, and once it goes quiet. */
 data class HeartRate(val on: Boolean, val beats: Int?)
 
-/** The heart rate, for showing only, while its caller is on a lit screen. */
+/** The heart rate, for showing only, while its caller is on a screen that's `lit`: fully on, not the always-on display. */
 @Composable
-fun rememberHeartRate(): HeartRate {
+fun rememberHeartRate(lit: Boolean): HeartRate {
   val context = LocalContext.current
   var on by remember { mutableStateOf(false) }
   var beats by remember { mutableStateOf<Int?>(null) }
   var heardAt by remember { mutableLongStateOf(0L) }
 
   // On resume, which is also where the answer to being asked for the permission arrives.
-  LifecycleResumeEffect(context) {
+  LifecycleResumeEffect(context, lit) {
     val sensors = context.getSystemService(SensorManager::class.java)
     val sensor = sensors.getDefaultSensor(Sensor.TYPE_HEART_RATE)
     val listener = object : SensorEventListener {
@@ -49,7 +49,7 @@ fun rememberHeartRate(): HeartRate {
       override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
     }
     on = sensor != null && context.checkSelfPermission(heartRatePermission) == PackageManager.PERMISSION_GRANTED
-    if (on) sensors.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+    if (on && lit) sensors.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
     onPauseOrDispose {
       sensors.unregisterListener(listener)
       beats = null

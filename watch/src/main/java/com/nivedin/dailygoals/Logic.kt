@@ -173,6 +173,21 @@ fun ExerciseRow.setLabel(index: Int): String = when (sets[index].tag) {
   }
 }
 
+/**
+ * Where a set stands, for the always-on display: its place among the sets, then what's going on
+ * with it. `2/4 · Rest` while a rest runs, `1/3 · Timing` under the stopwatch, `3/3 · Done`.
+ */
+fun Workout.glance(at: SetAt, now: Long): String {
+  val set = setAt(at)
+  val state = when {
+    set.done -> "Done"
+    stopwatch?.setId == set.id -> "Timing"
+    (restEndsAt ?: 0L) > now -> "Rest"
+    else -> null
+  }
+  return listOfNotNull(exercises[at.exercise].setLabel(at.set), state).joinToString(" · ")
+}
+
 /** Unchecks a set. A rest still running goes with it if it was the last one checked, which is what started it. */
 fun Workout.uncomplete(at: SetAt, now: Long): Workout {
   val latest = exercises.flatMap { it.sets }.mapNotNull { it.completedAt }.maxOrNull()

@@ -569,6 +569,17 @@ class LogicTest {
     assertEquals(w.copy(stopwatch = null), parseWorkout(broken.toString()))
   }
 
+  @Test fun theAlwaysOnDisplaySaysWhereASetStands() {
+    val w = workout(exercise("a", listOf(set("1", 1000, done = true), set("2"))), plank(timed("3")))
+    assertEquals("1/2 · Done", w.glance(SetAt(0, 0), 2000))
+    assertEquals("2/2", w.glance(SetAt(0, 1), 2000))
+    // A rest shows on the set it leads to, until its time has gone by.
+    val resting = w.withRest(60_000, 58, 2000)
+    assertEquals("2/2 · Rest", resting.glance(SetAt(0, 1), 59_999))
+    assertEquals("2/2", resting.glance(SetAt(0, 1), 60_000))
+    assertEquals("1/1 · Timing", w.startStopwatch(SetAt(1, 0), 3000).glance(SetAt(1, 0), 4000))
+  }
+
   /** `src/db/watch.test.ts` writes this file from what the phone really sends. */
   @Test fun whatThePhoneSendsReads() {
     val sent = org.json.JSONObject(javaClass.getResource("/phone.json")!!.readText())

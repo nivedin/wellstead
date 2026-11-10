@@ -69,6 +69,7 @@ object Store {
   private var followed: Pair<String?, Long?>? = null
   private var timedUntil: Long? = null
   private var syncAnswer: CompletableDeferred<Unit>? = null
+  private val _alarms = MutableStateFlow(0)
 
   val plan: StateFlow<Plan?> = _plan
   val workout: StateFlow<Workout?> = _workout
@@ -80,6 +81,13 @@ object Store {
   val loaded: StateFlow<Boolean> = _loaded
 
   val sync: StateFlow<SyncState> = _sync
+
+  /** How many alarms have gone off. The always-on display is still otherwise, and looks at the time again at each. */
+  val alarms: StateFlow<Int> = _alarms
+
+  fun alarmed() {
+    _alarms.value++
+  }
 
   /** Whether the phone's app has moved on to a plan this app can't read. */
   val outdated: StateFlow<Boolean> = _outdated
