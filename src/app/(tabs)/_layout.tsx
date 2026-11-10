@@ -1,6 +1,7 @@
 import { NativeTabs } from 'expo-router/native-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { FetchingPill } from '@/components/fetching-pill';
 import { WorkoutBar } from '@/components/workout-bar';
 import { useColors } from '@/constants/theme';
 
@@ -27,6 +28,7 @@ export default function TabsLayout() {
         </NativeTabs.Trigger>
       </NativeTabs>
       <WorkoutBar tabBarHeight={49 + insets.bottom} />
+      <FetchingPill tabBarHeight={49 + insets.bottom} />
     </>
   );
 }

@@ -13,7 +13,7 @@ import {
   fetchAll,
   getAccount,
   localSummary,
-  replaceWithAccount,
+  restoreFromAccount,
   startAccount,
   sync,
   type Send,
@@ -93,14 +93,19 @@ export async function signInWithGoogle(db: Db): Promise<PendingSignIn | null> {
   return { ...result, local: await localSummary(db) };
 }
 
-/** Finishes a sign-in, keeping what `keep` says, or what's there when only one side has data. */
-export async function finishSignIn(db: Db, pending: PendingSignIn, keep: Keep = 'both'): Promise<void> {
+/**
+ * Finishes a sign-in, keeping what `keep` says. Without it the account's data is kept when it has
+ * any, and this phone's goes to it when it has none.
+ * Keeping the account's alone doesn't wait for it: see `useSyncState().restoring`.
+ */
+export async function finishSignIn(db: Db, pending: PendingSignIn, keep?: Keep): Promise<void> {
   const { token, profile } = pending;
-  const choice: Keep = needsChoice(pending) ? keep : hasData(pending.data) ? 'account' : 'both';
+  const choice: Keep = keep ?? (hasData(pending.data) ? 'account' : 'both');
   if (choice === 'account') {
-    const all = await fetchAll(sender(token));
+    // Signed in at once, and nobody waits: the sync below brings the account's data as the app is used.
     await SecureStore.setItemAsync(TOKEN, token);
-    await replaceWithAccount(db, profile, all);
+    await restoreFromAccount(db, profile);
+    setState({ ...state, restoring: true });
   } else {
     if (choice === 'phone') await call('/data', { method: 'DELETE', token });
     // Both sides have data, and it's all staying: not twice, where they hold the same workouts.
@@ -168,7 +173,7 @@ function forgetGoogle(revoke?: string) {
 // One sync at a time. Asking while one runs runs another straight after, for what changed meanwhile.
 let running: Promise<void> | null = null;
 let again = false;
-let state = { syncing: false, failed: false };
+let state = { syncing: false, failed: false, restoring: false };
 const listeners = new Set<() => void>();
 
 function setState(next: typeof state) {
@@ -189,7 +194,7 @@ export function requestSync(db: Db): Promise<void> {
       again = false;
       ok = await syncOnce(db);
     } while (ok && (again || (await countUnsent(db)) > 0));
-    setState({ syncing: false, failed: !ok });
+    setState({ syncing: false, failed: !ok, restoring: false });
   })().finally(() => {
     running = null;
   });
@@ -221,7 +226,10 @@ async function syncOnce(db: Db): Promise<boolean> {
   }
 }
 
-/** Whether a sync is running, and whether the last one failed. */
+/**
+ * Whether a sync is running, whether the last one failed, and whether this one is bringing an
+ * account's data to a phone that has just signed in.
+ */
 export function useSyncState() {
   return useSyncExternalStore(
     (listener) => {

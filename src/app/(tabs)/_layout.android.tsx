@@ -2,6 +2,7 @@ import { Tabs } from 'expo-router/js-tabs';
 import { StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { FetchingPill } from '@/components/fetching-pill';
 import { Icon } from '@/components/icon';
 import { WorkoutBar } from '@/components/workout-bar';
 import { useColors } from '@/constants/theme';
@@ -53,6 +54,7 @@ export default function TabsLayout() {
         />
       </Tabs>
       <WorkoutBar tabBarHeight={barHeight} />
+      <FetchingPill tabBarHeight={barHeight} />
     </>
   );
 }

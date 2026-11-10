@@ -27,6 +27,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AccentPicker } from '@/components/accent-picker';
 import { BrandMark, Dumbbell } from '@/components/brand-mark';
 import { Button } from '@/components/button';
+import { useConfirm } from '@/components/confirm';
 import { FormGroup } from '@/components/form';
 import { GoogleButton } from '@/components/google-button';
 import { DailyGoalRows } from '@/components/goal-rows';
@@ -40,14 +41,21 @@ import { listBodyWeight, logBodyWeight } from '@/db/body-weight';
 import { setUnit, updateSetting } from '@/db/settings';
 import { trainingGoals, type Unit } from '@/db/types';
 import { useQuery, useSettings } from '@/db/use-query';
-import { canSignIn, finishSignIn, signInError, signInWithGoogle } from '@/lib/account';
-import { hasData } from '@/lib/sync-protocol';
+import {
+  abandonSignIn,
+  canSignIn,
+  finishSignIn,
+  signInError,
+  signInWithGoogle,
+  type PendingSignIn,
+} from '@/lib/account';
+import { hasData, type DataSummary } from '@/lib/sync-protocol';
 import { trainingGoalLabel } from '@/lib/labels';
 import { weeklySets } from '@/lib/recommend';
 import { toDisplayWeight } from '@/lib/units';
 import { scheduleWaterReminders } from '@/lib/water-reminders';
 
-type Step = 'welcome' | 'name' | 'weight' | 'goals' | 'colour';
+type Step = 'welcome' | 'back' | 'name' | 'weight' | 'goals' | 'colour';
 
 /** `lower` is the room a step needs below the gradient. */
 const steps: { step: Step; title: string; lower: number }[] = [
@@ -56,6 +64,17 @@ const steps: { step: Step; title: string; lower: number }[] = [
   { step: 'weight', title: 'What do you weigh?', lower: 470 },
   { step: 'goals', title: 'Your goals', lower: 440 },
   { step: 'colour', title: 'Pick your color', lower: 330 },
+];
+
+/** Shown in place of Welcome to someone whose account already has data, before any of it is touched. */
+const welcomeBack = { step: 'back', lower: 400 } as const;
+
+/** What an account holds, as "Workouts" over its count. */
+const held: { kind: keyof DataSummary; one: string; many: string }[] = [
+  { kind: 'workouts', one: 'Workout', many: 'Workouts' },
+  { kind: 'templates', one: 'Template', many: 'Templates' },
+  { kind: 'weigh_ins', one: 'Weigh-In', many: 'Weigh-Ins' },
+  { kind: 'drinks', one: 'Drink', many: 'Drinks' },
 ];
 
 const features: { title: string; icon: IconName }[] = [
@@ -70,6 +89,8 @@ const TYPING_LOWER = 250;
 const ARC = 0.19;
 /** The bar holding Back and the step bars. */
 const TOP_BAR = 44;
+/** How long the ring takes to close for someone coming back. */
+const RING_CLOSE = 600;
 const glide = { duration: 320, easing: Easing.bezier(0.23, 1, 0.32, 1) };
 
 export default function OnboardingScreen() {
@@ -87,18 +108,30 @@ export default function OnboardingScreen() {
   const keyboard = useKeyboardCover();
   const [signingIn, setSigningIn] = useState(false);
   const [signInFailed, setSignInFailed] = useState<string>();
+  // A sign-in the server has accepted for an account with data, until they say what becomes of it.
+  const [returning, setReturning] = useState<PendingSignIn>();
+  const [confirm, confirmSheet] = useConfirm();
+
+  const goBack = () => {
+    if (!returning) return setIndex(index - 1);
+    // Backing out of the choice is backing out of the sign-in: nothing was touched.
+    abandonSignIn(returning);
+    setReturning(undefined);
+    setSignInFailed(undefined);
+  };
+  const canGoBack = (index > 0 || returning !== undefined) && !signingIn;
 
   useEffect(() => {
-    if (index === 0) return;
+    if (index === 0 && !returning) return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      setIndex(index - 1);
+      if (canGoBack) goBack();
       return true;
     });
     return () => back.remove();
-  }, [index]);
+  });
 
   const page = keyboard.page ?? height;
-  const hero = page - (keyboard.open ? TYPING_LOWER : steps[index].lower) - keyboard.cover;
+  const hero = page - (keyboard.open ? TYPING_LOWER : (returning ? welcomeBack : steps[index]).lower) - keyboard.cover;
   const heroStyle = useAnimatedStyle(() => ({ height: withTiming(hero, glide) }));
   const arc = width * ARC;
   // One size for every step, so the mark only glides as the gradient grows and shrinks; it shrinks only
@@ -110,7 +143,10 @@ export default function OnboardingScreen() {
 
   if (!settings || !weights) return null;
 
-  const { step, title } = steps[index];
+  const given = returning?.profile.given_name;
+  const { step, title } = returning
+    ? { step: welcomeBack.step, title: given ? `Welcome back, ${given}` : 'Welcome back' }
+    : steps[index];
   const last = index === steps.length - 1;
   const typed = (name ?? settings.name).trim();
   const shownKg = kg ?? weights[0]?.kg ?? startingKg;
@@ -135,30 +171,56 @@ export default function OnboardingScreen() {
     await updateSetting(db, 'onboarded', true);
   };
 
+  /** Signs in keeping what `keep` says, and carries on at Name as someone new. */
+  const startNew = async (pending: PendingSignIn, keep?: 'phone') => {
+    await finishSignIn(db, pending, keep);
+    if (!settings.name) setName(pending.profile.given_name);
+    setReturning(undefined);
+    setIndex(1);
+  };
+
   const continueWithGoogle = async () => {
     setSignInFailed(undefined);
     setSigningIn(true);
     try {
       const pending = await signInWithGoogle(db);
       if (!pending) return;
-      if (hasData(pending.data)) {
-        // Coming back: the ring closes while their data comes down, then they're home.
-        slid.set(withTiming(1, { duration: 600, easing: Easing.bezier(0.23, 1, 0.32, 1) }));
-        await finishSignIn(db, pending);
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        await updateSetting(db, 'onboarded', true);
-        return;
-      }
-      await finishSignIn(db, pending);
-      if (!settings.name) setName(pending.profile.given_name);
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      setIndex(1);
+      // Coming back: they see what the account holds, and say whether to carry on with it.
+      if (hasData(pending.data)) return setReturning(pending);
+      await startNew(pending);
+    } catch (error) {
+      setSignInFailed(signInError(error));
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const finishReturning = async (task: (pending: PendingSignIn) => Promise<void>) => {
+    setSignInFailed(undefined);
+    setSigningIn(true);
+    try {
+      await task(returning!);
     } catch (error) {
       slid.set(withTiming(0, glide));
       setSignInFailed(signInError(error));
     } finally {
       setSigningIn(false);
     }
+  };
+
+  const restore = () =>
+    finishReturning(async (pending) => {
+      // The ring closes, then they're home, where their data comes down around them.
+      slid.set(withTiming(1, { duration: RING_CLOSE, easing: Easing.bezier(0.23, 1, 0.32, 1) }));
+      await Promise.all([finishSignIn(db, pending), new Promise((done) => setTimeout(done, RING_CLOSE))]);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await updateSetting(db, 'onboarded', true);
+    });
+
+  const startFresh = async () => {
+    if (!(await confirm({ title: 'Delete your account’s data?', action: 'Delete' }))) return;
+    await finishReturning((pending) => startNew(pending, 'phone'));
   };
 
   const changeUnit = async (unit: Unit) => {
@@ -209,6 +271,7 @@ export default function OnboardingScreen() {
   };
   const middleKey = {
     welcome: 'mark',
+    back: 'mark',
     name: `name:${typed[0]?.toUpperCase() ?? ''}`,
     weight: 'weight',
     goals: `goals:${settings.training_goal}`,
@@ -224,10 +287,10 @@ export default function OnboardingScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Back"
-            disabled={index === 0}
+            disabled={!canGoBack}
             hitSlop={12}
-            onPress={() => setIndex(index - 1)}
-            style={[styles.back, { opacity: index === 0 ? 0 : 1 }]}>
+            onPress={goBack}
+            style={[styles.back, { opacity: index === 0 && !returning ? 0 : 1 }]}>
             <Icon ios="chevron.left" android="arrow_back" color={white} />
           </Pressable>
           <View
@@ -314,6 +377,22 @@ export default function OnboardingScreen() {
                 ))}
               </View>
             )}
+            {step === 'back' && (
+              <View style={styles.features}>
+                {held
+                  .filter(({ kind }) => returning!.data[kind] > 0)
+                  .map(({ kind, one, many }) => (
+                    <View key={kind} style={styles.feature}>
+                      <Text style={[styles.heldCount, { color: c.text }]}>
+                        {returning!.data[kind].toLocaleString()}
+                      </Text>
+                      <Text style={[styles.featureTitle, { color: c.textSecondary }]}>
+                        {returning!.data[kind] === 1 ? one : many}
+                      </Text>
+                    </View>
+                  ))}
+              </View>
+            )}
             {step === 'name' && (
               <TextInput
                 accessibilityLabel="Name"
@@ -371,16 +450,28 @@ export default function OnboardingScreen() {
             )}
           </Animated.View>
 
-          {last ? (
+          {step === 'back' ? (
+            <Button title="Restore" onPress={restore} disabled={signingIn} style={styles.continue} />
+          ) : last ? (
             <Animated.View key="slide" entering={FadeIn.duration(200)}>
               <SlideToStart width={width - spacing.lg * 2} onStart={start} progress={slid} />
             </Animated.View>
           ) : (
             <Button title="Continue" onPress={next} disabled={signingIn} style={styles.continue} />
           )}
-          {step === 'welcome' && canSignIn && (
+          {(step === 'back' || (step === 'welcome' && canSignIn)) && (
             <View>
-              <GoogleButton onPress={continueWithGoogle} busy={signingIn} style={styles.continue} />
+              {step === 'back' ? (
+                <Button
+                  title="Start Fresh"
+                  variant="plain"
+                  onPress={startFresh}
+                  disabled={signingIn}
+                  style={styles.continue}
+                />
+              ) : (
+                <GoogleButton onPress={continueWithGoogle} busy={signingIn} style={styles.continue} />
+              )}
               {signInFailed && (
                 <Animated.Text
                   entering={FadeIn.duration(150)}
@@ -393,6 +484,7 @@ export default function OnboardingScreen() {
           )}
         </ScrollView>
       </View>
+      {confirmSheet}
     </View>
   );
 }
@@ -461,6 +553,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   featureTitle: { fontSize: 13, fontWeight: '600' },
+  heldCount: { fontSize: 28, fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: -0.4 },
   input: {
     minHeight: 56,
     borderBottomWidth: StyleSheet.hairlineWidth * 2,

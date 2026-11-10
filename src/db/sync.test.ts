@@ -17,12 +17,14 @@ import {
   getAccount,
   localSummary,
   replaceWithAccount,
+  restoreFromAccount,
   startAccount,
   sync,
   type Send,
 } from './sync';
 import { newTemplateDraft, saveTemplate } from './templates';
 import { openTestDb } from './test-db';
+import { transaction } from './transaction';
 import { listWater, logWater } from './water';
 import { addExercisesToWorkout, completeSet, deleteWorkout, finishWorkout, getWorkoutDetail, startWorkout, updateSet } from './workouts';
 
@@ -339,6 +341,75 @@ describe('sync, when things go wrong', () => {
     assert.equal((await getWorkoutDetail(a, id))?.exercises[0].sets.length, 1);
     await replaceWithAccount(a, profile, await fetchAll(server.send));
     assert.equal((await localSummary(a)).drinks, 1);
+  });
+
+  it('signs a phone in at once and brings the account’s data as it syncs, keeping what’s logged meanwhile', async () => {
+    const server = testServer();
+    const a = await openTestDb();
+    const { id } = await workoutWithSet(a);
+    await updateSetting(a, 'name', 'Sam');
+    await startAccount(a, profile, { sendAll: true });
+    await sync(a, server.send);
+
+    // A phone with a workout of its own, which the account's data replaces.
+    const b = await openTestDb();
+    const { id: old } = await workoutWithSet(b);
+    await restoreFromAccount(b, profile);
+    assert.notEqual(await getAccount(b), null);
+    assert.equal(await getWorkoutDetail(b, old), null);
+    assert.equal(await getWorkoutDetail(b, id), null);
+
+    await logWater(b, 250);
+    await sync(b, server.send);
+    assert.notEqual(await getWorkoutDetail(b, id), null);
+    assert.equal((await getSettings(b)).name, 'Sam');
+    assert.equal((await localSummary(b)).drinks, 1);
+    assert.equal(await countUnsent(b), 0);
+    assert.equal(server.rowCount('water'), 1);
+    assert.equal(server.rowCount('workout'), 1);
+  });
+
+  it('leaves out a row it can’t store from among others of its table', async () => {
+    const server = testServer();
+    const drink = (id: string, ml: number | null) => ({
+      tbl: 'water',
+      id,
+      updated_at: 9,
+      data: { id, ml, logged_at: Date.now(), created_at: 9, updated_at: 9, deleted_at: null },
+    });
+    await server.send({ cursor: 0, changes: [drink('w1', 250), drink('none', null), drink('w2', 300)], epoch: null });
+
+    const a = await openTestDb();
+    await startAccount(a, profile, { sendAll: false });
+    await sync(a, server.send);
+    assert.equal((await localSummary(a)).drinks, 2);
+    assert.equal(await countUnsent(a), 0);
+  });
+
+  it('takes a long history in a few statements, not one a row', async () => {
+    const server = testServer();
+    const a = await openTestDb();
+    await startAccount(a, profile, { sendAll: false });
+    const day = new Date(2026, 10, 9, 9).getTime();
+    const many = PULL_LIMIT * 2;
+    await transaction(a, async () => {
+      for (let i = 0; i < many; i++) await logWater(a, 100, day + i);
+    });
+    await sync(a, server.send);
+
+    const b = await openTestDb();
+    let statements = 0;
+    const counted = {
+      ...b,
+      runAsync: (...args: Parameters<typeof b.runAsync>) => {
+        statements++;
+        return b.runAsync(...args);
+      },
+    } as typeof b;
+    await replaceWithAccount(counted, profile, await fetchAll(server.send));
+    assert.equal((await listWater(b, new Date(2026, 10, 9).getTime())).length, many);
+    assert.equal(await countUnsent(b), 0);
+    assert.ok(statements < many / 10, `${statements} statements for ${many} rows`);
   });
 
   it('keeps columns a phone on an older version doesn’t send', async () => {

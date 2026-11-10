@@ -105,6 +105,20 @@ async function insertAccount(db: Db, profile: Who, sendAll: boolean) {
   }
 }
 
+/**
+ * Signs this phone in with `profile` and clears what's here to make way for what the account has.
+ * That comes with the next syncs, from the start and a request at a time, while the app is used;
+ * a lost connection leaves it part of the way, and the next sync carries on from there.
+ */
+export async function restoreFromAccount(db: Db, profile: Who): Promise<void> {
+  await withoutForeignKeys(db, async () => {
+    await removeSyncedData(db);
+    await insertAccount(db, profile, false);
+    // Library exercises edited here went with the rest. The account's own edits of them arrive newer.
+    await addLibraryExercises(db);
+  });
+}
+
 /** Rows not worth sending: this phone's own settings, and library exercises as every phone has them. */
 const only: Record<string, string> = {
   setting: `WHERE ${notLocal}`,
@@ -283,13 +297,22 @@ async function readRows(db: Db, changes: { tbl: string; row_id: string }[]): Pro
 
 type Value = string | number | null;
 
+/** How many values one statement carries, as SQLite takes only so many. */
+const VALUES_LIMIT = 500;
+
 /**
  * Writes rows over older ones here. Rows from the server don't count as changes to send back;
  * `ours` do. A row this version of the app can't store is left out, so it can't hold up the rest.
+ *
+ * Rows of a table go in many to a statement: an account's whole history arrives at sign-in, and
+ * one statement a row took the better part of a minute. Their order doesn't matter, as each is a
+ * different row and the foreign key checks are off.
  */
 async function applyRows(db: Db, rows: SyncRow[], { ours = false } = {}): Promise<void> {
   const before = (await db.getFirstAsync<{ id: number | null }>('SELECT MAX(id) AS id FROM sync_change'))?.id ?? 0;
   const columns = new Map<string, Set<string>>();
+  // By table and the columns sent, which differ between versions of the app.
+  const batches = new Map<string, { tbl: string; key: string; names: string[]; rows: Incoming[] }>();
   for (const row of rows) {
     const key = syncedTables.get(row.tbl);
     // A table from a newer version of the app, which this one can't hold.
@@ -300,35 +323,61 @@ async function applyRows(db: Db, rows: SyncRow[], { ours = false } = {}): Promis
       columns.set(row.tbl, new Set(info.map((c) => c.name)));
     }
     const known = columns.get(row.tbl)!;
-    const entries = Object.entries(row.data)
-      .filter(([column]) => known.has(column))
-      .map(([column, value]): [string, Value] => [column, typeof value === 'string' || typeof value === 'number' ? value : null]);
+    const entries = Object.entries(row.data).filter(([column]) => known.has(column));
     const names = entries.map(([column]) => column);
-    try {
-      await db.runAsync(
-        `INSERT INTO ${row.tbl} (${names.join(', ')}) VALUES (${names.map(() => '?').join(', ')})
-         ON CONFLICT (${key}) DO UPDATE SET ${names.map((c) => `${c} = excluded.${c}`).join(', ')}
-         WHERE excluded.updated_at > ${row.tbl}.updated_at`,
-        ...entries.map(([, value]) => value),
-      );
-    } catch (error) {
-      // Only the one statement is undone; the transaction carries on.
-      console.warn(`Left out a ${row.tbl} row this version can't store`, error);
-      continue;
-    }
-    if (ours) continue;
-    // The trigger counted that write as a change here; it isn't one, unless the row has moved on since.
-    await db.runAsync(
-      `DELETE FROM sync_change WHERE id > ? AND tbl = ? AND row_id = ?
-       AND (SELECT updated_at FROM ${row.tbl} WHERE ${key} = ?) = ?`,
-      before,
-      row.tbl,
-      row.id,
-      row.id,
-      row.updated_at,
+    const values = entries.map(([, value]): Value =>
+      typeof value === 'string' || typeof value === 'number' ? value : null,
     );
+    const sent = `${row.tbl} ${names.join(' ')}`;
+    if (!batches.has(sent)) batches.set(sent, { tbl: row.tbl, key, names, rows: [] });
+    batches.get(sent)!.rows.push({ id: row.id, updated_at: row.updated_at, values });
+  }
+
+  for (const { tbl, key, names, rows: all } of batches.values()) {
+    const write = (some: Incoming[]) =>
+      db.runAsync(
+        `INSERT INTO ${tbl} (${names.join(', ')}) VALUES ${some.map(() => `(${names.map(() => '?').join(', ')})`).join(', ')}
+         ON CONFLICT (${key}) DO UPDATE SET ${names.map((c) => `${c} = excluded.${c}`).join(', ')}
+         WHERE excluded.updated_at > ${tbl}.updated_at`,
+        ...some.flatMap((row) => row.values),
+      );
+    // The statement that tidies up after takes two values a row.
+    const size = Math.max(1, Math.floor(VALUES_LIMIT / Math.max(names.length, 2)));
+    for (let i = 0; i < all.length; i += size) {
+      let stored = all.slice(i, i + size);
+      try {
+        await write(stored);
+      } catch {
+        // One of them can't be stored, and the statement wrote none. One at a time finds which.
+        const each = stored;
+        stored = [];
+        for (const row of each) {
+          try {
+            await write([row]);
+            stored.push(row);
+          } catch (error) {
+            // Only the one statement is undone; the transaction carries on.
+            console.warn(`Left out a ${tbl} row this version can't store`, error);
+          }
+        }
+      }
+      if (ours || stored.length === 0) continue;
+      // The trigger counted those writes as changes here; they aren't, unless a row has moved on since.
+      await db.runAsync(
+        `WITH taken (row_id, updated_at) AS (VALUES ${stored.map(() => '(?, ?)').join(', ')})
+         DELETE FROM sync_change WHERE id > ? AND tbl = ? AND EXISTS (
+           SELECT 1 FROM taken JOIN ${tbl} AS here ON here.${key} = taken.row_id
+           WHERE taken.row_id = sync_change.row_id AND here.updated_at = taken.updated_at)`,
+        ...stored.flatMap((row) => [row.id, row.updated_at]),
+        before,
+        tbl,
+      );
+    }
   }
 }
+
+/** A row on its way in: its values in the order of the columns it's batched under. */
+type Incoming = { id: string; updated_at: number; values: Value[] };
 
 /**
  * A transaction with the foreign key checks off: rows arrive in the order they were last written,
