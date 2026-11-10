@@ -46,6 +46,8 @@ export type LoggedExercise = {
   muscle: Muscle;
   sets: number;
   hard_sets: number;
+  /** Set once the exercise has been deleted: it still counts as trained, but is never planned. */
+  gone?: number;
 };
 /** An exercise and its working sets. */
 export type ExerciseWork = { name: string; muscle: Muscle; sets: number };
@@ -188,7 +190,7 @@ export function planWorkout(
   if (perSession.size === 0) return null;
   const size = Math.min(MOST_EXERCISES, Math.max(FEWEST_EXERCISES, median([...perSession.values()])));
   const behind = (muscle: Muscle) => Math.max(0, target - (states.get(muscle)?.weekSets ?? 0));
-  const usual = [...own.values()].sort((a, b) => b.sessions - a.sessions);
+  const usual = [...own.values()].filter((exercise) => !exercise.gone).sort((a, b) => b.sessions - a.sessions);
 
   const [split] = SPLITS.map((split) => {
     const queues = split

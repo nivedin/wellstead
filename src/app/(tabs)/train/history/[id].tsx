@@ -1,16 +1,16 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
 import { SetRows } from '@/components/set-rows';
 import { Stat } from '@/components/stat';
+import { headerIcon } from '@/components/tap-target';
 import { useWorkoutBarPadding } from '@/components/workout-bar';
 import { WorkoutMenu } from '@/components/workout-menu';
 import { radius, spacing, useColors } from '@/constants/theme';
-import { getSettings } from '@/db/settings';
-import { useQuery } from '@/db/use-query';
-import { getActiveWorkout, getFinishSummary, getWorkoutDetail } from '@/db/workouts';
+import { useActiveWorkout, useQuery, useSettings } from '@/db/use-query';
+import { getFinishSummary, getWorkoutDetail } from '@/db/workouts';
 import { muscleLabel } from '@/lib/labels';
 import { muscleSplit } from '@/lib/muscle-split';
 import { supersetLabels } from '@/lib/set-format';
@@ -25,9 +25,15 @@ export default function WorkoutDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const workout = useQuery((db) => getWorkoutDetail(db, id), [id]);
   const summary = useQuery((db) => getFinishSummary(db, id), [id]);
-  const settings = useQuery(getSettings, []);
-  const active = useQuery(getActiveWorkout, []);
+  const settings = useSettings();
+  const active = useActiveWorkout();
   const [allMuscles, setAllMuscles] = useState(false);
+
+  // Deleted, here or from its menu, or not finished: there's nothing to show, so back to the list.
+  const gone = workout === null || summary === null;
+  useEffect(() => {
+    if (gone && router.canGoBack()) router.back();
+  }, [gone]);
 
   if (!workout || !summary || !settings) return null;
 
@@ -47,8 +53,8 @@ export default function WorkoutDetailScreen() {
           title: '',
           headerLargeTitleEnabled: false,
           headerRight: () => (
-            <WorkoutMenu workoutId={workout.id} canCopy={active === null} onDeleted={() => router.back()}>
-              <View style={styles.headerButton} accessibilityLabel="Options">
+            <WorkoutMenu workoutId={workout.id} canCopy={active === null}>
+              <View style={headerIcon}>
                 <Icon ios="ellipsis.circle" android="more_vert" color={c.accent} />
               </View>
             </WorkoutMenu>
@@ -140,7 +146,6 @@ export default function WorkoutDetailScreen() {
 
 const styles = StyleSheet.create({
   content: { padding: spacing.md, gap: spacing.lg },
-  headerButton: { padding: 2 },
   top: { gap: spacing.xs },
   date: { fontSize: 15 },
   name: { fontSize: 28, fontWeight: '700', letterSpacing: -0.3 },

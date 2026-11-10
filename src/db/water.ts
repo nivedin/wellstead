@@ -1,6 +1,7 @@
 import { addDays } from '../lib/days';
 
 import { newId } from './id';
+import { restoreRow } from './patch';
 import type { Db, Water } from './types';
 
 const live = 'deleted_at IS NULL';
@@ -24,6 +25,8 @@ export async function deleteWater(db: Db, id: string): Promise<void> {
   await db.runAsync('UPDATE water SET deleted_at = ?, updated_at = ? WHERE id = ?', now, now, id);
 }
 
+export const restoreWater = (db: Db, id: string) => restoreRow(db, 'water', id);
+
 /** The day's drinks, latest first. */
 export async function listWater(db: Db, dayStart: number): Promise<Water[]> {
   return db.getAllAsync<Water>(
@@ -31,6 +34,11 @@ export async function listWater(db: Db, dayStart: number): Promise<Water[]> {
     dayStart,
     addDays(dayStart, 1),
   );
+}
+
+/** Whether a drink has ever been logged here, deleted or not. */
+export async function hasLoggedWater(db: Db): Promise<boolean> {
+  return (await db.getFirstAsync('SELECT 1 FROM water LIMIT 1')) !== null;
 }
 
 /** When the latest drink was logged, or null before the first. */

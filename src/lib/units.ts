@@ -57,3 +57,15 @@ export function fromDisplayWater(value: number, unit: Unit): number {
 export function glassMl(unit: Unit): number {
   return unit === 'lb' ? fromDisplayWater(8, unit) : 250;
 }
+
+/** The water goals on offer, in the unit they're shown in. */
+export const waterGoals = { ml: [1500, 2000, 2500, 3000, 3500, 4000], 'fl oz': [48, 64, 80, 96, 112, 128] };
+
+/** The goal on offer in `unit` that's closest to `ml`, in ml: what a goal becomes when the unit changes. */
+export function nearestWaterGoal(ml: number, unit: Unit): number {
+  const shown = unit === 'lb' ? ml / ML_PER_FL_OZ : ml;
+  const nearest = waterGoals[waterUnit(unit)].reduce((best, goal) =>
+    Math.abs(goal - shown) < Math.abs(best - shown) ? goal : best,
+  );
+  return fromDisplayWater(nearest, unit);
+}

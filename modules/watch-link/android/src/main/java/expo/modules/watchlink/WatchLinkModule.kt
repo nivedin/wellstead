@@ -48,14 +48,22 @@ class WatchLinkModule : Module(), DataClient.OnDataChangedListener, MessageClien
     Function("publishWorkout") { json: String? -> publish(WORKOUT, json ?: "null") }
 
     AsyncFunction("pendingWorkouts") Coroutine { ->
-      try {
-        val filter = Uri.parse("wear://*$FROM_WATCH")
-        val items = Tasks.await(data.getDataItems(filter, DataClient.FILTER_PREFIX))
-        val workouts = items.mapNotNull { read(DataMapItem.fromDataItem(it).dataMap.getAsset(JSON)) }
-        items.release()
-        workouts
+      val items = try {
+        Tasks.await(data.getDataItems(Uri.parse("wear://*$FROM_WATCH"), DataClient.FILTER_PREFIX))
       } catch (_: Exception) {
-        emptyList()
+        return@Coroutine emptyList<String>()
+      }
+      try {
+        // One at a time, so a workout that can't be read doesn't keep the others from the app.
+        items.mapNotNull { item ->
+          try {
+            read(DataMapItem.fromDataItem(item).dataMap.getAsset(JSON))
+          } catch (_: Exception) {
+            null
+          }
+        }
+      } finally {
+        items.release()
       }
     }
 

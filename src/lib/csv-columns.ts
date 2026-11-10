@@ -5,6 +5,7 @@ import { fromDisplayWeight } from './units';
 import {
   group,
   hasValue,
+  months,
   number,
   parseDate,
   parseWorkoutCsv,
@@ -146,8 +147,8 @@ export function parseAnyDate(text: string, order: DateOrder): number | null {
 
   m = /^(?:(\d{1,2}) )?([A-Za-z]{3})[a-z]* (?:(\d{1,2}),? )?(\d{4})$/.exec(t);
   if (m && (m[1] ?? m[3])) {
-    const ms = Date.parse(`${m[2]} ${m[1] ?? m[3]}, ${m[4]} 12:00`);
-    if (!Number.isNaN(ms)) return ms;
+    const month = months.indexOf(m[2].toLowerCase());
+    if (month >= 0) return noon(+m[4], month + 1, +(m[1] ?? m[3]), '');
   }
   return null;
 }

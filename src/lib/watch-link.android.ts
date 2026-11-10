@@ -1,6 +1,6 @@
 import { requireNativeModule, type EventSubscription } from 'expo-modules-core';
 
-import type { WatchPlan, WatchWorkout } from './watch-sync';
+import { readWatchWorkout, type WatchPlan, type WatchWorkout } from './watch-sync';
 
 const WatchLink = requireNativeModule<{
   publishPlan(json: string): void;
@@ -19,7 +19,7 @@ export function publishWatchWorkout(workout: WatchWorkout | null) {
 }
 
 export async function pendingWatchWorkouts(): Promise<WatchWorkout[]> {
-  return (await WatchLink.pendingWorkouts()).map((json) => JSON.parse(json));
+  return (await WatchLink.pendingWorkouts()).flatMap((json) => readWatchWorkout(json) ?? []);
 }
 
 export function forgetWatchWorkout(id: string) {

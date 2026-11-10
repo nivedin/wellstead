@@ -19,9 +19,8 @@ import { WorkoutBody } from '@/components/body/workout-body';
 import { Icon } from '@/components/icon';
 import { spacing, useColors } from '@/constants/theme';
 import { getWorkoutWork } from '@/db/recommend';
-import { getSettings } from '@/db/settings';
 import type { Unit } from '@/db/types';
-import { useQuery } from '@/db/use-query';
+import { useQuery, useSettings } from '@/db/use-query';
 import { getFinishSummary, type FinishSummary } from '@/db/workouts';
 import { muscleLabel } from '@/lib/labels';
 import { roundSets, workedMuscles, type BodyMuscle, type WorkedMuscle } from '@/lib/muscle-progress';
@@ -57,7 +56,7 @@ export default function WorkoutFinish() {
   const c = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
   const summary = useQuery((db) => getFinishSummary(db, id), [id]);
-  const settings = useQuery(getSettings, []);
+  const settings = useSettings();
   const work = useQuery((db) => getWorkoutWork(db, id), [id]);
   const worked = useMemo(() => workedMuscles(work ?? []), [work]);
 
@@ -69,6 +68,12 @@ export default function WorkoutFinish() {
     });
     return () => sub.remove();
   }, [id]);
+
+  // No finished workout to sum up, such as one deleted meanwhile: on to the Workout tab, not a blank screen.
+  const gone = summary === null;
+  useEffect(() => {
+    if (gone) router.dismissTo('/train');
+  }, [gone]);
 
   return (
     <View style={[styles.screen, { backgroundColor: c.accentFill }]}>
@@ -184,7 +189,7 @@ function Summary({ summary, worked, unit, onDone }: SummaryProps) {
       </View>
 
       <View style={styles.stats}>
-        <Stat label="Duration" value={formatDuration(seconds)} />
+        <Stat label="Time" value={formatDuration(seconds)} />
         <Stat label="Volume" value={`${Math.round(volume).toLocaleString()} ${unit}`} />
         <Stat label="Sets" value={String(Math.round(sets))} />
       </View>

@@ -3,15 +3,14 @@ import { useNetworkState } from 'expo-network';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { useConfirm } from '@/components/confirm';
-import { FormGroup } from '@/components/form';
+import { FormError, FormGroup } from '@/components/form';
 import { GoogleMark } from '@/components/google-button';
 import { Sheet, SheetGroup, SheetRow } from '@/components/sheet';
-import { spacing, useColors } from '@/constants/theme';
+import { radius, spacing, useColors } from '@/constants/theme';
 import { countUnsent, getAccount, type Account } from '@/db/sync';
-import { useQuery } from '@/db/use-query';
+import { accountTables, useQuery } from '@/db/use-query';
 import {
   abandonSignIn,
   canSignIn,
@@ -42,7 +41,7 @@ const busyTitles: Record<Busy, string> = {
 export function AccountRows() {
   const db = useSQLiteContext();
   const c = useColors();
-  const account = useQuery(getAccount, []);
+  const account = useQuery(getAccount, [], { tables: accountTables });
   const [busy, setBusy] = useState<Busy>();
   const [failed, setFailed] = useState<string>();
   const [choosing, setChoosing] = useState<PendingSignIn>();
@@ -88,10 +87,8 @@ export function AccountRows() {
     const pending = choosing!;
     const keep = chosen.current;
     setChoosing(undefined);
-    const replaced = {
-      phone: `Replace your account’s ${describe(pending.data)} with this phone’s?`,
-      account: `Replace this phone’s ${describe(pending.local)} with your account’s?`,
-    };
+    // The choice's rows have already said what each side holds.
+    const replaced = { phone: 'Replace your account’s data?', account: 'Replace this phone’s data?' };
     const confirmed =
       keep === 'both' || (keep !== null && (await confirm({ title: replaced[keep], action: 'Replace' })));
     if (!confirmed) {
@@ -106,15 +103,12 @@ export function AccountRows() {
     run('signing-out', async () => {
       await requestSync(db);
       const unsent = await countUnsent(db);
-      const title =
-        unsent === 0
-          ? 'Sign out? Your data stays in your account.'
-          : `${unsent === 1 ? '1 change hasn’t' : `${unsent} changes haven’t`} synced. Sign out and lose ${unsent === 1 ? 'it' : 'them'}?`;
+      const title = unsent === 0 ? 'Sign out?' : `Lose ${unsent} unsynced ${unsent === 1 ? 'change' : 'changes'}?`;
       if (await confirm({ title, action: 'Sign Out' })) await signOut(db, { discard: true });
     });
 
   return (
-    <View style={styles.wrap}>
+    <View>
       <FormGroup>
         {account ? (
           <>
@@ -141,12 +135,8 @@ export function AccountRows() {
             )}
           </Pressable>
         )}
+        {failed && <FormError text={failed} />}
       </FormGroup>
-      {failed && (
-        <Animated.Text entering={FadeIn.duration(150)} style={[styles.failed, { color: c.destructive }]}>
-          {failed}
-        </Animated.Text>
-      )}
 
       <Sheet visible={choiceOpen} onClose={() => setChoiceOpen(false)} onClosed={afterChoice} title="Keep Which Data?">
         {choosing && (
@@ -179,7 +169,13 @@ function Profile({ account }: { account: Account }) {
   return (
     <View style={[styles.row, styles.profile]}>
       {account.photo ? (
-        <Image source={{ uri: account.photo }} style={styles.avatar} transition={150} cachePolicy="disk" />
+        <Image
+          source={{ uri: account.photo }}
+          // The circle is there from the start, and the photo fades into it.
+          style={[styles.avatar, { backgroundColor: c.accentTint }]}
+          transition={150}
+          cachePolicy="disk"
+        />
       ) : (
         <View style={[styles.avatar, { backgroundColor: c.accentTint }]}>
           <Text style={[styles.avatarInitial, { color: c.accent }]}>{(account.name || account.email)[0]?.toUpperCase()}</Text>
@@ -204,7 +200,7 @@ function SyncRow({ account }: { account: Account }) {
   const now = useNow(true, 30_000);
   const { syncing, failed } = useSyncState();
   const online = useNetworkState().isInternetReachable !== false;
-  const unsent = useQuery(countUnsent, []) ?? 0;
+  const unsent = useQuery(countUnsent, [], { tables: accountTables }) ?? 0;
   const waiting = `${unsent} ${unsent === 1 ? 'change' : 'changes'} waiting`;
   const value = syncing
     ? 'Syncing…'
@@ -231,15 +227,14 @@ function SyncRow({ account }: { account: Account }) {
 export function DeleteAccountRow() {
   const db = useSQLiteContext();
   const c = useColors();
-  const account = useQuery(getAccount, []);
+  const account = useQuery(getAccount, [], { tables: accountTables });
   const [deleting, setDeleting] = useState(false);
   const [failed, setFailed] = useState<string>();
   const [confirm, confirmSheet] = useConfirm();
   if (!account) return null;
 
   const remove = async () => {
-    const title = 'Delete account? This phone keeps its data.';
-    if (!(await confirm({ title, action: 'Delete Account' }))) return;
+    if (!(await confirm({ title: 'Delete account?', action: 'Delete Account' }))) return;
     setFailed(undefined);
     setDeleting(true);
     try {
@@ -252,7 +247,7 @@ export function DeleteAccountRow() {
   };
 
   return (
-    <View style={styles.wrap}>
+    <View>
       <FormGroup>
         <Pressable accessibilityRole="button" disabled={deleting} onPress={remove}>
           {({ pressed }) => (
@@ -262,8 +257,8 @@ export function DeleteAccountRow() {
             </View>
           )}
         </Pressable>
+        {failed && <FormError text={failed} />}
       </FormGroup>
-      {failed && <Text style={[styles.failed, { color: c.destructive }]}>{failed}</Text>}
       {confirmSheet}
     </View>
   );
@@ -294,16 +289,14 @@ function ago(at: number, now: number): string {
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm + 4, minHeight: 48, paddingHorizontal: spacing.md },
   separator: { borderTopWidth: StyleSheet.hairlineWidth },
   profile: { paddingVertical: spacing.sm + 4 },
-  avatar: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  avatar: { width: 48, height: 48, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   avatarInitial: { fontSize: 20, fontWeight: '700' },
   who: { flex: 1, gap: 2 },
   name: { fontSize: 17, fontWeight: '600' },
   email: { fontSize: 15 },
   label: { flex: 1, fontSize: 17 },
   value: { fontSize: 17 },
-  failed: { fontSize: 13, fontWeight: '500', marginLeft: spacing.md },
 });

@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } fro
 import { useKeypad } from '@/components/keypad';
 import { radius, useColors } from '@/constants/theme';
 import type { Unit } from '@/db/types';
-import { entryText, type FieldKind } from '@/lib/keypad';
+import { entryText, MAX_TEXT_SCALE, type FieldKind } from '@/lib/keypad';
 
 type Props = {
   /** Unique on the page; Next walks fields in the order the page gives. */
@@ -35,14 +35,16 @@ export function SetInput({ id, kind, value, placeholder = '', unit, signed = fal
   });
   useEffect(() => () => unregister(id), [id, unregister]);
 
-  const shown = active ? entryText(kind, keypad.entry.text) : value;
+  // The keypad's text keeps its hyphen, which it reads back as a number; the field shows a real minus.
+  const shown = (active ? entryText(kind, keypad.entry.text) : value).replace('-', '−');
   const selected = active && keypad.entry.fresh && shown !== '';
+  const hint = placeholder.replace('-', '−');
 
   return (
     <Pressable
       ref={view}
       accessibilityRole="button"
-      accessibilityLabel={`${kind === 'time' ? 'Time' : kind === 'reps' ? 'Reps' : 'Weight'}, ${shown || placeholder || 'empty'}`}
+      accessibilityLabel={`${kind === 'time' ? 'Time' : kind === 'reps' ? 'Reps' : 'Weight'}, ${shown || hint || 'empty'}`}
       onPressIn={keypad.touchField}
       onPress={() => keypad.activate(id)}
       style={[
@@ -54,14 +56,14 @@ export function SetInput({ id, kind, value, placeholder = '', unit, signed = fal
         style,
       ]}>
       <Text
-        maxFontSizeMultiplier={1.3}
+        maxFontSizeMultiplier={MAX_TEXT_SCALE}
         numberOfLines={1}
         style={[
           styles.text,
           { color: shown ? c.text : c.textSecondary },
           selected && { backgroundColor: c.accentTint },
         ]}>
-        {shown || placeholder}
+        {shown || hint}
       </Text>
     </Pressable>
   );

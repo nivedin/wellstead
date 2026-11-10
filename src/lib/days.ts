@@ -14,3 +14,46 @@ export function addDays(dayStart: number, days: number): number {
 export function startOfWeek(dayStart: number): number {
   return addDays(dayStart, -((new Date(dayStart).getDay() + 6) % 7));
 }
+
+/** The day starting at `dayStart`, at the time of day `at` falls on: for logging to a past day now. */
+export function sameTimeOn(dayStart: number, at: number): number {
+  const day = new Date(dayStart);
+  const time = new Date(at);
+  return new Date(
+    day.getFullYear(),
+    day.getMonth(),
+    day.getDate(),
+    time.getHours(),
+    time.getMinutes(),
+    time.getSeconds(),
+    time.getMilliseconds(),
+  ).getTime();
+}
+
+/** "Sat 7 Nov", with the year for a day in another year than `today`'s. */
+export function formatDay(at: number, today: number): string {
+  const date = new Date(at);
+  const otherYear = date.getFullYear() !== new Date(today).getFullYear();
+  return date.toLocaleDateString(undefined, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: otherYear ? 'numeric' : undefined,
+  });
+}
+
+/** A recent day by name: "Today", "Yesterday", then its date. */
+export function recentDay(at: number, today: number): string {
+  const day = startOfDay(at);
+  if (day === today) return 'Today';
+  if (day === addDays(today, -1)) return 'Yesterday';
+  return formatDay(at, today);
+}
+
+/** The week's days as the locale shortens them, Monday first. */
+export function weekdayNames(): string[] {
+  // 1 January 2024 was a Monday.
+  return Array.from({ length: 7 }, (_, i) =>
+    new Date(2024, 0, 1 + i).toLocaleDateString(undefined, { weekday: 'short' }),
+  );
+}

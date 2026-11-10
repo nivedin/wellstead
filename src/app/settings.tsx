@@ -2,32 +2,39 @@ import { router, Stack } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
+import { useState } from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AccentPicker } from '@/components/accent-picker';
 import { AccountRows, DeleteAccountRow } from '@/components/account-rows';
 import { Button } from '@/components/button';
-import { FormGroup, FormRow, FormSwitch, FormText } from '@/components/form';
+import { FormError, FormGroup, FormRow, FormSwitch, FormText } from '@/components/form';
 import { GoalRows } from '@/components/goal-rows';
 import { Menu } from '@/components/menu';
-import { restChoices, restTitle } from '@/components/workout-exercise';
+import { RestDial, restTitle } from '@/components/rest-dial';
 import { spacing, useColors } from '@/constants/theme';
-import { getSettings, updateSetting } from '@/db/settings';
+import { setUnit, updateSetting } from '@/db/settings';
 import { exportCsv } from '@/db/transfer';
 import type { Unit } from '@/db/types';
-import { useQuery } from '@/db/use-query';
+import { useSettings } from '@/db/use-query';
 import { startOfDay } from '@/lib/days';
 import { pickWorkoutFile } from '@/lib/pick-workout-file';
 import { stepsSource } from '@/lib/steps';
 import { useNow } from '@/lib/use-now';
 import { useSteps } from '@/lib/use-steps';
-import { scheduleWaterReminders } from '@/lib/water-reminders';
+import { scheduleWaterReminders, turnOnWaterReminders, useRemindersAllowed } from '@/lib/water-reminders';
 
 export default function SettingsScreen() {
   const db = useSQLiteContext();
   const c = useColors();
-  const settings = useQuery(getSettings, []);
+  const settings = useSettings();
   const steps = useSteps(startOfDay(useNow(true, 60_000)));
+  const remindersAllowed = useRemindersAllowed(db);
+  const [exporting, setExporting] = useState(false);
+  const [exportFailed, setExportFailed] = useState(false);
+  const [restOpen, setRestOpen] = useState(false);
+  const insets = useSafeAreaInsets();
   if (!settings) return null;
 
   const pickImport = async () => {
@@ -36,31 +43,41 @@ export default function SettingsScreen() {
   };
 
   const exportAll = async () => {
-    const file = new File(Paths.cache, 'dailygoals-workouts.csv');
-    file.create({ overwrite: true });
-    await file.write(await exportCsv(db));
-    await Sharing.shareAsync(file.uri, { mimeType: 'text/csv', UTI: 'public.comma-separated-values-text' });
+    setExportFailed(false);
+    setExporting(true);
+    try {
+      const file = new File(Paths.cache, 'dailygoals-workouts.csv');
+      file.create({ overwrite: true });
+      await file.write(await exportCsv(db));
+      setExporting(false);
+      await Sharing.shareAsync(file.uri, { mimeType: 'text/csv', UTI: 'public.comma-separated-values-text' });
+    } catch {
+      setExportFailed(true);
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
     <ScrollView
       style={{ backgroundColor: c.background }}
       contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={styles.content}>
+      // iOS keeps the end of the page clear of the home indicator itself.
+      contentContainerStyle={[styles.content, Platform.OS === 'android' && { paddingBottom: spacing.md + insets.bottom }]}>
       <Stack.Screen
         options={{
           title: 'Settings',
           // Android has a back arrow in the header; iOS sheets need an explicit Done.
           headerRight:
             Platform.OS === 'ios'
-              ? () => <Button title="Done" size="small" onPress={() => router.back()} />
+              ? () => <Button title="Done" size="small" header onPress={() => router.back()} />
               : undefined,
         }}
       />
       <AccountRows />
 
       <FormGroup>
-        <FormText key={settings.name} label="Name" value={settings.name} onChange={(name) => updateSetting(db, 'name', name)} />
+        <FormText label="Name" value={settings.name} onChange={(name) => updateSetting(db, 'name', name)} />
       </FormGroup>
 
       <FormGroup>
@@ -71,33 +88,39 @@ export default function SettingsScreen() {
             title: unit,
             selected: settings.unit === unit,
             onPress: async () => {
-              await updateSetting(db, 'unit', unit);
+              await setUnit(db, unit);
               scheduleWaterReminders(db);
             },
           }))}>
           <FormRow label="Weight Unit" value={settings.unit} />
         </Menu>
-        <Menu
-          fill
-          title="Default Rest Timer"
-          actions={restChoices.map((s) => ({
-            title: restTitle(s),
-            selected: settings.default_rest_seconds === s,
-            onPress: () => updateSetting(db, 'default_rest_seconds', s),
-          }))}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setRestOpen(true)}
+          style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
           <FormRow label="Default Rest Timer" value={restTitle(settings.default_rest_seconds)} separator />
-        </Menu>
+        </Pressable>
+        <RestDial
+          visible={restOpen}
+          onClose={() => setRestOpen(false)}
+          title="Default Rest Timer"
+          seconds={settings.default_rest_seconds}
+          action="Done"
+          onDone={(seconds) => updateSetting(db, 'default_rest_seconds', seconds)}
+        />
       </FormGroup>
 
       <FormGroup>
         <GoalRows settings={settings} />
         <FormSwitch
           label="Water Reminders"
-          value={settings.water_reminders}
+          // On only if they can show: with notifications refused it reads off, and turning it on asks again.
+          value={settings.water_reminders && remindersAllowed !== false}
           separator
           onChange={async (on) => {
-            await updateSetting(db, 'water_reminders', on);
-            scheduleWaterReminders(db, { ask: on });
+            if (on) return turnOnWaterReminders(db);
+            await updateSetting(db, 'water_reminders', false);
+            scheduleWaterReminders(db);
           }}
         />
       </FormGroup>
@@ -107,11 +130,12 @@ export default function SettingsScreen() {
         <AccentPicker value={settings.accent} onChange={(id) => updateSetting(db, 'accent', id)} />
       </FormGroup>
 
-      {steps.access != null && (
+      {/* Hidden only where there are no steps to connect. Until the system has said, it shows what was chosen here. */}
+      {steps.access !== null && (
         <FormGroup>
           <FormSwitch
             label={stepsSource}
-            value={steps.access === 'connected'}
+            value={steps.access === 'connected' || (steps.access === undefined && settings.health_connected)}
             onChange={(on) => (on ? steps.connect() : steps.disconnect())}
           />
         </FormGroup>
@@ -125,13 +149,14 @@ export default function SettingsScreen() {
             </View>
           )}
         </Pressable>
-        <Pressable accessibilityRole="button" onPress={exportAll}>
+        <Pressable accessibilityRole="button" disabled={exporting} onPress={exportAll}>
           {({ pressed }) => (
             <View style={{ opacity: pressed ? 0.6 : 1 }}>
-              <FormRow label="Export CSV" separator />
+              <FormRow label={exporting ? 'Exporting…' : 'Export CSV'} busy={exporting} separator />
             </View>
           )}
         </Pressable>
+        {exportFailed && <FormError text="Couldn’t export" />}
       </FormGroup>
 
       <DeleteAccountRow />

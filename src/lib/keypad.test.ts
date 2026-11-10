@@ -45,6 +45,19 @@ describe('keypad', () => {
     assert.equal(entryText('time', stepEntry('time', { text: '100', fresh: true }, '', -1, 'kg').text), '0:55');
   });
 
+  it('steps to the next multiple, not by a whole step from an odd value', () => {
+    const at = (text: string) => ({ text, fresh: true });
+    assert.equal(stepEntry('weight', at('137.8'), '', 1, 'lb').text, '140');
+    assert.equal(stepEntry('weight', at('137.8'), '', -1, 'lb').text, '135');
+    assert.equal(stepEntry('weight', at('61'), '', 1, 'kg').text, '62.5');
+    assert.equal(stepEntry('weight', at('61'), '', -1, 'kg').text, '60');
+    assert.equal(stepEntry('weight', at('1'), '', -1, 'kg').text, '0');
+    assert.equal(stepEntry('weight', at('-1'), '', 1, 'kg', true).text, '0');
+    assert.equal(stepEntry('weight', at('-1'), '', -1, 'kg', true).text, '-2.5');
+    assert.equal(entryText('time', stepEntry('time', at('132'), '', 1, 'kg').text), '1:35');
+    assert.equal(entryText('time', stepEntry('time', at('132'), '', -1, 'kg').text), '1:30');
+  });
+
   it('lets only bodyweight added weight go below zero', () => {
     const zero = { text: '0', fresh: true };
     assert.equal(stepEntry('weight', zero, '', -1, 'kg').text, '0');

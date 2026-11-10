@@ -6,6 +6,7 @@ import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
 import { Icon } from '@/components/icon';
 import { Menu } from '@/components/menu';
 import { ProgressChart } from '@/components/progress-chart';
+import { Segmented } from '@/components/segmented';
 import { radius, spacing, useColors } from '@/constants/theme';
 import type { ExerciseSession } from '@/db/exercises';
 import type { ExerciseKind, Unit, WorkoutSet } from '@/db/types';
@@ -23,6 +24,7 @@ import {
   type Range,
   type SetRecord,
 } from '@/lib/progress';
+import { signedWeight } from '@/lib/set-format';
 import { formatDuration, toDisplayWeight } from '@/lib/units';
 
 type Props = { kind: ExerciseKind; history: ExerciseSession[]; unit: Unit };
@@ -102,22 +104,15 @@ export function ExerciseProgress({ kind, history, unit }: Props) {
           )}
         </View>
 
-        <View style={[styles.segments, { backgroundColor: c.surface }]}>
-          {ranges.map((r) => (
-            <Pressable
-              key={r}
-              accessibilityRole="button"
-              accessibilityState={{ selected: r === range }}
-              onPress={() => {
-                setRange(r);
-                setOffset(0);
-              }}
-              style={[styles.segment, r === range && { backgroundColor: c.text }]}>
-              <Text style={[styles.segmentTitle, { color: r === range ? c.background : c.textSecondary }]}>
-                {rangeTitles[r]}
-              </Text>
-            </Pressable>
-          ))}
+        <View style={styles.ranges}>
+          <Segmented
+            options={ranges.map((r) => ({ value: r, title: rangeTitles[r] }))}
+            value={range}
+            onChange={(r) => {
+              setRange(r);
+              setOffset(0);
+            }}
+          />
         </View>
       </View>
 
@@ -150,10 +145,13 @@ export function ExerciseProgress({ kind, history, unit }: Props) {
           bounds={bounds}
           formatAxis={(v) => formatAxis(v, metric, unit)}
           onSelect={setScrubbed}
-          onOpen={(p) => router.push({ pathname: '/train/history/[id]', params: { id: p.workout_id } })}
+          onOpen={(p) => router.push({ pathname: '/history/[id]', params: { id: p.workout_id } })}
         />
         {current.length === 0 && (
-          <Text style={[styles.empty, { color: c.textSecondary }]} pointerEvents="none">
+          <Text
+            pointerEvents="none"
+            // On the page's colour, so a grid line stops either side of it and doesn't strike it through.
+            style={[styles.empty, { color: c.textSecondary, backgroundColor: c.background }]}>
             No workouts
           </Text>
         )}
@@ -172,11 +170,12 @@ export function ExerciseProgress({ kind, history, unit }: Props) {
 }
 
 function Change({ change, since }: { change: number; since: string }) {
+  const c = useColors();
   const up = change >= 0;
-  const color = up ? '#2FB463' : '#E5484D';
+  const color = up ? c.positive : c.destructive;
   return (
     <View style={styles.changeRow}>
-      <View style={[styles.change, { backgroundColor: up ? 'rgba(47, 180, 99, 0.14)' : 'rgba(229, 72, 77, 0.14)' }]}>
+      <View style={[styles.change, { backgroundColor: c.surface }]}>
         <Icon
           ios={up ? 'arrowtriangle.up.fill' : 'arrowtriangle.down.fill'}
           android={up ? 'arrow_drop_up' : 'arrow_drop_down'}
@@ -230,7 +229,8 @@ function RecordRow({
       : kind === 'weight_reps'
         ? { number: `${weight ?? 0} × ${set.reps ?? 0}`, unit }
         : { number: String(set.reps ?? 0), unit: 'reps' };
-  const extra = kind === 'bodyweight_reps' && weight ? `${weight > 0 ? '+' : ''}${weight} ${unit}` : null;
+  const added = kind === 'bodyweight_reps' && set.weight_kg ? signedWeight(set.weight_kg, unit, true) : null;
+  const extra = added && `${added} ${unit}`;
 
   return (
     <Animated.View layout={LinearTransition.duration(200)} style={[styles.record, { backgroundColor: c.surface }]}>
@@ -259,7 +259,7 @@ function RecordRow({
         <Animated.View entering={FadeIn.duration(180)}>
           <Pressable
             accessibilityRole="button"
-            onPress={() => router.push({ pathname: '/train/history/[id]', params: { id: record.workout_id } })}
+            onPress={() => router.push({ pathname: '/history/[id]', params: { id: record.workout_id } })}
             style={[styles.recordWorkout, { borderTopColor: c.separator }]}>
             <Text style={[styles.recordWorkoutName, { color: c.accent }]} numberOfLines={1}>
               {record.workout_name}
@@ -277,7 +277,15 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   top: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
   headline: { flex: 1, gap: 2 },
-  metric: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', paddingVertical: 2 },
+  // Padded to a 44pt target, and pulled back to sit where it did.
+  metric: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    alignSelf: 'flex-start',
+    paddingVertical: 14,
+    marginVertical: -12,
+  },
   metricTitle: { fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4 },
   value: { fontSize: 40, fontWeight: '700', letterSpacing: -0.8, fontVariant: ['tabular-nums'] },
   valueUnit: { fontSize: 20, fontWeight: '600', letterSpacing: 0 },
@@ -293,9 +301,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   changeText: { fontSize: 13, fontWeight: '700' },
-  segments: { flexDirection: 'row', borderRadius: radius.group, padding: 3, gap: 2 },
-  segment: { minWidth: 44, height: 32, borderRadius: radius.group - 3, alignItems: 'center', justifyContent: 'center' },
-  segmentTitle: { fontSize: 13, fontWeight: '700' },
+  ranges: { width: 156 },
   period: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.lg },
   periodTitle: {
     fontSize: 14,
@@ -304,10 +310,17 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     fontVariant: ['tabular-nums'],
   },
-  empty: { position: 'absolute', top: 80, alignSelf: 'center', fontSize: 15, fontWeight: '600' },
+  empty: {
+    position: 'absolute',
+    top: 80,
+    alignSelf: 'center',
+    paddingHorizontal: spacing.sm,
+    fontSize: 15,
+    fontWeight: '600',
+  },
   records: { gap: spacing.sm, marginTop: spacing.sm },
   sectionTitle: { fontSize: 22, fontWeight: '700', letterSpacing: -0.2, marginBottom: spacing.xs },
-  record: { borderRadius: radius.group + 2, borderCurve: 'continuous', overflow: 'hidden' },
+  record: { borderRadius: radius.group, borderCurve: 'continuous', overflow: 'hidden' },
   recordRow: {
     flexDirection: 'row',
     alignItems: 'center',

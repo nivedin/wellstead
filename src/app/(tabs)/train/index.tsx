@@ -1,5 +1,5 @@
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -11,31 +11,32 @@ import { StatusBarCover, useScrolledPast, useTabPagePadding } from '@/components
 import { HistoryCard } from '@/components/history-card';
 import { Icon } from '@/components/icon';
 import { Menu } from '@/components/menu';
+import { tapTarget } from '@/components/tap-target';
 import { TemplateRail } from '@/components/template-rail';
 import { TemplateSheet } from '@/components/template-sheet';
 import { WorkoutHero } from '@/components/workout-hero';
 import { spacing, useColors } from '@/constants/theme';
-import { getSettings } from '@/db/settings';
 import { deleteFolder, listFolders, listTemplates, type TemplateSummary } from '@/db/templates';
-import { useQuery } from '@/db/use-query';
-import { getActiveWorkout, listHistory, startWorkout, type WorkoutSummary } from '@/db/workouts';
+import { useActiveWorkout, useQuery, useSettings, workoutTables } from '@/db/use-query';
+import { listHistory, startWorkout, type WorkoutSummary } from '@/db/workouts';
 
 type Item = { type: 'title' } | { type: 'month'; title: string } | { type: 'workout'; workout: WorkoutSummary };
 
 export default function WorkoutTab() {
   const db = useSQLiteContext();
   const c = useColors();
-  const active = useQuery(getActiveWorkout, []);
+  const active = useActiveWorkout();
   const folders = useQuery(listFolders, []);
   const templates = useQuery(listTemplates, []);
-  const history = useQuery(listHistory, []);
-  const settings = useQuery(getSettings, []);
+  // Behind the workout in progress this would re-read all of history at every set checked.
+  const history = useQuery(listHistory, [], { tables: workoutTables, paused: !useIsFocused() });
+  const settings = useSettings();
   const list = useRef<FlashListRef<Item>>(null);
   const insets = useSafeAreaInsets();
   // Set by "View History" after an import.
   const { show } = useLocalSearchParams<{ show?: 'history' }>();
   const [confirm, confirmSheet] = useConfirm();
-  const { scrolledPast, onLayout, onScroll } = useScrolledPast();
+  const { covered, scrolledPast, onLayout, onPillLayout, onScroll } = useScrolledPast();
   const pagePadding = useTabPagePadding();
   const [folderId, setFolderId] = useState<string | null>(null);
   const [opened, setOpened] = useState<TemplateSummary | null>(null);
@@ -104,11 +105,13 @@ export default function WorkoutTab() {
             <WorkoutHero
               scrolledPast={scrolledPast}
               onLayout={onLayout}
+              onPillLayout={onPillLayout}
               active={!!active}
               onPress={() => start(null)}
               actions={
                 <View style={styles.headerRight}>
                   <Menu
+                    label="New"
                     actions={[
                       {
                         title: 'New Template',
@@ -126,14 +129,22 @@ export default function WorkoutTab() {
                         onPress: () => router.push('/interval'),
                       },
                     ]}>
-                    <View style={styles.headerButton} accessibilityLabel="New">
+                    <View style={styles.headerButton}>
                       <Icon ios="plus" android="add" color="#FFFFFF" />
                     </View>
                   </Menu>
-                  <Pressable hitSlop={8} accessibilityLabel="Weekly Schedule" onPress={() => router.push('/schedule')}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Weekly Schedule"
+                    onPress={() => router.push('/schedule')}
+                    style={styles.headerButton}>
                     <Icon ios="calendar" android="calendar_month" color="#FFFFFF" />
                   </Pressable>
-                  <Pressable hitSlop={8} accessibilityLabel="Settings" onPress={() => router.push('/settings')}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Settings"
+                    onPress={() => router.push('/settings')}
+                    style={styles.headerButton}>
                     <Icon ios="gearshape" android="settings" color="#FFFFFF" />
                   </Pressable>
                 </View>
@@ -211,7 +222,7 @@ export default function WorkoutTab() {
         startDisabled={!!active}
       />
       {confirmSheet}
-      <StatusBarCover scrolledPast={scrolledPast} />
+      <StatusBarCover shown={covered} />
     </>
   );
 }
@@ -219,7 +230,7 @@ export default function WorkoutTab() {
 const styles = StyleSheet.create({
   below: { paddingHorizontal: spacing.md },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
-  headerButton: { padding: 2 },
+  headerButton: tapTarget(22),
   section: { gap: spacing.sm },
   sectionTitle: { fontSize: 22, fontWeight: '700', letterSpacing: -0.2 },
   historyTitle: { marginTop: spacing.lg, marginHorizontal: spacing.md },

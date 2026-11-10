@@ -88,6 +88,15 @@ describe('widgetData', () => {
     assert.equal(during(entry('Bench Press', [set(20, 10, false, 'warmup'), set(70, 5)])).reason, 'Warm-up · 20 kg × 10');
   });
 
+  it('counts drop and failure sets among the working sets, as the workout and the watch number them', () => {
+    const sets = [set(20, 10, true, 'warmup'), set(70, 5, true), set(50, 8, false, 'drop'), set(50, 8, false, 'failure')];
+    assert.equal(during(entry('Bench Press', sets)).reason, 'Set 2 of 3 · 50 kg × 8');
+  });
+
+  it('leaves the key out of the link, which the widget adds from where only it and the app can read', () => {
+    assert.doesNotMatch(data().upNext.url, /key=/);
+  });
+
   it('leaves out values that aren’t filled in yet', () => {
     assert.equal(during(entry('Bench Press', [set(null, null)])).reason, 'Set 1 of 1');
   });

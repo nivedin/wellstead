@@ -8,6 +8,7 @@ import {
 
 import {
   countUnsent,
+  dropCopies,
   endAccount,
   fetchAll,
   getAccount,
@@ -99,9 +100,11 @@ export async function finishSignIn(db: Db, pending: PendingSignIn, keep: Keep = 
   if (choice === 'account') {
     const all = await fetchAll(sender(token));
     await SecureStore.setItemAsync(TOKEN, token);
-    await replaceWithAccount(db, profile, all.rows, all.cursor);
+    await replaceWithAccount(db, profile, all);
   } else {
     if (choice === 'phone') await call('/data', { method: 'DELETE', token });
+    // Both sides have data, and it's all staying: not twice, where they hold the same workouts.
+    else if (needsChoice(pending)) await dropCopies(db, (await fetchAll(sender(token))).rows);
     await SecureStore.setItemAsync(TOKEN, token);
     await startAccount(db, profile, { sendAll: true });
   }

@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { parseCsv } from './csv';
-import { inferKind, parseDate, parseStrongDuration, parseWorkoutCsv, toHevyCsv } from './workout-csv';
+import { csvField, parseCsv } from './csv';
+import { inferKind, number, parseDate, parseStrongDuration, parseWorkoutCsv, toHevyCsv } from './workout-csv';
 
 const hevyFile = `"title","start_time","end_time","description","exercise_title","superset_id","exercise_notes","set_index","set_type","weight_lbs","reps","distance_miles","duration_seconds","rpe"
 "Push","28 Jun 2024, 18:05","28 Jun 2024, 19:10","","Bench Press (Barbell)","","","0","warmup","95","10","","",""
@@ -25,6 +25,28 @@ describe('csv', () => {
       ['a', 'b'],
       ['x, y', 'say "hi"\nthere'],
     ]);
+  });
+
+  it('reads a quote inside a field as a character, not the start of a quoted one', () => {
+    assert.deepEqual(parseCsv('a,b\nJump,24" box\nRow,next\n'), [
+      ['a', 'b'],
+      ['Jump', '24" box'],
+      ['Row', 'next'],
+    ]);
+  });
+
+  it('writes text a spreadsheet would run as a formula so that it can’t', () => {
+    assert.equal(csvField('=HYPERLINK("x")'), `"'=HYPERLINK(""x"")"`);
+    assert.equal(csvField('@home'), "'@home");
+    assert.equal(csvField('-5'), '-5');
+    assert.equal(csvField(-5), '-5');
+    assert.equal(csvField('Push'), 'Push');
+  });
+
+  it('reads numbers with a decimal comma or a thousands one', () => {
+    assert.equal(number('62,5'), 62.5);
+    assert.equal(number('1,234.5'), 1234.5);
+    assert.equal(number('100'), 100);
   });
 });
 
@@ -88,5 +110,11 @@ describe('workout csv', () => {
       w.exercises.map((e) => [e.name, e.sets.length, e.superset != null]),
     );
     assert.ok(Math.abs(back.exercises[0].sets[1].weight_kg! - w.exercises[0].sets[1].weight_kg!) < 0.01);
+  });
+
+  it('reads back notes it had to make safe for a spreadsheet', () => {
+    const [w] = parseWorkoutCsv(hevyFile)!.workouts;
+    const back = parseWorkoutCsv(toHevyCsv([{ ...w, notes: '-5 kg from last week' }]))!.workouts[0];
+    assert.equal(back.notes, '-5 kg from last week');
   });
 });

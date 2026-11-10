@@ -14,6 +14,7 @@ import {
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { hex, spacing, useColors } from '@/constants/theme';
+import { axisTicks } from '@/lib/axis';
 import type { Point } from '@/lib/progress';
 
 const HEIGHT = 210;
@@ -32,15 +33,6 @@ type Props = {
   onOpen?: (point: Point) => void;
 };
 
-/** 0, 30, 60, 90, 120: a round step that fits the highest value in four lines. */
-function niceMax(value: number): number {
-  if (value <= 0) return GRID_LINES;
-  const rough = (value * 1.08) / GRID_LINES;
-  const power = 10 ** Math.floor(Math.log10(rough));
-  const step = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map((m) => m * power).find((s) => s >= rough)!;
-  return step * GRID_LINES;
-}
-
 /**
  * Bars placed by date, such as one per workout. Drag across to inspect a bar; tap one to open it.
  * Bars grow in from the baseline whenever the data changes.
@@ -51,7 +43,8 @@ export function ProgressChart({ points, bounds, formatAxis, onSelect, onOpen }: 
   const reduceMotion = useReducedMotion();
   const [width, setWidth] = useState(0);
   const plot = Math.max(width - AXIS, 1);
-  const top = niceMax(Math.max(0, ...points.map((p) => p.value)));
+  const ticks = axisTicks(Math.max(0, ...points.map((p) => p.value)), GRID_LINES);
+  const top = ticks[GRID_LINES];
   const span = bounds.end - bounds.start;
   const barWidth = Math.max(4, Math.min(12, (plot / Math.max(points.length, 1)) * 0.5));
   const xs = points.map((p) => AXIS + ((p.at - bounds.start) / span) * (plot - barWidth) + barWidth / 2);
@@ -128,12 +121,12 @@ export function ProgressChart({ points, bounds, formatAxis, onSelect, onOpen }: 
     { translateY: -baseline },
   ]);
 
-  const ticks = Array.from({ length: GRID_LINES + 1 }, (_, i) => (top / GRID_LINES) * i);
   // The window ends at tomorrow's midnight; the last label is today.
   const lastDay = bounds.end - 24 * 60 * 60 * 1000;
   const dateTicks = Array.from({ length: 5 }, (_, i) => bounds.start + ((lastDay - bounds.start) * i) / 4);
+  // The month alone only once the labels are more than a month apart, or two would read the same.
   const dateFormat =
-    span > 60 * 24 * 60 * 60 * 1000
+    (lastDay - bounds.start) / 4 > 31 * 24 * 60 * 60 * 1000
       ? { month: 'short' as const }
       : { day: 'numeric' as const, month: 'short' as const };
 
@@ -173,6 +166,8 @@ export function ProgressChart({ points, bounds, formatAxis, onSelect, onOpen }: 
         {ticks.map((t) => (
           <Text
             key={t}
+            // Placed against the grid lines, in the room the axis has.
+            allowFontScaling={false}
             style={[
               styles.axis,
               { color: c.textSecondary, top: plotHeight - (t / top) * (plotHeight - spacing.sm) - 8 },
@@ -182,7 +177,7 @@ export function ProgressChart({ points, bounds, formatAxis, onSelect, onOpen }: 
         ))}
         <View style={[styles.dates, { left: AXIS }]}>
           {dateTicks.map((t, i) => (
-            <Text key={i} style={[styles.date, { color: c.textSecondary }]}>
+            <Text key={i} allowFontScaling={false} style={[styles.date, { color: c.textSecondary }]}>
               {new Date(t).toLocaleDateString(undefined, dateFormat)}
             </Text>
           ))}

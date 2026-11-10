@@ -6,4 +6,7 @@
   <string name="home_widget_streak">Week Streak</string>
   <string name="home_widget_steps">Steps</string>
   <string name="home_widget_app">Daily Goals</string>
+  <string name="home_widget_trained">Trained %1$s</string>
+  <string name="home_widget_no_workouts">No workouts this week</string>
+  <string name="home_widget_day_steps">%1$s %2$s steps</string>
 </resources>

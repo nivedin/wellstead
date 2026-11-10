@@ -8,10 +8,9 @@ import { Button } from '@/components/button';
 import { ImportColumns, type ColumnChoice } from '@/components/import-columns';
 import { ImportReview } from '@/components/import-review';
 import { ImportDone, ImportProblem, ImportProgress, ImportReading } from '@/components/import-status';
-import { getSettings } from '@/db/settings';
 import { importKey, narrowPlan, planImport, runImport, type ImportPlan } from '@/db/transfer';
 import type { Unit } from '@/db/types';
-import { useQuery } from '@/db/use-query';
+import { useSettings } from '@/db/use-query';
 import { parseMapped, readWorkoutFile, type ReadResult } from '@/lib/csv-columns';
 import { pickWorkoutFile } from '@/lib/pick-workout-file';
 import type { ParsedFile } from '@/lib/workout-csv';
@@ -24,7 +23,7 @@ const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
 export default function ImportScreen() {
   const db = useSQLiteContext();
   const params = useLocalSearchParams<{ uri: string; name?: string }>();
-  const settings = useQuery(getSettings, []);
+  const settings = useSettings();
   const [picked, setPicked] = useState({ uri: params.uri, name: params.name });
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [fileUnit, setFileUnit] = useState<Unit | null>(null);
@@ -76,16 +75,30 @@ export default function ImportScreen() {
   useEffect(() => {
     if (!file) return;
     let current = true;
-    planImport(db, file).then((p) => {
-      if (current) setPlan(p);
-    });
+    planImport(db, file).then(
+      (p) => {
+        if (current) setPlan(p);
+      },
+      // A file that can't be planned is one that can't be opened, not a loader that never ends.
+      () => {
+        if (current) setLoaded({ failed: true });
+      },
+    );
     return () => {
       current = false;
     };
   }, [db, file]);
 
   const startOver = useCallback(async () => {
-    const next = await pickWorkoutFile();
+    let next: Awaited<ReturnType<typeof pickWorkoutFile>>;
+    try {
+      next = await pickWorkoutFile();
+    } catch {
+      // The choice couldn't be read: say so, without the last file's name.
+      setPicked((last) => ({ ...last, name: undefined }));
+      setLoaded({ failed: true });
+      return;
+    }
     if (!next) return;
     setLoaded(null);
     setPlan(null);
@@ -112,7 +125,7 @@ export default function ImportScreen() {
   };
 
   const cancel = (
-    <Button title="Cancel" variant="plain" size="small" onPress={() => router.back()} />
+    <Button title="Cancel" variant="plain" size="small" header onPress={() => router.back()} />
   );
   const screen = (title: string, canCancel = true) => (
     <Stack.Screen

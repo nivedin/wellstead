@@ -2,15 +2,38 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { formatSet, parseDuration, parseNumber, setFields, setLabels, supersetLabels } from './set-format';
+import {
+  formatSet,
+  formatSetWithUnit,
+  hasValues,
+  isAssisted,
+  parseDuration,
+  parseNumber,
+  setFields,
+  setLabels,
+  supersetLabels,
+  weightFieldText,
+  weightFromField,
+} from './set-format';
 
 describe('set format', () => {
   it('formats sets by kind', () => {
     assert.equal(formatSet({ weight_kg: 80, reps: 5, seconds: null }, 'weight_reps', 'kg'), '80 × 5');
     assert.equal(formatSet({ weight_kg: 10, reps: 8, seconds: null }, 'bodyweight_reps', 'kg'), '+10 × 8');
-    assert.equal(formatSet({ weight_kg: -20, reps: 8, seconds: null }, 'bodyweight_reps', 'kg'), '-20 × 8');
+    assert.equal(formatSet({ weight_kg: -20, reps: 8, seconds: null }, 'bodyweight_reps', 'kg'), '−20 × 8');
+    const assisted = { weight_kg: -20, reps: 8, seconds: null };
+    assert.equal(formatSetWithUnit(assisted, 'bodyweight_reps', 'kg'), '−20 kg × 8');
+    assert.equal(formatSetWithUnit({ weight_kg: null, reps: 8, seconds: null }, 'weight_reps', 'kg'), '0 kg × 8');
+    assert.equal(formatSetWithUnit({ weight_kg: null, reps: 8, seconds: null }, 'bodyweight_reps', 'kg'), '8 reps');
     assert.equal(formatSet({ weight_kg: null, reps: 12, seconds: null }, 'bodyweight_reps', 'kg'), '12 reps');
     assert.equal(formatSet({ weight_kg: null, reps: null, seconds: 90 }, 'duration', 'kg'), '1:30');
+  });
+
+  it('knows a set with nothing to show', () => {
+    assert.equal(hasValues({ reps: null, seconds: null }, 'weight_reps'), false);
+    assert.equal(hasValues({ reps: 8, seconds: null }, 'bodyweight_reps'), true);
+    assert.equal(hasValues({ reps: 8, seconds: null }, 'duration'), false);
+    assert.equal(hasValues({ reps: null, seconds: 30 }, 'duration'), true);
   });
 
   it('labels sets by tag', () => {
@@ -62,5 +85,29 @@ describe('setFields', () => {
   it('gives weighted work both and timed work the time', () => {
     assert.deepEqual(setFields({ kind: 'weight_reps', equipment: 'barbell' }, none), ['weight', 'reps']);
     assert.deepEqual(setFields({ kind: 'duration', equipment: 'bodyweight' }, none), ['time']);
+  });
+});
+
+describe('assisted weight', () => {
+  it('is bodyweight work on a machine', () => {
+    assert.equal(isAssisted({ kind: 'bodyweight_reps', equipment: 'machine' }), true);
+    assert.equal(isAssisted({ kind: 'bodyweight_reps', equipment: 'bodyweight' }), false);
+    assert.equal(isAssisted({ kind: 'weight_reps', equipment: 'machine' }), false);
+  });
+
+  it('stores what is typed as weight taken off', () => {
+    assert.equal(weightFromField('30', 'kg', true), -30);
+    assert.equal(weightFromField('0', 'kg', true), 0);
+    assert.equal(weightFromField('', 'kg', true), null);
+    assert.equal(weightFromField('30', 'kg', false), 30);
+    assert.equal(weightFromField('-2.5', 'kg', false), -2.5);
+  });
+
+  it('shows the amount without its sign, so editing it again keeps it assisted', () => {
+    assert.equal(weightFieldText(-30, 'kg', true), '30');
+    assert.equal(weightFieldText(null, 'kg', true), '');
+    assert.equal(weightFromField(weightFieldText(-30, 'kg', true), 'kg', true), -30);
+    assert.equal(weightFieldText(-2.5, 'kg', false), '-2.5');
+    assert.equal(weightFieldText(-20, 'lb', true), '44.1');
   });
 });

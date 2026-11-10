@@ -52,7 +52,7 @@ const styles = StyleSheet.create({
   content: { padding: spacing.md, paddingTop: spacing.lg, gap: spacing.md },
   input: {
     height: 50,
-    borderRadius: radius.group,
+    borderRadius: radius.input,
     borderCurve: 'continuous',
     paddingHorizontal: spacing.md,
     fontSize: 17,

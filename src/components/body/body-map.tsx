@@ -1,13 +1,13 @@
 import * as Haptics from 'expo-haptics';
+import { useIsFocused } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useBodyLook } from '@/components/body/body-look';
 import { BodyView } from '@/components/body/body-view';
-import { spacing, useColors } from '@/constants/theme';
+import { radius, spacing, useColors } from '@/constants/theme';
 import { getMuscleLog } from '@/db/recommend';
-import { getSettings } from '@/db/settings';
-import { useQuery } from '@/db/use-query';
+import { useQuery, useSettings, workoutTables } from '@/db/use-query';
 import { addDays, startOfDay } from '@/lib/days';
 import { muscleLabel } from '@/lib/labels';
 import {
@@ -44,8 +44,11 @@ export function BodyMap() {
   const c = useColors();
     const now = useNow(true, 60_000);
   const today = startOfDay(now);
-  const settings = useQuery(getSettings, []);
-  const log = useQuery((db) => getMuscleLog(db, addDays(today, -28)), [today]);
+  const settings = useSettings();
+  const log = useQuery((db) => getMuscleLog(db, addDays(today, -28)), [today], {
+    tables: workoutTables,
+    paused: !useIsFocused(),
+  });
   const [selected, setSelected] = useState<BodyMuscle | null>(null);
   const [facing, setFacing] = useState<{ radians: number } | null>(null);
 
@@ -138,6 +141,6 @@ const styles = StyleSheet.create({
   muscleRow: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },
   muscleName: { flexShrink: 1, fontSize: 15, fontWeight: '600' },
   musclePercent: { fontSize: 15, fontVariant: ['tabular-nums'] },
-  track: { height: 3, borderRadius: 1.5, overflow: 'hidden' },
-  fill: { height: 3, borderRadius: 1.5 },
+  track: { height: 3, borderRadius: radius.pill, overflow: 'hidden' },
+  fill: { height: 3, borderRadius: radius.pill },
 });

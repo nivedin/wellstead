@@ -5,10 +5,14 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.round
 
 private const val KG_PER_LB = 0.45359237
+
+// Far more than can be waiting on the phone at once.
+private const val ENDED_KEPT = 50
 
 /** A set's place in the workout. */
 data class SetAt(val exercise: Int, val set: Int)
@@ -16,7 +20,7 @@ data class SetAt(val exercise: Int, val set: Int)
 fun Workout.setAt(at: SetAt) = exercises[at.exercise].sets[at.set]
 
 /** Starts a workout from a template, giving every row an id the phone will keep. */
-fun Template.start(now: Long, newId: () -> String) = Workout(
+fun Template.start(now: Long, unit: String? = null, newId: () -> String) = Workout(
   id = newId(),
   templateId = id.ifEmpty { null },
   name = name,
@@ -32,6 +36,7 @@ fun Template.start(now: Long, newId: () -> String) = Workout(
       sets = exercise.sets.map { it.copy(id = newId(), completedAt = null, updatedAt = now) },
     )
   },
+  unit = unit,
 )
 
 /** The order sets are done in: straight through, except that a superset takes turns. */
@@ -108,7 +113,31 @@ fun Workout.complete(at: SetAt, now: Long): Workout {
 fun Target.matches(set: SetRow) =
   (weightKg ?: set.weightKg) == set.weightKg && (reps ?: set.reps) == set.reps && (seconds ?: set.seconds) == set.seconds
 
-fun Workout.uncomplete(at: SetAt, now: Long) = withSet(at, now) { it.copy(completedAt = null) }
+/** The target to offer on a set: the phone's, for the working sets it fills, until the set holds it. */
+fun ExerciseRow.tryFor(set: SetRow): Target? =
+  target?.takeIf { !set.done && (set.tag == "normal" || set.tag == "failure") && !it.matches(set) }
+
+/**
+ * A set's place among the working sets, as the phone counts them: a warm-up has none, and a drop
+ * or failure set takes a number without showing it.
+ */
+fun ExerciseRow.setLabel(index: Int): String = when (sets[index].tag) {
+  "warmup" -> "Warm-up"
+  "drop" -> "Drop Set"
+  "failure" -> "To Failure"
+  else -> {
+    val working = sets.filter { it.tag != "warmup" }
+    "${working.indexOf(sets[index]) + 1}/${working.size}"
+  }
+}
+
+/** Unchecks a set. A rest still running goes with it if it was the last one checked, which is what started it. */
+fun Workout.uncomplete(at: SetAt, now: Long): Workout {
+  val latest = exercises.flatMap { it.sets }.mapNotNull { it.completedAt }.maxOrNull()
+  val startedRest = (restEndsAt ?: 0) > now && setAt(at).completedAt == latest
+  val undone = withSet(at, now) { it.copy(completedAt = null) }
+  return if (startedRest) undone.withRest(null, null, now) else undone
+}
 
 fun Workout.withRest(endsAt: Long?, seconds: Int?, now: Long) =
   copy(restEndsAt = endsAt, restSeconds = seconds, updatedAt = now)
@@ -124,6 +153,7 @@ fun Workout.merge(phone: Workout): Workout {
   val restIsMine = updatedAt > phone.updatedAt
   return phone.copy(
     onPhone = true,
+    unit = phone.unit ?: unit,
     restEndsAt = if (restIsMine) restEndsAt else phone.restEndsAt,
     restSeconds = if (restIsMine) restSeconds else phone.restSeconds,
     updatedAt = max(updatedAt, phone.updatedAt),
@@ -138,10 +168,67 @@ fun Workout.merge(phone: Workout): Workout {
   )
 }
 
+/** What to do about the workout the phone says is running. */
+sealed interface FromPhone {
+  data object Keep : FromPhone
+  data object Clear : FromPhone
+  data class Take(val workout: Workout) : FromPhone
+}
+
+/**
+ * Settles the workout here with the one running on the phone, or none. The same workout merges.
+ * With none here the phone's is taken up, unless it's in `ended`: finished or discarded here
+ * before the phone heard, or listed by the phone as taken in. One the phone had shown back goes
+ * when the phone has none, and so does one the phone lists as taken in.
+ */
+fun settle(mine: Workout?, phone: Workout?, ended: Set<String>): FromPhone = when {
+  // The phone ended it before this watch saw it shown back.
+  mine != null && mine.id != phone?.id && mine.id in ended -> FromPhone.Clear
+  phone == null -> if (mine?.onPhone == true) FromPhone.Clear else FromPhone.Keep
+  mine?.id == phone.id -> mine.merge(phone).let { if (it == mine) FromPhone.Keep else FromPhone.Take(it) }
+  mine == null && phone.id !in ended -> FromPhone.Take(phone.copy(onPhone = true))
+  else -> FromPhone.Keep
+}
+
+/**
+ * The workouts ended here that are still worth remembering, oldest first. One goes once the phone
+ * lists it as taken in, but not while the phone still shows it as running.
+ */
+fun stillEnded(ended: List<String>, takenIn: Set<String>, phoneId: String?): List<String> =
+  ended.filter { it !in takenIn || it == phoneId }.takeLast(ENDED_KEPT)
+
+/**
+ * Up Next as it holds now. Its reason was for the day the phone picked it, and a pick finished
+ * here since, which the phone hasn't heard of, is no longer next.
+ */
+fun Plan.upNextNow(now: Long, finished: List<Workout>): UpNext? {
+  val pick = upNext ?: return null
+  val done = finished.any {
+    it.id !in takenIn &&
+      if (pick.planned != null) it.templateId == null && it.name == pick.planned.name
+      else it.templateId != null && it.templateId == pick.templateId
+  }
+  return when {
+    done -> null
+    day != null && day != startOfDay(now) -> pick.copy(reason = null)
+    else -> pick
+  }
+}
+
+/** Local midnight on the day of `at`, as the phone works it out. */
+fun startOfDay(at: Long): Long = Calendar.getInstance().run {
+  timeInMillis = at
+  set(Calendar.HOUR_OF_DAY, 0)
+  set(Calendar.MINUTE, 0)
+  set(Calendar.SECOND, 0)
+  set(Calendar.MILLISECOND, 0)
+  timeInMillis
+}
+
 /** `70 × 5`, or `60s` for a timed set. */
 fun formatValues(weightKg: Double?, reps: Int?, seconds: Int?, unit: String): String {
   seconds?.let { return "${it}s" }
-  val weight = weightKg?.let { "${formatNumber(displayWeight(it, unit))} × " }.orEmpty()
+  val weight = weightKg?.let { "${formatWeight(displayWeight(it, unit))} × " }.orEmpty()
   return "$weight${reps ?: "–"}"
 }
 
@@ -160,8 +247,8 @@ fun Workout.toHistory() = HistoryEntry(
 )
 
 /** The same workout again with its sets unchecked, as Copy Workout does on the phone. */
-fun HistoryEntry.copyWorkout(now: Long, newId: () -> String) =
-  Template(id, name, exercises).start(now, newId).copy(templateId = templateId)
+fun HistoryEntry.copyWorkout(now: Long, unit: String? = null, newId: () -> String) =
+  Template(id, name, exercises).start(now, unit, newId).copy(templateId = templateId)
 
 /** The phone's list, plus workouts finished here that it hasn't taken in yet, newest first. */
 fun fullHistory(phone: List<HistoryEntry>, takenIn: Set<String>, finished: List<Workout>): List<HistoryEntry> {
@@ -202,9 +289,22 @@ fun displayWeight(kg: Double, unit: String): Double =
 fun formatNumber(value: Double): String =
   if (value == value.toLong().toDouble()) value.toLong().toString() else value.toString()
 
-/** One step of the bezel, in the display unit, never below zero. */
+/** `1:05`, or `1:02:05` past the hour. Never below zero, as when the phone's clock runs ahead. */
+fun formatClock(seconds: Long): String {
+  val s = max(seconds, 0)
+  return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+}
+
+/** A weight with a real minus when it's help from a machine, which is stored negative. */
+fun formatWeight(value: Double): String = if (value < 0) "−${formatNumber(-value)}" else formatNumber(value)
+
+/**
+ * One step of the bezel, in the display unit, never past zero. Help from a machine is negative and
+ * stays so: up is more of it.
+ */
 fun stepWeight(kg: Double?, step: Double, up: Boolean, unit: String): Double {
   val shown = displayWeight(kg ?: 0.0, unit)
-  val next = max(shown + if (up) step else -step, 0.0)
+  val size = max(abs(shown) + if (up) step else -step, 0.0)
+  val next = if (shown < 0 && size > 0) -size else size
   return if (unit == "lb") next * KG_PER_LB else next
 }

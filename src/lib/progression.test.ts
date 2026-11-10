@@ -176,6 +176,11 @@ describe('suggestTarget', () => {
     assert.deepEqual(result, { weight_kg: null, reps: 21, seconds: null });
   });
 
+  it('keeps the help on an assisted exercise, and moves only the reps', () => {
+    const result = target([sets(-20, 8, 8)], { kind: 'bodyweight_reps' });
+    assert.deepEqual(result, { weight_kg: -20, reps: 9, seconds: null });
+  });
+
   it('treats added weight on a bodyweight exercise like a load', () => {
     assert.equal(target([sets(10, 12, 12)], { kind: 'bodyweight_reps' })?.weight_kg, 12.5);
   });

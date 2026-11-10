@@ -1,19 +1,20 @@
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import { useKeepAwake } from 'expo-keep-awake';
-import { router, Stack } from 'expo-router';
+import { router, Stack, usePreventRemove } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
+import { useConfirm } from '@/components/confirm';
 import { FormGroup, FormRow } from '@/components/form';
 import { Menu } from '@/components/menu';
 import { Ring } from '@/components/ring';
 import { hex, spacing, useColors } from '@/constants/theme';
-import { getSettings, updateSetting } from '@/db/settings';
-import { useQuery } from '@/db/use-query';
+import { updateSetting } from '@/db/settings';
+import { useSettings } from '@/db/use-query';
 import { intervalAt, type IntervalPlan } from '@/lib/interval';
 import { cancelIntervalAlerts, scheduleIntervalAlerts } from '@/lib/interval-alerts';
 import { formatDuration } from '@/lib/units';
@@ -32,7 +33,7 @@ export default function IntervalScreen() {
   const db = useSQLiteContext();
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const settings = useQuery(getSettings, []);
+  const settings = useSettings();
   const [startedAt, setStartedAt] = useState<number | null>(null);
 
   if (!settings) return null;
@@ -49,9 +50,12 @@ export default function IntervalScreen() {
     <View style={[styles.page, { backgroundColor: c.background, paddingBottom: insets.bottom + spacing.md }]}>
       <Stack.Screen
         options={{
+          // Both are taken away while a timer runs, and options stay as they were last set.
+          headerBackVisible: true,
+          gestureEnabled: true,
           headerRight:
             Platform.OS === 'ios'
-              ? () => <Button title="Done" size="small" onPress={() => router.back()} />
+              ? () => <Button title="Done" size="small" header onPress={() => router.back()} />
               : undefined,
         }}
       />
@@ -136,6 +140,12 @@ function Running({
 
   useEffect(() => () => void cancelIntervalAlerts(), []);
 
+  // Back would end a running timer without a word. iOS has no back here; Android's asks first.
+  const [confirm, confirmSheet] = useConfirm();
+  usePreventRemove(!done, async () => {
+    if (await confirm({ title: 'End timer?', action: 'End' })) onStartedAt(null);
+  });
+
   const pause = () => {
     setPausedAt(Date.now());
     cancelIntervalAlerts();
@@ -181,6 +191,7 @@ function Running({
           <Button title="End" variant="plain" onPress={() => onStartedAt(null)} />
         </>
       )}
+      {confirmSheet}
     </View>
   );
 }

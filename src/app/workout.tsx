@@ -2,52 +2,66 @@ import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
 
 import { Button } from '@/components/button';
 import { useConfirm } from '@/components/confirm';
 import { Icon } from '@/components/icon';
 import { KeypadArea, KeypadScrollView } from '@/components/keypad';
-import { Menu } from '@/components/menu';
 import { ReorderArea } from '@/components/reorder';
+import { REST_BAR_HEIGHT } from '@/components/rest-bar';
+import { RestDial } from '@/components/rest-dial';
+import { SetUndo } from '@/components/set-undo';
+import { SavedInput } from '@/components/saved-input';
+import { headerIcon } from '@/components/tap-target';
 import { WorkoutBar } from '@/components/workout-bar';
-import { restChoices, restTitle, WorkoutExercise } from '@/components/workout-exercise';
+import { WorkoutExercise } from '@/components/workout-exercise';
 import { WorkoutStats } from '@/components/workout-stats';
 import { spacing, useColors } from '@/constants/theme';
-import { getEarlierSets, getExercise } from '@/db/exercises';
+import { getEarlierBest, getExercise } from '@/db/exercises';
 import { getExerciseSessions } from '@/db/recommend';
-import { getSettings } from '@/db/settings';
-import type { ExerciseKind, WorkoutSet } from '@/db/types';
-import { useQuery } from '@/db/use-query';
+import type { WorkoutSet } from '@/db/types';
+import { useActiveWorkout, useQuery, useSettings } from '@/db/use-query';
 import {
   addExercisesToWorkout,
   deleteWorkout,
   finishWorkout,
-  getActiveWorkout,
   getPreviousSets,
   getWorkoutDetail,
   moveWorkoutExercise,
   startRest,
   updateWorkout,
 } from '@/db/workouts';
+import { DIAL_STEP } from '@/lib/dial';
 import { pickExercises } from '@/lib/exercise-pick';
-import { setScore } from '@/lib/progress';
 import { suggestTarget, type Suggestion } from '@/lib/progression';
 import { cancelRestAlert, scheduleRestAlert } from '@/lib/rest-alert';
 import { setFields, supersetLabels } from '@/lib/set-format';
+import { clearUndo } from '@/lib/undo';
+import { useScreenReader } from '@/lib/use-screen-reader';
+
+/**
+ * For what comes from earlier workouts: it can't change while this one is open, so it's read once
+ * for each list of exercises, and what's showing stays while a longer list loads.
+ */
+const past = { live: false, keep: true };
 
 /** The workout in progress, or a finished workout when opened with `?id=`. */
 export default function WorkoutScreen() {
   const db = useSQLiteContext();
   const c = useColors();
   const params = useLocalSearchParams<{ id?: string }>();
-  const active = useQuery(getActiveWorkout, []);
+  const active = useActiveWorkout();
   // Hold on to the id: once finished, the workout is no longer the active one.
   const [id, setId] = useState(params.id);
   if (!id && active?.id) setId(active.id);
-  const workout = useQuery((db) => (id ? getWorkoutDetail(db, id) : Promise.resolve(null)), [id]);
-  const settings = useQuery(getSettings, []);
+  const found = useQuery((db) => (id ? getWorkoutDetail(db, id) : Promise.resolve(null)), [id]);
+  // Kept once it's discarded or deleted, so the page closes with its content and not a blank under its header.
+  const [held, setHeld] = useState(found);
+  if (found && found !== held) setHeld(found);
+  const workout = found ?? held;
+  const settings = useSettings();
   const exerciseIds = workout?.exercises.map((e) => e.exercise_id).join(',') ?? '';
   const previous = useQuery(
     async (db) => {
@@ -59,6 +73,7 @@ export default function WorkoutScreen() {
       return map;
     },
     [id, exerciseIds],
+    past,
   );
   const kinds = workout?.exercises.map((e) => `${e.exercise_id}:${e.exercise.kind}`).join(',') ?? '';
   // The best set from earlier workouts, per exercise, for marking a new record.
@@ -67,13 +82,13 @@ export default function WorkoutScreen() {
       const map = new Map<string, number | null>();
       if (!id) return map;
       for (const pair of new Set(kinds.split(',').filter(Boolean))) {
-        const [exerciseId, kind] = pair.split(':') as [string, ExerciseKind];
-        const scores = (await getEarlierSets(db, exerciseId, id)).map((s) => setScore(s, kind));
-        map.set(exerciseId, scores.length > 0 ? Math.max(...scores) : null);
+        const [exerciseId] = pair.split(':');
+        map.set(exerciseId, await getEarlierBest(db, exerciseId, id));
       }
       return map;
     },
     [id, kinds],
+    past,
   );
   const live = workout?.ended_at == null;
   const goal = settings?.training_goal;
@@ -92,13 +107,23 @@ export default function WorkoutScreen() {
       return map;
     },
     [id, exerciseIds, live, goal, unit],
+    past,
   );
   const [confirm, confirmSheet] = useConfirm();
+  const screenReader = useScreenReader();
+  const [restOpen, setRestOpen] = useState(false);
 
-  const gone = id !== undefined && workout === null;
+  // Nothing to show: the workout was deleted, or there's none in progress to open.
+  const gone = id !== undefined && found === null;
+  const none = id === undefined && active === null;
   useEffect(() => {
-    if (gone && router.canGoBack()) router.back();
-  }, [gone]);
+    if (!gone && !none) return;
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  }, [gone, none]);
+
+  // An Undo offered here puts back a set on this page only.
+  useEffect(() => clearUndo, []);
 
   if (!workout || !settings) return null;
 
@@ -133,9 +158,10 @@ export default function WorkoutScreen() {
         options={{
           headerBackVisible: !live,
           headerTitle: () => (
-            <TextInput
-              defaultValue={workout.name}
-              onEndEditing={(e) => updateWorkout(db, workout.id, { name: e.nativeEvent.text })}
+            <SavedInput
+              value={workout.name}
+              required
+              onSave={(name) => updateWorkout(db, workout.id, { name })}
               accessibilityLabel="Workout name"
               style={[styles.name, { color: c.text }]}
             />
@@ -155,26 +181,18 @@ export default function WorkoutScreen() {
           headerRight: () =>
             live ? (
               <View style={styles.headerRight}>
-                <Menu
-                  title="Rest Timer"
-                  actions={restChoices
-                    .filter((seconds) => seconds > 0)
-                    .map((seconds) => ({
-                      title: restTitle(seconds),
-                      onPress: async () => {
-                        await startRest(db, workout.id, seconds);
-                        scheduleRestAlert(Date.now() + seconds * 1000);
-                      },
-                    }))}>
-                  <View accessibilityLabel="Rest Timer">
-                    <Icon ios="timer" android="timer" color={c.text} />
-                  </View>
-                </Menu>
-                <Button title="Finish" size="small" onPress={onFinish} />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Rest Timer"
+                  onPress={() => setRestOpen(true)}
+                  style={({ pressed }) => [styles.restTimer, { opacity: pressed ? 0.6 : 1 }]}>
+                  <Icon ios="timer" android="timer" color={c.text} />
+                </Pressable>
+                <Button title="Finish" size="small" header onPress={onFinish} />
               </View>
             ) : Platform.OS === 'ios' ? (
               // Edits save as they happen; Android's back arrow already closes the screen.
-              <Button title="Done" size="small" onPress={() => router.back()} />
+              <Button title="Done" size="small" header onPress={() => router.back()} />
             ) : null,
         }}
       />
@@ -195,12 +213,12 @@ export default function WorkoutScreen() {
               keyboardDismissMode="interactive"
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={styles.content}>
-              <TextInput
-                defaultValue={workout.notes}
+              <SavedInput
+                value={workout.notes}
                 placeholder="Notes"
                 placeholderTextColor={c.textSecondary}
                 multiline
-                onChangeText={(notes) => updateWorkout(db, workout.id, { notes })}
+                onSave={(notes) => updateWorkout(db, workout.id, { notes })}
                 style={[styles.notes, { color: c.text }]}
               />
 
@@ -216,6 +234,8 @@ export default function WorkoutScreen() {
                   target={targets?.get(entry.exercise_id) ?? null}
                   settings={settings}
                   live={live}
+                  confirm={confirm}
+                  moveInMenu={screenReader}
                 />
               ))}
 
@@ -234,8 +254,18 @@ export default function WorkoutScreen() {
             </KeypadScrollView>
           </ReorderArea>
           {live && <WorkoutBar />}
+          <SetUndo above={live && workout.rest_ends_at != null ? REST_BAR_HEIGHT : 0} />
         </KeypadArea>
       </LayoutAnimationConfig>
+      <RestDial
+        visible={restOpen}
+        onClose={() => setRestOpen(false)}
+        // A rest started by hand is one that's wanted: it opens on a time even when rests are off.
+        seconds={settings.default_rest_seconds || 90}
+        min={DIAL_STEP}
+        action="Start"
+        onDone={async (seconds) => scheduleRestAlert(await startRest(db, workout.id, seconds))}
+      />
       {confirmSheet}
     </Animated.View>
   );
@@ -244,6 +274,8 @@ export default function WorkoutScreen() {
 const styles = StyleSheet.create({
   content: { paddingTop: spacing.md, gap: spacing.lg, paddingBottom: 160 },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  // Its box reaches into the gap, so the icon stays as far from Finish as it was.
+  restTimer: { ...headerIcon, alignItems: 'center', marginRight: -(headerIcon.width - 22) / 2 },
   name: { minWidth: 160, fontSize: 18, fontWeight: '700', paddingVertical: 0 },
   notes: { fontSize: 15, paddingVertical: 0, paddingHorizontal: spacing.md },
   buttons: { gap: spacing.md, paddingHorizontal: spacing.md },

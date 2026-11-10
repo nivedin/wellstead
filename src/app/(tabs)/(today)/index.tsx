@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSharedValue } from 'react-native-reanimated';
@@ -15,11 +15,10 @@ import { useWaterLog } from '@/components/water-log';
 import { useWeightLog } from '@/components/weight-log';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { listBodyWeight } from '@/db/body-weight';
-import { getSettings } from '@/db/settings';
-import { useQuery } from '@/db/use-query';
+import { useActiveWorkout, useQuery, useSettings } from '@/db/use-query';
 import { waterByDay } from '@/db/water';
-import { countWorkouts, getActiveWorkout, startPlannedWorkout, startWorkout } from '@/db/workouts';
-import { startOfDay } from '@/lib/days';
+import { countWorkouts, startPlannedWorkout, startWorkout } from '@/db/workouts';
+import { addDays, startOfDay } from '@/lib/days';
 import { plannedDay } from '@/lib/next-template';
 import { stepsSource } from '@/lib/steps';
 import { formatWeight, glassMl, toDisplayWater, waterUnit } from '@/lib/units';
@@ -40,26 +39,40 @@ export default function TodayTab() {
   // Once a minute is enough for the greeting and to roll over at midnight.
   const now = useNow(true, 60_000);
   const today = startOfDay(now);
-  const settings = useQuery(getSettings, []);
-  const week = useQuery((db) => waterByDay(db, today), [today]);
-  const workouts = useQuery((db) => countWorkouts(db, today), [today]);
-  const active = useQuery(getActiveWorkout, []);
-  const pick = useUpNext(now, today);
-  const weights = useQuery(listBodyWeight, []);
+  const settings = useSettings();
+  const week = useQuery((db) => waterByDay(db, today), [today], { tables: ['water'] });
+  const workouts = useQuery((db) => countWorkouts(db, today), [today], { tables: ['workout'] });
+  const active = useActiveWorkout();
+  const pick = useUpNext(now, today, !useIsFocused());
+  const weights = useQuery(listBodyWeight, [], { tables: ['body_weight'] });
   const steps = useSteps(today);
-  const { scrolledPast, onLayout, onScroll } = useScrolledPast();
+  const { covered, scrolledPast, onLayout, onPillLayout, onScroll } = useScrolledPast();
   const pagePadding = useTabPagePadding();
   const pressed = useSharedValue(0);
   const water = useWaterLog(settings?.unit ?? 'kg');
   const weightLog = useWeightLog(settings?.unit ?? 'kg', weights?.[0]?.kg);
 
-  if (!settings || !week || !workouts || active === undefined || pick === undefined || !weights) {
-    return null;
-  }
+  // The page stands as soon as there's a name and a unit; each card fills in when its own data comes.
+  if (!settings) return null;
 
   const unit = settings.unit;
-  const change = weightChange(weights, 30);
+  const change = weights ? weightChange(weights, 30) : null;
   const next = pick?.template ?? pick?.plan ?? null;
+  // A week with nothing in it, to draw the bars' places before they're read.
+  const emptyWeek = Array.from({ length: 7 }, (_, i) => ({ day: addDays(today, i - 6), value: 0 }));
+
+  const showWater = (ml: number) => toDisplayWater(ml, unit).toLocaleString();
+  const waterGoal = `${showWater(settings.water_goal_ml)} ${waterUnit(unit)}`;
+  // Whether steps are connected isn't known at first, or after a check that failed. The card keeps its
+  // place unless steps were turned off here, so nothing below it moves when they arrive.
+  const stepsCard =
+    steps.access === null
+      ? null
+      : steps.access === 'connected' || (steps.access === undefined && settings.health_connected)
+        ? 'steps'
+        : 'connect';
+
+  const stepsToday = steps.days?.[steps.days.length - 1].value;
 
   const startNext = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -94,7 +107,9 @@ export default function TodayTab() {
             pressed={pressed}
             onPress={() => water.log(glassMl(unit))}
             onLongPress={water.chooseAmount}
-            style={styles.pill}>
+            onLayout={onPillLayout}
+            {...water.otherAmounts}
+            style={[styles.pill, { backgroundColor: c.onAccent }]}>
             <Text style={[styles.pillText, { color: c.accentFill }]}>+ Glass</Text>
           </PressScale>
         </GradientHeader>
@@ -107,11 +122,11 @@ export default function TodayTab() {
               style={({ pressed }) => [styles.workoutSummary, { opacity: pressed ? 0.6 : 1 }]}>
               <CardHeading title="Workout" />
               <View style={styles.stats}>
-                <Stat style={styles.stat} label="Today" value={workouts.today > 0 ? 'Done' : '–'} />
-                <Stat style={styles.stat} label="This Week" value={String(workouts.week)} />
+                <Stat style={styles.stat} label="Today" value={workouts && workouts.today > 0 ? 'Done' : '–'} />
+                <Stat style={styles.stat} label="This Week" value={workouts ? String(workouts.week) : '–'} />
               </View>
             </Pressable>
-            {!active && (
+            {active === null && pick !== undefined && (
               <UpNext
                 next={next}
                 when={pick?.daysAway == null ? undefined : plannedDay(pick.daysAway, today)}
@@ -119,37 +134,52 @@ export default function TodayTab() {
                 onPress={startNext}
               />
             )}
+            {/* Until it's known what's next, and whether a workout is running, Up Next's place is kept. */}
+            {(active === undefined || (active === null && pick === undefined)) && <UpNextPlace />}
           </View>
+
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel={week ? `Water, ${showWater(week[week.length - 1].ml)} of ${waterGoal}` : 'Water'}
             onPress={() => router.push('/water')}
             style={({ pressed }) => [styles.card, { backgroundColor: c.surface, opacity: pressed ? 0.6 : 1 }]}>
             <CardHeading title="Water" />
             <GoalProgress
-              days={week.map((d) => ({ day: d.day, value: d.ml }))}
+              days={week ? week.map((d) => ({ day: d.day, value: d.ml })) : emptyWeek}
+              pending={!week}
               goal={settings.water_goal_ml}
-              format={(ml) => toDisplayWater(ml, unit).toLocaleString()}
+              format={showWater}
               unit={waterUnit(unit)}
             />
           </Pressable>
 
-          {steps.access === 'connected' && steps.days && (
+          {stepsCard === 'steps' && (
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel={
+                stepsToday === undefined
+                  ? 'Steps'
+                  : `Steps, ${stepsToday.toLocaleString()} of ${settings.step_goal.toLocaleString()}`
+              }
               onPress={() => router.push('/steps')}
               style={({ pressed }) => [styles.card, { backgroundColor: c.surface, opacity: pressed ? 0.6 : 1 }]}>
               <CardHeading title="Steps" />
-              <GoalProgress days={steps.days} goal={settings.step_goal} format={(n) => n.toLocaleString()} />
+              <GoalProgress
+                days={steps.days ?? emptyWeek}
+                pending={!steps.days}
+                goal={settings.step_goal}
+                format={(n) => n.toLocaleString()}
+              />
             </Pressable>
           )}
-          {(steps.access === 'disconnected' || steps.access === 'install') && (
+          {stepsCard === 'connect' && (
             <View style={[styles.card, { backgroundColor: c.surface }]}>
               <Text style={[styles.cardTitle, { color: c.text }]}>Steps</Text>
               <Button title={`Connect ${stepsSource}`} variant="tinted" onPress={steps.connect} />
             </View>
           )}
 
-          {weights.length > 0 ? (
+          {weights && weights.length > 0 ? (
             <Pressable
               accessibilityRole="button"
               onPress={() => router.push('/weight')}
@@ -167,19 +197,44 @@ export default function TodayTab() {
           ) : (
             <View style={[styles.card, { backgroundColor: c.surface }]}>
               <Text style={[styles.cardTitle, { color: c.text }]}>Body Weight</Text>
-              <Button title="Log Weight" variant="tinted" onPress={weightLog.open} />
+              {/* The last card: it can take its shape late without moving another. */}
+              {weights ? (
+                <Button title="Log Weight" variant="tinted" onPress={weightLog.open} />
+              ) : (
+                <View style={styles.weightPlace} />
+              )}
             </View>
           )}
         </View>
       </ScrollView>
-      <StatusBarCover scrolledPast={scrolledPast} />
+      <StatusBarCover shown={covered} />
       {water.amountSheet}
       {weightLog.sheet}
     </>
   );
 }
 
-/** "Today", "Tomorrow", or the weekday. */
+/**
+ * Where Up Next goes, before there's one to show: the accent's tint at the size of a template's
+ * card, so the cards below don't move when it arrives. Its lines are `UpNext`'s, unseen.
+ */
+function UpNextPlace() {
+  const c = useColors();
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[styles.upNextPlace, { backgroundColor: c.accentTint }]}>
+      <View style={styles.upNextLines}>
+        <Text style={styles.upNextLabel}> </Text>
+        <Text style={styles.upNextName}> </Text>
+        <Text style={styles.upNextExercises}> </Text>
+      </View>
+      <View style={styles.upNextStart} />
+    </View>
+  );
+}
+
 /** A card's title, with a chevron: the card opens its own page. */
 function CardHeading({ title }: { title: string }) {
   const c = useColors();
@@ -196,9 +251,8 @@ const styles = StyleSheet.create({
   pill: {
     marginTop: 64,
     height: 58,
-    borderRadius: 29,
+    borderRadius: radius.pill,
     borderCurve: 'continuous',
-    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -210,4 +264,18 @@ const styles = StyleSheet.create({
   workoutSummary: { gap: spacing.md },
   stats: { flexDirection: 'row' },
   stat: { width: '50%' },
+  upNextPlace: {
+    minHeight: 132,
+    borderRadius: radius.group,
+    borderCurve: 'continuous',
+    padding: spacing.md,
+    justifyContent: 'space-between',
+    gap: spacing.md,
+  },
+  upNextLines: { gap: 2 },
+  upNextLabel: { fontSize: 13, fontWeight: '600' },
+  upNextName: { fontSize: 22, fontWeight: '700' },
+  upNextExercises: { fontSize: 14 },
+  upNextStart: { height: 36 },
+  weightPlace: { height: 50 },
 });

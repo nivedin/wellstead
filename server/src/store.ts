@@ -18,6 +18,7 @@ export type Sql = {
 /**
  * One user's rows, each kept whole as JSON. `seq` orders every write, so a phone asks only for what
  * came after the last one it saw; `counter` hands it out and never goes back, even once rows are cleared.
+ * `epoch` counts those clearings, so a phone holding rows from before one can tell.
  */
 export const schema = `
 CREATE TABLE IF NOT EXISTS counter (seq INTEGER NOT NULL);
@@ -31,26 +32,38 @@ CREATE TABLE IF NOT EXISTS row (
   PRIMARY KEY (tbl, id)
 );
 CREATE INDEX IF NOT EXISTS row_seq ON row (seq);
+CREATE TABLE IF NOT EXISTS epoch (n INTEGER NOT NULL);
+INSERT INTO epoch (n) SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM epoch);
 `;
 
 /** Keeps the newer of each row, then returns what the phone hasn't seen. Run it in a transaction. */
-export function sync(sql: Sql, { cursor, changes }: SyncRequest): SyncResponse {
+export function sync(sql: Sql, { cursor, changes, epoch }: SyncRequest): SyncResponse {
+  const current = currentEpoch(sql);
+  // The account was replaced since this phone last looked: its rows belong to what was there before.
+  if (typeof epoch === 'number' && epoch !== current) return { cursor, changes: [], more: false, epoch: current };
+
   let firstWritten = Infinity;
   for (const row of changes) {
-    // A row that loses to a newer one leaves a gap in seq, which costs nothing.
+    const [old] = sql.all<{ updated_at: number; data: string }>(
+      'SELECT updated_at, data FROM row WHERE tbl = ? AND id = ?',
+      row.tbl,
+      row.id,
+    );
+    if (old && old.updated_at >= row.updated_at) continue;
     sql.run('UPDATE counter SET seq = seq + 1');
-    const [written] = sql.all<{ seq: number }>(
-      `INSERT INTO row (tbl, id, updated_at, data, seq)
-       VALUES (?, ?, ?, ?, (SELECT seq FROM counter))
-       ON CONFLICT (tbl, id) DO UPDATE SET updated_at = excluded.updated_at, data = excluded.data, seq = excluded.seq
-       WHERE excluded.updated_at > row.updated_at
-       RETURNING seq`,
+    const seq = latestSeq(sql);
+    // A phone on an older version doesn't send columns it doesn't know; they stay as a newer one left them.
+    const data = old ? { ...(JSON.parse(old.data) as Record<string, unknown>), ...row.data } : row.data;
+    sql.run(
+      `INSERT INTO row (tbl, id, updated_at, data, seq) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (tbl, id) DO UPDATE SET updated_at = excluded.updated_at, data = excluded.data, seq = excluded.seq`,
       row.tbl,
       row.id,
       row.updated_at,
-      JSON.stringify(row.data),
+      JSON.stringify(data),
+      seq,
     );
-    if (written) firstWritten = Math.min(firstWritten, written.seq);
+    firstWritten = Math.min(firstWritten, seq);
   }
 
   // What this phone just wrote comes last, so leaving it out is leaving out the end.
@@ -67,7 +80,12 @@ export function sync(sql: Sql, { cursor, changes }: SyncRequest): SyncResponse {
     cursor: Math.max(cursor, last),
     more,
     changes: page.map<SyncRow>((r) => ({ tbl: r.tbl, id: r.id, updated_at: r.updated_at, data: JSON.parse(r.data) })),
+    epoch: current,
   };
+}
+
+function currentEpoch(sql: Sql): number {
+  return sql.all<{ n: number }>('SELECT n FROM epoch')[0].n;
 }
 
 function latestSeq(sql: Sql): number {
@@ -89,7 +107,12 @@ export function summary(sql: Sql): DataSummary {
   };
 }
 
-/** Removes every row, for a phone whose data replaces the account's. Phones pull from the start again. */
-export function clear(sql: Sql): void {
+/**
+ * Removes every row, for a phone whose data replaces the account's, and returns the new epoch.
+ * Other phones see the epoch has moved and start over from what the account holds then.
+ */
+export function clear(sql: Sql): number {
   sql.run('DELETE FROM row');
+  sql.run('UPDATE epoch SET n = n + 1');
+  return currentEpoch(sql);
 }

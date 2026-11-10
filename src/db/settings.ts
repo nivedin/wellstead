@@ -1,4 +1,7 @@
 import { isAccentId, type AccentId } from '../constants/accents';
+import { nearestWaterGoal } from '../lib/units';
+
+import { exclusive, transaction } from './transaction';
 import { trainingGoals, type Db, type TrainingGoal, type Unit } from './types';
 
 export type Settings = {
@@ -41,7 +44,12 @@ export async function getSettings(db: Db): Promise<Settings> {
   };
 }
 
+/** In turn with every other write, so settings typed a keystroke apart are stored in that order. Not for use inside a transaction. */
 export async function updateSetting<K extends keyof Settings>(db: Db, key: K, value: Settings[K]): Promise<void> {
+  await exclusive(db, () => writeSetting(db, key, value));
+}
+
+async function writeSetting<K extends keyof Settings>(db: Db, key: K, value: Settings[K]): Promise<void> {
   await db.runAsync(
     `INSERT INTO setting (key, value, updated_at) VALUES (?, ?, ?)
      ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
@@ -49,4 +57,14 @@ export async function updateSetting<K extends keyof Settings>(db: Db, key: K, va
     String(value),
     Date.now(),
   );
+}
+
+/** Changes the unit. Water is shown in it too, so the water goal moves to the nearest one offered in it. */
+export async function setUnit(db: Db, unit: Unit): Promise<void> {
+  await transaction(db, async () => {
+    const { water_goal_ml } = await getSettings(db);
+    await writeSetting(db, 'unit', unit);
+    const goal = nearestWaterGoal(water_goal_ml, unit);
+    if (goal !== water_goal_ml) await writeSetting(db, 'water_goal_ml', goal);
+  });
 }

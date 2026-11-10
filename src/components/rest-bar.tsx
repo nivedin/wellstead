@@ -19,8 +19,8 @@ import { Button } from '@/components/button';
 import { useKeypadOpen } from '@/components/keypad';
 import { spacing, useColors } from '@/constants/theme';
 import type { Workout } from '@/db/types';
-import { useQuery } from '@/db/use-query';
-import { adjustRest, endRest, getActiveWorkout } from '@/db/workouts';
+import { useActiveWorkout } from '@/db/use-query';
+import { adjustRest, endRest } from '@/db/workouts';
 import { cancelRestAlert, ringRestOver, scheduleRestAlert } from '@/lib/rest-alert';
 import { formatDuration } from '@/lib/units';
 import { useNow } from '@/lib/use-now';
@@ -28,7 +28,7 @@ import { useNow } from '@/lib/use-now';
 /** Ends the rest when its time is up, whichever screen is showing. */
 export function RestEnd() {
   const db = useSQLiteContext();
-  const active = useQuery(getActiveWorkout, []);
+  const active = useActiveWorkout();
   const id = active?.id;
   const endsAt = active?.rest_ends_at;
 
@@ -77,9 +77,10 @@ export function RestBar({ workout, tabBarHeight }: { workout: Workout; tabBarHei
 
   if (endsAt == null || remaining <= 0) return null;
 
+  // From what the database now holds, not this render's value, which a second quick tap would still see.
   const adjust = async (delta: number) => {
-    await adjustRest(db, workout.id, delta);
-    if (endsAt + delta * 1000 > Date.now()) scheduleRestAlert(endsAt + delta * 1000);
+    const next = await adjustRest(db, workout.id, delta);
+    if (next != null) scheduleRestAlert(next);
     else cancelRestAlert();
   };
 
@@ -128,12 +129,17 @@ export function RestBar({ workout, tabBarHeight }: { workout: Workout; tabBarHei
   );
 }
 
+const TRACK = 3;
+const CONTROL = 44;
+/** How tall the bar stands above the bottom inset, for what floats over it. */
+export const REST_BAR_HEIGHT = TRACK + CONTROL + spacing.md * 2;
+
 const styles = StyleSheet.create({
   bar: { position: 'absolute', left: 0, right: 0 },
-  track: { height: 3 },
-  progress: { height: 3, transformOrigin: 'left' },
+  track: { height: TRACK },
+  progress: { height: TRACK, transformOrigin: 'left' },
   controls: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md },
-  control: { height: 44, paddingHorizontal: spacing.md },
+  control: { height: CONTROL, paddingHorizontal: spacing.md },
   timeArea: { flex: 1 },
   time: { textAlign: 'center', fontSize: 32, fontWeight: '600', fontVariant: ['tabular-nums'] },
 });

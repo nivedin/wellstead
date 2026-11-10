@@ -3,10 +3,8 @@ import { useEffect, useReducer } from 'react';
 import { AppState } from 'react-native';
 
 import { accents } from '@/constants/accents';
-import { getSettings } from '@/db/settings';
-import { useQuery } from '@/db/use-query';
+import { templateTables, useActiveWorkout, useQuery, useSettings, workoutTables } from '@/db/use-query';
 import { applyWatchWorkout, getWatchPlan, getWatchWorkout } from '@/db/watch';
-import { getActiveWorkout } from '@/db/workouts';
 import { startOfDay } from '@/lib/days';
 import { cancelRestAlert } from '@/lib/rest-alert';
 import { useNow } from '@/lib/use-now';
@@ -26,9 +24,10 @@ export function WatchSync() {
   // Each sync the watch asks for sends what it has again.
   const [syncs, resend] = useReducer((count: number) => count + 1, 0);
   const now = useNow(true, 60_000);
-  const next = useUpNext(now, startOfDay(now));
-  const active = useQuery(getActiveWorkout, []);
-  const settings = useQuery(getSettings, []);
+  const today = startOfDay(now);
+  const active = useActiveWorkout();
+  const settings = useSettings();
+  const next = useUpNext(now, today, !!active);
   const id = active?.id;
   const upNext = next && { template_id: next.template?.id ?? null, reason: next.reason ?? null, planned: next.plan ?? null };
 
@@ -40,7 +39,9 @@ export function WatchSync() {
       const plan = await getWatchPlan(db, { fill: light, text: dark, up_next: upNext ?? null }, Date.now());
       return JSON.stringify(plan);
     },
-    [active, settings, upNext],
+    // The plan carries its day, so a new one sends it again.
+    [active, settings, upNext, today],
+    { tables: [...workoutTables, ...templateTables, 'schedule'] },
   );
 
   const workout = useQuery(
@@ -49,6 +50,7 @@ export function WatchSync() {
       return JSON.stringify(id ? await getWatchWorkout(db, id) : null);
     },
     [id, active === undefined],
+    { tables: workoutTables },
   );
 
   useEffect(() => {
@@ -62,13 +64,18 @@ export function WatchSync() {
   useEffect(() => {
     const takeInPending = async () => {
       for (const doc of await pendingWatchWorkouts()) {
-        const over = await applyWatchWorkout(db, doc);
-        if (!over) continue;
+        try {
+          if (!(await applyWatchWorkout(db, doc))) continue;
+        } catch (error) {
+          // One that can't be taken in waits for the next try, and doesn't hold up those behind it.
+          console.warn('Could not take in a workout from the watch', error);
+          continue;
+        }
         forgetWatchWorkout(doc.id);
         cancelRestAlert();
       }
     };
-    // One at a time: two overlapping transactions can undo each other.
+    // One at a time, so a second pass can't start on a workout the first is still taking in.
     let queue: Promise<void> = Promise.resolve();
     const takeIn = () => {
       queue = queue.then(takeInPending, takeInPending);

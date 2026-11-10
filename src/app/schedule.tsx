@@ -35,7 +35,7 @@ export default function ScheduleScreen() {
           title: 'Weekly Schedule',
           headerRight:
             Platform.OS === 'ios'
-              ? () => <Button title="Done" size="small" onPress={() => router.back()} />
+              ? () => <Button title="Done" size="small" header onPress={() => router.back()} />
               : undefined,
         }}
       />

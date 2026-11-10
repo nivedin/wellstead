@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
 import { Stat } from '@/components/stat';
+import { tapTarget } from '@/components/tap-target';
 import { WorkoutMenu } from '@/components/workout-menu';
 import { radius, spacing, useColors } from '@/constants/theme';
 import type { Unit } from '@/db/types';
@@ -32,7 +33,7 @@ export function HistoryCard({ workout: w, unit, canCopy }: { workout: WorkoutSum
           <Text style={[styles.date, { color: c.textSecondary }]}>{date}</Text>
         </View>
         <WorkoutMenu workoutId={w.id} canCopy={canCopy}>
-          <View style={styles.more} accessibilityLabel="Options">
+          <View style={styles.more}>
             <Icon ios="ellipsis" android="more_horiz" color={c.textSecondary} />
           </View>
         </WorkoutMenu>
@@ -79,8 +80,7 @@ const styles = StyleSheet.create({
   },
   heading: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   title: { flex: 1 },
-  // A bigger target than the icon, pulled back so the icon lines up with the card's edge.
-  more: { padding: spacing.sm, margin: -spacing.sm },
+  more: tapTarget(22),
   name: { fontSize: 20, fontWeight: '700' },
   date: { fontSize: 15, marginTop: 2 },
   stats: { flexDirection: 'row', gap: spacing.xl },

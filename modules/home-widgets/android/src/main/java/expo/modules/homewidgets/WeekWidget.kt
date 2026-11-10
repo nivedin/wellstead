@@ -13,6 +13,8 @@ import android.graphics.Typeface
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONArray
+import org.json.JSONObject
+import java.text.DateFormatSymbols
 import java.text.NumberFormat
 
 private const val DAYS = "MTWTFSS"
@@ -25,7 +27,9 @@ class WeekWidget : AppWidgetProvider() {
     manager.updateAppWidget(ids, views(context))
   }
 
-  override fun onEnabled(context: Context) = StepsWorker.schedule(context)
+  override fun onEnabled(context: Context) {
+    if (WidgetStore.stepsOn(context)) StepsWorker.schedule(context)
+  }
 
   override fun onDisabled(context: Context) = StepsWorker.cancel(context)
 
@@ -41,33 +45,56 @@ class WeekWidget : AppWidgetProvider() {
       if (ids.isNotEmpty()) manager.updateAppWidget(ids, views(context))
     }
 
-    private fun views(context: Context): RemoteViews {
+    /** Whatever goes wrong with what's stored, as after an update that changed it, the widget still opens the app. */
+    private fun views(context: Context): RemoteViews =
+      try {
+        filled(context, WidgetStore.load(context))
+      } catch (_: Exception) {
+        RemoteViews(context.packageName, R.layout.home_widget_week).apply {
+          setOnClickPendingIntent(R.id.home_widget_root, openLink(context, "dailygoals://profile", 2))
+        }
+      }
+
+    private fun filled(context: Context, data: JSONObject?): RemoteViews {
       val views = RemoteViews(context.packageName, R.layout.home_widget_week)
-      val data = WidgetStore.load(context)
-      val week = data?.getJSONObject("week")
+      val week = data?.optJSONObject("week")
       val today = startOfToday()
       val monday = startOfWeek(today)
       // A new week starts empty, even if the app hasn't run since.
-      val current = week?.takeIf { it.getLong("start") == monday.timeInMillis }
+      val current = week?.takeIf { it.optLong("start") == monday.timeInMillis }
+      val trained = current?.optJSONArray("days")
 
-      views.setTextViewText(R.id.home_widget_count, (current?.getInt("count") ?: 0).toString())
-      views.setTextViewText(R.id.home_widget_streak, (week?.getInt("streak") ?: 0).toString())
-      val fill = data?.getJSONObject("colors")?.color("fill") ?: MUTED
-      val steps = WidgetStore.steps(context, monday.timeInMillis)
+      views.setTextViewText(R.id.home_widget_count, (current?.optInt("count") ?: 0).toString())
+      views.setTextViewText(R.id.home_widget_streak, (week?.optInt("streak") ?: 0).toString())
+      val fill = data?.optJSONObject("colors")?.color("fill") ?: MUTED
+      val read = WidgetStore.steps(context)
+      val steps = read?.takeIf { it.start == monday.timeInMillis }?.days
       val todayIndex = dayOfWeek(today)
-      views.setViewVisibility(R.id.home_widget_steps_row, if (steps == null) View.GONE else View.VISIBLE)
-      if (steps != null) {
-        views.setTextViewText(
-          R.id.home_widget_steps,
-          NumberFormat.getIntegerInstance().format(steps.optLong(todayIndex)),
-        )
-      }
+      // Read on an earlier day, as with no reading allowed in the background, they say nothing of today.
+      val todaySteps = steps?.takeIf { read.at >= today.timeInMillis }?.optLong(todayIndex)
+      views.setViewVisibility(R.id.home_widget_steps_row, if (read == null) View.GONE else View.VISIBLE)
+      views.setTextViewText(R.id.home_widget_steps, todaySteps?.let(NumberFormat.getIntegerInstance()::format) ?: "–")
       views.setImageViewBitmap(
         R.id.home_widget_days,
-        chart(context, current?.getJSONArray("days"), steps, week?.optLong("stepGoal") ?: 0, todayIndex, fill),
+        chart(context, trained, steps, week?.optLong("stepGoal") ?: 0, todayIndex, fill),
       )
+      views.setContentDescription(R.id.home_widget_days, description(context, trained, steps, todayIndex))
       views.setOnClickPendingIntent(R.id.home_widget_root, openLink(context, "dailygoals://profile", 2))
       return views
+    }
+
+    /** The chart in words: the days trained, then each day's steps so far. */
+    private fun description(context: Context, trained: JSONArray?, steps: JSONArray?, today: Int): String {
+      // Monday first, from a list that starts on Sunday at 1.
+      val names = DateFormatSymbols.getInstance().weekdays.let { all -> List(7) { all[(it + 1) % 7 + 1] } }
+      val done = (0 until 7).filter { trained?.optBoolean(it) == true }.map(names::get)
+      val walked = (0..today).filter { (steps?.optLong(it) ?: 0) > 0 }.map {
+        context.getString(R.string.home_widget_day_steps, names[it], NumberFormat.getIntegerInstance().format(steps?.optLong(it) ?: 0))
+      }
+      val training =
+        if (done.isEmpty()) context.getString(R.string.home_widget_no_workouts)
+        else context.getString(R.string.home_widget_trained, done.joinToString())
+      return (listOf(training) + walked).joinToString(". ")
     }
 
     /**

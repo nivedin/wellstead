@@ -30,11 +30,13 @@ export function SetRows<S extends RowSet>({
 }) {
   const c = useColors();
   const labels = setLabels(sets);
+  // Bodyweight work that carried weight, added or taken off by a machine, shows it.
+  const weighed = kind === 'bodyweight_reps' && sets.some((set) => set.weight_kg);
   return (
     <>
       <View style={styles.row}>
         <Text style={[styles.columnTitle, styles.label, { color: c.textSecondary }]}>Set</Text>
-        <Text style={[styles.columnTitle, { color: c.textSecondary }]}>{columnTitle[kind]}</Text>
+        <Text style={[styles.columnTitle, { color: c.textSecondary }]}>{columnTitle[weighed ? 'weight_reps' : kind]}</Text>
       </View>
       {sets.map((set, i) => (
         <View key={i} style={[styles.row, styles.filled, i % 2 === 0 && { backgroundColor: stripe }]}>

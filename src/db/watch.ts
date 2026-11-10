@@ -1,8 +1,10 @@
+import { startOfDay } from '../lib/days';
 import { suggestTarget, usualJump, type Suggestion } from '../lib/progression';
 import type { PlannedWorkout } from '../lib/recommend';
-import { watchWorkout, type WatchPlan, type WatchWorkout } from '../lib/watch-sync';
+import { WATCH_VERSION, watchWorkout, type WatchPlan, type WatchWorkout } from '../lib/watch-sync';
 import { getExerciseSessions } from './recommend';
 import { getSettings } from './settings';
+import { transaction } from './transaction';
 import type { Db, Exercise, SetValues, Template, TemplateExercise, TemplateSet, Workout } from './types';
 import {
   deleteWorkout,
@@ -90,6 +92,8 @@ export async function getWatchPlan(
   }
 
   return {
+    v: WATCH_VERSION,
+    day: startOfDay(now),
     unit,
     fill,
     text,
@@ -187,30 +191,47 @@ function values(set: SetValues | undefined): SetValues | null {
   return set ? { weight_kg: set.weight_kg, reps: set.reps, seconds: set.seconds } : null;
 }
 
+/**
+ * What earlier workouts say about each exercise of the running one. It can't change while that
+ * runs, and this is asked for at every set checked, so it's read once for each exercise.
+ */
+let past: {
+  key: string;
+  exercises: Map<string, { target: Suggestion | null; previous: Awaited<ReturnType<typeof getPreviousSets>> }>;
+} | null = null;
+
 /** The running workout as the watch shows it. */
 export async function getWatchWorkout(db: Db, id: string): Promise<WatchWorkout | null> {
   const detail = await getWorkoutDetail(db, id);
   if (!detail) return null;
   const { unit, training_goal: goal, default_rest_seconds: defaultRest } = await getSettings(db);
+  const key = `${id}|${goal}|${unit}`;
+  if (past?.key !== key) past = { key, exercises: new Map() };
   const targets = new Map<string, Suggestion | null>();
   const previous = new Map<string, SetValues>();
   for (const { exercise_id, exercise, sets } of detail.exercises) {
-    if (!targets.has(exercise_id)) {
+    let known = past.exercises.get(exercise_id);
+    if (!known) {
       const sessions = await getExerciseSessions(db, exercise_id, id);
-      targets.set(exercise_id, suggestTarget({ sessions, exercise, goal, unit, now: detail.started_at }));
+      known = {
+        target: suggestTarget({ sessions, exercise, goal, unit, now: detail.started_at }),
+        previous: await getPreviousSets(db, exercise_id, id),
+      };
+      past.exercises.set(exercise_id, known);
     }
-    const matches = matchPrevious(sets, await getPreviousSets(db, exercise_id, id));
-    for (const [setId, match] of matches) previous.set(setId, values(match)!);
+    targets.set(exercise_id, known.target);
+    for (const [setId, match] of matchPrevious(sets, known.previous)) previous.set(setId, values(match)!);
   }
   return watchWorkout(detail, targets, previous, defaultRest, unit);
 }
 
 async function insertWatchWorkout(db: Db, doc: WatchWorkout): Promise<void> {
   const ended = doc.ended_at != null;
-  await db.withTransactionAsync(async () => {
+  await transaction(db, async () => {
     await db.runAsync(
+      // The template may have gone since the watch last heard, as after signing out and back in.
       `INSERT INTO workout (id, template_id, name, started_at, ended_at, rest_ends_at, rest_seconds, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, (SELECT id FROM template WHERE id = ?), ?, ?, ?, ?, ?, ?, ?)`,
       doc.id,
       doc.template_id,
       doc.name,
@@ -226,6 +247,8 @@ async function insertWatchWorkout(db: Db, doc: WatchWorkout): Promise<void> {
       // A finished workout keeps only what was done, as `finishWorkout` leaves it.
       const sets = ended ? exercise.sets.filter((s) => s.completed_at != null) : exercise.sets;
       if (ended && sets.length === 0) continue;
+      // So may an exercise; the rest of the workout is still worth keeping.
+      if (!(await db.getFirstAsync('SELECT 1 FROM exercise WHERE id = ?', exercise.exercise_id))) continue;
       await db.runAsync(
         `INSERT INTO workout_exercise (id, workout_id, exercise_id, position, superset_id, rest_seconds, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -260,7 +283,7 @@ async function insertWatchWorkout(db: Db, doc: WatchWorkout): Promise<void> {
 }
 
 async function mergeWatchWorkout(db: Db, doc: WatchWorkout): Promise<void> {
-  await db.withTransactionAsync(async () => {
+  await transaction(db, async () => {
     for (const exercise of doc.exercises) {
       for (const set of exercise.sets) {
         await db.runAsync(
@@ -310,7 +333,7 @@ export async function applyWatchWorkout(db: Db, doc: WatchWorkout): Promise<bool
   await mergeWatchWorkout(db, doc);
   if (finished && row.ended_at == null) {
     await finishWorkout(db, row.id);
-    await db.runAsync('UPDATE workout SET ended_at = ? WHERE id = ?', doc.ended_at, row.id);
+    await db.runAsync('UPDATE workout SET ended_at = ?, updated_at = ? WHERE id = ?', doc.ended_at, Date.now(), row.id);
   }
   return finished;
 }

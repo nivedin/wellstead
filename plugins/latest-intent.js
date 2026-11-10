@@ -18,6 +18,12 @@ module.exports = function withLatestIntent(config) {
   }
 `,
       );
+    // A new template of MainActivity can leave nothing for the replaces above to find.
+    for (const needed of ['import android.content.Intent', 'setIntent(intent)']) {
+      if (!activity.modResults.contents.includes(needed)) {
+        throw new Error(`plugins/latest-intent.js could not add "${needed}" to MainActivity: its template has changed.`);
+      }
+    }
     return activity;
   });
 };

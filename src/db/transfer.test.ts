@@ -38,6 +38,15 @@ describe('import and export', () => {
     assert.ok(bench[0].sets[0].completed_at != null);
   });
 
+  it('reads the help a machine gives as weight taken off', async () => {
+    const db = await openTestDb();
+    const assisted = file.split('\n')[0] + '\nPull,"1 Jul 2024, 18:05","1 Jul 2024, 19:10",,Pull Up (Assisted),,,0,normal,30,8,,,\n';
+    const plan = await planImport(db, parseWorkoutCsv(assisted)!);
+    await runImport(db, plan, new Map());
+    const history = await getExerciseHistory(db, plan.matched.get(nameKey('Pull Up (Assisted)'))!);
+    assert.equal(history[0].sets[0].weight_kg, -30);
+  });
+
   it('skips workouts already logged, so importing twice is safe', async () => {
     const db = await openTestDb();
     await runImport(db, await planImport(db, parseWorkoutCsv(file)!), new Map());

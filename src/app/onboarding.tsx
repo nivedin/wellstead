@@ -6,6 +6,7 @@ import {
   BackHandler,
   Keyboard,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -34,11 +35,11 @@ import { Icon, type IconName } from '@/components/icon';
 import { Segmented } from '@/components/segmented';
 import { SlideToStart } from '@/components/slide-to-start';
 import { startingKg, WeightWheels } from '@/components/weight-log';
-import { spacing, useColors } from '@/constants/theme';
+import { radius, spacing, useColors } from '@/constants/theme';
 import { listBodyWeight, logBodyWeight } from '@/db/body-weight';
-import { getSettings, updateSetting } from '@/db/settings';
+import { setUnit, updateSetting } from '@/db/settings';
 import { trainingGoals, type Unit } from '@/db/types';
-import { useQuery } from '@/db/use-query';
+import { useQuery, useSettings } from '@/db/use-query';
 import { canSignIn, finishSignIn, signInError, signInWithGoogle } from '@/lib/account';
 import { hasData } from '@/lib/sync-protocol';
 import { trainingGoalLabel } from '@/lib/labels';
@@ -69,7 +70,6 @@ const TYPING_LOWER = 250;
 const ARC = 0.19;
 /** The bar holding Back and the step bars. */
 const TOP_BAR = 44;
-const WHITE = '#FFFFFF';
 const glide = { duration: 320, easing: Easing.bezier(0.23, 1, 0.32, 1) };
 
 export default function OnboardingScreen() {
@@ -77,7 +77,7 @@ export default function OnboardingScreen() {
   const c = useColors();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const settings = useQuery(getSettings, []);
+  const settings = useSettings();
   const weights = useQuery(listBodyWeight, []);
   const [index, setIndex] = useState(0);
   const [name, setName] = useState<string>();
@@ -161,38 +161,51 @@ export default function OnboardingScreen() {
     }
   };
 
-  const setUnit = async (unit: Unit) => {
-    await updateSetting(db, 'unit', unit);
+  const changeUnit = async (unit: Unit) => {
+    await setUnit(db, unit);
     scheduleWaterReminders(db);
   };
+
+  // What's drawn on the gradient. Its text is sized to the mark, so it doesn't follow the text size.
+  const white = c.onAccent;
 
   /** What the mark holds on each step: you, as you answer. */
   const middle = () => {
     if (step === 'name' && typed) {
-      return <Text style={[styles.initial, { fontSize: markSize * 0.4 }]}>{typed[0].toUpperCase()}</Text>;
+      return (
+        <Text allowFontScaling={false} style={[styles.initial, { color: white, fontSize: markSize * 0.4 }]}>
+          {typed[0].toUpperCase()}
+        </Text>
+      );
     }
-    if (step === 'name') return <Icon ios="person.fill" android="person" size={markSize * 0.34} color={WHITE} />;
+    if (step === 'name') return <Icon ios="person.fill" android="person" size={markSize * 0.34} color={white} />;
     if (step === 'weight') {
       return (
         <View style={styles.reading}>
-          <Text style={[styles.number, { fontSize: markSize * 0.22 }]}>
+          <Text allowFontScaling={false} style={[styles.number, { color: white, fontSize: markSize * 0.22 }]}>
             {toDisplayWeight(shownKg, settings.unit).toFixed(1)}
           </Text>
-          <Text style={[styles.unit, { fontSize: markSize * 0.09 }]}>{settings.unit}</Text>
+          <Text allowFontScaling={false} style={[styles.unit, { color: white, fontSize: markSize * 0.09 }]}>
+            {settings.unit}
+          </Text>
         </View>
       );
     }
     if (step === 'goals') {
       return (
         <View style={styles.reading}>
-          <Text style={[styles.number, { fontSize: markSize * 0.26 }]}>{weeklySets[settings.training_goal]}</Text>
-          <Text style={[styles.unit, styles.centred, { fontSize: markSize * 0.07 }]}>
+          <Text allowFontScaling={false} style={[styles.number, { color: white, fontSize: markSize * 0.26 }]}>
+            {weeklySets[settings.training_goal]}
+          </Text>
+          <Text
+            allowFontScaling={false}
+            style={[styles.unit, styles.centred, { color: white, fontSize: markSize * 0.07 }]}>
             {'sets per muscle\nevery week'}
           </Text>
         </View>
       );
     }
-    return <Dumbbell size={markSize} color={WHITE} />;
+    return <Dumbbell size={markSize} color={white} />;
   };
   const middleKey = {
     welcome: 'mark',
@@ -215,7 +228,7 @@ export default function OnboardingScreen() {
             hitSlop={12}
             onPress={() => setIndex(index - 1)}
             style={[styles.back, { opacity: index === 0 ? 0 : 1 }]}>
-            <Icon ios="chevron.left" android="arrow_back" color={WHITE} />
+            <Icon ios="chevron.left" android="arrow_back" color={white} />
           </Pressable>
           <View
             style={styles.bars}
@@ -226,7 +239,12 @@ export default function OnboardingScreen() {
                 key={s.step}
                 style={[
                   styles.bar,
-                  { opacity: i <= index ? 1 : 0.28, transitionProperty: 'opacity', transitionDuration: 250 },
+                  {
+                    backgroundColor: white,
+                    opacity: i <= index ? 1 : 0.28,
+                    transitionProperty: 'opacity',
+                    transitionDuration: 250,
+                  },
                 ]}
               />
             ))}
@@ -235,7 +253,7 @@ export default function OnboardingScreen() {
         </View>
         <View style={[styles.stage, { paddingBottom: arc }]}>
           <Animated.View style={markStyle}>
-            <BrandMark size={markSize} color={WHITE} close={slid} drawIn>
+            <BrandMark size={markSize} color={white} close={slid} drawIn>
               <Animated.View
                 key={middleKey}
                 entering={FadeIn.duration(180)}
@@ -251,10 +269,7 @@ export default function OnboardingScreen() {
       <View
         style={[
           styles.lower,
-          {
-            backgroundColor: c.background,
-            paddingBottom: (keyboard.open ? keyboard.cover : insets.bottom) + spacing.md,
-          },
+          { backgroundColor: c.background, paddingBottom: keyboard.open ? keyboard.cover + spacing.md : 0 },
         ]}>
         <View
           style={[
@@ -269,105 +284,114 @@ export default function OnboardingScreen() {
             },
           ]}
         />
-        <Animated.Text
-          key={title}
-          entering={FadeIn.duration(200)}
-          accessibilityRole="header"
-          style={[styles.title, { color: c.text }]}
-          numberOfLines={2}>
-          {title}
-        </Animated.Text>
+        {/* Its room is fixed, so at a large text size the step scrolls rather than losing its last control. */}
+        <ScrollView
+          bounces={false}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[
+            styles.lowerContent,
+            { paddingBottom: keyboard.open ? 0 : insets.bottom + spacing.md },
+          ]}>
+          <Animated.Text
+            key={title}
+            entering={FadeIn.duration(200)}
+            accessibilityRole="header"
+            style={[styles.title, { color: c.text }]}>
+            {title}
+          </Animated.Text>
 
-        <Animated.View key={step} entering={FadeIn.duration(200)} style={styles.form}>
-          {step === 'welcome' && (
-            <View style={styles.features}>
-              {features.map((f) => (
-                <View key={f.title} style={styles.feature}>
-                  <View style={[styles.featureIcon, { backgroundColor: c.accentTint }]}>
-                    <Icon ios={f.icon.ios} android={f.icon.android} size={22} color={c.accent} />
+          <Animated.View key={step} entering={FadeIn.duration(200)} style={styles.form}>
+            {step === 'welcome' && (
+              <View style={styles.features}>
+                {features.map((f) => (
+                  <View key={f.title} style={styles.feature}>
+                    <View style={[styles.featureIcon, { backgroundColor: c.accentTint }]}>
+                      <Icon ios={f.icon.ios} android={f.icon.android} size={22} color={c.accent} />
+                    </View>
+                    <Text style={[styles.featureTitle, { color: c.textSecondary }]}>{f.title}</Text>
                   </View>
-                  <Text style={[styles.featureTitle, { color: c.textSecondary }]}>{f.title}</Text>
-                </View>
-              ))}
+                ))}
+              </View>
+            )}
+            {step === 'name' && (
+              <TextInput
+                accessibilityLabel="Name"
+                autoFocus
+                defaultValue={name ?? settings.name}
+                onChangeText={setName}
+                onSubmitEditing={next}
+                placeholder="Name"
+                placeholderTextColor={c.textSecondary}
+                autoCapitalize="words"
+                autoCorrect={false}
+                autoComplete="name-given"
+                textContentType="givenName"
+                maxLength={40}
+                returnKeyType="next"
+                selectionColor={c.accent}
+                style={[styles.input, { color: c.text, borderBottomColor: c.separator }]}
+              />
+            )}
+            {step === 'weight' && (
+              <>
+                <Segmented
+                  options={[
+                    { value: 'kg', title: 'kg' },
+                    { value: 'lb', title: 'lb' },
+                  ]}
+                  value={settings.unit}
+                  onChange={changeUnit}
+                />
+                <WeightWheels
+                  key={settings.unit}
+                  unit={settings.unit}
+                  startKg={shownKg}
+                  band={c.surface}
+                  onChange={setKg}
+                />
+              </>
+            )}
+            {step === 'goals' && (
+              <>
+                <Segmented
+                  options={trainingGoals.map((goal) => ({ value: goal, title: trainingGoalLabel[goal] }))}
+                  value={settings.training_goal}
+                  onChange={(goal) => updateSetting(db, 'training_goal', goal)}
+                />
+                <FormGroup>
+                  <DailyGoalRows settings={settings} />
+                </FormGroup>
+              </>
+            )}
+            {step === 'colour' && (
+              <FormGroup>
+                <AccentPicker value={settings.accent} onChange={(accent) => updateSetting(db, 'accent', accent)} />
+              </FormGroup>
+            )}
+          </Animated.View>
+
+          {last ? (
+            <Animated.View key="slide" entering={FadeIn.duration(200)}>
+              <SlideToStart width={width - spacing.lg * 2} onStart={start} progress={slid} />
+            </Animated.View>
+          ) : (
+            <Button title="Continue" onPress={next} disabled={signingIn} style={styles.continue} />
+          )}
+          {step === 'welcome' && canSignIn && (
+            <View>
+              <GoogleButton onPress={continueWithGoogle} busy={signingIn} style={styles.continue} />
+              {signInFailed && (
+                <Animated.Text
+                  entering={FadeIn.duration(150)}
+                  accessibilityLiveRegion="polite"
+                  style={[styles.failed, { color: c.destructive }]}>
+                  {signInFailed}
+                </Animated.Text>
+              )}
             </View>
           )}
-          {step === 'name' && (
-            <TextInput
-              accessibilityLabel="Name"
-              autoFocus
-              defaultValue={name ?? settings.name}
-              onChangeText={setName}
-              onSubmitEditing={next}
-              placeholder="Name"
-              placeholderTextColor={c.textSecondary}
-              autoCapitalize="words"
-              autoCorrect={false}
-              autoComplete="name-given"
-              textContentType="givenName"
-              maxLength={40}
-              returnKeyType="next"
-              selectionColor={c.accent}
-              style={[styles.input, { color: c.text, borderBottomColor: c.separator }]}
-            />
-          )}
-          {step === 'weight' && (
-            <>
-              <Segmented
-                options={[
-                  { value: 'kg', title: 'kg' },
-                  { value: 'lb', title: 'lb' },
-                ]}
-                value={settings.unit}
-                onChange={setUnit}
-              />
-              <WeightWheels
-                key={settings.unit}
-                unit={settings.unit}
-                startKg={shownKg}
-                band={c.surface}
-                onChange={setKg}
-              />
-            </>
-          )}
-          {step === 'goals' && (
-            <>
-              <Segmented
-                options={trainingGoals.map((goal) => ({ value: goal, title: trainingGoalLabel[goal] }))}
-                value={settings.training_goal}
-                onChange={(goal) => updateSetting(db, 'training_goal', goal)}
-              />
-              <FormGroup>
-                <DailyGoalRows settings={settings} />
-              </FormGroup>
-            </>
-          )}
-          {step === 'colour' && (
-            <FormGroup>
-              <AccentPicker value={settings.accent} onChange={(accent) => updateSetting(db, 'accent', accent)} />
-            </FormGroup>
-          )}
-        </Animated.View>
-
-        {last ? (
-          <Animated.View key="slide" entering={FadeIn.duration(200)}>
-            <SlideToStart width={width - spacing.lg * 2} onStart={start} progress={slid} />
-          </Animated.View>
-        ) : (
-          <Button title="Continue" onPress={next} disabled={signingIn} style={styles.continue} />
-        )}
-        {step === 'welcome' && canSignIn && (
-          <View>
-            <GoogleButton onPress={continueWithGoogle} busy={signingIn} style={styles.continue} />
-            {signInFailed && (
-              <Animated.Text
-                entering={FadeIn.duration(150)}
-                accessibilityLiveRegion="polite"
-                style={[styles.failed, { color: c.destructive }]}>
-                {signInFailed}
-              </Animated.Text>
-            )}
-          </View>
-        )}
+        </ScrollView>
       </View>
     </View>
   );
@@ -406,15 +430,17 @@ const styles = StyleSheet.create({
   topBar: { height: TOP_BAR, flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.sm },
   back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   bars: { flex: 1, flexDirection: 'row', gap: 6, paddingHorizontal: spacing.sm },
-  bar: { flex: 1, height: 3, borderRadius: 1.5, backgroundColor: WHITE },
+  bar: { flex: 1, height: 3, borderRadius: radius.pill },
   stage: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   middle: { alignItems: 'center', justifyContent: 'center' },
-  initial: { color: WHITE, fontWeight: '700' },
+  initial: { fontWeight: '700' },
   reading: { alignItems: 'center' },
   centred: { textAlign: 'center' },
-  number: { color: WHITE, fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: -0.5 },
-  unit: { color: WHITE, fontWeight: '600', opacity: 0.7, marginTop: -2 },
-  lower: { flex: 1, paddingHorizontal: spacing.lg, alignItems: 'stretch', gap: spacing.md },
+  number: { fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: -0.5 },
+  unit: { fontWeight: '600', opacity: 0.7, marginTop: -2 },
+  lower: { flex: 1 },
+  // As tall as its room at least, so a step that fits is laid out as if nothing scrolled.
+  lowerContent: { flexGrow: 1, paddingHorizontal: spacing.lg, alignItems: 'stretch', gap: spacing.md },
   curve: { position: 'absolute' },
   title: {
     fontSize: 30,
@@ -423,25 +449,33 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: spacing.xs,
   },
-  form: { flex: 1, justifyContent: 'center', gap: spacing.md },
+  form: { flexGrow: 1, justifyContent: 'center', gap: spacing.md },
   features: { flexDirection: 'row', justifyContent: 'center', gap: spacing.xl },
   feature: { alignItems: 'center', gap: spacing.sm },
   featureIcon: {
     width: 52,
     height: 52,
-    borderRadius: 16,
+    borderRadius: radius.group,
     borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
   },
   featureTitle: { fontSize: 13, fontWeight: '600' },
   input: {
-    height: 56,
+    minHeight: 56,
     borderBottomWidth: StyleSheet.hairlineWidth * 2,
     fontSize: 26,
     fontWeight: '600',
     textAlign: 'center',
   },
-  continue: { height: 56 },
-  failed: { position: 'absolute', top: 56 + spacing.xs, alignSelf: 'center', fontSize: 13, fontWeight: '500' },
+  continue: { minHeight: 56 },
+  // Red on the page colour: large enough, and heavy enough, to read.
+  failed: {
+    position: 'absolute',
+    top: '100%',
+    marginTop: spacing.xs,
+    alignSelf: 'center',
+    fontSize: 15,
+    fontWeight: '600',
+  },
 });

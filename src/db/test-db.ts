@@ -20,13 +20,18 @@ export async function openTestDb(): Promise<Db> {
         .all(...params)
         .map(plain),
     getFirstAsync: async (sql: string, ...params: SQLInputValue[]) => plain(raw.prepare(sql).get(...params)),
+    // As expo-sqlite has it, so that a transaction begun inside another undoes it here too.
     withTransactionAsync: async (task: () => Promise<void>) => {
-      raw.exec('BEGIN');
       try {
+        raw.exec('BEGIN');
         await task();
         raw.exec('COMMIT');
       } catch (error) {
-        raw.exec('ROLLBACK');
+        try {
+          raw.exec('ROLLBACK');
+        } catch {
+          // Already rolled back.
+        }
         throw error;
       }
     },

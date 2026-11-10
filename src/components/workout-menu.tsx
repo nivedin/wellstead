@@ -14,19 +14,19 @@ type Props = {
   workoutId: string;
   /** False while another workout is in progress: only one runs at a time. */
   canCopy: boolean;
-  onDeleted?: () => void;
-  /** The button that opens the menu. */
+  /** The ⋯ that opens the menu. */
   children: ReactElement;
 };
 
 /** What can be done with a finished workout, from its History card or its own screen. */
-export function WorkoutMenu({ workoutId, canCopy, onDeleted, children }: Props) {
+export function WorkoutMenu({ workoutId, canCopy, children }: Props) {
   const db = useSQLiteContext();
   const [confirm, confirmSheet] = useConfirm();
 
   return (
     <>
       <Menu
+        label="Options"
         actions={[
           {
             title: 'Share Workout',
@@ -61,9 +61,8 @@ export function WorkoutMenu({ workoutId, canCopy, onDeleted, children }: Props) 
             icon: { ios: 'trash', android: 'delete' },
             destructive: true,
             onPress: async () => {
-              if (!(await confirm({ title: 'Delete workout?', action: 'Delete Workout' }))) return;
-              await deleteWorkout(db, workoutId);
-              onDeleted?.();
+              // Its own page leaves once it finds the workout gone.
+              if (await confirm({ title: 'Delete workout?', action: 'Delete Workout' })) deleteWorkout(db, workoutId);
             },
           },
         ]}>

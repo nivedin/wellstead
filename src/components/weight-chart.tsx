@@ -49,13 +49,21 @@ export function WeightChart({ points }: { points: Point[] }) {
         </Canvas>
       )}
       {ticks.map((tick) => (
-        <Text key={tick} style={[styles.axis, { top: y(tick) - 9, color: c.textSecondary }]}>
-          {tick.toLocaleString()}
+        // Placed against the grid lines, so they keep their size; written as the rows write weights.
+        <Text
+          key={tick}
+          allowFontScaling={false}
+          style={[styles.axis, { top: y(tick) - 9, color: c.textSecondary }]}>
+          {String(tick)}
         </Text>
       ))}
       <View style={styles.dates}>
-        <Text style={[styles.date, { color: c.textSecondary }]}>{dateLabel(first)}</Text>
-        <Text style={[styles.date, { color: c.textSecondary }]}>{dateLabel(last)}</Text>
+        <Text allowFontScaling={false} style={[styles.date, { color: c.textSecondary }]}>
+          {dateLabel(first)}
+        </Text>
+        <Text allowFontScaling={false} style={[styles.date, { color: c.textSecondary }]}>
+          {dateLabel(last)}
+        </Text>
       </View>
     </View>
   );

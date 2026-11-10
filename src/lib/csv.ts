@@ -24,7 +24,8 @@ export function parseCsv(text: string): string[][] {
       } else {
         field += ch;
       }
-    } else if (ch === '"') {
+    } else if (ch === '"' && field === '') {
+      // Only at the start of a field: a quote further in, as in 24" box, is just a character.
       quoted = true;
     } else if (ch === delimiter) {
       row.push(field);
@@ -48,8 +49,12 @@ export function parseCsv(text: string): string[][] {
 
 const count = (text: string, ch: string) => text.split(ch).length - 1;
 
-/** Quotes a field when it needs it. */
+/**
+ * Quotes a field when it needs it. Text a spreadsheet would run as a formula, by its first
+ * character, gets a leading apostrophe; numbers are left as they are.
+ */
 export function csvField(value: string | number | null): string {
-  const text = value == null ? '' : String(value);
+  const raw = value == null ? '' : String(value);
+  const text = typeof value === 'string' && /^[=+\-@\t\r]/.test(raw) && Number.isNaN(Number(raw)) ? `'${raw}` : raw;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }

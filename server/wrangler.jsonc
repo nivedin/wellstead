@@ -16,6 +16,12 @@
     "bindings": [{ "name": "USER_DATA", "class_name": "UserData" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["UserData"] }],
+  // Loose brakes, counted per Cloudflare location: sign-ins by address, everything else by account.
+  // A phone syncs about once a minute, and a first sync of years of history is some 150 requests.
+  "ratelimits": [
+    { "name": "SIGN_IN_LIMIT", "namespace_id": "1001", "simple": { "limit": 20, "period": 60 } },
+    { "name": "ACCOUNT_LIMIT", "namespace_id": "1002", "simple": { "limit": 600, "period": 60 } }
+  ],
   "vars": {
     // The Web client from Google Cloud Console; Google's ID tokens name it as their audience.
     "GOOGLE_CLIENT_ID": "639667856054-uh6qr8f8ofmsgspnu1104mk5lt01ml7k.apps.googleusercontent.com",

@@ -1,4 +1,4 @@
-import { router, type Href } from 'expo-router';
+import { router, useIsFocused, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -8,10 +8,10 @@ import { GradientHeader, StatusBarCover, useScrolledPast, useTabPagePadding } fr
 import { Icon, type IconName } from '@/components/icon';
 import { Menu } from '@/components/menu';
 import { ProgressChart } from '@/components/progress-chart';
+import { tapTarget } from '@/components/tap-target';
 import { radius, spacing, useColors } from '@/constants/theme';
-import { getSettings } from '@/db/settings';
 import type { Unit } from '@/db/types';
-import { useQuery } from '@/db/use-query';
+import { useQuery, useSettings, workoutTables } from '@/db/use-query';
 import { listTrainingLog } from '@/db/workouts';
 import { addDays, startOfDay, startOfWeek } from '@/lib/days';
 import type { Point } from '@/lib/progress';
@@ -46,9 +46,9 @@ function formatTotal(value: number, metric: TrainingMetric, unit: Unit) {
 export default function ProfileTab() {
   const c = useColors();
   const today = startOfDay(useNow(true, 60_000));
-  const settings = useQuery(getSettings, []);
-  const log = useQuery(listTrainingLog, []);
-  const { scrolledPast, onLayout, onScroll } = useScrolledPast();
+  const settings = useSettings();
+  const log = useQuery(listTrainingLog, [], { tables: workoutTables, paused: !useIsFocused() });
+  const { covered, scrolledPast, onLayout, onScroll } = useScrolledPast();
   const pagePadding = useTabPagePadding();
   const [metric, setMetric] = useState<TrainingMetric>('duration');
   const [range, setRange] = useState(ranges[0]);
@@ -75,8 +75,12 @@ export default function ProfileTab() {
           title={settings.name || 'Profile'}
           onLayout={onLayout}
           actions={
-            <Pressable hitSlop={8} accessibilityLabel="Settings" onPress={() => router.push('/settings')}>
-              <Icon ios="gearshape" android="settings" color="#FFFFFF" />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Settings"
+              onPress={() => router.push('/settings')}
+              style={styles.settings}>
+              <Icon ios="gearshape" android="settings" color={c.onAccent} />
             </Pressable>
           }>
           <View style={styles.stats}>
@@ -138,25 +142,28 @@ export default function ProfileTab() {
           </View>
         </View>
       </ScrollView>
-      <StatusBarCover scrolledPast={scrolledPast} />
+      <StatusBarCover shown={covered} />
     </>
   );
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
+  const c = useColors();
   return (
     <View style={styles.stat}>
-      <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
+      <Text style={[styles.statValue, { color: c.onAccent }]}>{value}</Text>
+      {/* Small text over the gradient's pale light: nothing fainter than white reads there. */}
+      <Text style={[styles.statLabel, { color: c.onAccent }]}>{label}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  settings: tapTarget(22),
   stats: { flexDirection: 'row', marginTop: spacing.lg },
   stat: { flex: 1, gap: 2 },
-  statValue: { color: '#FFFFFF', fontSize: 28, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  statLabel: { color: 'rgba(255, 255, 255, 0.75)', fontSize: 13, fontWeight: '600' },
+  statValue: { fontSize: 28, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  statLabel: { fontSize: 13, fontWeight: '600' },
   below: { paddingHorizontal: spacing.md, gap: spacing.md },
   summary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   total: { flexShrink: 1, fontSize: 20, fontWeight: '700', fontVariant: ['tabular-nums'] },

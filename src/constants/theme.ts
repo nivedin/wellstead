@@ -18,6 +18,8 @@ const light = {
   sheet: ios ? Color.ios.secondarySystemBackground : '#F2F2F7',
   sheetGroup: ios ? Color.ios.tertiarySystemBackground : '#FFFFFF',
   destructive: ios ? Color.ios.systemRed : '#D92D32',
+  /** A change for the better, as text: a lift that went up. */
+  positive: '#1A7F37',
   onAccent: '#FFFFFF',
 } satisfies Record<string, ColorValue>;
 
@@ -31,13 +33,14 @@ const dark: typeof light = {
   sheet: ios ? Color.ios.secondarySystemBackground : '#1C1C1E',
   sheetGroup: ios ? Color.ios.tertiarySystemBackground : '#2C2C2E',
   destructive: ios ? Color.ios.systemRed : '#FF6961',
+  positive: '#3DD68C',
   onAccent: '#FFFFFF',
 };
 
 /** Plain hex values for places that need strings, such as navigation themes and animated styles. */
 export const hex = {
-  light: { background: '#F2F2F7', surface: '#FFFFFF', text: '#000000', separator: '#C6C6C8' },
-  dark: { background: '#000000', surface: '#1C1C1E', text: '#FFFFFF', separator: '#38383A' },
+  light: { background: '#F2F2F7', surface: '#FFFFFF', sheet: '#F2F2F7', text: '#000000', separator: '#C6C6C8' },
+  dark: { background: '#000000', surface: '#1C1C1E', sheet: '#1C1C1E', text: '#FFFFFF', separator: '#38383A' },
 };
 
 const tint = (color: string, alpha: number) => {
@@ -45,11 +48,36 @@ const tint = (color: string, alpha: number) => {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 };
 
+/** `color` a `share` of the way to white. */
+const lighten = (color: string, share: number) =>
+  '#' +
+  [1, 3, 5]
+    .map((i) => parseInt(color.slice(i, i + 2), 16))
+    .map((part) => Math.round(part + (255 - part) * share).toString(16).padStart(2, '0'))
+    .join('');
+
 const withAccent = (id: AccentId) => {
   const { light: onLight, dark: onDark, gradient } = accents[id];
   return {
-    light: { ...light, accent: onLight, accentFill: onLight, accentBright: onDark, accentTint: tint(onLight, 0.12), gradient },
-    dark: { ...dark, accent: onDark, accentFill: onLight, accentBright: onDark, accentTint: tint(onDark, 0.18), gradient },
+    light: {
+      ...light,
+      accent: onLight,
+      accentFill: onLight,
+      accentBright: onDark,
+      accentTint: tint(onLight, 0.12),
+      /** Accent text on `accentTint`. In dark mode the tint lifts the background, so the text lifts with it to stay readable. */
+      onTint: onLight,
+      gradient,
+    },
+    dark: {
+      ...dark,
+      accent: onDark,
+      accentFill: onLight,
+      accentBright: onDark,
+      accentTint: tint(onDark, 0.18),
+      onTint: lighten(onDark, 0.25),
+      gradient,
+    },
   };
 };
 

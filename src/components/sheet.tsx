@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
-import { Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, useColorScheme, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { Icon, type IconName } from '@/components/icon';
-import { radius, spacing, useColors } from '@/constants/theme';
+import { hex, radius, spacing, useColors } from '@/constants/theme';
 
 const spring = { damping: 30, stiffness: 320, mass: 0.9, overshootClamping: true };
 
@@ -40,6 +40,7 @@ type SheetProps = {
  */
 export function Sheet({ visible, onClose, onClosed, title, onBack, fixed, footer, children }: SheetProps) {
   const c = useColors();
+  const sheet = hex[useColorScheme() === 'dark' ? 'dark' : 'light'].sheet;
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
   const [mounted, setMounted] = useState(visible);
@@ -101,10 +102,11 @@ export function Sheet({ visible, onClose, onClosed, title, onBack, fixed, footer
       animationType="none"
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={onClose}>
+      // Android back goes up a level in a nested list before it closes the sheet.
+      onRequestClose={onBack ?? onClose}>
       <GestureHandlerRootView style={styles.fill}>
         <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, backdropStyle]}>
-          <Pressable style={styles.fill} onPress={onClose} accessibilityLabel="Close" />
+          <Pressable style={styles.fill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
         </Animated.View>
         <GestureDetector gesture={pan}>
           <Animated.View
@@ -124,11 +126,11 @@ export function Sheet({ visible, onClose, onClosed, title, onBack, fixed, footer
             {title !== undefined && (
               <View style={styles.header}>
                 {onBack && (
-                  <Pressable onPress={onBack} hitSlop={12} accessibilityLabel="Back">
+                  <Pressable onPress={onBack} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back">
                     <Icon ios="chevron.left" android="chevron_left" size={20} color={c.accent} />
                   </Pressable>
                 )}
-                <Text style={[styles.title, { color: c.text }]} numberOfLines={1}>
+                <Text style={[styles.title, { color: c.text }]} numberOfLines={3} accessibilityRole="header">
                   {title}
                 </Text>
               </View>
@@ -144,7 +146,16 @@ export function Sheet({ visible, onClose, onClosed, title, onBack, fixed, footer
                 {children}
               </Animated.ScrollView>
             )}
-            {footer}
+            {footer && (
+              <View>
+                {/* A long list fades out behind what's pinned under it, and isn't cut off by it. */}
+                <View
+                  pointerEvents="none"
+                  style={[styles.shade, { experimental_backgroundImage: `linear-gradient(${sheet}00, ${sheet})` }]}
+                />
+                {footer}
+              </View>
+            )}
           </Animated.View>
         </GestureDetector>
       </GestureHandlerRootView>
@@ -250,6 +261,8 @@ const styles = StyleSheet.create({
   },
   title: { flex: 1, fontSize: 17, fontWeight: '600' },
   content: { padding: spacing.md, gap: spacing.md },
+  // As tall as the content's own padding, so it never lies over the last row of a list that fits.
+  shade: { position: 'absolute', left: 0, right: 0, top: -spacing.md, height: spacing.md },
   group: { borderRadius: radius.group, borderCurve: 'continuous', overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.md },
   rowBody: {

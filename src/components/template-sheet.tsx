@@ -3,10 +3,9 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/components/button';
 import { Sheet } from '@/components/sheet';
 import { spacing, useColors } from '@/constants/theme';
-import { getSettings } from '@/db/settings';
 import { getTemplatePreview, type TemplateSummary } from '@/db/templates';
-import { useQuery } from '@/db/use-query';
-import { formatSet, supersetLabels } from '@/lib/set-format';
+import { useQuery, useSettings } from '@/db/use-query';
+import { formatSet, hasValues, supersetLabels } from '@/lib/set-format';
 
 type Props = {
   template: TemplateSummary | null;
@@ -20,14 +19,14 @@ type Props = {
   startDisabled: boolean;
 };
 
-/** What a template contains, with Start and Edit. */
+/** What a template contains, with Start and Edit. Its sets read as the workout would start them. */
 export function TemplateSheet({ template, visible, onClose, onClosed, onStart, onEdit, startDisabled }: Props) {
   const c = useColors();
   const preview = useQuery(
     (db) => (template ? getTemplatePreview(db, template.id) : Promise.resolve(null)),
     [template?.id],
   );
-  const settings = useQuery(getSettings, []);
+  const settings = useSettings();
   const labels = supersetLabels(preview?.exercises ?? []);
 
   return (
@@ -44,7 +43,9 @@ export function TemplateSheet({ template, visible, onClose, onClosed, onStart, o
       }>
       <View style={styles.list}>
         {preview?.exercises.map((e) => {
-          const sets = settings ? e.sets.map((s) => formatSet(s, e.kind, settings.unit)).filter(Boolean) : [];
+          // Sets with nothing in them yet, here or last time, are only counted.
+          const filled = settings != null && e.sets.some((s) => hasValues(s, e.kind));
+          const count = `${e.sets.length} ${e.sets.length === 1 ? 'set' : 'sets'}`;
           return (
             <View key={e.id} style={styles.exercise}>
               <Text style={[styles.name, { color: c.text }]} numberOfLines={1}>
@@ -52,7 +53,11 @@ export function TemplateSheet({ template, visible, onClose, onClosed, onStart, o
                 {e.name}
               </Text>
               <Text style={[styles.sets, { color: c.textSecondary }]} numberOfLines={1}>
-                {sets.length > 0 ? sets.join('  ·  ') : `${e.sets.length} sets`}
+                {filled
+                  ? e.sets
+                      .map((s) => (hasValues(s, e.kind) ? formatSet(s, e.kind, settings.unit) : '–'))
+                      .join('  ·  ')
+                  : count}
               </Text>
             </View>
           );

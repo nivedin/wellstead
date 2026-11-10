@@ -1,5 +1,6 @@
 import { newId } from './id';
 import { patchRow } from './patch';
+import { scoreSql } from './score';
 import type { Db, Equipment, Exercise, ExerciseKind, Muscle, WorkoutSet } from './types';
 
 export type ExerciseFilter = {
@@ -8,16 +9,30 @@ export type ExerciseFilter = {
   equipment?: Equipment | null;
 };
 
+/** A search without the hyphens and brackets people leave out: "Pull-Up (Assisted)" → "pullup assisted". */
+const plain = (text: string) => text.toLowerCase().replace(/[-()[\]]/g, '');
+/** The same for the `name` column, in SQL. */
+const plainName = ['-', '(', ')', '[', ']'].reduce((sql, mark) => `replace(${sql}, '${mark}', '')`, 'lower(name)');
+
+/**
+ * Exercises by name. A search matches when the name holds each of its words, in any order, so
+ * "dumbbell bench" finds Bench Press (Dumbbell) and "pullup" finds Pull-Up.
+ */
 export async function listExercises(db: Db, filter: ExerciseFilter = {}): Promise<Exercise[]> {
+  const words = plain(filter.search ?? '')
+    .split(/\s+/)
+    .filter(Boolean);
   return db.getAllAsync<Exercise>(
     `SELECT * FROM exercise
      WHERE deleted_at IS NULL
-       AND (?1 IS NULL OR name LIKE '%' || ?1 || '%')
-       AND (?2 IS NULL OR muscle = ?2)
-       AND (?3 IS NULL OR equipment = ?3)
+       ${words.map(() => `AND instr(${plainName}, ?) > 0`).join(' ')}
+       AND (? IS NULL OR muscle = ?)
+       AND (? IS NULL OR equipment = ?)
      ORDER BY name COLLATE NOCASE`,
-    filter.search?.trim() || null,
+    ...words,
     filter.muscle ?? null,
+    filter.muscle ?? null,
+    filter.equipment ?? null,
     filter.equipment ?? null,
   );
 }
@@ -93,6 +108,7 @@ export type ExerciseSession = {
   sets: WorkoutSet[];
 };
 
+/** Each finished workout that included the exercise, newest first, with the sets done in it. */
 export async function getExerciseHistory(db: Db, exerciseId: string): Promise<ExerciseSession[]> {
   const rows = await db.getAllAsync<WorkoutSet & { workout_id: string; workout_name: string; ended_at: number }>(
     `SELECT ws.*, w.id AS workout_id, w.name AS workout_name, w.ended_at
@@ -101,7 +117,8 @@ export async function getExerciseHistory(db: Db, exerciseId: string): Promise<Ex
      JOIN workout w ON w.id = we.workout_id
      WHERE we.exercise_id = ?
        AND w.ended_at IS NOT NULL
-       AND w.deleted_at IS NULL AND we.deleted_at IS NULL AND ws.deleted_at IS NULL
+       AND w.deleted_at IS NULL AND we.deleted_at IS NULL
+       AND ws.deleted_at IS NULL AND ws.completed_at IS NOT NULL
      ORDER BY w.ended_at DESC, we.position, ws.position`,
     exerciseId,
   );
@@ -117,17 +134,23 @@ export async function getExerciseHistory(db: Db, exerciseId: string): Promise<Ex
   return sessions;
 }
 
-/** Every set of the exercise from finished workouts that started before `workoutId`. */
-export async function getEarlierSets(db: Db, exerciseId: string, workoutId: string): Promise<WorkoutSet[]> {
-  return db.getAllAsync<WorkoutSet>(
-    `SELECT ws.* FROM workout_set ws
+/**
+ * The best set of the exercise, by `setScore`, in finished workouts that started before
+ * `workoutId`. Null when it was never done before.
+ */
+export async function getEarlierBest(db: Db, exerciseId: string, workoutId: string): Promise<number | null> {
+  const row = await db.getFirstAsync<{ best: number | null }>(
+    `SELECT MAX(${scoreSql}) AS best FROM workout_set ws
      JOIN workout_exercise we ON we.id = ws.workout_exercise_id
      JOIN workout w ON w.id = we.workout_id
+     JOIN exercise e ON e.id = we.exercise_id
      WHERE we.exercise_id = ?1
-       AND w.ended_at IS NOT NULL AND w.deleted_at IS NULL AND we.deleted_at IS NULL AND ws.deleted_at IS NULL
+       AND w.ended_at IS NOT NULL AND w.deleted_at IS NULL AND we.deleted_at IS NULL
+       AND ws.deleted_at IS NULL AND ws.completed_at IS NOT NULL
        AND w.id != ?2
        AND (w.started_at, w.rowid) < (SELECT started_at, rowid FROM workout WHERE id = ?2)`,
     exerciseId,
     workoutId,
   );
+  return row?.best ?? null;
 }

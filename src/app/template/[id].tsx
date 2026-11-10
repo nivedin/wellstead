@@ -12,12 +12,12 @@ import { Menu, type MenuProps } from '@/components/menu';
 import { KeypadArea, KeypadScrollView } from '@/components/keypad';
 import { ReorderArea, ReorderHandle } from '@/components/reorder';
 import { SetInput } from '@/components/set-input';
+import { SetUndo } from '@/components/set-undo';
 import { SwipeToDelete } from '@/components/swipe-to-delete';
-import { restChoices, restTitle } from '@/components/workout-exercise';
+import { OwnRestDial, restTitle } from '@/components/rest-dial';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { listExercises } from '@/db/exercises';
 import { newId } from '@/db/id';
-import { getSettings } from '@/db/settings';
 import {
   deleteTemplate,
   getTemplateDraft,
@@ -27,12 +27,33 @@ import {
   type TemplateDraft,
 } from '@/db/templates';
 import type { SetTag } from '@/db/types';
-import { useQuery } from '@/db/use-query';
+import { useQuery, useSettings } from '@/db/use-query';
 import { pickExercises } from '@/lib/exercise-pick';
-import { parseDuration, parseNumber, setFields, setLabels, supersetLabels, tagTitles } from '@/lib/set-format';
-import { formatDuration, fromDisplayWeight, toDisplayWeight } from '@/lib/units';
+import { MAX_TEXT_SCALE } from '@/lib/keypad';
+import {
+  isAssisted,
+  parseDuration,
+  parseNumber,
+  setFields,
+  setLabels,
+  supersetLabels,
+  tagTitles,
+  weightFieldText,
+  weightFromField,
+} from '@/lib/set-format';
+import { clearUndo, offerUndo } from '@/lib/undo';
+import { formatDuration } from '@/lib/units';
+import { useScreenReader } from '@/lib/use-screen-reader';
 
 type DraftExercise = TemplateDraft['exercises'][number];
+
+/** An exercise left alone in a superset is in none. */
+const withoutLoneSupersets = (exercises: DraftExercise[]) =>
+  exercises.map((e) =>
+    e.superset_id && exercises.filter((other) => other.superset_id === e.superset_id).length < 2
+      ? { ...e, superset_id: null }
+      : e,
+  );
 
 export default function TemplateEditor() {
   const db = useSQLiteContext();
@@ -45,14 +66,25 @@ export default function TemplateEditor() {
   const [draft, setDraft] = useState<TemplateDraft | null>(() => (isNew ? newTemplateDraft(folder ?? null) : null));
   const [dirty, setDirty] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  // Which exercise the rest dial is for. It keeps the exercise while it closes.
+  const [restFor, setRestFor] = useState({ id: '', open: false });
   const exercises = useQuery((db) => listExercises(db), []);
   const folders = useQuery(listFolders, []);
-  const settings = useQuery(getSettings, []);
+  const settings = useSettings();
   const [confirm, confirmSheet] = useConfirm();
+  const screenReader = useScreenReader();
 
   useEffect(() => {
-    if (!isNew) getTemplateDraft(db, id).then(setDraft);
+    if (isNew) return;
+    // A template that's gone, such as one deleted on another phone, has nothing to edit.
+    getTemplateDraft(db, id).then(
+      (found) => (found ? setDraft(found) : router.back()),
+      () => router.back(),
+    );
   }, [db, id, isNew]);
+
+  // An Undo offered here puts a set back in this draft only.
+  useEffect(() => clearUndo, []);
 
   // Leave only after the render that clears `dirty`, so the guard below lets us out.
   useEffect(() => {
@@ -66,6 +98,7 @@ export default function TemplateEditor() {
   if (!draft || !exercises || !folders || !settings) return null;
 
   const byId = new Map(exercises.map((e) => [e.id, e]));
+  const resting = draft.exercises.find((e) => e.id === restFor.id);
   const labels = supersetLabels(draft.exercises);
   const unit = settings.unit;
 
@@ -77,6 +110,27 @@ export default function TemplateEditor() {
     update({
       exercises: draft.exercises.map((e) => (e.id === exerciseId ? { ...e, ...patch } : e)),
     });
+
+  // Gone at once, with a few seconds to put it back where it was.
+  const removeSet = (entry: DraftExercise, setId: string) => {
+    const at = entry.sets.findIndex((s) => s.id === setId);
+    if (at < 0) return;
+    const set = entry.sets[at];
+    updateExercise(entry.id, { sets: entry.sets.filter((s) => s.id !== setId) });
+    offerUndo(() =>
+      setDraft(
+        (d) =>
+          d && {
+            ...d,
+            exercises: d.exercises.map((e) =>
+              e.id === entry.id && !e.sets.some((s) => s.id === setId)
+                ? { ...e, sets: [...e.sets.slice(0, at), set, ...e.sets.slice(at)] }
+                : e,
+            ),
+          },
+      ),
+    );
+  };
 
   const save = async () => {
     await saveTemplate(db, draft);
@@ -152,8 +206,8 @@ export default function TemplateEditor() {
             <Stack.Screen
               options={{
                 title: isNew ? 'New Template' : 'Edit Template',
-                headerLeft: () => <Button title="Cancel" variant="plain" size="small" onPress={() => router.back()} />,
-                headerRight: () => <Button title="Save" size="small" disabled={!draft.name.trim()} onPress={save} />,
+                headerLeft: () => <Button title="Cancel" variant="plain" size="small" header onPress={() => router.back()} />,
+                headerRight: () => <Button title="Save" size="small" header disabled={!draft.name.trim()} onPress={save} />,
               }}
             />
 
@@ -199,25 +253,16 @@ export default function TemplateEditor() {
               if (!exercise) return null;
               const kind = exercise.kind;
               const weighed = setFields(exercise, entry.sets).includes('weight');
+              const assisted = isAssisted(exercise);
               const others = draft.exercises.filter((e) => e.id !== entry.id);
-              const rest = entry.rest_seconds ?? exercise.rest_seconds ?? settings.default_rest_seconds;
+              const defaultRest = exercise.rest_seconds ?? settings.default_rest_seconds;
+              const rest = entry.rest_seconds ?? defaultRest;
               const actions: MenuProps['actions'] = [
                 {
                   title: 'Rest Timer',
                   value: restTitle(rest),
                   icon: { ios: 'timer', android: 'timer' },
-                  actions: [
-                    {
-                      title: 'Default',
-                      selected: entry.rest_seconds == null,
-                      onPress: () => updateExercise(entry.id, { rest_seconds: null }),
-                    },
-                    ...restChoices.map((s) => ({
-                      title: restTitle(s),
-                      selected: entry.rest_seconds === s,
-                      onPress: () => updateExercise(entry.id, { rest_seconds: s }),
-                    })),
-                  ],
+                  onPress: () => setRestFor({ id: entry.id, open: true }),
                 },
                 others.length > 0 && {
                   title: 'Superset With',
@@ -239,23 +284,43 @@ export default function TemplateEditor() {
                 },
                 !!entry.superset_id && {
                   title: 'Remove From Superset',
-                  onPress: () => {
-                    const rest = draft.exercises.map((e) => (e.id === entry.id ? { ...e, superset_id: null } : e));
-                    const lone = rest.filter((e) => e.superset_id === entry.superset_id).length < 2;
+                  onPress: () =>
                     update({
-                      exercises: lone
-                        ? rest.map((e) => (e.superset_id === entry.superset_id ? { ...e, superset_id: null } : e))
-                        : rest,
-                    });
-                  },
+                      exercises: withoutLoneSupersets(
+                        draft.exercises.map((e) => (e.id === entry.id ? { ...e, superset_id: null } : e)),
+                      ),
+                    }),
                 },
+                screenReader &&
+                  index > 0 && {
+                    title: 'Move Up',
+                    icon: { ios: 'arrow.up', android: 'arrow_upward' },
+                    onPress: () => move(entry.id, index - 1),
+                  },
+                screenReader &&
+                  index < draft.exercises.length - 1 && {
+                    title: 'Move Down',
+                    icon: { ios: 'arrow.down', android: 'arrow_downward' },
+                    onPress: () => move(entry.id, index + 1),
+                  },
                 {
                   title: 'Replace Exercise',
                   icon: { ios: 'arrow.left.arrow.right', android: 'swap_horiz' },
                   onPress: () =>
                     pickExercises(
-                      ([exerciseId]) => exerciseId && updateExercise(entry.id, { exercise_id: exerciseId }),
-                      { single: true, replacing: entry.exercise_id },
+                      ([exerciseId]) =>
+                        exerciseId &&
+                        // The sets and their tags stay; the old exercise's numbers and rest time don't fit the new one.
+                        updateExercise(entry.id, {
+                          exercise_id: exerciseId,
+                          rest_seconds: null,
+                          sets: entry.sets.map((s) => ({ ...s, weight_kg: null, reps: null, seconds: null })),
+                        }),
+                      {
+                        single: true,
+                        replacing: entry.exercise_id,
+                        around: draft.exercises.map((e) => e.exercise_id),
+                      },
                     ),
                 },
                 {
@@ -263,9 +328,7 @@ export default function TemplateEditor() {
                   icon: { ios: 'trash', android: 'delete' },
                   destructive: true,
                   onPress: () =>
-                    update({
-                      exercises: draft.exercises.filter((e) => e.id !== entry.id),
-                    }),
+                    update({ exercises: withoutLoneSupersets(draft.exercises.filter((e) => e.id !== entry.id)) }),
                 },
               ];
               const setLabelList = setLabels(entry.sets);
@@ -291,30 +354,45 @@ export default function TemplateEditor() {
                   </ReorderHandle>
 
                   <View style={styles.row}>
-                    <Text style={[styles.column, styles.setCol, { color: c.textSecondary }]}>SET</Text>
+                    <Text
+                      maxFontSizeMultiplier={MAX_TEXT_SCALE}
+                      style={[styles.column, styles.setCol, { color: c.textSecondary }]}>
+                      SET
+                    </Text>
                     <View style={styles.flex} />
                     {kind === 'duration' ? (
-                      <Text style={[styles.column, styles.timeCol, { color: c.textSecondary }]}>TIME</Text>
+                      <Text
+                        maxFontSizeMultiplier={MAX_TEXT_SCALE}
+                        style={[styles.column, styles.timeCol, { color: c.textSecondary }]}>
+                        TIME
+                      </Text>
                     ) : (
                       <>
                         {weighed && (
-                          <Text style={[styles.column, styles.valueCol, { color: c.textSecondary }]}>
-                            {kind === 'bodyweight_reps' ? `+${unit.toUpperCase()}` : unit.toUpperCase()}
+                          <Text
+                            maxFontSizeMultiplier={MAX_TEXT_SCALE}
+                            style={[styles.column, styles.valueCol, { color: c.textSecondary }]}>
+                            {(assisted ? '−' : kind === 'bodyweight_reps' ? '+' : '') + unit.toUpperCase()}
                           </Text>
                         )}
-                        <Text style={[styles.column, styles.valueCol, { color: c.textSecondary }]}>REPS</Text>
+                        <Text
+                          maxFontSizeMultiplier={MAX_TEXT_SCALE}
+                          style={[styles.column, styles.valueCol, { color: c.textSecondary }]}>
+                          REPS
+                        </Text>
                       </>
                     )}
                   </View>
 
                   {entry.sets.map((set, i) => (
-                    <SwipeToDelete
-                      key={set.id}
-                      onDelete={() => updateExercise(entry.id, { sets: entry.sets.filter((s) => s.id !== set.id) })}>
+                    <SwipeToDelete key={set.id} onDelete={() => removeSet(entry, set.id)}>
                       <View style={[styles.row, styles.setRow]}>
                         <View style={styles.setCol}>
                           <Menu
                             title={`Set ${setLabelList[i]}`}
+                            label={[`Set ${setLabelList[i]}`, set.tag !== 'normal' && tagTitles[set.tag]]
+                              .filter(Boolean)
+                              .join(', ')}
                             actions={[
                               ...(['warmup', 'normal', 'drop', 'failure'] as SetTag[]).map((tag) => ({
                                 title: tagTitles[tag],
@@ -325,14 +403,12 @@ export default function TemplateEditor() {
                                 title: 'Delete Set',
                                 icon: { ios: 'trash', android: 'delete' },
                                 destructive: true,
-                                onPress: () =>
-                                  updateExercise(entry.id, {
-                                    sets: entry.sets.filter((s) => s.id !== set.id),
-                                  }),
+                                onPress: () => removeSet(entry, set.id),
                               },
                             ]}>
                             <View style={styles.setLabel}>
                               <Text
+                                maxFontSizeMultiplier={MAX_TEXT_SCALE}
                                 style={[
                                   styles.setLabelText,
                                   {
@@ -362,14 +438,9 @@ export default function TemplateEditor() {
                                 id={`${set.id}:weight`}
                                 kind="weight"
                                 unit={unit}
-                                signed={kind === 'bodyweight_reps'}
-                                value={set.weight_kg == null ? '' : String(toDisplayWeight(set.weight_kg, unit))}
-                                onChange={(t) => {
-                                  const v = parseNumber(t);
-                                  updateSet(set.id, {
-                                    weight_kg: v == null ? null : fromDisplayWeight(v, unit),
-                                  });
-                                }}
+                                signed={kind === 'bodyweight_reps' && !assisted}
+                                value={weightFieldText(set.weight_kg, unit, assisted)}
+                                onChange={(t) => updateSet(set.id, { weight_kg: weightFromField(t, unit, assisted) })}
                                 style={styles.valueCol}
                               />
                             )}
@@ -430,8 +501,18 @@ export default function TemplateEditor() {
               />
             )}
           </KeypadScrollView>
+          {resting && (
+            <OwnRestDial
+              visible={restFor.open}
+              onClose={() => setRestFor({ ...restFor, open: false })}
+              own={resting.rest_seconds}
+              fallback={byId.get(resting.exercise_id)?.rest_seconds ?? settings.default_rest_seconds}
+              onChange={(rest_seconds) => updateExercise(resting.id, { rest_seconds })}
+            />
+          )}
           {confirmSheet}
         </ReorderArea>
+        <SetUndo />
       </KeypadArea>
     </LayoutAnimationConfig>
   );
@@ -477,9 +558,12 @@ const styles = StyleSheet.create({
   setCol: { width: 36, alignItems: 'center' },
   valueCol: { width: 72 },
   timeCol: { width: 152 },
+  // A 44pt target around the number, pulled back to the 36 by 34 it takes up in the row.
   setLabel: {
-    minWidth: 36,
-    height: 34,
+    width: 44,
+    height: 44,
+    marginHorizontal: -4,
+    marginVertical: -5,
     alignItems: 'center',
     justifyContent: 'center',
   },

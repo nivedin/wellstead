@@ -54,7 +54,8 @@ export async function getMuscleLog(db: Db, since: number): Promise<LoggedExercis
   return db.getAllAsync<LoggedExercise>(
     `SELECT e.id AS exercise_id, w.started_at AS at, e.name, e.muscle,
        COUNT(ws.id) AS sets,
-       COALESCE(SUM(ws.tag = 'failure' OR ws.rpe >= 9.5), 0) AS hard_sets
+       COALESCE(SUM(ws.tag = 'failure' OR ws.rpe >= 9.5), 0) AS hard_sets,
+       e.deleted_at IS NOT NULL AS gone
      FROM workout w
      JOIN workout_exercise we ON we.workout_id = w.id AND we.deleted_at IS NULL
      JOIN exercise e ON e.id = we.exercise_id

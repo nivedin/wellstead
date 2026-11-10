@@ -37,7 +37,7 @@ export type ParsedFile = {
   skippedRows?: number;
 };
 
-const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+export const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
 /**
  * Reads the date formats these apps write, in local time:
@@ -80,7 +80,8 @@ export function parseStrongDuration(text: string): number {
 
 export const number = (text: string | undefined) => {
   if (text == null || text.trim() === '') return null;
-  const value = Number(text.replace(',', '.'));
+  // "1,234.5" has a thousands comma; "62,5" a decimal one.
+  const value = Number(text.includes('.') ? text.replace(/,/g, '') : text.replace(',', '.'));
   return Number.isNaN(value) ? null : value;
 };
 
@@ -141,7 +142,8 @@ function hevy(rows: string[][], col: Col): ImportedWorkout[] {
   const weightCol = lbs ? col('weight_lbs') : col('weight_kg');
   const tags: Record<string, SetTag> = { warmup: 'warmup', dropset: 'drop', failure: 'failure' };
   return group(rows, (row) => {
-    const get = (name: string) => row[col(name)]?.trim() ?? '';
+    // Without the apostrophe `csvField` puts before text a spreadsheet would run, so an export reads back as it was.
+    const get = (name: string) => (row[col(name)]?.trim() ?? '').replace(/^'(?=[=+\-@])/, '');
     const started = parseDate(get('start_time'));
     if (started == null || !get('exercise_title')) return null;
     const weight = number(row[weightCol]);

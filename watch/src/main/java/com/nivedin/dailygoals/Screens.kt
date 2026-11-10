@@ -5,17 +5,21 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,11 +27,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.State
@@ -49,11 +55,14 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -61,8 +70,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.BasicSwipeToDismissBox
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
@@ -104,6 +115,18 @@ private const val OVERVIEW_PAGE = 1
 // Turning the bezel by a notch sends about this many pixels.
 private const val PIXELS_PER_STEP = 30f
 
+// The least a finger can be asked to hit. Controls drawn smaller take touches out to this.
+private val Touch = 48.dp
+
+// The set's page is laid out to the dp, so its type grows this far with the system's and no further.
+private const val MOST_FONT_SCALE = 1.1f
+
+// The phone's haptics, in what a watch has: SPEC.md, "Motion and haptics".
+private const val LIGHT_TAP = HapticFeedbackConstants.KEYBOARD_TAP
+private const val LIGHT_TICK = HapticFeedbackConstants.CLOCK_TICK
+private const val SUCCESS = HapticFeedbackConstants.CONFIRM
+private const val WARNING = HapticFeedbackConstants.REJECT
+
 private fun color(hex: String) = Color(android.graphics.Color.parseColor(hex))
 
 @Composable
@@ -112,6 +135,7 @@ fun App() {
   val workout by Store.workout.collectAsState()
   val finished by Store.finished.collectAsState()
   val loaded by Store.loaded.collectAsState()
+  val outdated by Store.outdated.collectAsState()
   val fill = color(plan?.fill ?: "#8C1D40")
   val text = color(plan?.text ?: "#E0607E")
   val colors = ColorScheme(
@@ -129,24 +153,33 @@ fun App() {
   MaterialTheme(colorScheme = colors) {
     AppScaffold {
       when (val running = workout) {
-        null -> if (loaded) Home(plan, fullHistory(plan?.history.orEmpty(), plan?.takenIn.orEmpty(), finished), text)
-        else -> WorkoutScreen(running, plan?.unit ?: "kg", text, fill)
+        null -> if (outdated) Outdated() else if (loaded) Home(plan, finished, text)
+        else -> WorkoutScreen(running, running.unit ?: plan?.unit ?: "kg", text, fill)
       }
     }
   }
 }
 
+/** The phone's app sends a newer plan than this app reads, so there's nothing here it can show. */
 @Composable
-private fun Home(plan: Plan?, history: List<HistoryEntry>, accent: Color) {
+private fun Outdated() {
+  Box(Modifier.fillMaxSize().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
+    Text("Update the watch app", color = Muted, textAlign = TextAlign.Center)
+  }
+}
+
+@Composable
+private fun Home(plan: Plan?, finished: List<Workout>, accent: Color) {
   // Held here so coming back from a workout returns to the same place in the list.
   val list = rememberScalingLazyListState()
   var openId by remember { mutableStateOf<String?>(null) }
+  val history = fullHistory(plan?.history.orEmpty(), plan?.takenIn.orEmpty(), finished)
   val entry = history.firstOrNull { it.id == openId }
 
   if (entry != null) {
     SwipeBack({ openId = null }) { HistoryDetail(entry, plan?.unit ?: "kg", accent) }
   } else {
-    Templates(list, plan, history) { openId = it.id }
+    Templates(list, plan, finished, history) { openId = it.id }
   }
 }
 
@@ -161,6 +194,7 @@ private fun SwipeBack(onBack: () -> Unit, content: @Composable () -> Unit) {
 
 @Composable
 private fun HistoryDetail(entry: HistoryEntry, unit: String, accent: Color) {
+  val view = LocalView.current
   val list = rememberScalingLazyListState()
   val summary = "${formatMinutes(entry.endedAt - entry.startedAt)} · ${setsLabel(entry.setCount)}"
 
@@ -194,7 +228,10 @@ private fun HistoryDetail(entry: HistoryEntry, unit: String, accent: Color) {
       if (entry.exercises.isNotEmpty()) {
         item {
           Button(
-            onClick = { Store.copy(entry) },
+            onClick = {
+              view.performHapticFeedback(LIGHT_TAP)
+              Store.copy(entry)
+            },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Copy Workout", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
           )
@@ -233,12 +270,19 @@ private fun HistoryDetail(entry: HistoryEntry, unit: String, accent: Color) {
 private fun Templates(
   list: ScalingLazyListState,
   plan: Plan?,
+  finished: List<Workout>,
   history: List<HistoryEntry>,
   onOpen: (HistoryEntry) -> Unit,
 ) {
+  val view = LocalView.current
   val now = System.currentTimeMillis()
   val templates = plan?.templates.orEmpty()
-  val upNext = plan?.upNext?.planned ?: templates.firstOrNull { it.id == plan?.upNext?.templateId }
+  val pick = plan?.upNextNow(now, finished)
+  val upNext = pick?.planned ?: templates.firstOrNull { it.id == pick?.templateId }
+  val start = { template: Template ->
+    view.performHapticFeedback(LIGHT_TAP)
+    Store.start(template)
+  }
 
   ScreenScaffold(scrollState = list) { padding ->
     ScalingLazyColumn(state = list, contentPadding = padding, modifier = Modifier.fillMaxSize()) {
@@ -249,12 +293,12 @@ private fun Templates(
         item { ListHeader { Text("Up Next") } }
         item {
           Button(
-            onClick = { Store.start(upNext) },
+            onClick = { start(upNext) },
             modifier = Modifier.fillMaxWidth(),
             label = { Text(upNext.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             secondaryLabel = {
               Text(
-                plan?.upNext?.reason ?: upNext.exercises.joinToString { it.name },
+                pick?.reason ?: upNext.exercises.joinToString { it.name },
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
               )
@@ -266,7 +310,7 @@ private fun Templates(
       if (others.isNotEmpty()) item { ListHeader { Text("Templates") } }
       items(others) { template ->
         FilledTonalButton(
-          onClick = { Store.start(template) },
+          onClick = { start(template) },
           modifier = Modifier.fillMaxWidth(),
           label = { Text(template.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
           secondaryLabel = {
@@ -326,12 +370,15 @@ private fun WorkoutScreen(workout: Workout, unit: String, accent: Color, fill: C
   val pager = rememberPagerState { 2 }
   val list = rememberScalingLazyListState()
   var page by remember(workout.id) { mutableIntStateOf(workout.nextPage().coerceAtMost(last)) }
-  var heartRate by remember { mutableStateOf<Int?>(null) }
+  val heartRate = rememberHeartRate()
+  // Rest covers the set until it's asked for, and the next rest covers it again.
+  var editing by remember(workout.id) { mutableStateOf(false) }
 
   // Moves on when a set is checked, here or on the phone, and to Finish after the last.
   var done by remember(workout.id) { mutableIntStateOf(workout.doneCount) }
   LaunchedEffect(workout.doneCount) {
     if (workout.doneCount > done) {
+      editing = false
       val next = workout.nextPage(page)
       if (next > last) {
         pager.animateScrollToPage(OVERVIEW_PAGE)
@@ -347,52 +394,111 @@ private fun WorkoutScreen(workout: Workout, unit: String, accent: Color, fill: C
     if (index == SET_PAGE) {
       val restEndsAt = workout.restEndsAt ?: 0L
       val now = rememberTime(from = restEndsAt, until = restEndsAt)
+      val resting = restEndsAt > now.value
+      LaunchedEffect(resting) { if (!resting) editing = false }
       ScreenScaffold(timeText = {}) {
-        when {
-          restEndsAt > now.value -> RestPage(workout, page, restEndsAt, now, unit, accent)
-          order.isNotEmpty() -> SetPage(
-            workout,
-            order,
-            page.coerceAtMost(last),
-            onMove = { page = it },
-            unit,
-            accent,
-            fill,
-            heartRate,
-            onHeartRate = { heartRate = it },
-            active = pager.currentPage == SET_PAGE,
-          )
+        SteadyType {
+          when {
+            order.isEmpty() -> EmptyPage(workout)
+            resting && !editing -> RestPage(workout, page, restEndsAt, now, unit, accent, heartRate) { editing = true }
+            else -> SetPage(
+              workout,
+              order,
+              page.coerceAtMost(last),
+              onMove = { page = it },
+              unit,
+              accent,
+              fill,
+              heartRate,
+              rest = if (resting) secondsLeft(restEndsAt, now.value) else null,
+              onRest = { editing = false },
+              active = pager.currentPage == SET_PAGE,
+            )
+          }
         }
       }
     } else {
       Overview(workout, list, accent) { exercise ->
         page = workout.pageOf(exercise)
+        // Asked for by name, so a rest in progress doesn't cover it.
+        editing = (workout.restEndsAt ?: 0L) > System.currentTimeMillis()
         scope.launch { pager.animateScrollToPage(SET_PAGE) }
       }
     }
   }
 }
 
-private enum class Field(val label: String) { Weight(""), Reps("Reps"), Seconds("Sec") }
+private fun secondsLeft(endsAt: Long, now: Long) = ceil((endsAt - now).coerceAtLeast(0) / 1000.0).toLong()
 
-private fun fieldsOf(kind: String) = when (kind) {
-  "weight_reps" -> listOf(Field.Weight, Field.Reps)
-  "duration" -> listOf(Field.Seconds)
-  else -> listOf(Field.Reps)
+/** Holds the system's font size to what the set's page has room for, which on a small watch is none. */
+@Composable
+private fun SteadyType(content: @Composable () -> Unit) {
+  val density = LocalDensity.current
+  val most = if (LocalConfiguration.current.screenHeightDp < COMPACT_HEIGHT_DP) 1f else MOST_FONT_SCALE
+  CompositionLocalProvider(
+    LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(most)),
+    content = content,
+  )
 }
 
-private fun setLabel(workout: Workout, at: SetAt): String {
-  val sets = workout.exercises[at.exercise].sets
-  val set = sets[at.set]
-  return when (set.tag) {
-    "warmup" -> "Warm-up"
-    "drop" -> "Drop Set"
-    "failure" -> "To Failure"
-    else -> {
-      val working = sets.filter { it.tag == "normal" }
-      "${working.indexOf(set) + 1}/${working.size}"
+/**
+ * Takes touches this far beyond what's drawn, without taking the room: the screen has none to
+ * spare, and a finger needs more than it shows. What follows is the part that's drawn.
+ */
+@Composable
+private fun Modifier.tap(
+  left: Dp = 0.dp,
+  top: Dp = 0.dp,
+  right: Dp = 0.dp,
+  bottom: Dp = 0.dp,
+  shape: Shape = CircleShape,
+  enabled: Boolean = true,
+  onClick: () -> Unit,
+): Modifier {
+  val touches = remember { MutableInteractionSource() }
+  return this
+    .layout { measurable, constraints ->
+      val wide = left.roundToPx() + right.roundToPx()
+      val tall = top.roundToPx() + bottom.roundToPx()
+      val reached = measurable.measure(constraints.offset(wide, tall))
+      layout(reached.width - wide, reached.height - tall) { reached.place(-left.roundToPx(), -top.roundToPx()) }
     }
+    .clickable(touches, indication = null, enabled = enabled, onClick = onClick)
+    .absolutePadding(left, top, right, bottom)
+    .clip(shape)
+    .indication(touches, LocalIndication.current)
+}
+
+/** A workout started on the phone with nothing in it yet. Only the phone can add to it. */
+@Composable
+private fun EmptyPage(workout: Workout) {
+  Column(
+    modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.Center,
+  ) {
+    PageDots(SET_PAGE)
+    Spacer(Modifier.height(8.dp))
+    Text(
+      workout.name,
+      fontSize = 14.sp,
+      fontWeight = FontWeight.SemiBold,
+      maxLines = 1,
+      modifier = Modifier.scrollingName(),
+    )
+    Elapsed(workout.startedAt)
+    Spacer(Modifier.height(8.dp))
+    Text("Add exercises on your phone", fontSize = 12.sp, color = Muted, textAlign = TextAlign.Center)
   }
+}
+
+private enum class Field(val label: String) { Weight(""), Reps("Reps"), Seconds("Sec") }
+
+/** Bodyweight work has a weight once a set carries one: added, or help from a machine. */
+private fun fieldsOf(exercise: ExerciseRow) = when {
+  exercise.kind == "duration" -> listOf(Field.Seconds)
+  exercise.kind == "weight_reps" || exercise.sets.any { (it.weightKg ?: 0.0) != 0.0 } -> listOf(Field.Weight, Field.Reps)
+  else -> listOf(Field.Reps)
 }
 
 /** What a wheel shows and how it moves, in the display unit. */
@@ -403,7 +509,12 @@ private class Dial(val value: Double?, val step: Double, val format: (Double) ->
 }
 
 private fun dialOf(field: Field, set: SetRow, exercise: ExerciseRow, unit: String) = when (field) {
-  Field.Weight -> Dial(set.weightKg?.let { displayWeight(it, unit) }, exercise.step, ::formatNumber)
+  Field.Weight -> {
+    // The wheel turns through sizes; help from a machine keeps its minus.
+    val shown = set.weightKg?.let { displayWeight(it, unit) }
+    val help = (shown ?: 0.0) < 0
+    Dial(shown?.let(::abs), exercise.step) { if (help) formatWeight(-it) else formatNumber(it) }
+  }
   Field.Reps -> Dial(set.reps?.toDouble(), 1.0, ::formatNumber)
   Field.Seconds -> Dial(set.seconds?.toDouble(), SECONDS_STEP.toDouble(), ::formatNumber)
 }
@@ -417,15 +528,16 @@ private fun SetPage(
   unit: String,
   accent: Color,
   fill: Color,
-  heartRate: Int?,
-  onHeartRate: (Int) -> Unit,
+  heartRate: HeartRate,
+  rest: Long?,
+  onRest: () -> Unit,
   active: Boolean,
 ) {
   val view = LocalView.current
   val at = order[index]
   val exercise = workout.exercises[at.exercise]
   val set = workout.setAt(at)
-  val fields = fieldsOf(exercise.kind)
+  val fields = fieldsOf(exercise)
   var field by remember(set.id) { mutableStateOf(fields.first()) }
   var turned by remember { mutableFloatStateOf(0f) }
   val focus = remember { FocusRequester() }
@@ -445,10 +557,14 @@ private fun SetPage(
         }
       }
     }
-    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+    view.performHapticFeedback(LIGHT_TICK)
   }
 
-  ReadHeartRate(onHeartRate)
+  fun move(to: Int) {
+    view.performHapticFeedback(LIGHT_TAP)
+    onMove(to)
+  }
+
   LaunchedEffect(active, set.id) { if (active) focus.requestFocus() }
 
   Column(
@@ -478,14 +594,21 @@ private fun SetPage(
       modifier = Modifier.padding(horizontal = 16.dp).scrollingName(),
     )
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-      Text(setLabel(workout, at), fontSize = 12.sp, color = Muted)
-      Icon(
-        painterResource(R.drawable.ic_heart),
-        contentDescription = "Heart rate",
-        tint = accent,
-        modifier = Modifier.size(12.dp),
-      )
-      Text(heartRate?.toString() ?: "–", fontSize = 12.sp, color = Muted)
+      Text(exercise.setLabel(at.set), fontSize = 12.sp, color = Muted)
+      Pulse(heartRate, accent)
+      if (rest != null) {
+        // Back to the rest this set was opened over. The name above and the labels below take no touches.
+        Text(
+          formatClock(rest),
+          fontSize = 12.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = accent,
+          modifier = Modifier
+            .tap(left = 2.dp, top = 16.dp, right = 2.dp, bottom = 16.dp, onClick = onRest)
+            .background(Surface)
+            .padding(horizontal = 8.dp),
+        )
+      }
     }
     Spacer(Modifier.height(2.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -502,21 +625,22 @@ private fun SetPage(
         )
       }
     }
-    Spacer(Modifier.height(3.dp))
     Hint(set, exercise, unit, accent, at)
-    Spacer(Modifier.height(3.dp))
+    // The row reaches down and out to the edge of the screen, not up into the line above it.
+    val below = Touch - roundSize
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-      RoundButton(R.drawable.ic_back, "Previous set", index > 0, Surface, roundSize) { onMove(index - 1) }
+      RoundButton(R.drawable.ic_back, "Previous set", index > 0, roundSize, left = below, right = 3.dp) {
+        move(index - 1)
+      }
       Box(
         modifier = Modifier
-          .size(width = if (compact) 56.dp else 66.dp, height = roundSize + 2.dp)
-          .clip(CircleShape)
-          .background(fill)
-          .clickable {
+          .tap(left = 3.dp, right = 3.dp, bottom = below - 2.dp) {
             val now = System.currentTimeMillis()
-            view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+            view.performHapticFeedback(if (set.done) LIGHT_TAP else SUCCESS)
             Store.edit { current -> if (set.done) current?.uncomplete(at, now) else current?.complete(at, now) }
-          },
+          }
+          .size(width = if (compact) 56.dp else 66.dp, height = roundSize + 2.dp)
+          .background(fill),
         contentAlignment = Alignment.Center,
       ) {
         Icon(
@@ -526,8 +650,25 @@ private fun SetPage(
           modifier = Modifier.size(24.dp),
         )
       }
-      RoundButton(R.drawable.ic_forward, "Next set", index < order.lastIndex, Surface, roundSize) { onMove(index + 1) }
+      RoundButton(R.drawable.ic_forward, "Next set", index < order.lastIndex, roundSize, left = 3.dp, right = below) {
+        move(index + 1)
+      }
     }
+  }
+}
+
+/** The heart rate, where the watch can read one. */
+@Composable
+private fun Pulse(heartRate: HeartRate, accent: Color) {
+  if (!heartRate.on) return
+  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Icon(
+      painterResource(R.drawable.ic_heart),
+      contentDescription = "Heart rate",
+      tint = accent,
+      modifier = Modifier.size(12.dp),
+    )
+    Text(heartRate.beats?.toString() ?: "–", fontSize = 12.sp, color = Muted)
   }
 }
 
@@ -540,35 +681,43 @@ private fun PageDots(current: Int) {
   }
 }
 
-/** Last time's result, or the target to try, which a tap fills in. */
+/** Last time's result, or the target to try, which a tap fills in. It takes the whole line between the wheels and the buttons. */
 @Composable
 private fun Hint(set: SetRow, exercise: ExerciseRow, unit: String, accent: Color, at: SetAt) {
-  val target = exercise.target?.takeIf { !set.done && set.tag == "normal" && !it.matches(set) }
+  val view = LocalView.current
+  val target = exercise.tryFor(set)
   val past = set.previous
   val text = when {
     target != null -> "Try ${formatValues(target.weightKg, target.reps, target.seconds, unit)}"
     past != null -> "Last ${formatValues(past.weightKg, past.reps, past.seconds, unit)}"
     else -> ""
   }
-  Text(
-    text,
-    fontSize = 12.sp,
-    fontWeight = FontWeight.SemiBold,
-    color = if (target != null) accent else Muted,
-    maxLines = 1,
-    modifier = Modifier.clickable(enabled = target != null) {
-      val now = System.currentTimeMillis()
-      Store.edit { current ->
-        current?.withSet(at, now) {
-          it.copy(
-            weightKg = target?.weightKg ?: it.weightKg,
-            reps = target?.reps ?: it.reps,
-            seconds = target?.seconds ?: it.seconds,
-          )
-        }
+  // Only a target takes touches. Under "Last" the line stays out of the way of the buttons below it.
+  val fill = if (target == null) Modifier else Modifier.tap {
+    val now = System.currentTimeMillis()
+    view.performHapticFeedback(LIGHT_TAP)
+    Store.edit { current ->
+      current?.withSet(at, now) {
+        it.copy(
+          weightKg = target.weightKg ?: it.weightKg,
+          reps = target.reps ?: it.reps,
+          seconds = target.seconds ?: it.seconds,
+        )
       }
-    },
-  )
+    }
+  }
+  Box(
+    modifier = fill.height(22.dp).widthIn(min = 132.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Text(
+      text,
+      fontSize = 12.sp,
+      fontWeight = FontWeight.SemiBold,
+      color = if (target != null) accent else Muted,
+      maxLines = 1,
+    )
+  }
 }
 
 @Composable
@@ -576,17 +725,17 @@ private fun RoundButton(
   icon: Int,
   description: String,
   enabled: Boolean,
-  background: Color,
   size: Dp,
+  left: Dp,
+  right: Dp,
   onClick: () -> Unit,
 ) {
   Box(
     modifier = Modifier
-      .size(size)
       .alpha(if (enabled) 1f else 0.35f)
-      .clip(CircleShape)
-      .background(background)
-      .clickable(enabled = enabled, onClick = onClick),
+      .tap(left = left, right = right, bottom = Touch - size, enabled = enabled, onClick = onClick)
+      .size(size)
+      .background(Surface),
     contentAlignment = Alignment.Center,
   ) {
     Icon(painterResource(icon), contentDescription = description, tint = Color.White, modifier = Modifier.size(20.dp))
@@ -653,62 +802,80 @@ private fun Wheel(
         modifier = Modifier.requiredHeight(72.dp).graphicsLayer { translationY = roll.value },
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {
-        WheelText(dial.above.orEmpty(), 13, tint.copy(alpha = 0.4f))
-        WheelText(dial.shown, 26, tint, FontWeight.Bold)
-        WheelText(dial.below, 13, tint.copy(alpha = 0.4f))
+        WheelText(dial.above.orEmpty(), 13, 20.dp, tint.copy(alpha = 0.4f))
+        // A long weight, like 102.25, comes down in size to stay inside the wheel.
+        WheelText(dial.shown, if (dial.shown.length < 5) 26 else if (dial.shown.length == 5) 22 else 18, 32.dp, tint, FontWeight.Bold)
+        WheelText(dial.below, 13, 20.dp, tint.copy(alpha = 0.4f))
       }
     }
   }
 }
 
 @Composable
-private fun WheelText(text: String, size: Int, color: Color, weight: FontWeight = FontWeight.Normal) {
-  Box(Modifier.height(if (size > 20) 32.dp else 20.dp), contentAlignment = Alignment.Center) {
+private fun WheelText(text: String, size: Int, height: Dp, color: Color, weight: FontWeight = FontWeight.Normal) {
+  Box(Modifier.height(height), contentAlignment = Alignment.Center) {
     Text(text, fontSize = size.sp, fontWeight = weight, color = color, maxLines = 1)
   }
 }
 
 @Composable
-private fun RestPage(workout: Workout, page: Int, endsAt: Long, now: State<Long>, unit: String, accent: Color) {
+private fun RestPage(
+  workout: Workout,
+  page: Int,
+  endsAt: Long,
+  now: State<Long>,
+  unit: String,
+  accent: Color,
+  heartRate: HeartRate,
+  onEdit: () -> Unit,
+) {
+  val view = LocalView.current
   val total = (workout.restSeconds ?: 1) * 1000f
-  val seconds = ceil((endsAt - now.value).coerceAtLeast(0) / 1000.0).toInt()
   val next = workout.order().getOrNull(page)?.takeIf { !workout.setAt(it).done }
+  val adjust = { seconds: Int ->
+    view.performHapticFeedback(LIGHT_TICK)
+    Store.edit { it?.adjustRest(seconds, System.currentTimeMillis()) }
+  }
 
   Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
     CircularProgressIndicator(
       progress = { ((endsAt - now.value) / total).coerceIn(0f, 1f) },
       modifier = Modifier.fillMaxSize(),
     )
+    // Each control takes touches up to where the next one's begin, so they add up to no more room than before.
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-      Text(
-        "%d:%02d".format(seconds / 60, seconds % 60),
-        fontSize = 38.sp,
-        fontWeight = FontWeight.Bold,
-        color = accent,
-      )
+      Pulse(heartRate, accent)
+      Text(formatClock(secondsLeft(endsAt, now.value)), fontSize = 38.sp, fontWeight = FontWeight.Bold, color = accent)
       if (next != null) {
         val set = workout.setAt(next)
+        // The set that's next, which a tap opens to change while the rest runs on.
         Text(
           "${workout.exercises[next.exercise].name} · ${formatValues(set.weightKg, set.reps, set.seconds, unit)}",
           fontSize = 12.sp,
           color = Muted,
           maxLines = 1,
-          modifier = Modifier.width(136.dp).scrollingName(),
+          modifier = Modifier
+            .tap(top = 20.dp, bottom = 4.dp, shape = RectangleShape, onClick = onEdit)
+            .width(136.dp)
+            .scrollingName(),
           textAlign = TextAlign.Center,
         )
       }
-      Spacer(Modifier.height(8.dp))
+      Spacer(Modifier.height(11.dp))
       Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        RestButton("−15") { Store.edit { it?.adjustRest(-15, System.currentTimeMillis()) } }
-        RestButton("+15") { Store.edit { it?.adjustRest(15, System.currentTimeMillis()) } }
+        RestButton("−15") { adjust(-15) }
+        RestButton("+15") { adjust(15) }
       }
-      Spacer(Modifier.height(4.dp))
+      Spacer(Modifier.height(7.dp))
       Text(
         "Skip",
         fontSize = 14.sp,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier
-          .clickable { Store.edit { it?.withRest(null, null, System.currentTimeMillis()) } }
+          .tap(bottom = 9.dp) {
+            view.performHapticFeedback(LIGHT_TAP)
+            Store.edit { it?.withRest(null, null, System.currentTimeMillis()) }
+          }
           .padding(horizontal = 18.dp, vertical = 6.dp),
       )
     }
@@ -719,10 +886,9 @@ private fun RestPage(workout: Workout, page: Int, endsAt: Long, now: State<Long>
 private fun RestButton(title: String, onClick: () -> Unit) {
   Box(
     modifier = Modifier
+      .tap(top = 7.dp, bottom = 7.dp, onClick = onClick)
       .size(width = 58.dp, height = 34.dp)
-      .clip(CircleShape)
-      .background(Surface)
-      .clickable(onClick = onClick),
+      .background(Surface),
     contentAlignment = Alignment.Center,
   ) {
     Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -760,12 +926,8 @@ private fun Modifier.scrollingName(): Modifier {
 @Composable
 private fun Elapsed(startedAt: Long) {
   val now by rememberTime(from = startedAt)
-  Text(elapsed((now - startedAt) / 1000), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+  Text(formatClock((now - startedAt) / 1000), fontSize = 24.sp, fontWeight = FontWeight.Bold)
 }
-
-private fun elapsed(seconds: Long) =
-  if (seconds >= 3600) "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60)
-  else "%d:%02d".format(seconds / 60, seconds % 60)
 
 @Composable
 private fun Overview(
@@ -774,7 +936,10 @@ private fun Overview(
   accent: Color,
   onOpen: (Int) -> Unit,
 ) {
-  var discarding by remember { mutableStateOf(false) }
+  val view = LocalView.current
+  val left = workout.setCount - workout.doneCount
+  // Asked on the button itself. Checking another set takes the question back.
+  var asking by remember(workout.doneCount) { mutableStateOf<Ending?>(null) }
 
   ScreenScaffold(scrollState = list) { padding ->
     ScalingLazyColumn(state = list, contentPadding = padding, modifier = Modifier.fillMaxSize()) {
@@ -804,17 +969,39 @@ private fun Overview(
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
           if (workout.doneCount > 0) {
             Button(
-              onClick = { Store.finish() },
+              onClick = {
+                if (left == 0 || asking == Ending.Finish) {
+                  view.performHapticFeedback(SUCCESS)
+                  Store.finish()
+                } else {
+                  view.performHapticFeedback(LIGHT_TAP)
+                  asking = Ending.Finish
+                }
+              },
               modifier = Modifier.fillMaxWidth(),
-              label = { Text("Finish", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
+              label = {
+                Text(
+                  if (asking == Ending.Finish) "Finish? $left left" else "Finish",
+                  textAlign = TextAlign.Center,
+                  modifier = Modifier.fillMaxWidth(),
+                )
+              },
             )
           }
           FilledTonalButton(
-            onClick = { if (discarding) Store.discard() else discarding = true },
+            onClick = {
+              if (asking == Ending.Discard) {
+                view.performHapticFeedback(WARNING)
+                Store.discard()
+              } else {
+                view.performHapticFeedback(LIGHT_TAP)
+                asking = Ending.Discard
+              }
+            },
             modifier = Modifier.fillMaxWidth(),
             label = {
               Text(
-                if (discarding) "Discard?" else "Discard",
+                if (asking == Ending.Discard) "Discard?" else "Discard",
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
               )
@@ -825,6 +1012,9 @@ private fun Overview(
     }
   }
 }
+
+/** The two ways out of a workout, each asked about once before it's taken. */
+private enum class Ending { Finish, Discard }
 
 /** Stands in for an exercise picture, and says how far along it is. */
 @Composable

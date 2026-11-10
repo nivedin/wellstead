@@ -2,12 +2,13 @@ import { inferKind, toHevyCsv, type ImportedWorkout, type ParsedFile } from '@/l
 
 import { nameKey } from './exercise-library';
 import { newId } from './id';
+import { transaction } from './transaction';
 import { equipments, type Db, type Equipment, type Exercise, type ExerciseKind, type WorkoutSet } from './types';
 
 export { nameKey };
 
 /** Two workouts are the same if they share a name and their start falls in the same minute. */
-const workoutKey = (name: string, startedAt: number) => `${name.trim().toLowerCase()}|${Math.floor(startedAt / 60000)}`;
+export const workoutKey = (name: string, startedAt: number) => `${name.trim().toLowerCase()}|${Math.floor(startedAt / 60000)}`;
 
 export type Unmatched = {
   name: string;
@@ -133,7 +134,7 @@ export async function runImport(
 ): Promise<number> {
   const now = Date.now();
   const ids = new Map(plan.matched);
-  await db.withTransactionAsync(async () => {
+  await transaction(db, async () => {
     for (const u of plan.unmatched) {
       const key = nameKey(u.name);
       const chosen = choices.get(key);
@@ -155,6 +156,15 @@ export async function runImport(
       ids.set(key, id);
     }
 
+    // Other apps write the help a machine gives as a plain number; here it's weight taken off.
+    const assisted = new Set(
+      (
+        await db.getAllAsync<{ id: string }>(
+          "SELECT id FROM exercise WHERE kind = 'bodyweight_reps' AND equipment = 'machine'",
+        )
+      ).map((e) => e.id),
+    );
+
     for (const [done, w] of plan.workouts.entries()) {
       const workoutId = newId();
       await db.runAsync(
@@ -169,40 +179,29 @@ export async function runImport(
         now,
       );
       const supersets = new Map<string, string>();
+      const exercises: Value[][] = [];
+      const sets: Value[][] = [];
       for (const [position, e] of w.exercises.entries()) {
         const exerciseId = ids.get(nameKey(e.name))!;
         if (e.superset && !supersets.has(e.superset)) supersets.set(e.superset, newId());
         const workoutExerciseId = newId();
-        await db.runAsync(
-          `INSERT INTO workout_exercise (id, workout_id, exercise_id, position, superset_id, notes, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-          workoutExerciseId,
-          workoutId,
-          exerciseId,
-          position,
-          e.superset ? supersets.get(e.superset)! : null,
-          e.notes,
-          now,
-          now,
-        );
+        const superset = e.superset ? supersets.get(e.superset)! : null;
+        exercises.push([workoutExerciseId, workoutId, exerciseId, position, superset, e.notes, now, now]);
         for (const [i, s] of e.sets.entries()) {
-          await db.runAsync(
-            `INSERT INTO workout_set (id, workout_exercise_id, position, tag, weight_kg, reps, seconds, rpe, completed_at, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            newId(),
-            workoutExerciseId,
-            i,
-            s.tag,
-            s.weight_kg,
-            s.reps,
-            s.seconds,
-            s.rpe,
-            w.ended_at,
-            now,
-            now,
-          );
+          const weight = assisted.has(exerciseId) && s.weight_kg ? -Math.abs(s.weight_kg) : s.weight_kg;
+          sets.push([newId(), workoutExerciseId, i, s.tag, weight, s.reps, s.seconds, s.rpe, w.ended_at, now, now]);
         }
       }
+      await insertRows(
+        db,
+        'workout_exercise (id, workout_id, exercise_id, position, superset_id, notes, created_at, updated_at)',
+        exercises,
+      );
+      await insertRows(
+        db,
+        'workout_set (id, workout_exercise_id, position, tag, weight_kg, reps, seconds, rpe, completed_at, created_at, updated_at)',
+        sets,
+      );
       onProgress?.(done + 1, plan.workouts.length);
     }
   });
@@ -252,4 +251,16 @@ export async function exportCsv(db: Db): Promise<string> {
     w.exercises.at(-1)!.sets.push({ tag: r.tag, weight_kg: r.weight_kg, reps: r.reps, seconds: r.seconds, rpe: r.rpe });
   }
   return toHevyCsv(workouts);
+}
+
+type Value = string | number | null;
+
+/** Many rows a statement: years of history is tens of thousands of sets, and each statement is a trip to the database. */
+async function insertRows(db: Db, into: string, rows: Value[][]): Promise<void> {
+  const PER_STATEMENT = 50;
+  for (let i = 0; i < rows.length; i += PER_STATEMENT) {
+    const some = rows.slice(i, i + PER_STATEMENT);
+    const one = `(${some[0].map(() => '?').join(', ')})`;
+    await db.runAsync(`INSERT INTO ${into} VALUES ${some.map(() => one).join(', ')}`, ...some.flat());
+  }
 }

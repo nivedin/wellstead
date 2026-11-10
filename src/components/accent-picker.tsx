@@ -5,11 +5,11 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { Icon } from '@/components/icon';
 import { PressScale } from '@/components/press-scale';
 import { accents, type AccentId } from '@/constants/accents';
-import { spacing, useColors } from '@/constants/theme';
+import { radius, spacing, useColors } from '@/constants/theme';
 
 const ids = Object.keys(accents) as AccentId[];
 
-/** One swatch per accent, in a row. */
+/** One swatch per accent, in a row. The cells share its width with no gaps, so each target is 44pt high and as wide as its share. */
 export function AccentPicker({ value, onChange }: { value: AccentId; onChange: (id: AccentId) => void }) {
   const c = useColors();
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
@@ -48,5 +48,5 @@ export function AccentPicker({ value, onChange }: { value: AccentId; onChange: (
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', paddingHorizontal: spacing.sm, paddingBottom: spacing.sm },
   cell: { flex: 1, height: 44, alignItems: 'center', justifyContent: 'center' },
-  swatch: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  swatch: { width: 32, height: 32, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
 });

@@ -4,6 +4,9 @@ import { parseDuration } from './set-format';
 
 export type FieldKind = 'weight' | 'reps' | 'time';
 
+/** How far set rows and the keypad follow the system text size: any larger and a row no longer fits the screen. */
+export const MAX_TEXT_SCALE = 1.3;
+
 /**
  * What the keypad is typing into a field. `text` is weight or reps as typed ("62.5"), or a
  * time's digits ("130" for 1:30). A fresh entry is replaced by the next key, like selected text.
@@ -47,9 +50,10 @@ export function pressKey(kind: FieldKind, entry: Entry, key: Key): Entry {
 }
 
 /**
- * − / +: weight by 2.5 kg (5 lb), reps by 1, time by 5 s. An empty field steps from `fallback`,
- * the value shown in grey (last time's), or from zero. Only `signed` weights (bodyweight's added
- * weight, where minus means assisted) go below zero.
+ * − / +: weight to the next 2.5 kg (5 lb) in that direction, reps by 1, time to the next 5 s, so
+ * 137.8 lb goes up to 140, not 142.8. An empty field steps from `fallback`, the value shown in grey
+ * (last time's), or from zero. Only `signed` weights (bodyweight's added weight, where minus means
+ * assisted) go below zero.
  */
 export function stepEntry(
   kind: FieldKind,
@@ -61,13 +65,20 @@ export function stepEntry(
 ): Entry {
   if (kind === 'time') {
     const current = parseDuration(entryText('time', entry.text)) ?? parseDuration(fallback) ?? 0;
-    const seconds = Math.max(0, current + direction * 5);
+    const seconds = Math.max(0, nextMultiple(current, 5, direction));
     return { text: seconds === 0 ? '0' : String(Math.floor(seconds / 60) * 100 + (seconds % 60)), fresh: false };
   }
   const parse = (t: string) => (t === '' || t === '-' || Number.isNaN(Number(t)) ? null : Number(t));
   const current = parse(entry.text) ?? parse(fallback) ?? 0;
   const step = kind === 'reps' ? 1 : unit === 'lb' ? 5 : 2.5;
-  let next = current + direction * step;
+  let next = nextMultiple(current, step, direction);
   if (!(kind === 'weight' && signed)) next = Math.max(0, next);
   return { text: String(Math.round(next * 100) / 100), fresh: false };
+}
+
+/** The nearest multiple of `step` past `value` in `direction`. The margin keeps 62.5 a multiple of 2.5 in floats. */
+function nextMultiple(value: number, step: number, direction: 1 | -1): number {
+  const steps = value / step;
+  const margin = 1e-9;
+  return (direction > 0 ? Math.floor(steps + margin) + 1 : Math.ceil(steps - margin) - 1) * step;
 }

@@ -15,8 +15,7 @@ import { WidgetSync } from '@/components/widget-sync';
 import { accents } from '@/constants/accents';
 import { AccentProvider, hex, radius, useColors } from '@/constants/theme';
 import { migrate } from '@/db/migrations';
-import { getSettings } from '@/db/settings';
-import { useQuery } from '@/db/use-query';
+import { useSettings } from '@/db/use-query';
 import { setRestCountdownColor } from '@/lib/rest-countdown';
 import { scheduleWaterReminders } from '@/lib/water-reminders';
 
@@ -45,7 +44,7 @@ export default function RootLayout() {
 
 /** Holds the splash until the accent is known, so the app never opens in the wrong colour. */
 function Accented() {
-  const settings = useQuery(getSettings, []);
+  const settings = useSettings();
   const accent = settings?.accent;
 
   useEffect(() => {
@@ -109,6 +108,10 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
           <Stack.Screen name="(tabs)" options={{ headerShown: false, presentation: 'card', animation: 'default' }} />
           <Stack.Screen
             name="exercise/[id]"
+            options={{ presentation: 'card', animation: 'ios_from_right', headerBackButtonDisplayMode: 'minimal' }}
+          />
+          <Stack.Screen
+            name="history/[id]"
             options={{ presentation: 'card', animation: 'ios_from_right', headerBackButtonDisplayMode: 'minimal' }}
           />
           <Stack.Screen name="interval" options={{ title: 'Interval Timer' }} />

@@ -1,6 +1,7 @@
 import { newId } from './id';
+import { transaction } from './transaction';
 import type { Db, Exercise, SetTag, Template, TemplateExercise, TemplateFolder, TemplateSet } from './types';
-import { getWorkoutDetail } from './workouts';
+import { getPreviousSets, getWorkoutDetail, lastTimeFirst } from './workouts';
 
 const live = 'deleted_at IS NULL';
 
@@ -52,7 +53,7 @@ export async function renameFolder(db: Db, id: string, name: string): Promise<vo
 /** Deletes the folder; its templates move out of it rather than being deleted. */
 export async function deleteFolder(db: Db, id: string): Promise<void> {
   const now = Date.now();
-  await db.withTransactionAsync(async () => {
+  await transaction(db, async () => {
     await db.runAsync('UPDATE template SET folder_id = NULL, updated_at = ? WHERE folder_id = ?', now, id);
     await db.runAsync('UPDATE template_folder SET deleted_at = ?, updated_at = ? WHERE id = ?', now, now, id);
   });
@@ -122,7 +123,10 @@ export type TemplatePreview = Omit<TemplateDraft, 'exercises'> & {
   exercises: (TemplateDraft['exercises'][number] & Pick<Exercise, 'name' | 'kind'>)[];
 };
 
-/** The template with exercise names and kinds, for showing it before starting. */
+/**
+ * The template with exercise names and kinds, for showing it before starting. Its sets hold what a
+ * workout started from it now would: last time's values first, as `startWorkout` fills them.
+ */
 export async function getTemplatePreview(db: Db, id: string): Promise<TemplatePreview | null> {
   const draft = await getTemplateDraft(db, id);
   if (!draft) return null;
@@ -133,18 +137,21 @@ export async function getTemplatePreview(db: Db, id: string): Promise<TemplatePr
   const byId = new Map(rows.map((r) => [r.id, r]));
   return {
     ...draft,
-    exercises: draft.exercises.map((e) => ({
-      ...e,
-      name: byId.get(e.exercise_id)?.name ?? '',
-      kind: byId.get(e.exercise_id)?.kind ?? 'weight_reps',
-    })),
+    exercises: await Promise.all(
+      draft.exercises.map(async (e) => ({
+        ...e,
+        sets: lastTimeFirst(e.sets, await getPreviousSets(db, e.exercise_id, null)),
+        name: byId.get(e.exercise_id)?.name ?? '',
+        kind: byId.get(e.exercise_id)?.kind ?? 'weight_reps',
+      })),
+    ),
   };
 }
 
 /** Writes the draft as the template's full contents, keeping row ids that already exist. */
 export async function saveTemplate(db: Db, draft: TemplateDraft): Promise<void> {
   const now = Date.now();
-  await db.withTransactionAsync(async () => {
+  await transaction(db, async () => {
     await db.runAsync(
       `INSERT INTO template (id, folder_id, name, notes, position, created_at, updated_at)
        VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(position), -1) + 1 FROM template), ?, ?)
@@ -232,7 +239,7 @@ export async function moveTemplate(db: Db, id: string, folderId: string | null):
 
 export async function deleteTemplate(db: Db, id: string): Promise<void> {
   const now = Date.now();
-  await db.withTransactionAsync(async () => {
+  await transaction(db, async () => {
     await db.runAsync(
       `UPDATE template_set SET deleted_at = ?, updated_at = ?
        WHERE ${live} AND template_exercise_id IN (SELECT id FROM template_exercise WHERE template_id = ?)`,

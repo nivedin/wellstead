@@ -99,13 +99,17 @@ While a workout is active and minimized, the Start Empty Workout pill shows its 
 
 **The floating bar.** While a workout is in progress, an accent pill with its name and clock floats above the tab bar on every tab and on pages pushed from them. It shows once the workout page is left or minimised, not on the page itself, which has its own clock; tapping it opens the workout. While rest runs it becomes the rest bar, which the workout page shows at its bottom too, so rest can be adjusted or skipped from anywhere, and tapping its time on a tab opens the workout. Rest ends with one success pulse whichever screen is showing. Pages add room at their end so it never covers their last row. It replaces Start Empty Workout on the Workout hero and Up Next on Today, so there's one way back in.
 
-**The page.** The header holds the chevron, the workout's name (editable in place), a rest timer button and Finish. Pinned below it are a progress line for sets done and the Time, Volume and Sets strip, with a small still of the body showing what the whole workout trains. Volume counts finished sets by the same rule as History. Exercises sit directly on the page, not in cards: a large accent name and ⋯, then Rest and Note chips with a small still of the body showing what it trains, the set table, and a full-width Add Set. A finished set's row is tinted edge to edge and its fields lose their boxes. Sets start filled in, so a set's kg and reps always begin as its Previous: a template's set takes last time's values where last time had a matching set, matched by tag and position, and keeps its own past those. An empty value takes the matching set's value last time or, past the sets there were last time, the set above's. That holds for a template's sets, an exercise added mid-workout and Add Set, which copies the set above first. The watch starts a template from the same values. A bodyweight exercise has no weight field unless it's machine-assisted or a set already carries added weight. The rest bar docks to the bottom edge.
+**The page.** The header holds the chevron, the workout's name (editable in place), a rest timer button and Finish. Pinned below it are a progress line for sets done and the Time, Volume and Sets strip, with a small still of the body showing what the whole workout trains. Volume counts finished sets by the same rule as History. Exercises sit directly on the page, not in cards: a large accent name and ⋯, then Rest and Note chips with a small still of the body showing what it trains, the set table, and a full-width Add Set. A finished set's row is tinted edge to edge and its fields lose their boxes. Sets start filled in, so a set's kg and reps always begin as its Previous: a template's set takes last time's values where last time had a matching set, matched by tag and position, and keeps its own past those. An empty value takes the matching set's value last time or, past the sets there were last time, the set above's. That holds for a template's sets, an exercise added mid-workout and Add Set, which copies the set above first. The watch starts a template from the same values. A bodyweight exercise has no weight field unless it's machine-assisted or a set already carries added weight. A machine-assisted one's column reads `−KG`: the number typed is the help taken off, stored negative and shown with a minus everywhere (`−20 × 8`), on the watch too. The name saves as it's typed; left empty, the last name returns. The rest bar docks to the bottom edge.
 
 - Per exercise: name (menu: superset, replace, remove), then a set table:
   `Set · Previous · kg · Reps · ✓` (duration exercises show `Time` instead of `kg · Reps`)
+- **Replace Exercise** keeps the sets and their tags and starts their values from the new exercise's last time. Checks, RPE and the exercise's own rest time go, so it asks first when sets are logged. **Remove Exercise** asks first when a set is checked. **Superset With** joins the partner's whole superset, and a superset left with one exercise dissolves.
+- Checking a set with no reps or time opens the keypad on that field instead.
 - The set number is tappable to tag the set (W / D / F). RPE goes in the set's menu and shows as a chip on the row.
 - Checking a set starts the rest timer. A bar pinned at the bottom, on the workout page and on the tabs, shows −15 · time · +15 · Skip.
+- **Rest dial:** every rest time is set on a clock face in a sheet: the header's rest timer button (**Start**, at least 0:05), an exercise's Rest chip, Rest Timer in the template editor and on an exercise's page, and Default Rest Timer in Settings (**Done**). A knob is dragged round a ring where one turn is five minutes, with a tick for each 5 seconds and a longer one for each minute; the ring and the ticks passed fill with the accent and the time reads in the middle, **Off** at zero. A tap on the ring brings the knob there. It stops at Off and at 5:00 and doesn't wrap. Each tick is a selection tick under the finger and each minute a light tap. Where a rest follows another (an exercise's own follows the default, a workout's or template's follows the exercise's) and one is set, **Use Default (1:30)** under Done goes back to following. A screen reader gets an adjustable control that moves 15 seconds a step.
 - Finishing with unchecked sets asks via an action sheet: discard them or keep logging.
+- **Editing a finished workout:** there's no check column, since it holds only done sets, and a set or exercise added to it is already done. Tapping Time opens **Duration**, hour and minute wheels, for a workout left running.
 
 ## Look
 
@@ -131,25 +135,33 @@ Decided before phase 1b, to make 1a's UI best in class. Phase 1b waits until thi
   - No Cancel row: swipe down, tap outside or press Android back to close. At most ~70% of the screen, then it scrolls.
   - **Confirmations** are the same sheet: the question as the title, one full-width destructive button, then a plain Cancel.
 - **Destructive = system red text, never filled.** Filled always means burgundy, "go".
-- **Text size:** follows the system setting. Set rows and the keypad cap at 1.3×.
+- **Undo:** a row swiped away (a set, a drink, a weight) goes at once, and an **Undo** pill floats above the bottom bar for five seconds to bring it back, in the page's colours the other way round (dark on a light page) so it reads as lying over what's under it; it stays until used while a screen reader is on. Deletes chosen from a menu ask in a confirmation instead.
+- **Text size:** follows the system setting. Set rows and the keypad cap at 1.3×. Text drawn inside a ring or on a chart's axis stays its size.
+- **Touch:** every control takes a touch 44pt high, the small ones in headers and rows too, without looking any bigger. On Android a touch stops at the parent's edge, so those are real boxes or padding, not hit slop (`src/components/tap-target.ts`).
+- **Screen readers:** icon buttons are named, ⋯ is "Options", a set's check reads "Set 2, 60 kg × 8", and a swiped row has a Delete action. With one on, an exercise's menu gains Move Up and Move Down, since a drag isn't available.
 
 ### Logging
 
 - **Custom keypad** for every weight, reps and time field, in the workout and the template editor.
   - Main grid: 0–9, decimal point, backspace.
   - Right column: hide, −, +, Next.
-  - − / + change weight by 2.5 kg (5 lb), reps by 1, time by 5 s.
+  - − / + change weight by 2.5 kg (5 lb), reps by 1, time by 5 s, landing on the next multiple: 137.8 lb goes to 140.
   - Next moves weight → reps → the next set's weight. It never checks a set.
   - Time fills from the right: typing 1 3 0 gives 1:30.
   - RPE stays in the set menu.
+- **Plates:** while a barbell's weight is being edited, one line above the keypad says what goes on each side of a 20 kg (45 lb) bar: `Per side 25 · 5`. Plates are 25, 20, 15, 10, 5, 2.5 and 1.25 kg, or 45, 35, 25, 10, 5 and 2.5 lb. Nothing shows at the bar's weight or under it, for a weight those plates can't make, or for EZ, trap, hex and Smith bars, whose own weight isn't known.
+- **Warm-up sets:** an exercise's menu has **Add Warm-up Sets** when its first working set has a weight and it has no warm-ups yet. Three go in before it, at 50% × 8, 70% × 5 and 85% × 3 of that weight, each on a weight the equipment allows and never under the bar. One that would repeat another or reach the working weight is left out.
+- **Unit per exercise:** an exercise's menu has **Unit**: Default, kg or lb, for the one machine marked in the other unit. It's kept on the exercise (`exercise.unit`), so it holds in every workout and template, in History, on the exercise's page and on the watch. Weights are still stored in kg, and totals such as Volume stay in the app's unit.
+- **Stopwatch:** a timed set that isn't done has a play button beside its time. It counts up in the field from zero, gives the success pulse and double beep on reaching the time the set had, and keeps going. Stop fills in the time and checks the set. It runs from its start time, so it survives leaving the page; only one runs at a time. The watch has the same on a timed set's page.
 - **With the keypad open:** it docks at the bottom with the rest bar directly above it. The page scrolls so the field you're editing stays visible, and that field gets a burgundy outline. Tapping outside, pressing hide or Android back closes the keypad.
 - **Swipe a set row left to delete it**, in the workout and the template editor.
 - **Reorder:** long-press an exercise's name row. You feel a haptic, every card collapses to its name, you drag, and on release the cards expand again. This replaces Move Up/Down.
-- **Exercise picker:** a Recommended section at the top, then Recent (exercises you've logged, newest first, ~8), plus Muscle and Equipment filters under search. Recommended shows five exercises for what's already in the workout or template. Its splits (push, pull, legs, abs) decide the muscles, and the muscles it has least of take turns: first with the exercises you do most from the last twelve weeks, then with the library's, compound lifts first. A leg day with Leg Press suggests hamstrings, adductors, calves and glutes before more quads. An empty workout gets the split whose rested muscles are furthest behind this week. Replacing an exercise suggests others for its muscle. A search or filter keeps the recommended matches first, then **Other Matches**. A search with no exercise of exactly that name ends with **Create “name”**, which opens New Exercise filled in from the search and filters; saving it adds it straight away, with anything already chosen. The + does the same with an empty name. On Android an open search hides the header, so **Add (n)** floats at the bottom once something is chosen.
+- **Exercise picker:** a Recommended section at the top, then Recent (exercises you've logged, newest first, ~8), plus Muscle and Equipment filters under search. Recommended shows five exercises for what's already in the workout or template. Its splits (push, pull, legs, abs) decide the muscles, and the muscles it has least of take turns: first with the exercises you do most from the last twelve weeks, then with the library's, compound lifts first. A leg day with Leg Press suggests hamstrings, adductors, calves and glutes before more quads. An empty workout gets the split whose rested muscles are furthest behind this week. Replacing an exercise suggests others for its muscle. A search or filter keeps the recommended matches first, then **Other Matches**. A search with no exercise of exactly that name ends with **Create “name”**, which opens New Exercise filled in from the search and filters; saving it adds it straight away, with anything already chosen. The + does the same with an empty name. A search matches every word in any order, ignoring hyphens and brackets, and exercises already in the workout or template are marked **Added**. In New Exercise, Type follows Equipment until Type is chosen. On Android an open search hides the header, so **Add (n)** floats at the bottom once something is chosen.
 - **Workout tab:**
-  - **Hero:** the top of the tab, from behind the status bar down, is light leaks in the accent colour on near-black finished with film grain (a Skia shader), fading into the page. On it sit the title with New and Settings, and a white Start Empty Workout pill; the lights drift and swell under the finger. During a workout the pill goes, because the floating bar takes over. The lights drift only while the tab is focused, and stay still under Reduce Motion.
+  - **Hero:** the top of the tab, from behind the status bar down, is light leaks in the accent colour on near-black finished with film grain (a Skia shader), fading into the page. On it sit the title with New and Settings, and a white Start Empty Workout pill; the lights drift and swell under the finger. During a workout the pill goes, because the floating bar takes over. It fades back in when the workout ends. The lights drift only while the tab is focused, and stay still under Reduce Motion. The status bar's icons are light over it. Once a white pill, or the end where it has mostly faded, scrolls up to the status bar, a strip of page colour with a soft lower edge covers the status bar and its icons take the page's own colour.
   - **Templates:** one swipeable row of flat cards, on the same surface as History: the name, then the first two exercises without their equipment, then how many more. A shade on the right edge fades cards into the page to show there are more, and clears at the end of the row. Folder chips (All, then each folder) filter it. Tapping the selected folder chip opens its menu. With no templates, a New Template card takes the first place.
-  - **Template sheet:** tapping a template opens a sheet listing its exercises and sets. Start and Edit stay below the list as it scrolls. The cards have no Start button.
+  - **Template sheet:** tapping a template opens a sheet listing its exercises with the sets a workout would start with, last time's values first, or "3 sets" where there are no values yet. Start and Edit stay below the list as it scrolls, with **Duplicate** beside Edit: it makes a copy named "Push Day 2", next to the original, and opens it in the editor. The cards have no Start button.
+  - **Reorder Templates**, in the + menu once there are two, lists the templates in the folder showing, each dragged by its handle as exercises are.
   - **Stack:** Skia for moving light and Reanimated for motion. Static gradients and shadows use React Native's own `backgroundImage` and `boxShadow`.
 
 ### Finish screen
@@ -196,7 +208,7 @@ The icon is a white open ring on burgundy with a level dumbbell inside it, so th
 
 ### Progress and import
 
-**Exercise screen.** Two tabs: Progress and History (the session list).
+**Exercise screen.** Two tabs: Progress and History (the session list, 20 at a time with **Show More**). A custom exercise's ⋯ has **Edit Exercise**. The rest bar shows here during rest.
 
 Progress shows one measure at a time, picked from a menu:
 - weight exercises: Est. 1RM (default), Heaviest Weight, Volume
@@ -209,6 +221,8 @@ Under the picker:
 - A Skia bar chart, one gradient bar per workout, growing in on change. Drag to scrub: the bar lights up, the headline shows its value and date, and each bar gives a selection tick. Tapping a bar opens that workout.
 - Personal Records: the top 3 workouts by their best working set (Est. 1RM; reps for bodyweight; seconds for timed), with gold, silver and bronze medals and the date. A record expands to link its workout.
 
+A custom exercise's ⋯ also has **Merge Into…**, for one made twice or imported under another name: pick the exercise to keep, confirm "Merge into Bench Press (Barbell)?", and every workout and template that used this one uses that one instead. This one is deleted.
+
 **Live PR.** During a workout, the best completed set that beats every earlier workout shows a PR pill under its set number.
 
 **Import** (Settings → Import Workouts). Picking a file opens the `import` modal, and nothing is written until Import is tapped.
@@ -217,11 +231,12 @@ Under the picker:
 - JEFIT and Alpha Progression exports aren't tables, so they get a named "can't read" screen rather than column matching.
 - Review shows the workouts, sets, exercises and volume about to be imported, then each workout by month, which can be opened and unticked. Exercises not in the library are matched or created there. A file that doesn't name its unit asks for one.
 - Workouts already logged, by name and start minute, are shown and left out. Rows that can't be read are counted.
+- Other apps write the help a machine gives as a plain number, so a weight imported onto a machine-assisted bodyweight exercise is stored as weight taken off.
 - Import writes in one transaction with a progress ring; back is blocked while it runs, and a failure writes nothing.
 
 Imported workouts go to History; View History after an import scrolls the Workout tab to it. Templates aren't imported.
 
-**Export** (Settings → Export CSV) writes every finished workout in Hevy's layout, weights in kg, and opens the share sheet.
+**Export** (Settings → Export CSV) writes every finished workout in Hevy's layout, weights in kg, and opens the share sheet. The row reads "Exporting…" while it works and says so if it couldn't. A name or note a spreadsheet would run as a formula is written with an apostrophe before it, which import takes off again.
 
 ### Build order
 
@@ -250,28 +265,31 @@ First in the tab bar. The grainy gradient header greets by time of day (Good mor
 - **Steps:** a ring toward the goal ("6,420 / 10,000") and the last 7 days as bars. Tapping it opens the Steps page. Until steps are connected the card holds one button, **Connect Health Connect** (**Connect Apple Health** on iOS); with Health Connect missing, it opens its Play Store page.
 - **Workout:** whether you trained today and how many workouts this week (tapping these opens the Workout tab), then **Up Next** in the accent gradient with a Start button. Up Next is the template you're due for: of the templates done or created in the last four weeks, the one that scores best on recovery, what's behind this week and time since it was done (see Recommendations); otherwise the first template; with none, an empty workout. A template counts as done by a workout started from it or sharing its name. While a workout is in progress Up Next steps aside and the floating bar takes over.
 
+Today draws at once: each card keeps its place and shows "–" until its numbers arrive, so nothing jumps. The Steps card stays, ring at "–", while access can't be checked or a read fails; Connect shows only when steps are off or were never connected.
+
 Days run from local midnight.
 
 ### Water and Steps pages
 
-Each card's chevron leads to its page, and back returns to Today. Both pages share one layout: a large ring toward today's goal; **Last 7 Days** with the average, the days at goal ("2 of 7") and the bars; **Last 30 Days** as rows of date and total, newest first, a check on days that met the goal. The Water page adds a filled **+ Glass** button under the ring (long-press for other amounts) and **Today**, every drink with its time, each swiped away to delete. The Steps page refreshes on pull and, until steps are connected, holds only the Connect button.
+Each card's chevron leads to its page, and back returns to Today. Both pages share one layout: a large ring toward today's goal; **Last 7 Days** with the average, the days at goal ("2 of 7") and the bars; **Last 30 Days** as rows of date and total, newest first, a check on days that met the goal. The Water page adds a filled **+ Glass** button under the ring (long-press for other amounts) and **Today**, every drink with its time, each swiped away to delete. The Steps page refreshes on pull and, until steps are connected, holds only the Connect button. The goal under either ring opens the goal menu, the same one as in Settings. A day in Water's Last 30 Days opens that day: its ring and drinks, where **+ Glass** logs to that day at the current time of day.
 
 ### Water
 
 - A glass is 250 ml, or 8 fl oz with lb units. Stored in ml; shown in ml with kg units, fl oz with lb units. No separate water unit.
-- Goal: 2,500 ml by default, set in Settings.
+- Goal: 2,500 ml by default, set in Settings. Changing the unit moves it to the nearest goal offered in the new one (2,500 ml ↔ 80 fl oz).
 - Entries stay on the device (not written to Apple Health or Health Connect).
 
 ### Water reminders
 
-On by default; the notification permission is asked the first time you log water. After every 2 hours without water, counting only 9:00 to 21:00, a notification shows the day's total against the goal. Logging reschedules them, and once the day's goal is met none fire until the next morning. They are scheduled through the end of tomorrow, so they stop if the app goes unopened for longer. Settings has an on/off switch; the gap and the hours are fixed.
+On by default; the notification permission is asked the first time water is ever logged on the phone, and not again from logging. After every 2 hours without water, counting only 9:00 to 21:00, a notification shows the day's total against the goal. Logging reschedules them, and once the day's goal is met none fire until the next morning. They are scheduled through the end of tomorrow, so they stop if the app goes unopened for longer. Each reminder has a **+ Glass** button, which opens the app and logs a glass. Settings has an on/off switch; the gap and the hours are fixed. The switch reads off while notifications are refused, and turning it on asks, or opens the system's settings once Android has stopped asking.
 
 ### Steps
 
 - Read only, from Health Connect on Android (a Galaxy Watch reaches it through Samsung Health's Health Connect sync) and Apple Health on iOS (Apple Watch). The app counts no steps itself and stores none.
 - Read when the Today tab opens, when the app returns to the foreground, and on pull to refresh. No background sync.
 - Goal: 10,000 by default, set in Settings.
-- Each day's total comes from Health Connect's aggregate, which merges counts reported by more than one source (a phone and a watch). Only read access to steps is requested.
+- Each day's total comes from Health Connect's aggregate, which merges counts reported by more than one source (a phone and a watch). A range is one grouped read, shared by the screens showing it. Only read access to steps is requested.
+- **Connect** asks the system; once Android has stopped asking, the same tap opens Health Connect's settings.
 - Until permission is granted the card shows **Connect Health Connect**. Once Android stops showing the request (after two refusals), the button opens Health Connect's settings instead.
 - On iOS, HealthKit's statistics merge an iPhone's and an Apple Watch's counts the same way. HealthKit never says whether reading was refused, only whether it was asked, and asks only once: after the prompt the card shows steps, and a refusal reads as 0 until it's allowed under Settings › Health › Data Access. iPads, which have no Apple Health, show no Steps card. No write access and no background delivery.
 
@@ -301,6 +319,8 @@ One template or rest for each day of the week, set from the calendar button on t
 
 With anything planned, Up Next follows the plan instead of the recommendation: today's template until it's done today, then the next planned day's, labelled **Today**, **Tomorrow** or the weekday. A plan is a suggestion: any template can still be started on any day, and a missed day doesn't carry over. Deleting a template makes its days rest days.
 
+**Reminder**, the row under the days, is off by default. Given a time, each planned day gets a notification then, titled with the day's template. Rest days have none, and neither does today once a workout is finished. They repeat weekly without the app being opened. Turning it on asks to show notifications, as Water Reminders does.
+
 ### Recommendations
 
 No AI and no network: plain rules over the workout history, in `src/lib/recommend.ts` and `src/lib/progression.ts`. Tests cover both.
@@ -322,7 +342,9 @@ Two Android widgets, in the local module `modules/home-widgets`, which is plain 
 - **Up Next** (4×2) shows what the Today tab shows, on the accent gradient. Tapping anywhere opens `/start`, which starts the template and lands on the workout. With a workout running it reads **In Progress**, shows the next exercise and set, like `Set 2 of 3 · 70 kg × 5`, and **Resume** opens it. A superset takes turns. Rest stays on the lock-screen notification.
 - **This Week** (2×2) shows this week's workouts, the week streak, today's steps and a Monday-first row of days, with each day's steps as a bar above its letter. Tapping it opens Profile.
 
-Widgets can't read the database, so `WidgetSync` at the root writes `WidgetData` whenever it changes, and they draw from that with or without the app running. `StepsWorker` also reads steps from Health Connect about every 30 minutes with the app closed, which needs the background read permission. It's asked for when steps are connected, or once if This Week is placed after that. Android redraws the widgets every three hours: a new week clears the count and days, and a new day drops the Up Next reason and any planned label, since those only held for the day they were written. A workout in progress keeps its next set.
+Widgets can't read the database, so `WidgetSync` at the root writes `WidgetData` whenever it changes, and they draw from that with or without the app running. `StepsWorker` also reads steps from Health Connect about every 30 minutes with the app closed, which needs the background read permission. It's asked for when steps are connected, or once if This Week is placed after that. Android redraws the widgets every three hours: a new week clears the count and days, and a new day drops the Up Next reason and any planned label, since those only held for the day they were written. A workout in progress keeps its next set. Today's steps read "–" until they've been read today, and a widget that can't read what was written falls back to a plain one rather than failing.
+
+`/start` only starts a workout for the app's own widget, which adds a key kept in the module's private storage. Any other `dailygoals://start` link, or one for a template that has gone, just opens the app.
 
 ### Watch app
 
@@ -330,12 +352,13 @@ A standalone Wear OS app in `watch/` (Kotlin and Compose for Wear OS), for a Gal
 
 - **It starts your templates.** The phone sends each template with its sets, last time's values, `Try` targets and the Up Next pick, so the watch has no recommendation engine. Up Next comes first, with its reason.
 - **One set at a time.** Weight and reps are wheels: the bezel turns the selected one, a drag turns either, and steps follow the equipment's real jumps. `‹ ›` move between sets, the check logs one, and the line above them shows `Try`, which a tap fills, or `Last`. The next set after a check is the first one left after it, then any skipped.
-- **Rest starts itself**, shows the next set, takes ±15 and Skip, and buzzes when it ends with the screen off or the app closed.
-- **The second page** has the workout's name and clock, each exercise with a ring of its sets done, and Finish and Discard. Tapping an exercise opens its first set left.
-- **Live heart rate** shows beside the set, while the set screen is on. It's never saved.
+- **Rest starts itself**, shows the next set, takes ±15 and Skip, and buzzes when it ends with the screen off or the app closed. Tapping the next set opens it to edit, with the countdown as a pill that leads back. Unchecking the set just checked ends its rest.
+- **The second page** has the workout's name and clock, each exercise with a ring of its sets done, and Finish and Discard. Tapping an exercise opens its first set left. Finish with sets left asks on the button itself: "Finish? 3 left".
+- **Live heart rate** shows beside the set and on the rest page, while the workout is on screen. It's hidden without the permission or a sensor, and never saved.
 - **History** lists the last 20 workouts under the templates, each with its first two exercises, and each opens its time, volume, PRs and every set, with Copy Workout to start it again, as on the phone. The phone sends them with the templates. A workout finished on the watch shows at once. The phone sends the ids of the workouts it has finished or deleted, and the watch drops its own copy of those, so a workout deleted on the phone leaves the watch too.
 - **Sync**, above History, asks the phone to take in what's waiting and send everything again. The phone can only answer while its app is running; otherwise the button says to open it.
-- **An ongoing activity** brings the workout back after the screen sleeps. The workout is kept in a file, so a closed app reopens where it was.
+- **An ongoing activity** brings the workout back after the screen sleeps, and its chip on the watch face shows rest counting down or the workout's clock. The workout is kept in a file, written whole or not at all, so a closed app reopens where it was.
+- **A workout with no exercises**, started empty on the phone, shows its name, clock and "Add exercises on your phone".
 
 How the two sides stay together, in `src/lib/watch-sync.ts`, `src/db/watch.ts` and `watch/src/main/java/com/nivedin/dailygoals/Store.kt`:
 
@@ -343,11 +366,14 @@ How the two sides stay together, in `src/lib/watch-sync.ts`, `src/db/watch.ts` a
 - Rows keep their UUIDs across devices and the newest `updated_at` wins, set by set. The phone owns the structure; the watch only changes values and checks.
 - A workout the phone doesn't have yet becomes its active one, unless another is running. Then it waits until it's finished and saves as its own workout: two workouts are never merged. The same goes the other way.
 - The phone only takes things in while the app runs, so a workout finished on the watch appears the next time the app opens.
+- A workout ended on the watch is kept there until the Data Layer has it, and is never taken up again as running, however late the phone's old copy arrives. One the phone ended while the watch was out of reach goes from the watch when the phone lists it as taken in.
+- Documents carry a version, `v`. A key added as optional needs no new version; a change an older app can't read does, and then the older side leaves the document alone and the watch says **Update the watch app**. `src/db/watch.test.ts` writes what the phone sends to `watch/src/test/resources/phone.json`, and the watch's tests read it, so the two can't drift apart unnoticed.
+- The unit comes with the workout as well as the plan. Up Next carries the day it was picked for: on a later day the watch drops its reason, and it drops the pick once that workout is finished on the watch.
 
 
 From the Workout tab's **+** menu. Work (40 seconds), Rest (20 seconds, or None) and Rounds (8) are remembered in `setting`. There's no rest after the last round. It stands alone: nothing is logged.
 
-While it runs, the screen shows the phase, a ring counting down, the time and the round, with Pause and End, and stays awake. Each change beeps and buzzes in the app; in the background, a scheduled notification sounds instead, on time because Android holds `USE_EXACT_ALARM`. Those notifications clear when the timer ends. Timing comes from the start timestamp, so it survives the background, and pausing moves that timestamp on.
+While it runs, the screen shows the phase, a ring counting down, the time and the round, with Pause and End, and stays awake. Android's back asks "End timer?" first. Each change beeps and buzzes in the app; in the background, a scheduled notification sounds instead, on time because Android holds `USE_EXACT_ALARM`. Those notifications clear when the timer ends. Timing comes from the start timestamp, so it survives the background, and pausing moves that timestamp on.
 
 ### Lock-screen timer
 
@@ -361,7 +387,7 @@ The mark fills with your answers: the dumbbell on Welcome and Color, your initia
 
 Welcome also has **Continue with Google**, under Continue. An account with data brings it all back: the big ring closes while it comes down, then Today. A new account fills in the name from Google and carries on at Name.
 
-It's a one-way door: `onboarded` in `setting` guards the routes with `Stack.Protected`, so once it's set the screen is gone and back can't reach it. The name shows in Today's greeting and as the Profile title, and can be changed in Settings. The last step ends in Slide to start: the app's ring rolls along a ridged track and closes, with a haptic at each ridge, firmer toward the end, and a success haptic when it lands. The big ring above closes with it and the gradient brightens. Screen readers get it as a Start button.
+It's a one-way door: `onboarded` in `setting` guards the routes with `Stack.Protected`, so once it's set the screen is gone and back can't reach it. The name shows in Today's greeting and as the Profile title, and can be changed in Settings, where it saves as it's typed. The last step ends in Slide to start: the app's ring rolls along a ridged track and closes, with a haptic at each ridge, firmer toward the end, and a success haptic when it lands. The big ring above closes with it and the gradient brightens. Screen readers get it as a Start button.
 
 ### Profile
 
@@ -385,29 +411,33 @@ Settings has a switch named after the steps source: Apple Health on iPhone, Sams
 
 Turning it off sets `health_connected` to false and the app stops reading steps, so Today shows the Connect button again. The system's permission stays as it is: Health Connect's revoke only takes effect after an app restart, and HealthKit has no revoke. Turning it back on, or tapping Connect, asks the system only if it needs to.
 
+On Android a second switch, **Save Workouts and Weight**, writes to Health Connect: each finished workout as a strength training session with its name and times, and each day's body weight. It's off until turned on, which asks Health Connect for those two write permissions and stays off if they're refused. It writes what was logged in the 30 days before it was turned on and everything after, when the app is open. An edit replaces what was written and a delete removes it, since each record carries the row's id. Nothing more is read. The switch belongs to the phone and doesn't sync.
+
 ### Body weight
 
-One weight a day; logging again that day replaces it. Stored in kg, shown in the app's unit.
+One weight a day; logging again that day replaces it, and when two phones each logged the day before syncing, the later one stands. Stored in kg, shown in the app's unit.
 
 - **Today card:** Latest and 30 Days (the change since the closest weight at least 30 days before the latest, or the oldest there is). It opens the Body Weight page. Until the first weight, the card holds **Log Weight**.
-- **Body Weight page:** the latest weight and its 30-day change, **Log Weight**, then **Last 90 Days**: a line scaled to the range and each day's weight, swiped away to delete.
-- **Log Weight:** a sheet with wheels like the iOS Timer's, one for the whole number and one for the tenth, starting from the last weight (70 kg or 154.3 lb before the first). Each step ticks. The wheels cover 20 to 300 kg, or 44 to 660 lb.
+- **Body Weight page:** the latest weight with its day and 30-day change ("Today · +0.4 kg in 30 days"), **Log Weight**, then a line scaled to the range and each day's weight, swiped away to delete. The heading is a menu: Last 90 Days, Last Year or All.
+- **Log Weight:** a sheet with wheels like the iOS Timer's, one for the whole number and one for the tenth, starting from the last weight (70 kg or 154.3 lb before the first). Each step ticks. The wheels cover 20 to 300 kg, or 44 to 660 lb. A **Date** row logs to any of the last 14 days.
 
 ### Sign-in and backup
 
 Optional: the app does everything without an account, and offline. Signing in with Google backs everything up and keeps every phone signed in to the account in step, with nothing to press. Android only for now; iOS needs the Apple Developer Program and an iOS client.
 
-- **Where:** Continue with Google on Welcome (see Onboarding) and at the top of Settings. Signed in, that group shows the Google name, email and photo, **Sync** (Synced just now, Syncing…, Offline · 2 changes waiting) and **Sign Out**. **Delete Account** sits alone at the bottom of Settings.
-- **First sign-in with data on both sides:** a sheet asks which to keep: Both, This Phone or Your Account, each with what it holds ("12 workouts, 3 templates"). Replacing either side asks once more. With data on one side only there's no question: it goes to the other.
-- **Sign Out** sends what's waiting first, then clears the phone back to Welcome; signing in again brings it all back. If changes couldn't be sent, it says how many and asks before losing them.
+- **Where:** Continue with Google on Welcome (see Onboarding) and at the top of Settings. Signed in, that group shows the Google name, email and photo, **Sync** (Synced just now, Syncing…, Offline · 2 changes waiting) and **Sign Out**. **Delete Account** sits alone at the bottom of Settings. Confirmations are the question alone: "Replace this phone’s data?", "Lose 3 unsynced changes?", "Delete account?".
+- **First sign-in with data on both sides:** a sheet asks which to keep: Both, This Phone or Your Account, each with what it holds ("12 workouts, 3 templates"). Replacing either side asks once more. With data on one side only there's no question: it goes to the other. Both doesn't double a workout the two sides already share, by name and start minute, as after importing the same file on two phones. After This Phone, the account's other phones take what it holds now at their next sync, keeping only what they logged since their last one.
+- **Sign Out** sends what's waiting first, then clears the phone back to Welcome; signing in again brings it all back. If changes couldn't be sent, it says how many and asks before losing them. The same sheet has **Sign Out Everywhere**, which also ends the account's sessions on every other phone; each finds itself signed out at its next sync and keeps its data.
 - **Delete Account** removes the account and everything on the server, and Google's grant. The phone keeps its data, signed out. Other phones on the account find themselves signed out the next time they sync, and keep theirs.
 - **When it syncs:** on opening the app, two seconds after a change, when the connection returns, 15 seconds after a failure, and every minute while open. Offline, changes wait in `sync_change` and nothing else changes.
 
 How it works:
 
-- **Server** (`server/`): one Cloudflare Worker. A D1 database holds only accounts and sessions. Each account's rows live in its own SQLite Durable Object (`UserData`), so there's no single database to outgrow. Sign-in sends Google's ID token; the Worker checks it against Google's keys and the Web client ID, then hands back its own session token, kept in the phone's secure store. Only the token's hash is stored.
-- **Protocol** (`src/lib/sync-protocol.ts`): the phone sends rows it changed and its cursor; the server keeps the newer of each row by `updated_at`, and answers with rows other phones wrote since the cursor. Rows are stored whole as JSON, so a new table or column syncs without a server change. 500 rows up and 1000 down per request, repeated until both sides agree.
-- **Phone** (`src/db/sync.ts`): triggers on every synced table record inserts and updates in `sync_change` while an account is signed in. Rows pulled in don't count as changes. A table added later needs its own triggers, from `recordChanges` in a migration. `onboarded`, `health_connected` and `background_steps_asked` belong to the phone and don't sync. Untouched library exercises are dated 0, the same on every phone, so an edit anywhere is newer.
+- **Server** (`server/`): one Cloudflare Worker. A D1 database holds only accounts and sessions. Each account's rows live in its own SQLite Durable Object (`UserData`), so there's no single database to outgrow. Sign-in sends Google's ID token; the Worker checks it against Google's keys and the Web client ID, then hands back its own session token, kept in the phone's secure store. Only the token's hash is stored. A session unused for 90 days ends, and an account keeps its 20 most recent.
+- **Limits:** sign-ins are slowed by address and everything else by account (Workers rate limiting, counted per location, so loose). A sign-in body over 16 KB or a sync over 4 MB is refused, and an account past 200 MB takes no more rows.
+- **Protocol** (`src/lib/sync-protocol.ts`): the phone sends rows it changed and its cursor; the server keeps the newer of each row by `updated_at`, and answers with rows other phones wrote since the cursor. Rows are stored whole as JSON, so a new table or column syncs without a server change, and a column a phone on an older version doesn't send stays as a newer one left it. 500 rows up and 1000 down per request, repeated until both sides agree. The server counts the times an account's data was replaced whole, its `epoch`, and sends it with every answer; it takes nothing in from a phone that names an older one, and that phone starts over from what the account has.
+- **Phone** (`src/db/sync.ts`): triggers on every synced table record inserts and updates in `sync_change` while an account is signed in. Rows pulled in don't count as changes. A table added later needs its own triggers, from `recordChanges` in a migration. `onboarded`, `health_connected` and `background_steps_asked` belong to the phone and don't sync. Untouched library exercises are dated 0, the same on every phone, so an edit anywhere is newer. A change is always dated after the row it replaces (the `_newer` triggers), so one made after a row arrived from a phone whose clock runs fast still wins. A row this version of the app can't store is left out without holding up the rest.
+- **One transaction at a time** (`src/db/transaction.ts`): every transaction waits its turn in a queue. The app has one database connection, and expo-sqlite lets a second transaction begin inside the first and undo it, which sync running beside a tap on Finish would otherwise do.
 
 ## Development
 

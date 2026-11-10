@@ -1,6 +1,6 @@
-import { Linking, Platform } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
 import {
-  aggregateRecord,
+  aggregateGroupByPeriod,
   getGrantedPermissions,
   getSdkStatus,
   initialize,
@@ -10,6 +10,7 @@ import {
 } from 'react-native-health-connect';
 
 import { addDays } from './days';
+import { stepsByDay } from './steps-days';
 
 /** Where steps stand: readable, waiting for permission, or Health Connect missing. */
 export type StepsAccess = 'connected' | 'disconnected' | 'install';
@@ -17,6 +18,9 @@ export type StepsAccess = 'connected' | 'disconnected' | 'install';
 // Samsung phones read Samsung Health through Health Connect, and Samsung Health is the name people know.
 export const stepsSource =
   (Platform.constants as { Brand?: string }).Brand?.toLowerCase() === 'samsung' ? 'Samsung Health' : 'Health Connect';
+
+/** Health Connect comes with Android, or installs from the Play Store. */
+export const hasStepsSource = () => true;
 
 const readSteps = { accessType: 'read', recordType: 'Steps' } as const;
 // Lets the home screen widget keep counting while the app is closed.
@@ -30,22 +34,30 @@ export async function getStepsAccess(): Promise<StepsAccess | null> {
   return granted.some((p) => p.accessType === 'read' && p.recordType === 'Steps') ? 'connected' : 'disconnected';
 }
 
+/** A request answered sooner than this was answered by Android, with nothing shown. */
+const TOO_QUICK = 600;
+
 /**
- * Asks for steps; true once granted. After two refusals Android stops asking, so a refused
- * request opens Health Connect's settings next time, where access can still be granted.
+ * Asks for steps; true once granted. After two refusals Android stops asking and refuses for
+ * itself, so a request refused with no dialog shown opens Health Connect's settings, where access
+ * can still be granted.
  */
-export async function connectSteps(access: StepsAccess, refusedBefore: boolean): Promise<boolean> {
+export async function connectSteps(access: StepsAccess): Promise<boolean> {
   if (access === 'install') {
     await Linking.openURL('market://details?id=com.google.android.apps.healthdata');
     return false;
   }
-  if (refusedBefore) {
-    openHealthConnectSettings();
-    return false;
-  }
   await initialize();
-  const granted = await requestPermission([readSteps, readInBackground]);
-  return granted.some((p) => p.accessType === 'read' && p.recordType === 'Steps');
+  const asked = Date.now();
+  // The dialog is another screen: while it shows, this app isn't the active one.
+  let left = false;
+  const watching = AppState.addEventListener('change', (state) => {
+    if (state !== 'active') left = true;
+  });
+  const granted = await requestPermission([readSteps, readInBackground]).finally(() => watching.remove());
+  if (granted.some((p) => p.accessType === 'read' && p.recordType === 'Steps')) return true;
+  if (!left || Date.now() - asked < TOO_QUICK) openHealthConnectSettings();
+  return false;
 }
 
 /** For someone who connected steps before the widget needed this. */
@@ -57,19 +69,21 @@ export async function askBackgroundSteps(): Promise<void> {
 
 /** Steps on each of the `days` days ending with `lastDay`, oldest first. */
 export async function readStepsByDay(lastDay: number, days = 7): Promise<{ day: number; value: number }[]> {
-  return Promise.all(
-    Array.from({ length: days }, async (_, i) => {
-      const day = addDays(lastDay, i - (days - 1));
-      // Health Connect merges overlapping counts, such as a phone's and a watch's.
-      const result = await aggregateRecord({
-        recordType: 'Steps',
-        timeRangeFilter: {
-          operator: 'between',
-          startTime: new Date(day).toISOString(),
-          endTime: new Date(addDays(day, 1)).toISOString(),
-        },
-      });
-      return { day, value: result.COUNT_TOTAL };
-    }),
+  const firstDay = addDays(lastDay, -(days - 1));
+  // One read for all of them, cut at each local midnight. Health Connect merges overlapping counts,
+  // such as a phone's and a watch's.
+  const buckets = await aggregateGroupByPeriod({
+    recordType: 'Steps',
+    timeRangeFilter: {
+      operator: 'between',
+      startTime: new Date(firstDay).toISOString(),
+      endTime: new Date(addDays(lastDay, 1)).toISOString(),
+    },
+    timeRangeSlicer: { period: 'DAYS', length: 1 },
+  });
+  return stepsByDay(
+    buckets.map((bucket) => ({ startTime: bucket.startTime, total: bucket.result.COUNT_TOTAL })),
+    firstDay,
+    days,
   );
 }

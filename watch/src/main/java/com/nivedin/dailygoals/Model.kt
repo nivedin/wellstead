@@ -3,6 +3,12 @@ package com.nivedin.dailygoals
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** The newest shape of document this app reads, which is `WATCH_VERSION` in `src/lib/watch-sync.ts`. */
+const val VERSION = 1
+
+/** A document from a phone app newer than this one can read. */
+class NewerVersion : Exception()
+
 /** The phone's documents, as `src/lib/watch-sync.ts` defines them. Weights are in kg. */
 data class Past(val weightKg: Double?, val reps: Int?, val seconds: Int?)
 
@@ -46,6 +52,8 @@ data class Workout(
   val exercises: List<ExerciseRow>,
   /** Whether the phone has shown this workout back, so its going away there means it ended. */
   val onPhone: Boolean = false,
+  /** The unit it's shown in. An older phone app sends it with the plan only. */
+  val unit: String? = null,
 )
 
 /** A planned workout has no template, and is one of these with an empty id. */
@@ -77,6 +85,8 @@ data class Plan(
   val templates: List<Template>,
   val history: List<HistoryEntry> = emptyList(),
   val takenIn: Set<String> = emptySet(),
+  /** The start of the day Up Next was picked for. Null from an older phone app. */
+  val day: Long? = null,
 )
 
 private fun JSONObject.long(key: String): Long? = if (isNull(key)) null else getLong(key)
@@ -86,6 +96,14 @@ private fun JSONObject.text(key: String): String? = if (isNull(key)) null else g
 
 private fun <T> JSONArray.list(item: (JSONObject) -> T): List<T> =
   List(length()) { item(getJSONObject(it)) }
+
+/** One at a time, so a row the watch can't read costs that row and not the whole plan. */
+private fun <T : Any> JSONArray.readable(item: (JSONObject) -> T): List<T> =
+  List(length()) { runCatching { item(getJSONObject(it)) }.getOrNull() }.filterNotNull()
+
+/** A document without a version is from before they were numbered. */
+private fun document(text: String) =
+  JSONObject(text).also { if (it.optInt("v", VERSION) > VERSION) throw NewerVersion() }
 
 private fun setRow(json: JSONObject, fallbackId: String, now: Long) = SetRow(
   id = json.optString("id", fallbackId),
@@ -123,36 +141,35 @@ private fun historyEntry(json: JSONObject) = HistoryEntry(
   templateId = json.text("template_id"),
 )
 
+private fun template(json: JSONObject, id: String) =
+  Template(id, json.getString("name"), json.getJSONArray("exercises").list(::exerciseRow))
+
 fun parsePlan(text: String): Plan {
-  val json = JSONObject(text)
+  val json = document(text)
   return Plan(
-    unit = json.getString("unit"),
-    fill = json.getString("fill"),
-    text = json.getString("text"),
-    upNext = json.optJSONObject("up_next")?.let { upNext ->
-      UpNext(
-        upNext.text("template_id"),
-        upNext.text("reason"),
-        upNext.optJSONObject("planned")?.let {
-          Template("", it.getString("name"), it.getJSONArray("exercises").list(::exerciseRow))
-        },
-      )
-    },
-    templates = json.getJSONArray("templates").list {
-      Template(it.getString("id"), it.getString("name"), it.getJSONArray("exercises").list(::exerciseRow))
-    },
-    // One at a time, so a row the watch can't read costs that row and not the whole plan.
-    history = json.optJSONArray("history")?.let { rows ->
-      List(rows.length()) { runCatching { historyEntry(rows.getJSONObject(it)) }.getOrNull() }.filterNotNull()
-    }.orEmpty(),
-    takenIn = json.optJSONArray("taken_in")?.let { ids -> List(ids.length(), ids::getString).toSet() }.orEmpty(),
+    unit = json.optString("unit", "kg"),
+    fill = json.optString("fill", "#8C1D40"),
+    text = json.optString("text", "#E0607E"),
+    upNext = runCatching {
+      json.optJSONObject("up_next")?.let { upNext ->
+        UpNext(
+          upNext.text("template_id"),
+          upNext.text("reason"),
+          upNext.optJSONObject("planned")?.let { template(it, "") },
+        )
+      }
+    }.getOrNull(),
+    templates = json.optJSONArray("templates")?.readable { template(it, it.getString("id")) }.orEmpty(),
+    history = json.optJSONArray("history")?.readable(::historyEntry).orEmpty(),
+    takenIn = json.optJSONArray("taken_in")?.let { ids -> List(ids.length(), ids::optString).toSet() }.orEmpty(),
+    day = json.long("day"),
   )
 }
 
 /** Null when no workout is running on the phone. */
 fun parseWorkout(text: String): Workout? {
   if (text == "null") return null
-  val json = JSONObject(text)
+  val json = document(text)
   return Workout(
     id = json.getString("id"),
     templateId = json.text("template_id"),
@@ -165,10 +182,12 @@ fun parseWorkout(text: String): Workout? {
     updatedAt = json.getLong("updated_at"),
     exercises = json.getJSONArray("exercises").list(::exerciseRow),
     onPhone = json.optBoolean("on_phone"),
+    unit = json.text("unit"),
   )
 }
 
 fun Workout.toJson(): String = JSONObject()
+  .put("v", VERSION)
   .put("id", id)
   .put("template_id", templateId ?: JSONObject.NULL)
   .put("name", name)
@@ -179,6 +198,7 @@ fun Workout.toJson(): String = JSONObject()
   .put("rest_seconds", restSeconds ?: JSONObject.NULL)
   .put("updated_at", updatedAt)
   .put("on_phone", onPhone)
+  .put("unit", unit ?: JSONObject.NULL)
   .put("exercises", JSONArray(exercises.map { it.toJson() }))
   .toString()
 

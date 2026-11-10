@@ -1,7 +1,8 @@
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { LayoutAnimationConfig, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 
 import { BodyFigure } from '@/components/body/body-figure';
+import { useDurationSheet } from '@/components/duration-sheet';
 import { Stat } from '@/components/stat';
 import { spacing, useColors } from '@/constants/theme';
 import type { Unit } from '@/db/types';
@@ -11,7 +12,10 @@ import { completedVolume } from '@/lib/training';
 import { formatDuration, toDisplayWeight } from '@/lib/units';
 import { useNow } from '@/lib/use-now';
 
-/** Pinned under the header: the clock, what's been lifted, and how many sets are done. */
+/**
+ * Pinned under the header: the clock, what's been lifted, and how many sets are done. On a finished
+ * workout the time opens its duration, to correct one that was left running.
+ */
 export function WorkoutStats({ workout, unit }: { workout: WorkoutDetail; unit: Unit }) {
   const c = useColors();
   const live = workout.ended_at == null;
@@ -29,6 +33,8 @@ export function WorkoutStats({ workout, unit }: { workout: WorkoutDetail; unit: 
     })),
   );
   const fill = useAnimatedStyle(() => ({ transform: [{ scaleX: withTiming(share, { duration: 220 }) }] }));
+  const duration = useDurationSheet(workout);
+  const time = formatDuration(((workout.ended_at ?? now) - workout.started_at) / 1000);
 
   return (
     <View style={{ backgroundColor: c.background }}>
@@ -37,12 +43,18 @@ export function WorkoutStats({ workout, unit }: { workout: WorkoutDetail; unit: 
       </View>
       <LayoutAnimationConfig skipEntering>
         <View style={[styles.row, { borderBottomColor: c.separator }]}>
-          <Stat
-            style={styles.stat}
-            label="Time"
-            value={formatDuration(((workout.ended_at ?? now) - workout.started_at) / 1000)}
-            color={c.accent}
-          />
+          {live ? (
+            <Stat style={styles.stat} label="Time" value={time} color={c.accent} />
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Duration, ${time}`}
+              hitSlop={spacing.sm}
+              onPress={duration.open}
+              style={({ pressed }) => [styles.stat, { opacity: pressed ? 0.6 : 1 }]}>
+              <Stat label="Time" value={time} color={c.accent} />
+            </Pressable>
+          )}
           <Stat
             rises
             style={styles.stat}
@@ -55,6 +67,7 @@ export function WorkoutStats({ workout, unit }: { workout: WorkoutDetail; unit: 
           )}
         </View>
       </LayoutAnimationConfig>
+      {!live && duration.sheet}
     </View>
   );
 }

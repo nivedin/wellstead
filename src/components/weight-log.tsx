@@ -4,11 +4,14 @@ import { useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View, type ColorValue } from 'react-native';
 
 import { Button } from '@/components/button';
-import { Sheet } from '@/components/sheet';
+import { FormRow } from '@/components/form';
+import { Menu } from '@/components/menu';
+import { Sheet, SheetGroup } from '@/components/sheet';
 import { Wheel, WHEEL_HEIGHT, WHEEL_ROW } from '@/components/wheel';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { logBodyWeight } from '@/db/body-weight';
 import type { Unit } from '@/db/types';
+import { addDays, recentDay, sameTimeOn, startOfDay } from '@/lib/days';
 import { fromDisplayWeight, toDisplayWeight } from '@/lib/units';
 
 /** Whole numbers the wheel offers, by unit. */
@@ -16,8 +19,10 @@ const range = { kg: { from: 20, to: 300 }, lb: { from: 44, to: 660 } };
 /** Where the wheels start before the first weight. */
 export const startingKg = 70;
 const tenths = Array.from({ length: 10 }, (_, i) => String(i));
+/** How far back a weight can be logged. */
+const DAYS = 14;
 
-/** Logging today's weight, starting from `lastKg`: call `open`, and render `sheet`. */
+/** Logging a weight, for today unless another day is picked, starting from `lastKg`: call `open`, and render `sheet`. */
 export function useWeightLog(unit: Unit, lastKg: number | undefined) {
   const [visible, setVisible] = useState(false);
 
@@ -34,15 +39,29 @@ function LogWeight({ unit, startKg, onSaved }: { unit: Unit; startKg: number; on
   const db = useSQLiteContext();
   const c = useColors();
   const kg = useRef(startKg);
+  const [today] = useState(() => startOfDay(Date.now()));
+  const [day, setDay] = useState(today);
 
   const save = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    await logBodyWeight(db, kg.current);
+    await logBodyWeight(db, kg.current, sameTimeOn(day, Date.now()));
     onSaved();
   };
 
   return (
     <>
+      <SheetGroup>
+        <Menu
+          fill
+          title="Date"
+          actions={Array.from({ length: DAYS }, (_, i) => addDays(today, -i)).map((each) => ({
+            title: recentDay(each, today),
+            selected: each === day,
+            onPress: () => setDay(each),
+          }))}>
+          <FormRow label="Date" value={recentDay(day, today)} />
+        </Menu>
+      </SheetGroup>
       <WeightWheels unit={unit} startKg={startKg} band={c.sheetGroup} onChange={(value) => (kg.current = value)} />
       <Button title="Save" onPress={save} />
     </>

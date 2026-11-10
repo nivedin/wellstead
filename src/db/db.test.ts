@@ -51,9 +51,14 @@ import {
   matchPrevious,
   moveWorkoutExercise,
   removeWorkoutExercise,
+  replaceWorkoutExercise,
+  restoreSet,
+  deleteSet,
   startRest,
   startWorkout,
   updateSet,
+  updateWorkout,
+  updateWorkoutExercise,
 } from './workouts';
 
 async function logWorkout(
@@ -119,6 +124,48 @@ describe('migrations', () => {
     assert.ok(names.includes('Chin-Up (Weighted)') && names.includes('Chest Dip (Weighted)'));
     assert.ok(!names.includes('Pull-Up (Weighted)') && !names.includes('Triceps Dip (Weighted)'));
     assert.ok((await listExercises(db)).some((e) => e.id === imported));
+  });
+
+  it('turns help from a machine negative, and settles unchecked sets in finished workouts', async () => {
+    const db = await openTestDb();
+    const id = await startWorkout(db);
+    await addExercisesToWorkout(db, id, ['pull-up-assisted', 'bench-press-barbell']);
+    const { exercises } = (await getWorkoutDetail(db, id))!;
+    for (const e of exercises) {
+      await updateSet(db, e.sets[0].id, { weight_kg: 30, reps: 8 });
+      await completeSet(db, e.sets[0].id);
+    }
+    await finishWorkout(db, id);
+    // As an older version left them: a filled set and an empty one, neither checked.
+    const [assisted] = exercises;
+    for (const [position, reps] of [
+      [1, 6],
+      [2, null],
+    ]) {
+      await db.runAsync(
+        `INSERT INTO workout_set (id, workout_exercise_id, position, tag, weight_kg, reps, created_at, updated_at)
+         VALUES (?, ?, ?, 'normal', NULL, ?, 1, 1)`,
+        `old-${position}`,
+        assisted.id,
+        position,
+        reps,
+      );
+    }
+    const { user_version } = (await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version'))!;
+    await db.execAsync(`PRAGMA user_version = ${user_version - 1}`);
+    await migrate(db);
+
+    const after = (await getWorkoutDetail(db, id))!;
+    assert.deepEqual(
+      after.exercises.map((e) => e.sets.map((s) => [s.weight_kg, s.reps, s.completed_at != null])),
+      [
+        [
+          [-30, 8, true],
+          [null, 6, true],
+        ],
+        [[30, 8, true]],
+      ],
+    );
   });
 
   it('gives every library exercise a unique id', () => {
@@ -264,6 +311,20 @@ describe('exercises', () => {
     ]);
   });
 
+  it('searches by words in any order, with or without hyphens and brackets', async () => {
+    const db = await openTestDb();
+    const search = async (text: string) => (await listExercises(db, { search: text })).map((e) => e.name);
+    assert.ok((await search('dumbbell bench')).includes('Bench Press (Dumbbell)'));
+    assert.deepEqual(await search('incline dumbbell bench'), ['Incline Bench Press (Dumbbell)']);
+    assert.ok((await search('pullup')).includes('Pull-Up'));
+    assert.ok((await search('pull up')).includes('Pull-Up'));
+    assert.ok((await search('PULL-UP (assisted')).includes('Pull-Up (Assisted)'));
+    assert.deepEqual(await search('bench zebra'), []);
+    assert.equal((await search('  ')).length, exerciseLibrary.length);
+    // A wildcard is only a character.
+    assert.deepEqual(await search('%'), []);
+  });
+
   it('creates and deletes custom exercises, never built-ins', async () => {
     const db = await openTestDb();
     const id = await createExercise(db, {
@@ -294,6 +355,25 @@ describe('exercises', () => {
 });
 
 describe('workouts', () => {
+  it('stores edits in the order they were made, even when an earlier one is slow to reach the database', async () => {
+    const db = await openTestDb();
+    const id = await startWorkout(db);
+    let calls = 0;
+    // As on the phone, where a write is several steps on other threads and a later one can overtake.
+    const racing = {
+      ...db,
+      runAsync: async (...args: Parameters<typeof db.runAsync>) => {
+        if (calls++ === 0) await new Promise((resolve) => setTimeout(resolve, 5));
+        return db.runAsync(...args);
+      },
+    } as typeof db;
+    await Promise.all([updateWorkout(racing, id, { name: 'Pus' }), updateWorkout(racing, id, { name: 'Push' })]);
+    assert.equal((await getWorkoutDetail(db, id))?.name, 'Push');
+    calls = 0;
+    await Promise.all([updateSetting(racing, 'name', 'Ni'), updateSetting(racing, 'name', 'Niv')]);
+    assert.equal((await getSettings(db)).name, 'Niv');
+  });
+
   it('knows when each template was last done, by link or by name', async () => {
     const db = await openTestDb();
     const workoutId = await logWorkout(db, 'squat-barbell', [{ weight: 100, reps: 5 }]);
@@ -602,6 +682,99 @@ describe('workouts', () => {
     assert.equal((await getWorkoutDetail(db, id))!.exercises[0].superset_id, null);
   });
 
+  it('a superset takes in the whole group of an exercise that is already in one', async () => {
+    const db = await openTestDb();
+    const id = await startWorkout(db);
+    await addExercisesToWorkout(db, id, ['bench-press-barbell', 'pull-up', 'squat-barbell', 'leg-press-machine']);
+    const [a, b, c, d] = (await getWorkoutDetail(db, id))!.exercises;
+    await createSuperset(db, [a.id, b.id]);
+    await createSuperset(db, [c.id, b.id]);
+    const groups = (await getWorkoutDetail(db, id))!.exercises.map((e) => e.superset_id);
+    assert.ok(groups[0] && groups[0] === groups[1] && groups[1] === groups[2]);
+    assert.equal(groups[3], null);
+    // Two groups joined through one member of each become one.
+    await createSuperset(db, [d.id, c.id]);
+    assert.equal(new Set((await getWorkoutDetail(db, id))!.exercises.map((e) => e.superset_id)).size, 1);
+  });
+
+  it('replacing an exercise keeps its sets and tags, and starts them from the new one', async () => {
+    const db = await openTestDb();
+    await logWorkout(db, 'squat-barbell', [
+      { weight: 60, reps: 5, tag: 'warmup' },
+      { weight: 100, reps: 5 },
+    ]);
+    const id = await startWorkout(db);
+    await addExercisesToWorkout(db, id, ['bench-press-barbell']);
+    const [entry] = (await getWorkoutDetail(db, id))!.exercises;
+    await addSet(db, entry.id);
+    await addSet(db, entry.id);
+    await updateWorkoutExercise(db, entry.id, { rest_seconds: 30, notes: 'Pause' });
+    const before = (await getWorkoutDetail(db, id))!.exercises[0].sets;
+    await updateSet(db, before[0].id, { tag: 'warmup', weight_kg: 40, reps: 10 });
+    await updateSet(db, before[1].id, { weight_kg: 80, reps: 8, rpe: 9 });
+    await completeSet(db, before[0].id);
+    await completeSet(db, before[1].id);
+
+    await replaceWorkoutExercise(db, entry.id, 'squat-barbell');
+    const [replaced] = (await getWorkoutDetail(db, id))!.exercises;
+    assert.equal(replaced.exercise_id, 'squat-barbell');
+    assert.equal(replaced.rest_seconds, null);
+    assert.equal(replaced.notes, 'Pause');
+    assert.deepEqual(
+      replaced.sets.map((s) => [s.id, s.tag, s.weight_kg, s.reps, s.rpe, s.completed_at]),
+      [
+        [before[0].id, 'warmup', 60, 5, null, null],
+        [before[1].id, 'normal', 100, 5, null, null],
+        // Past the sets there were last time: from the set above.
+        [before[2].id, 'normal', 100, 5, null, null],
+      ],
+    );
+
+    // With nothing logged for the new exercise, the old numbers still go.
+    await replaceWorkoutExercise(db, entry.id, 'leg-press-machine');
+    const [empty] = (await getWorkoutDetail(db, id))!.exercises;
+    assert.deepEqual(
+      empty.sets.map((s) => [s.weight_kg, s.reps]),
+      [
+        [null, null],
+        [null, null],
+        [null, null],
+      ],
+    );
+  });
+
+  it('a finished workout only ever holds done sets, whatever is added or replaced', async () => {
+    const db = await openTestDb();
+    const id = await logWorkout(db, 'squat-barbell', [{ weight: 100, reps: 5 }]);
+    const ended = (await getWorkoutDetail(db, id))!.ended_at;
+    const [entry] = (await getWorkoutDetail(db, id))!.exercises;
+    await addSet(db, entry.id);
+    await addExercisesToWorkout(db, id, ['bench-press-barbell']);
+    await replaceWorkoutExercise(db, entry.id, 'leg-press-machine');
+    const sets = (await getWorkoutDetail(db, id))!.exercises.flatMap((e) => e.sets);
+    assert.equal(sets.length, 3);
+    assert.ok(sets.every((s) => s.completed_at != null));
+    assert.equal(sets[1].completed_at, ended);
+    assert.equal((await listHistory(db))[0].set_count, 3);
+  });
+
+  it('a deleted set comes back where it was', async () => {
+    const db = await openTestDb();
+    const id = await startWorkout(db);
+    await addExercisesToWorkout(db, id, ['squat-barbell']);
+    const [entry] = (await getWorkoutDetail(db, id))!.exercises;
+    await addSet(db, entry.id);
+    await addSet(db, entry.id);
+    const ids = (await getWorkoutDetail(db, id))!.exercises[0].sets.map((s) => s.id);
+    await deleteSet(db, ids[1]);
+    assert.equal((await getWorkoutDetail(db, id))!.exercises[0].sets.length, 2);
+    await restoreSet(db, ids[1]);
+    assert.deepEqual(
+      (await getWorkoutDetail(db, id))!.exercises[0].sets.map((s) => s.id),
+      ids,
+    );
+  });
+
   it('reorders exercises', async () => {
     const db = await openTestDb();
     const id = await startWorkout(db);
@@ -617,14 +790,22 @@ describe('workouts', () => {
   it('rest timer adjusts and ends when no time is left', async () => {
     const db = await openTestDb();
     const id = await startWorkout(db);
-    await startRest(db, id, 90);
-    await adjustRest(db, id, 15);
+    const started = await startRest(db, id, 90);
+    assert.equal(await adjustRest(db, id, 15), started + 15_000);
     let w = (await getActiveWorkout(db))!;
     assert.equal(w.rest_seconds, 105);
-    assert.ok(w.rest_ends_at! - Date.now() > 100_000);
-    await adjustRest(db, id, -200);
+    assert.equal(w.rest_ends_at, started + 15_000);
+    assert.equal(await adjustRest(db, id, -200), null);
     w = (await getActiveWorkout(db))!;
     assert.equal(w.rest_ends_at, null);
+  });
+
+  it('two quick rest adjustments each build on the other', async () => {
+    const db = await openTestDb();
+    const id = await startWorkout(db);
+    const started = await startRest(db, id, 90);
+    const ends = await Promise.all([adjustRest(db, id, 15), adjustRest(db, id, 15)]);
+    assert.deepEqual(ends, [started + 15_000, started + 30_000]);
   });
 });
 
@@ -644,6 +825,50 @@ describe('templates', () => {
       [
         ['Pull-Up', 'bodyweight_reps'],
         ['Bench Press (Barbell)', 'weight_reps'],
+      ],
+    );
+  });
+
+  it('previews the sets a workout would start with: last time first, then its own', async () => {
+    const db = await openTestDb();
+    await logWorkout(db, 'squat-barbell', [{ weight: 100, reps: 5 }]);
+    const set = (id: string, weight_kg: number | null, reps: number | null) => ({
+      id,
+      tag: 'normal' as const,
+      weight_kg,
+      reps,
+      seconds: null,
+    });
+    const draft = newTemplateDraft();
+    draft.name = 'Legs';
+    draft.exercises = [
+      {
+        id: 'a',
+        exercise_id: 'squat-barbell',
+        superset_id: null,
+        rest_seconds: null,
+        notes: '',
+        sets: [set('a1', 60, 8), set('a2', null, null)],
+      },
+      {
+        id: 'b',
+        exercise_id: 'leg-press-machine',
+        superset_id: null,
+        rest_seconds: null,
+        notes: '',
+        sets: [set('b1', null, null)],
+      },
+    ];
+    await saveTemplate(db, draft);
+    const preview = (await getTemplatePreview(db, draft.id))!;
+    assert.deepEqual(
+      preview.exercises.map((e) => e.sets.map((s) => [s.weight_kg, s.reps])),
+      [
+        [
+          [100, 5],
+          [100, 5],
+        ],
+        [[null, null]],
       ],
     );
   });

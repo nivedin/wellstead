@@ -63,11 +63,20 @@ const styles = StyleSheet.create({
   name: { color: '#FFFFFF', fontSize: 22, fontWeight: '700', letterSpacing: -0.2 },
   exercises: { color: 'rgba(255, 255, 255, 0.75)', fontSize: 14 },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: spacing.md },
-  reason: { flex: 1, color: 'rgba(255, 255, 255, 0.9)', fontSize: 14, fontWeight: '600' },
+  // The gradient's palest light sits behind this line: the shadow keeps it readable there.
+  reason: {
+    flex: 1,
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '600',
+    textShadowColor: 'rgba(0, 0, 0, 0.45)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 6,
+  },
   button: {
     height: 36,
     paddingHorizontal: spacing.lg,
-    borderRadius: 18,
+    borderRadius: radius.pill,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',

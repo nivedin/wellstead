@@ -15,10 +15,19 @@ export type SyncRow = {
  * The phone's changes since it last synced, and where it is in the server's history. The server
  * keeps the newer of each row, by `updated_at`, and answers with what the phone hasn't seen.
  */
-export type SyncRequest = { cursor: number; changes: SyncRow[] };
+export type SyncRequest = {
+  cursor: number;
+  changes: SyncRow[];
+  /** The `epoch` this phone last saw. The server takes nothing in from a phone on an older one. */
+  epoch?: number | null;
+};
 
-/** Changes from other phones, oldest first. `more` while there are more than one answer holds. */
-export type SyncResponse = { cursor: number; changes: SyncRow[]; more: boolean };
+/**
+ * Changes from other phones, oldest first. `more` while there are more than one answer holds.
+ * `epoch` counts the times the account's data was replaced whole: a phone that sees it change
+ * holds rows the account no longer has, and starts over from what the account has now.
+ */
+export type SyncResponse = { cursor: number; changes: SyncRow[]; more: boolean; epoch?: number };
 
 export const PUSH_LIMIT = 500;
 export const PULL_LIMIT = 1000;

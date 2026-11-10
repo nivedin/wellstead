@@ -5,8 +5,10 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.wear.ongoing.OngoingActivity
+import androidx.wear.ongoing.Status
 
 private const val CHANNEL = "workout"
 private const val ID = 1
@@ -31,9 +33,17 @@ object WorkoutNotice {
       .setContentIntent(open)
       .setOngoing(true)
       .setOnlyAlertOnce(true)
+    // On the watch face: rest counting down, or else the workout's clock. Both count from boot.
+    val now = System.currentTimeMillis()
+    val sinceBoot = SystemClock.elapsedRealtime()
+    val rest = workout.restEndsAt?.takeIf { it > now }
+    val time =
+      if (rest != null) Status.TimerPart(sinceBoot + rest - now)
+      else Status.StopwatchPart(sinceBoot - (now - workout.startedAt).coerceAtLeast(0))
     OngoingActivity.Builder(context, ID, notification)
       .setStaticIcon(R.drawable.ic_notification)
       .setTouchIntent(open)
+      .setStatus(Status.Builder().addTemplate("#time#").addPart("time", time).build())
       .build()
       .apply(context)
     manager.notify(ID, notification.build())

@@ -26,7 +26,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/icon';
 import { radius, spacing, useColors } from '@/constants/theme';
 import type { Unit } from '@/db/types';
-import { entryText, pressKey, startEntry, stepEntry, type Entry, type FieldKind, type Key } from '@/lib/keypad';
+import {
+  entryText,
+  MAX_TEXT_SCALE,
+  pressKey,
+  startEntry,
+  stepEntry,
+  type Entry,
+  type FieldKind,
+  type Key,
+} from '@/lib/keypad';
 
 export type KeypadField = {
   kind: FieldKind;
@@ -79,6 +88,12 @@ const REVEAL_MARGIN = 104;
 export function KeypadArea({ order, children }: { order: string[]; children: ReactNode }) {
   const [active, setActive] = useState<Keypad['active']>(null);
   const [entry, setEntry] = useState<Entry>({ text: '', fresh: true });
+  // The entry as of the last key. Two keys can arrive before a render, and the second builds on the first.
+  const latest = useRef(entry);
+  const show = (next: Entry) => {
+    latest.current = next;
+    setEntry(next);
+  };
   const fields = useRef(new Map<string, KeypadField>());
   const fieldTouched = useRef(false);
   const scroll = useRef<{ view: ComponentRef<typeof ScrollView> | null; offset: number }>({ view: null, offset: 0 });
@@ -119,7 +134,7 @@ export function KeypadArea({ order, children }: { order: string[]; children: Rea
     if (!next) return;
     Keyboard.dismiss();
     setActive({ id, kind: next.kind });
-    setEntry(startEntry(next.kind, next.value));
+    show(startEntry(next.kind, next.value));
   };
 
   const close = () => setActive(null);
@@ -154,7 +169,7 @@ export function KeypadArea({ order, children }: { order: string[]; children: Rea
     const field = active && fields.current.get(active.id);
     if (!field) return;
     Haptics.selectionAsync();
-    setEntry(next);
+    show(next);
     field.onChange(entryText(field.kind, next.text));
   };
 
@@ -173,10 +188,10 @@ export function KeypadArea({ order, children }: { order: string[]; children: Rea
         {active && (
           <KeypadKeys
             kind={active.kind}
-            onKey={(key) => apply(pressKey(active.kind, entry, key))}
+            onKey={(key) => apply(pressKey(active.kind, latest.current, key))}
             onStep={(direction) => {
               const field = fields.current.get(active.id);
-              if (field) apply(stepEntry(field.kind, entry, field.placeholder, direction, field.unit, field.signed));
+              if (field) apply(stepEntry(field.kind, latest.current, field.placeholder, direction, field.unit, field.signed));
             }}
             onNext={goNext}
             onHide={close}
@@ -300,7 +315,7 @@ function KeyButton({
       ]}>
       {children ?? (
         <Text
-          maxFontSizeMultiplier={1.3}
+          maxFontSizeMultiplier={MAX_TEXT_SCALE}
           style={[primary ? styles.primaryLabel : styles.label, { color: primary ? c.onAccent : c.text }]}>
           {label}
         </Text>

@@ -1,0 +1,147 @@
+{
+  "plan": {
+    "v": 1,
+    "day": 1793923200000,
+    "unit": "kg",
+    "fill": "#8C1D40",
+    "text": "#E0607E",
+    "up_next": {
+      "template_id": "id-1",
+      "reason": "Chest recovered",
+      "planned": null
+    },
+    "history": [
+      {
+        "id": "id-2",
+        "template_id": "id-1",
+        "name": "Push",
+        "started_at": 1000,
+        "ended_at": 3000,
+        "volume_kg": 480,
+        "record_count": 0,
+        "exercises": [
+          {
+            "exercise_id": "bench-press-barbell",
+            "name": "Bench Press (Barbell)",
+            "kind": "weight_reps",
+            "superset_id": null,
+            "rest_seconds": 90,
+            "step": 2.5,
+            "target": {
+              "weight_kg": 55,
+              "reps": 8,
+              "seconds": null,
+              "why": "Ease back"
+            },
+            "sets": [
+              {
+                "tag": "normal",
+                "weight_kg": 60,
+                "reps": 8,
+                "seconds": null,
+                "previous": {
+                  "weight_kg": 60,
+                  "reps": 8,
+                  "seconds": null
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "taken_in": [
+      "id-2"
+    ],
+    "templates": [
+      {
+        "id": "id-1",
+        "name": "Push",
+        "exercises": [
+          {
+            "exercise_id": "bench-press-barbell",
+            "name": "Bench Press (Barbell)",
+            "kind": "weight_reps",
+            "superset_id": null,
+            "rest_seconds": 120,
+            "step": 2.5,
+            "target": {
+              "weight_kg": 55,
+              "reps": 8,
+              "seconds": null,
+              "why": "Ease back"
+            },
+            "sets": [
+              {
+                "tag": "normal",
+                "weight_kg": 60,
+                "reps": 8,
+                "seconds": null,
+                "previous": {
+                  "weight_kg": 60,
+                  "reps": 8,
+                  "seconds": null
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "workout": {
+    "v": 1,
+    "unit": "kg",
+    "id": "id-3",
+    "template_id": "id-1",
+    "name": "Push",
+    "started_at": 1793966400000,
+    "ended_at": null,
+    "rest_ends_at": null,
+    "rest_seconds": null,
+    "updated_at": 1793966402000,
+    "exercises": [
+      {
+        "id": "id-4",
+        "exercise_id": "bench-press-barbell",
+        "name": "Bench Press (Barbell)",
+        "kind": "weight_reps",
+        "superset_id": null,
+        "rest_seconds": 90,
+        "step": 2.5,
+        "target": {
+          "weight_kg": 55,
+          "reps": 8,
+          "seconds": null,
+          "why": "Ease back"
+        },
+        "sets": [
+          {
+            "id": "id-5",
+            "tag": "normal",
+            "weight_kg": 60,
+            "reps": 8,
+            "seconds": null,
+            "completed_at": 1500,
+            "updated_at": 1500,
+            "previous": {
+              "weight_kg": 60,
+              "reps": 8,
+              "seconds": null
+            }
+          },
+          {
+            "id": "id-6",
+            "tag": "normal",
+            "weight_kg": 60,
+            "reps": 8,
+            "seconds": null,
+            "completed_at": null,
+            "updated_at": 1000,
+            "previous": null
+          }
+        ]
+      }
+    ]
+  }
+}

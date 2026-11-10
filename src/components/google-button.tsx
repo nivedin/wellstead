@@ -69,7 +69,9 @@ export function GoogleButton({
 
 const styles = StyleSheet.create({
   button: {
-    height: 50,
+    // A least height, so a larger text size grows the button and isn't cut off by it.
+    minHeight: 50,
+    paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

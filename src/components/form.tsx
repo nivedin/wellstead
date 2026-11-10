@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
+import { SavedInput } from '@/components/saved-input';
 import { radius, spacing, useColors } from '@/constants/theme';
 
 /** A rounded group of rows, as in Settings. */
@@ -15,23 +16,26 @@ export function FormGroup({ title, children }: { title?: string; children: React
   );
 }
 
-/** A label on the left and the current value on the right, opening a menu. */
+/** A label on the left and the current value on the right, opening a menu. `busy` shows it working instead. */
 export function FormRow({
   label,
   value,
   separator,
   destructive,
+  busy,
 }: {
   label: string;
   value?: string;
   separator?: boolean;
   destructive?: boolean;
+  busy?: boolean;
 }) {
   const c = useColors();
   return (
     <View style={[styles.row, separator && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }]}>
       <Text style={[styles.label, { color: destructive ? c.destructive : c.text }]}>{label}</Text>
-      {value !== undefined && (
+      {busy && <ActivityIndicator color={c.textSecondary} />}
+      {value !== undefined && !busy && (
         <>
           <Text style={[styles.value, { color: c.textSecondary }]}>{value}</Text>
           <Icon ios="chevron.up.chevron.down" android="unfold_more" size={14} color={c.textSecondary} />
@@ -41,7 +45,19 @@ export function FormRow({
   );
 }
 
-/** A label with text to edit on the right, saved when editing ends. */
+/** What went wrong with the row above it. It sits in the group, where red on the surface reads clearly. */
+export function FormError({ text }: { text: string }) {
+  const c = useColors();
+  return (
+    <View style={[styles.row, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }]}>
+      <Text accessibilityLiveRegion="polite" style={[styles.error, { color: c.destructive }]}>
+        {text}
+      </Text>
+    </View>
+  );
+}
+
+/** A label with text to edit on the right, saved as it changes. */
 export function FormText({
   label,
   value,
@@ -49,21 +65,21 @@ export function FormText({
 }: {
   label: string;
   value: string;
-  onChange: (value: string) => void;
+  onChange: (value: string) => unknown;
 }) {
   const c = useColors();
   return (
     <View style={styles.row}>
       <Text style={[styles.label, { color: c.text }]}>{label}</Text>
-      <TextInput
+      <SavedInput
         accessibilityLabel={label}
-        defaultValue={value}
+        value={value}
         autoCapitalize="words"
         autoCorrect={false}
         maxLength={40}
         returnKeyType="done"
         selectionColor={c.accent}
-        onEndEditing={(e) => onChange(e.nativeEvent.text.trim())}
+        onSave={(text) => onChange(text.trim())}
         style={[styles.text, { color: c.textSecondary }]}
       />
     </View>
@@ -92,7 +108,7 @@ export function FormSwitch({
         style={styles.switch}
         onValueChange={onChange}
         trackColor={{ true: c.accentFill }}
-        thumbColor={process.env.EXPO_OS === 'android' ? '#FFFFFF' : undefined}
+        thumbColor={process.env.EXPO_OS === 'android' ? c.onAccent : undefined}
       />
     </View>
   );
@@ -107,5 +123,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 48, paddingHorizontal: spacing.md },
   label: { flex: 1, fontSize: 17 },
   value: { fontSize: 17 },
+  error: { flex: 1, fontSize: 15, paddingVertical: spacing.sm },
   text: { flex: 1, fontSize: 17, textAlign: 'right', paddingVertical: spacing.sm },
 });

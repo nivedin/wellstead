@@ -142,6 +142,21 @@ async function recordChanges(db: Db, table: string, key = 'id', when = 'TRUE'): 
   }
 }
 
+/**
+ * Sync keeps the newer of two copies of a row by `updated_at`, so a change must never carry an
+ * older one than the row had: that happens after a row arrives from a phone whose clock runs
+ * fast, or when this one's is set back. Such a change is dated just after what it replaces.
+ */
+async function keepNewer(db: Db, table: string, key = 'id'): Promise<void> {
+  await db.execAsync(`
+    CREATE TRIGGER ${table}_newer AFTER UPDATE ON ${table}
+    WHEN NEW.updated_at <= OLD.updated_at
+    BEGIN
+      UPDATE ${table} SET updated_at = OLD.updated_at + 1 WHERE ${key} = NEW.${key};
+    END;
+  `);
+}
+
 const migrations: ((db: Db) => Promise<void>)[] = [
   async (db) => {
     await db.execAsync(v1);
@@ -246,10 +261,62 @@ const migrations: ((db: Db) => Promise<void>)[] = [
       "NEW.key NOT IN ('onboarded', 'health_connected', 'background_steps_asked')",
     );
   },
+  async (db) => {
+    await db.execAsync(`
+      ALTER TABLE account ADD COLUMN epoch INTEGER;
+      CREATE INDEX workout_started ON workout (started_at);
+    `);
+    for (const table of [
+      'exercise',
+      'template_folder',
+      'template',
+      'template_exercise',
+      'template_set',
+      'workout',
+      'workout_exercise',
+      'workout_set',
+      'water',
+      'body_weight',
+      'schedule',
+    ]) {
+      await keepNewer(db, table);
+    }
+    await keepNewer(db, 'setting', 'key');
+  },
+  async (db) => {
+    const now = Date.now();
+    // Help from a machine is weight taken off, stored negative. It used to be kept as typed.
+    const assisted = `SELECT id FROM exercise WHERE kind = 'bodyweight_reps' AND equipment = 'machine'`;
+    await db.runAsync(
+      `UPDATE workout_set SET weight_kg = -weight_kg, updated_at = ?
+       WHERE weight_kg > 0
+         AND workout_exercise_id IN (SELECT id FROM workout_exercise WHERE exercise_id IN (${assisted}))`,
+      now,
+    );
+    await db.runAsync(
+      `UPDATE template_set SET weight_kg = -weight_kg, updated_at = ?
+       WHERE weight_kg > 0
+         AND template_exercise_id IN (SELECT id FROM template_exercise WHERE exercise_id IN (${assisted}))`,
+      now,
+    );
+    // A finished workout holds only done sets. One added to it later and filled in was left unchecked;
+    // one left empty was never a set.
+    const unchecked = `completed_at IS NULL AND deleted_at IS NULL AND workout_exercise_id IN (
+      SELECT we.id FROM workout_exercise we JOIN workout w ON w.id = we.workout_id WHERE w.ended_at IS NOT NULL)`;
+    await db.runAsync(
+      `UPDATE workout_set SET updated_at = ?, completed_at = (
+         SELECT w.ended_at FROM workout_exercise we JOIN workout w ON w.id = we.workout_id
+         WHERE we.id = workout_set.workout_exercise_id)
+       WHERE (reps IS NOT NULL OR seconds IS NOT NULL) AND ${unchecked}`,
+      now,
+    );
+    await db.runAsync(`UPDATE workout_set SET deleted_at = ?, updated_at = ? WHERE ${unchecked}`, now, now);
+  },
 ];
 
 export async function migrate(db: Db): Promise<void> {
-  await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+  // NORMAL is as safe as FULL against a crashed app in WAL mode, without a disk sync on every write.
+  await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;');
   const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
   for (let version = row?.user_version ?? 0; version < migrations.length; version++) {
     await db.withTransactionAsync(async () => {

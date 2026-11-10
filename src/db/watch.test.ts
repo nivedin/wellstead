@@ -1,8 +1,11 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { describe, it } from 'node:test';
 
-import { watchWorkout, type WatchWorkout } from '../lib/watch-sync';
+import { startOfDay } from '../lib/days';
+import { WATCH_VERSION, watchWorkout, type WatchWorkout } from '../lib/watch-sync';
 import { listExercises } from './exercises';
 import { newId } from './id';
 import { newTemplateDraft, saveTemplate } from './templates';
@@ -191,6 +194,16 @@ describe('the history in a watch plan', () => {
     const db = await openTestDb();
     await startWorkout(db);
     assert.deepEqual((await getWatchPlan(db, colors, Date.now())).history, []);
+  });
+
+  it('takes in a workout whose template or exercise has since gone', async () => {
+    const db = await openTestDb();
+    const doc = await fromWatch(db, { template_id: 'gone', ended_at: 3000 });
+    doc.exercises.push({ ...doc.exercises[0], id: newId(), exercise_id: 'gone', sets: doc.exercises[0].sets.map((s) => ({ ...s, id: newId() })) });
+    assert.equal(await applyWatchWorkout(db, doc), true);
+    const saved = await getWorkoutDetail(db, doc.id);
+    assert.equal(saved?.template_id, null);
+    assert.equal(saved?.exercises.length, 1);
   });
 
   it('tells the watch which of its workouts it can let go of', async () => {
@@ -465,5 +478,63 @@ describe('applyWatchWorkout', () => {
     await applyWatchWorkout(db, echo);
 
     assert.deepEqual(await getWorkoutDetail(db, doc.id), detail);
+  });
+});
+
+describe('what the two apps agree on', () => {
+  it('numbers the plan and the workout, and dates the plan', async () => {
+    const db = await openTestDb();
+    const now = new Date(2026, 10, 6, 12).getTime();
+    const plan = await getWatchPlan(db, colors, now);
+    assert.equal(plan.v, WATCH_VERSION);
+    assert.equal(plan.day, startOfDay(now));
+
+    const id = await startWorkout(db, null);
+    const workout = await getWatchWorkout(db, id);
+    assert.equal(workout?.v, WATCH_VERSION);
+    assert.equal(workout?.unit, 'kg');
+  });
+
+  it('takes in a workout from a watch that sends its unit and version', async () => {
+    const db = await openTestDb();
+    const doc = await fromWatch(db, { v: WATCH_VERSION, unit: 'lb', ended_at: 3000 });
+    assert.equal(await applyWatchWorkout(db, doc), true);
+    assert.equal((await listHistory(db)).length, 1);
+  });
+
+  /**
+   * The watch app's `LogicTest` reads this file, so a change to what the phone sends that the watch
+   * can't read fails there. Ids are random, so each is swapped for its place in the file.
+   */
+  it('writes what the phone sends for the watch app to be tested against', async () => {
+    const zone = process.env.TZ;
+    process.env.TZ = 'UTC';
+    try {
+      const db = await openTestDb();
+      const templateId = await template(db);
+      const done = await fromWatch(db, { template_id: templateId, name: 'Push', started_at: 1000, ended_at: 3000 });
+      await applyWatchWorkout(db, done);
+      const now = Date.UTC(2026, 10, 6, 12);
+      const plan = await getWatchPlan(db, { ...colors, up_next: { template_id: templateId, reason: 'Chest recovered' } }, now);
+
+      const running = await fromWatch(db, { template_id: templateId, name: 'Push', started_at: now, updated_at: now + 2000 });
+      await applyWatchWorkout(db, running);
+      const workout = await getWatchWorkout(db, running.id);
+      assert.ok(workout);
+
+      const ids = new Map<string, string>();
+      const text = JSON.stringify({ plan, workout }, null, 2).replace(
+        /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g,
+        (id) => ids.get(id) ?? ids.set(id, `id-${ids.size + 1}`).get(id)!,
+      );
+      const file = 'watch/src/test/resources/phone.json';
+      if (!existsSync(file) || readFileSync(file, 'utf8') !== `${text}\n`) {
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, `${text}\n`);
+      }
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
   });
 });

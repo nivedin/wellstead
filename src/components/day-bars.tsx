@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import { spacing, useColors } from '@/constants/theme';
+import { radius, spacing, useColors } from '@/constants/theme';
 
 const HEIGHT = 72;
 
@@ -30,7 +30,7 @@ export function DayBars({ days, goal }: { days: { day: number; value: number }[]
 const styles = StyleSheet.create({
   row: { flex: 1, flexDirection: 'row', justifyContent: 'space-between', gap: spacing.xs },
   column: { alignItems: 'center', gap: spacing.xs },
-  slot: { width: 10, height: HEIGHT, borderRadius: 5, justifyContent: 'flex-end', overflow: 'hidden' },
-  bar: { width: '100%', borderRadius: 5 },
+  slot: { width: 10, height: HEIGHT, borderRadius: radius.pill, justifyContent: 'flex-end', overflow: 'hidden' },
+  bar: { width: '100%', borderRadius: radius.pill },
   label: { fontSize: 12 },
 });

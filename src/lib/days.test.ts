@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { addDays, startOfDay, startOfWeek } from './days';
+import { addDays, formatDay, recentDay, sameTimeOn, startOfDay, startOfWeek, weekdayNames } from './days';
 
 describe('days', () => {
   it('finds midnight and the Monday of the week', () => {
@@ -13,5 +13,35 @@ describe('days', () => {
     const sunday = new Date(2026, 10, 8).getTime();
     assert.equal(startOfWeek(sunday), new Date(2026, 10, 2).getTime());
     assert.equal(startOfWeek(new Date(2026, 10, 2).getTime()), new Date(2026, 10, 2).getTime());
+  });
+
+  it('puts a time of day on another day', () => {
+    const now = new Date(2026, 10, 10, 14, 5, 30, 250).getTime();
+    const day = new Date(2026, 10, 3).getTime();
+    assert.equal(sameTimeOn(day, now), new Date(2026, 10, 3, 14, 5, 30, 250).getTime());
+    assert.equal(startOfDay(sameTimeOn(day, now)), day);
+    assert.equal(sameTimeOn(startOfDay(now), now), now);
+    // Across a month's end and a daylight-saving change, it stays on the day asked for.
+    const march = new Date(2026, 2, 29).getTime();
+    assert.equal(startOfDay(sameTimeOn(march, new Date(2026, 10, 10, 23, 59).getTime())), march);
+  });
+
+  it('names today and yesterday, and dates the days before', () => {
+    const today = new Date(2026, 10, 10).getTime();
+    assert.equal(recentDay(today + 9 * 3_600_000, today), 'Today');
+    assert.equal(recentDay(addDays(today, -1) + 23 * 3_600_000, today), 'Yesterday');
+    const saturday = new Date(2026, 10, 7, 8).getTime();
+    assert.equal(recentDay(saturday, today), formatDay(saturday, today));
+    assert.match(formatDay(saturday, today), /7/);
+    assert.doesNotMatch(formatDay(saturday, today), /2026/);
+    assert.match(formatDay(new Date(2025, 10, 7).getTime(), today), /2025/);
+  });
+
+  it('starts the week on Monday', () => {
+    const names = weekdayNames();
+    assert.equal(names.length, 7);
+    assert.equal(names[0], new Date(2026, 10, 2).toLocaleDateString(undefined, { weekday: 'short' }));
+    assert.equal(names[6], new Date(2026, 10, 8).toLocaleDateString(undefined, { weekday: 'short' }));
+    assert.equal(new Set(names).size, 7);
   });
 });

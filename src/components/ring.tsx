@@ -3,6 +3,8 @@ import { useEffect, type ReactNode } from 'react';
 import { StyleSheet, View, type ColorValue } from 'react-native';
 import { Easing, useSharedValue, withTiming } from 'react-native-reanimated';
 
+import { radius } from '@/constants/theme';
+
 type Props = {
   /** 0 to 1; anything past 1 shows a full ring. */
   progress: number;
@@ -35,7 +37,7 @@ export function Ring({ progress, size, color, track, children }: Props) {
 }
 
 const styles = StyleSheet.create({
-  track: { borderRadius: 999 },
+  track: { borderRadius: radius.pill },
   // Skia's circle starts at three o'clock.
   fromTop: { transform: [{ rotate: '-90deg' }] },
   center: { alignItems: 'center', justifyContent: 'center' },

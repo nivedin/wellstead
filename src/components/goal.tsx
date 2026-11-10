@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import type { ReactElement } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { DayBars } from '@/components/day-bars';
 import { Icon } from '@/components/icon';
@@ -17,17 +18,22 @@ type ProgressProps = {
   format: (value: number) => string;
   /** After the goal, e.g. "ml". */
   unit?: string;
+  /** Nothing has been read yet: the ring reads "–" over days that are still empty. */
+  pending?: boolean;
 };
 
 /** Today against the goal as a ring, beside the week as bars. */
-export function GoalProgress({ days, goal, format, unit }: ProgressProps) {
+export function GoalProgress({ days, goal, format, unit, pending }: ProgressProps) {
   const c = useColors();
   const today = days[days.length - 1].value;
   return (
     <View style={styles.progress}>
       <Ring progress={today / goal} size={116} color={c.accent} track={c.accentTint}>
-        <Text style={[styles.progressValue, { color: c.text }]}>{format(today)}</Text>
-        <Text style={[styles.progressGoal, { color: c.textSecondary }]}>
+        {/* Sized to the ring, so they don't grow with the text size. */}
+        <Text allowFontScaling={false} style={[styles.progressValue, { color: c.text }]}>
+          {pending ? '–' : format(today)}
+        </Text>
+        <Text allowFontScaling={false} style={[styles.progressGoal, { color: c.textSecondary }]}>
           / {format(goal)}
           {unit && ` ${unit}`}
         </Text>
@@ -43,20 +49,32 @@ export function GoalRing({
   goal,
   format,
   unit,
+  wrapGoal,
 }: {
-  today: number;
+  /** Undefined until it's read: the ring is empty and reads "–". */
+  today: number | undefined;
   goal: number;
   format: Format;
   unit?: string;
+  /** Puts the goal inside what opens when it's tapped, such as a menu of goals. */
+  wrapGoal?: (line: ReactElement) => ReactElement;
 }) {
   const c = useColors();
-  return (
-    <Ring progress={today / goal} size={200} color={c.accent} track={c.accentTint}>
-      <Text style={[styles.ringValue, { color: c.text }]}>{format(today)}</Text>
-      <Text style={[styles.ringGoal, { color: c.textSecondary }]}>
+  const line = (
+    <View style={styles.ringGoalLine}>
+      <Text allowFontScaling={false} style={[styles.ringGoal, { color: c.textSecondary }]}>
         / {format(goal)}
         {unit && ` ${unit}`}
       </Text>
+      {wrapGoal && <Icon ios="chevron.down" android="expand_more" size={12} color={c.textSecondary} />}
+    </View>
+  );
+  return (
+    <Ring progress={(today ?? 0) / goal} size={200} color={c.accent} track={c.accentTint}>
+      <Text allowFontScaling={false} style={[styles.ringValue, { color: c.text }]}>
+        {today === undefined ? '–' : format(today)}
+      </Text>
+      {wrapGoal ? wrapGoal(line) : line}
     </Ring>
   );
 }
@@ -80,41 +98,73 @@ export function GoalWeek({ days, goal, format, unit }: { days: Day[]; goal: numb
   );
 }
 
-/** Each day's total, newest first, with a check where the goal was met. */
+/**
+ * Each day's total, newest first, with a check where the goal was met. With `onOpen`, every day
+ * before today opens.
+ */
 export function GoalDays({
   title,
   days,
   goal,
   format,
   unit,
+  onOpen,
 }: {
   title: string;
+  /** Oldest first; the last is today. */
   days: Day[];
   goal: number;
   format: Format;
   unit?: string;
+  onOpen?: (day: number) => void;
 }) {
   const c = useColors();
+  const today = days[days.length - 1].day;
   return (
     <View style={styles.section}>
       <Text style={[styles.title, { color: c.text }]}>{title}</Text>
       <View style={[styles.card, { backgroundColor: c.surface }]}>
-        {[...days].reverse().map(({ day, value }, i) => (
-          <View
-            key={day}
-            style={[styles.row, i > 0 && { borderTopColor: c.separator, borderTopWidth: StyleSheet.hairlineWidth }]}>
-            <Text style={[styles.date, { color: c.text }]}>
-              {new Date(day).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}
-            </Text>
-            <Text style={[styles.value, { color: value > 0 ? c.text : c.textSecondary }]}>
-              {format(value)}
-              {unit && ` ${unit}`}
-            </Text>
-            <View style={styles.check}>
-              {value >= goal && <Icon ios="checkmark" android="check" size={18} color={c.accent} />}
+        {[...days].reverse().map(({ day, value }, i) => {
+          const date = new Date(day).toLocaleDateString(undefined, {
+            weekday: 'short',
+            day: 'numeric',
+            month: 'short',
+          });
+          const total = `${format(value)}${unit ? ` ${unit}` : ''}`;
+          const met = value >= goal;
+          const opens = onOpen && day !== today;
+          const row = (
+            <View
+              style={[styles.row, i > 0 && { borderTopColor: c.separator, borderTopWidth: StyleSheet.hairlineWidth }]}>
+              <Text style={[styles.date, { color: c.text }]}>{date}</Text>
+              <Text style={[styles.value, { color: value > 0 ? c.text : c.textSecondary }]}>{total}</Text>
+              <View style={styles.check}>
+                {met && <Icon ios="checkmark" android="check" size={18} color={c.accent} />}
+              </View>
+              {onOpen && (
+                <View style={styles.chevron}>
+                  {opens && <Icon ios="chevron.right" android="chevron_right" size={14} color={c.textSecondary} />}
+                </View>
+              )}
             </View>
-          </View>
-        ))}
+          );
+          // One element a day, so a met day and a missed one read differently.
+          const label = `${date}, ${total}${met ? ', Goal Met' : ''}`;
+          return opens ? (
+            <Pressable
+              key={day}
+              accessibilityRole="button"
+              accessibilityLabel={label}
+              onPress={() => onOpen(day)}
+              style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+              {row}
+            </Pressable>
+          ) : (
+            <View key={day} accessible accessibilityLabel={label}>
+              {row}
+            </View>
+          );
+        })}
       </View>
     </View>
   );
@@ -126,6 +176,7 @@ const styles = StyleSheet.create({
   progressGoal: { fontSize: 13, fontVariant: ['tabular-nums'] },
   ringValue: { fontSize: 40, fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: -0.5 },
   ringGoal: { fontSize: 16, fontVariant: ['tabular-nums'] },
+  ringGoalLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   section: { gap: spacing.sm },
   title: { fontSize: 20, fontWeight: '700' },
   card: { borderRadius: radius.group, borderCurve: 'continuous', paddingHorizontal: spacing.md },
@@ -136,4 +187,5 @@ const styles = StyleSheet.create({
   date: { flex: 1, fontSize: 16 },
   value: { fontSize: 16, fontVariant: ['tabular-nums'] },
   check: { width: 18 },
+  chevron: { width: 14 },
 });

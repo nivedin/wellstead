@@ -75,12 +75,15 @@ function loadStep(equipment: Equipment, weights: number[], unit: Unit): number {
   return steps.find((step) => seen.every((w) => Number.isInteger(w / step))) ?? usual;
 }
 
-const OLYMPIC_BAR: Record<Unit, number> = { kg: 20, lb: 45 };
+export const OLYMPIC_BAR: Record<Unit, number> = { kg: 20, lb: 45 };
 const LIGHTER_BAR = /\bez\b|trap bar|hex bar|smith/i;
+
+/** An EZ, trap, hex or Smith bar: one whose own weight isn't the Olympic bar's. */
+export const ownBar = (name: string) => LIGHTER_BAR.test(name);
 
 /** The lightest load that's practical: an empty bar, or one jump. Lifting less before lowers it. */
 function lightest({ name, equipment }: Pick<Exercise, 'name' | 'equipment'>, seen: number[], step: number, unit: Unit) {
-  if (equipment !== 'barbell' || LIGHTER_BAR.test(name)) return step;
+  if (equipment !== 'barbell' || ownBar(name)) return step;
   return Math.min(OLYMPIC_BAR[unit], ...seen);
 }
 
@@ -127,7 +130,8 @@ export function suggestTarget({
   const hard = topSets.some((s) => s.tag === 'failure') || (rpe ?? 0) >= HARD_RPE || (first - lowest) / first >= FADE;
 
   if (top <= 0) {
-    const reps = (count: number, why: string) => ({ weight_kg: null, reps: count, seconds: null, why });
+    // An assisted set keeps its help: only the reps move.
+    const reps = (count: number, why: string) => ({ weight_kg: top < 0 ? top : null, reps: count, seconds: null, why });
     if (easeBack) return reps(Math.max(1, Math.round(first * BACK_OFF)), 'Ease back');
     return hard ? reps(first, 'Same reps') : reps(lowest + 1, 'One more rep');
   }

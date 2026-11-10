@@ -2,9 +2,9 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect } from 'react';
 
 import { accents } from '@/constants/accents';
-import { getSettings, updateSetting } from '@/db/settings';
-import { useQuery } from '@/db/use-query';
-import { getActiveWorkout, getWorkoutDetail, listTrainingLog } from '@/db/workouts';
+import { updateSetting } from '@/db/settings';
+import { useActiveWorkout, useQuery, useSettings, workoutTables } from '@/db/use-query';
+import { getWorkoutDetail, listTrainingLog } from '@/db/workouts';
 import { startOfDay } from '@/lib/days';
 import { isWeekWidgetPlaced, updateHomeWidgets } from '@/lib/home-widgets';
 import { askBackgroundSteps } from '@/lib/steps';
@@ -18,12 +18,16 @@ export function WidgetSync() {
   const db = useSQLiteContext();
   const now = useNow(true, 60_000);
   const today = startOfDay(now);
-  const next = useUpNext(now, today);
-  const settings = useQuery(getSettings, []);
-  const active = useQuery(getActiveWorkout, []);
-  const log = useQuery(listTrainingLog, []);
+  const settings = useSettings();
+  const active = useActiveWorkout();
+  // The widget shows the workout in progress, not what's next, until it's finished.
+  const next = useUpNext(now, today, !!active);
+  // The week's totals can't move during a workout, which would otherwise re-add them at every set.
+  const log = useQuery(listTrainingLog, [], { tables: workoutTables, paused: !!active });
   const id = active?.id;
-  const workout = useQuery((db) => (id ? getWorkoutDetail(db, id) : Promise.resolve(null)), [id]);
+  const workout = useQuery((db) => (id ? getWorkoutDetail(db, id) : Promise.resolve(null)), [id], {
+    tables: workoutTables,
+  });
   const steps = useSteps(today);
   const connected = steps.access === 'connected';
   // Off once known to be, and unknown until read.

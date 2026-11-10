@@ -10,6 +10,7 @@ import {
   toDisplayWeight,
   fromDisplayWater,
   glassMl,
+  nearestWaterGoal,
   toDisplayWater,
 } from './units';
 
@@ -44,5 +45,23 @@ describe('units', () => {
     assert.equal(toDisplayWater(glassMl('lb'), 'lb'), 8);
     assert.equal(glassMl('kg'), 250);
     assert.equal(Math.round(fromDisplayWater(16, 'lb')), 473);
+  });
+
+  it('moves a water goal to the nearest one on offer in the new unit', () => {
+    // 2,500 ml is 85 fl oz, which isn't offered: 80 is.
+    assert.equal(toDisplayWater(nearestWaterGoal(2500, 'lb'), 'lb'), 80);
+    // And 80 fl oz, 2,366 ml, goes back to 2,500.
+    assert.equal(nearestWaterGoal(fromDisplayWater(80, 'lb'), 'kg'), 2500);
+    assert.equal(toDisplayWater(nearestWaterGoal(4000, 'lb'), 'lb'), 128);
+    assert.equal(nearestWaterGoal(fromDisplayWater(48, 'lb'), 'kg'), 1500);
+    assert.equal(nearestWaterGoal(fromDisplayWater(64, 'lb'), 'kg'), 2000);
+    // One already on offer stays, as do ones beyond either end.
+    assert.equal(nearestWaterGoal(3000, 'kg'), 3000);
+    assert.equal(nearestWaterGoal(500, 'kg'), 1500);
+    assert.equal(nearestWaterGoal(9000, 'kg'), 4000);
+    // Every goal on offer survives there and back.
+    for (const ml of [1500, 2000, 2500, 3000, 3500, 4000]) {
+      assert.equal(nearestWaterGoal(nearestWaterGoal(ml, 'lb'), 'kg'), ml);
+    }
   });
 });

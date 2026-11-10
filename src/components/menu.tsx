@@ -23,12 +23,16 @@ export type MenuProps = {
   title?: string;
   /** Stretch the trigger to the full width of its container. */
   fill?: boolean;
+  /** Said by a screen reader for a trigger that's only an icon. */
+  label?: string;
+  /** Room around the trigger that still counts as it. Icons need it to make a 44pt target; rows don't. */
+  hitSlop?: number;
 };
 
 const visible = (list: MenuProps['actions']) => list.filter((a): a is MenuAction => !!a);
 
 /** Tapping `children` opens a sheet of actions. Destructive actions are grouped last. */
-export function Menu({ actions, children, title, fill }: MenuProps) {
+export function Menu({ actions, children, title, fill, label, hitSlop }: MenuProps) {
   const [open, setOpen] = useState(false);
   const [path, setPath] = useState<MenuAction[]>([]);
   // Actions run after the sheet has closed, so a follow-up sheet or screen never fights the closing one.
@@ -50,6 +54,9 @@ export function Menu({ actions, children, title, fill }: MenuProps) {
   return (
     <>
       <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        hitSlop={hitSlop}
         onPress={() => {
           setPath([]);
           setOpen(true);
@@ -71,7 +78,7 @@ export function Menu({ actions, children, title, fill }: MenuProps) {
           <SheetGroup key={i}>
             {group.map((action, j) => (
               <SheetRow
-                key={action.title}
+                key={j}
                 title={action.title}
                 value={action.value}
                 icon={action.icon}

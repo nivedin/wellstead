@@ -4,6 +4,9 @@ import type { DataSummary, SyncRequest, SyncResponse } from '../../src/lib/sync-
 
 import { clear, schema, summary, sync, type Sql } from './store';
 
+/** Years of daily logging come to a few tens of megabytes; past this an account isn't someone's training. */
+const MAX_BYTES = 200 * 1024 * 1024;
+
 /** One person's synced rows, in a database of their own. */
 export class UserData extends DurableObject<Env> {
   private sql: Sql;
@@ -23,7 +26,9 @@ export class UserData extends DurableObject<Env> {
     });
   }
 
-  sync(request: SyncRequest): SyncResponse {
+  /** Null when the account is full and the phone sent more. */
+  sync(request: SyncRequest): SyncResponse | null {
+    if (request.changes.length > 0 && this.ctx.storage.sql.databaseSize > MAX_BYTES) return null;
     return this.ctx.storage.transactionSync(() => sync(this.sql, request));
   }
 
@@ -31,8 +36,8 @@ export class UserData extends DurableObject<Env> {
     return summary(this.sql);
   }
 
-  clear(): void {
-    this.ctx.storage.transactionSync(() => clear(this.sql));
+  clear(): number {
+    return this.ctx.storage.transactionSync(() => clear(this.sql));
   }
 
   /** Removes everything, for an account being deleted. */

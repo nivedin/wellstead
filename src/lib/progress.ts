@@ -72,18 +72,16 @@ export type Range = 'month' | 'half' | 'year';
 export const rangeTitles: Record<Range, string> = { month: '1M', half: '6M', year: '1Y' };
 
 const rangeDays: Record<Range, number> = { month: 28, half: 182, year: 364 };
-const DAY = 24 * 60 * 60 * 1000;
 
 /**
  * The window of a range, `offset` periods back from the one ending today.
  * Windows are whole days: `start` is inclusive, `end` exclusive.
  */
 export function rangeBounds(range: Range, offset: number, now: number): { start: number; end: number } {
+  // By the calendar, not in 24-hour steps, so a window still starts at midnight across a clock change.
   const today = new Date(now);
-  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime();
-  const length = rangeDays[range] * DAY;
-  const end = tomorrow - offset * length;
-  return { start: end - length, end };
+  const day = (back: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1 - back).getTime();
+  return { start: day((offset + 1) * rangeDays[range]), end: day(offset * rangeDays[range]) };
 }
 
 export type Session = { workout_id: string; workout_name: string; at: number; sets: Set[] };

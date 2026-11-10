@@ -15,7 +15,7 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { Icon } from '@/components/icon';
-import { useColors } from '@/constants/theme';
+import { radius, useColors } from '@/constants/theme';
 
 const THUMB = 60;
 const PAD = 6;
@@ -179,13 +179,13 @@ export function SlideToStart({
 const styles = StyleSheet.create({
   track: {
     height: HEIGHT,
-    borderRadius: 26,
+    borderRadius: radius.pill,
     borderCurve: 'continuous',
     overflow: 'hidden',
     justifyContent: 'center',
   },
   label: { fontSize: 16, fontWeight: '600', textAlign: 'center', paddingLeft: THUMB },
-  fill: { ...StyleSheet.absoluteFill, overflow: 'hidden', borderRadius: 26, borderCurve: 'continuous' },
+  fill: { ...StyleSheet.absoluteFill, overflow: 'hidden', borderRadius: radius.pill, borderCurve: 'continuous' },
   ridges: {
     ...StyleSheet.absoluteFill,
     flexDirection: 'row',
@@ -193,13 +193,13 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: THUMB / 2 + PAD,
   },
-  ridge: { width: 2, height: 16, borderRadius: 1, opacity: 0.35 },
+  ridge: { width: 2, height: 16, borderRadius: radius.pill, opacity: 0.35 },
   thumb: {
     position: 'absolute',
     left: PAD,
     width: THUMB,
     height: THUMB,
-    borderRadius: 20,
+    borderRadius: radius.pill,
     borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',

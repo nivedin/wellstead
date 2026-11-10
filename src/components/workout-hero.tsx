@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
-import { useSharedValue } from 'react-native-reanimated';
+import Animated, { FadeIn, LayoutAnimationConfig, useSharedValue } from 'react-native-reanimated';
 
 import { GradientHeader } from '@/components/gradient-header';
 import { PressScale } from '@/components/press-scale';
@@ -15,29 +15,34 @@ type Props = {
   /** From `useScrolledPast`. */
   scrolledPast: boolean;
   onLayout: (e: LayoutChangeEvent) => void;
+  onPillLayout: (e: LayoutChangeEvent) => void;
 };
 
 /** The Workout tab's header, with Start Empty Workout unless a workout is in progress. */
-export function WorkoutHero({ active, onPress, actions, scrolledPast, onLayout }: Props) {
+export function WorkoutHero({ active, onPress, actions, scrolledPast, onLayout, onPillLayout }: Props) {
   const c = useColors();
   const pressed = useSharedValue(0);
 
   return (
     <GradientHeader title="Workout" actions={actions} pressed={pressed} still={scrolledPast} onLayout={onLayout}>
-      {active ? (
-        <View style={styles.space} />
-      ) : (
-        <PressScale onPress={onPress} pressed={pressed} style={styles.pill}>
-          <Text style={[styles.pillText, { color: c.accentFill }]}>Start Empty Workout</Text>
-        </PressScale>
-      )}
+      {/* There from the start when the tab opens; it fades back in once a workout ends. */}
+      <LayoutAnimationConfig skipEntering>
+        {active ? (
+          <View style={styles.space} />
+        ) : (
+          <Animated.View entering={FadeIn.duration(200)} onLayout={onPillLayout} style={styles.space}>
+            <PressScale onPress={onPress} pressed={pressed} style={styles.pill}>
+              <Text style={[styles.pillText, { color: c.accentFill }]}>Start Empty Workout</Text>
+            </PressScale>
+          </Animated.View>
+        )}
+      </LayoutAnimationConfig>
     </GradientHeader>
   );
 }
 
 const styles = StyleSheet.create({
   pill: {
-    marginTop: 88,
     height: 58,
     borderRadius: 29,
     borderCurve: 'continuous',

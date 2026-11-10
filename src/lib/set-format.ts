@@ -1,6 +1,6 @@
 import type { Exercise, ExerciseKind, SetTag, Unit, WorkoutSet } from '@/db/types';
 
-import { formatDuration, formatWeight } from './units';
+import { formatDuration, formatWeight, fromDisplayWeight, toDisplayWeight } from './units';
 
 export type SetField = 'weight' | 'reps' | 'time';
 
@@ -17,7 +17,40 @@ export function setFields(
   return sets.some((s) => s.weight_kg != null && s.weight_kg !== 0) ? ['weight', 'reps'] : ['reps'];
 }
 
-/** "80 × 5", "+10 × 8", "8 reps", "1:30" */
+/**
+ * Bodyweight work on a machine that takes weight off, such as Pull-Up (Assisted). Its weight is the
+ * help given: typed as a plain number, stored negative.
+ */
+export function isAssisted(exercise: Pick<Exercise, 'kind' | 'equipment'>): boolean {
+  return exercise.kind === 'bodyweight_reps' && exercise.equipment === 'machine';
+}
+
+/** A stored weight as its field shows it: an assisted exercise's without the sign its column carries. */
+export function weightFieldText(kg: number | null, unit: Unit, assisted: boolean): string {
+  if (kg == null) return '';
+  return String(toDisplayWeight(assisted ? Math.abs(kg) : kg, unit));
+}
+
+/** What a weight field's text stores, in kg: an assisted exercise's is weight taken off, so negative. */
+export function weightFromField(text: string, unit: Unit, assisted: boolean): number | null {
+  const value = parseNumber(text);
+  if (value == null) return null;
+  const kg = fromDisplayWeight(value, unit);
+  return assisted && kg !== 0 ? -Math.abs(kg) : kg;
+}
+
+/** A weight with its sign as it's read: a real minus, not a hyphen. */
+export function signedWeight(kg: number, unit: Unit, plus = false): string {
+  const weight = formatWeight(Math.abs(kg), unit);
+  return kg < 0 ? `−${weight}` : plus ? `+${weight}` : weight;
+}
+
+/** Whether the set has anything to show: reps, or a time. */
+export function hasValues(set: Pick<WorkoutSet, 'reps' | 'seconds'>, kind: ExerciseKind): boolean {
+  return kind === 'duration' ? set.seconds != null : set.reps != null;
+}
+
+/** "80 × 5", "+10 × 8", "−20 × 8", "8 reps", "1:30" */
 export function formatSet(
   set: Pick<WorkoutSet, 'weight_kg' | 'reps' | 'seconds'>,
   kind: ExerciseKind,
@@ -26,8 +59,7 @@ export function formatSet(
   if (kind === 'duration') return set.seconds != null ? formatDuration(set.seconds) : '';
   const reps = set.reps ?? 0;
   if (set.weight_kg == null || set.weight_kg === 0) return kind === 'bodyweight_reps' ? `${reps} reps` : `0 × ${reps}`;
-  const weight = formatWeight(set.weight_kg, unit);
-  return kind === 'bodyweight_reps' && set.weight_kg > 0 ? `+${weight} × ${reps}` : `${weight} × ${reps}`;
+  return `${signedWeight(set.weight_kg, unit, kind === 'bodyweight_reps')} × ${reps}`;
 }
 
 /** `formatSet` with the unit after the weight, for where the reader may not know which: "60 kg × 8". */
@@ -37,7 +69,8 @@ export function formatSetWithUnit(
   unit: Unit,
 ): string {
   const text = formatSet(set, kind, unit);
-  return set.weight_kg ? text.replace(' × ', ` ${unit} × `) : text;
+  // A weight exercise logged with none still reads as a weight: "0 kg × 8".
+  return kind === 'weight_reps' || set.weight_kg ? text.replace(' × ', ` ${unit} × `) : text;
 }
 
 /** Labels for a list of sets: warm-ups "W", drop sets "D", failure "F", the rest numbered. */

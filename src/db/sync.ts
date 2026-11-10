@@ -8,6 +8,8 @@ import {
   type SyncRow,
 } from '../lib/sync-protocol';
 import { addLibraryExercises } from './migrations';
+import { exclusive, transaction } from './transaction';
+import { workoutKey } from './transfer';
 import type { Db } from './types';
 
 /** Every table that syncs, by its key. The migration that records their changes lists the same. */
@@ -39,12 +41,14 @@ export type Account = {
   photo: string | null;
   /** Where this phone is in the server's history. */
   cursor: number;
+  /** The server's count of the times the account's data was replaced, or null before the first sync. */
+  epoch: number | null;
   /** When a sync last finished, or null before the first. */
   synced_at: number | null;
 };
 
 export async function getAccount(db: Db): Promise<Account | null> {
-  return db.getFirstAsync<Account>('SELECT email, name, photo, cursor, synced_at FROM account');
+  return db.getFirstAsync<Account>('SELECT email, name, photo, cursor, epoch, synced_at FROM account');
 }
 
 /** Rows changed here that the server hasn't got yet. */
@@ -76,10 +80,12 @@ export async function localSummary(db: Db): Promise<DataSummary> {
  * next sync, joining whatever it already has.
  */
 export async function startAccount(db: Db, profile: Profile, { sendAll }: { sendAll: boolean }): Promise<void> {
-  await db.withTransactionAsync(() => insertAccount(db, profile, sendAll));
+  await transaction(db, () => insertAccount(db, profile, sendAll));
 }
 
-async function insertAccount(db: Db, profile: Profile, sendAll: boolean) {
+type Who = Pick<Profile, 'email' | 'name' | 'photo'>;
+
+async function insertAccount(db: Db, profile: Who, sendAll: boolean) {
   await clearAccount(db);
   await db.runAsync(
     'INSERT INTO account (id, email, name, photo) VALUES (1, ?, ?, ?)',
@@ -99,34 +105,79 @@ const only: Record<string, string> = {
   exercise: 'WHERE NOT (is_custom = 0 AND updated_at = 0)',
 };
 
+/** Everything the account has, as `fetchAll` brings it. */
+export type Fetched = { rows: SyncRow[]; cursor: number; epoch?: number };
+
 /**
- * Signs this phone in with `profile`, replacing everything here with the account's `rows`, all of
- * them, fetched first so a lost connection can't leave the phone half-empty.
+ * Signs this phone in with `profile`, replacing everything here with what the account has, all of
+ * it, fetched first so a lost connection can't leave the phone half-empty. With `keepSince`, rows
+ * made here after then and not yet sent stay, and go to the account at the next sync.
  */
-export async function replaceWithAccount(db: Db, profile: Profile, rows: SyncRow[], cursor: number): Promise<void> {
-  await withoutForeignKeys(db, () =>
-    db.withTransactionAsync(async () => {
-      await removeSyncedData(db);
-      await insertAccount(db, profile, false);
-      await applyRows(db, rows);
-      await db.runAsync('UPDATE account SET cursor = ?, synced_at = ?', cursor, Date.now());
-      // Exercises the library gained since the account's phones last updated; sent at the next sync.
-      await addLibraryExercises(db);
-    }),
+export async function replaceWithAccount(db: Db, profile: Who, account: Fetched, keepSince?: number): Promise<void> {
+  await withoutForeignKeys(db, async () => {
+    const kept = keepSince === undefined ? [] : await madeSince(db, keepSince);
+    await removeSyncedData(db);
+    await insertAccount(db, profile, false);
+    await applyRows(db, account.rows);
+    await applyRows(db, kept, { ours: true });
+    await db.runAsync(
+      'UPDATE account SET cursor = ?, epoch = ?, synced_at = ?',
+      account.cursor,
+      account.epoch ?? null,
+      Date.now(),
+    );
+    // Exercises the library gained since the account's phones last updated; sent at the next sync.
+    await addLibraryExercises(db);
+  });
+}
+
+/** Unsent rows first made after `since`, and unsent settings, which have no such date. */
+async function madeSince(db: Db, since: number): Promise<SyncRow[]> {
+  const changed = await db.getAllAsync<{ tbl: string; row_id: string }>('SELECT DISTINCT tbl, row_id FROM sync_change');
+  return (await readRows(db, changed)).filter((row) => row.tbl === 'setting' || Number(row.data.created_at) > since);
+}
+
+/**
+ * Before this phone's data joins an account's: removes the finished workouts here that the account
+ * already has, by name and start minute, as two phones that imported the same file both hold.
+ */
+export async function dropCopies(db: Db, rows: SyncRow[]): Promise<void> {
+  const theirs = new Map<string, string>();
+  for (const row of rows) {
+    const { name, started_at, ended_at, deleted_at } = row.data;
+    if (row.tbl !== 'workout' || deleted_at != null || ended_at == null) continue;
+    theirs.set(workoutKey(String(name), Number(started_at)), row.id);
+  }
+  if (theirs.size === 0) return;
+  const mine = await db.getAllAsync<{ id: string; name: string; started_at: number }>(
+    'SELECT id, name, started_at FROM workout WHERE deleted_at IS NULL AND ended_at IS NOT NULL',
   );
+  const copies = mine.filter((w) => {
+    const id = theirs.get(workoutKey(w.name, w.started_at));
+    return id !== undefined && id !== w.id;
+  });
+  if (copies.length === 0) return;
+  await transaction(db, async () => {
+    for (const { id } of copies) {
+      await db.runAsync(
+        'DELETE FROM workout_set WHERE workout_exercise_id IN (SELECT id FROM workout_exercise WHERE workout_id = ?)',
+        id,
+      );
+      await db.runAsync('DELETE FROM workout_exercise WHERE workout_id = ?', id);
+      await db.runAsync('DELETE FROM workout WHERE id = ?', id);
+    }
+  });
 }
 
 /** Signs this phone out. Unless `keepData`, the phone is left as if just installed. */
 export async function endAccount(db: Db, { keepData }: { keepData: boolean }): Promise<void> {
-  await withoutForeignKeys(db, () =>
-    db.withTransactionAsync(async () => {
-      await clearAccount(db);
-      if (keepData) return;
-      await removeSyncedData(db);
-      await db.runAsync("DELETE FROM setting WHERE key = 'onboarded'");
-      await addLibraryExercises(db);
-    }),
-  );
+  await withoutForeignKeys(db, async () => {
+    await clearAccount(db);
+    if (keepData) return;
+    await removeSyncedData(db);
+    await db.runAsync("DELETE FROM setting WHERE key = 'onboarded'");
+    await addLibraryExercises(db);
+  });
 }
 
 /**
@@ -144,14 +195,14 @@ async function removeSyncedData(db: Db) {
 }
 
 /** Every row the account has, page by page. */
-export async function fetchAll(send: Send): Promise<{ rows: SyncRow[]; cursor: number }> {
+export async function fetchAll(send: Send): Promise<Fetched> {
   const rows: SyncRow[] = [];
   let cursor = 0;
   for (;;) {
-    const response = await send({ cursor, changes: [] });
+    const response = await send({ cursor, changes: [], epoch: null });
     rows.push(...response.changes);
     cursor = response.cursor;
-    if (!response.more) return { rows, cursor };
+    if (!response.more) return { rows, cursor, epoch: response.epoch };
   }
 }
 
@@ -161,31 +212,48 @@ export async function fetchAll(send: Send): Promise<{ rows: SyncRow[]; cursor: n
  */
 export async function sync(db: Db, send: Send): Promise<void> {
   for (;;) {
-    const account = await getAccount(db);
-    if (!account) return;
-    const unsent = await db.getAllAsync<{ tbl: string; row_id: string; last: number }>(
-      `SELECT tbl, row_id, MAX(id) AS last FROM sync_change GROUP BY tbl, row_id ORDER BY MIN(id) LIMIT ?`,
-      PUSH_LIMIT,
-    );
-    const response = await send({ cursor: account.cursor, changes: await readRows(db, unsent) });
+    // Read in turn, so rows a transaction hasn't committed yet aren't sent.
+    const out = await exclusive(db, async () => {
+      const account = await getAccount(db);
+      if (!account) return null;
+      const unsent = await db.getAllAsync<{ tbl: string; row_id: string; last: number }>(
+        `SELECT tbl, row_id, MAX(id) AS last FROM sync_change GROUP BY tbl, row_id ORDER BY MIN(id) LIMIT ?`,
+        PUSH_LIMIT,
+      );
+      return { account, unsent, changes: await readRows(db, unsent) };
+    });
+    if (!out) return;
+    const { account, unsent } = out;
+    const response = await send({ cursor: account.cursor, changes: out.changes, epoch: account.epoch });
 
-    await withoutForeignKeys(db, () =>
-      db.withTransactionAsync(async () => {
-        // Signed out while the request was out: its answer belongs to no one now.
-        if (!(await getAccount(db))) return;
-        await applyRows(db, response.changes);
-        for (const change of unsent) {
-          // Changes made since the row was read stay, to go next time.
-          await db.runAsync(
-            'DELETE FROM sync_change WHERE tbl = ? AND row_id = ? AND id <= ?',
-            change.tbl,
-            change.row_id,
-            change.last,
-          );
-        }
-        await db.runAsync('UPDATE account SET cursor = ?, synced_at = ?', response.cursor, Date.now());
-      }),
-    );
+    // The account was replaced from another phone, and the server took nothing in. This phone
+    // takes what the account has now, keeping only what was made here since it last synced.
+    if (account.epoch !== null && response.epoch !== undefined && response.epoch !== account.epoch) {
+      const all = await fetchAll(send);
+      if (await getAccount(db)) await replaceWithAccount(db, account, all, account.synced_at ?? 0);
+      continue;
+    }
+
+    await withoutForeignKeys(db, async () => {
+      // Signed out while the request was out: its answer belongs to no one now.
+      if (!(await getAccount(db))) return;
+      await applyRows(db, response.changes);
+      for (const change of unsent) {
+        // Changes made since the row was read stay, to go next time.
+        await db.runAsync(
+          'DELETE FROM sync_change WHERE tbl = ? AND row_id = ? AND id <= ?',
+          change.tbl,
+          change.row_id,
+          change.last,
+        );
+      }
+      await db.runAsync(
+        'UPDATE account SET cursor = ?, epoch = ?, synced_at = ?',
+        response.cursor,
+        response.epoch ?? account.epoch,
+        Date.now(),
+      );
+    });
     if (!response.more && unsent.length < PUSH_LIMIT) return;
   }
 }
@@ -193,21 +261,27 @@ export async function sync(db: Db, send: Send): Promise<void> {
 async function readRows(db: Db, changes: { tbl: string; row_id: string }[]): Promise<SyncRow[]> {
   const rows: SyncRow[] = [];
   for (const [table, key] of syncedTables) {
-    const ids = changes.filter((c) => c.tbl === table).map((c) => c.row_id);
-    if (ids.length === 0) continue;
-    const found = await db.getAllAsync<Record<string, unknown> & { updated_at: number }>(
-      `SELECT * FROM ${table} WHERE ${key} IN (${ids.map(() => '?').join(', ')})`,
-      ...ids,
-    );
-    for (const data of found) rows.push({ tbl: table, id: String(data[key]), updated_at: data.updated_at, data });
+    const all = changes.filter((c) => c.tbl === table).map((c) => c.row_id);
+    // In pieces, as SQLite takes only so many values in one statement.
+    for (let i = 0; i < all.length; i += PUSH_LIMIT) {
+      const ids = all.slice(i, i + PUSH_LIMIT);
+      const found = await db.getAllAsync<Record<string, unknown> & { updated_at: number }>(
+        `SELECT * FROM ${table} WHERE ${key} IN (${ids.map(() => '?').join(', ')})`,
+        ...ids,
+      );
+      for (const data of found) rows.push({ tbl: table, id: String(data[key]), updated_at: data.updated_at, data });
+    }
   }
   return rows;
 }
 
 type Value = string | number | null;
 
-/** Writes rows from the server over older ones here, without counting them as changes to send back. */
-async function applyRows(db: Db, rows: SyncRow[]): Promise<void> {
+/**
+ * Writes rows over older ones here. Rows from the server don't count as changes to send back;
+ * `ours` do. A row this version of the app can't store is left out, so it can't hold up the rest.
+ */
+async function applyRows(db: Db, rows: SyncRow[], { ours = false } = {}): Promise<void> {
   const before = (await db.getFirstAsync<{ id: number | null }>('SELECT MAX(id) AS id FROM sync_change'))?.id ?? 0;
   const columns = new Map<string, Set<string>>();
   for (const row of rows) {
@@ -224,12 +298,19 @@ async function applyRows(db: Db, rows: SyncRow[]): Promise<void> {
       .filter(([column]) => known.has(column))
       .map(([column, value]): [string, Value] => [column, typeof value === 'string' || typeof value === 'number' ? value : null]);
     const names = entries.map(([column]) => column);
-    await db.runAsync(
-      `INSERT INTO ${row.tbl} (${names.join(', ')}) VALUES (${names.map(() => '?').join(', ')})
-       ON CONFLICT (${key}) DO UPDATE SET ${names.map((c) => `${c} = excluded.${c}`).join(', ')}
-       WHERE excluded.updated_at > ${row.tbl}.updated_at`,
-      ...entries.map(([, value]) => value),
-    );
+    try {
+      await db.runAsync(
+        `INSERT INTO ${row.tbl} (${names.join(', ')}) VALUES (${names.map(() => '?').join(', ')})
+         ON CONFLICT (${key}) DO UPDATE SET ${names.map((c) => `${c} = excluded.${c}`).join(', ')}
+         WHERE excluded.updated_at > ${row.tbl}.updated_at`,
+        ...entries.map(([, value]) => value),
+      );
+    } catch (error) {
+      // Only the one statement is undone; the transaction carries on.
+      console.warn(`Left out a ${row.tbl} row this version can't store`, error);
+      continue;
+    }
+    if (ours) continue;
     // The trigger counted that write as a change here; it isn't one, unless the row has moved on since.
     await db.runAsync(
       `DELETE FROM sync_change WHERE id > ? AND tbl = ? AND row_id = ?
@@ -244,14 +325,17 @@ async function applyRows(db: Db, rows: SyncRow[]): Promise<void> {
 }
 
 /**
- * Rows arrive in the order they were last written, so a set can come before its exercise; the
- * checks wait until all have landed. SQLite only changes this outside a transaction.
+ * A transaction with the foreign key checks off: rows arrive in the order they were last written,
+ * so a set can come before its exercise. SQLite only changes this outside a transaction, and the
+ * queue keeps any other from being open.
  */
 async function withoutForeignKeys(db: Db, task: () => Promise<void>): Promise<void> {
-  await db.execAsync('PRAGMA foreign_keys = OFF');
-  try {
-    await task();
-  } finally {
-    await db.execAsync('PRAGMA foreign_keys = ON');
-  }
+  await exclusive(db, async () => {
+    await db.execAsync('PRAGMA foreign_keys = OFF');
+    try {
+      await db.withTransactionAsync(task);
+    } finally {
+      await db.execAsync('PRAGMA foreign_keys = ON');
+    }
+  });
 }

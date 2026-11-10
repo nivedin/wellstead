@@ -13,7 +13,20 @@ Notifications.setNotificationHandler({
   }),
 });
 
-let scheduledId: string | null = null;
+/**
+ * One fixed name for the one "rest over" there can be: scheduling under it again replaces the last,
+ * and it can still be cancelled after the app was killed and reopened mid-rest.
+ */
+const REST_OVER = 'rest-over';
+
+/** Scheduling and cancelling take their turn here, so a later call never overtakes an earlier one. */
+let queue: Promise<void> = Promise.resolve();
+
+function inTurn(task: () => Promise<void>): Promise<void> {
+  // Notifications may be unavailable (for example in Expo Go); the in-app timer still works.
+  queue = queue.then(task).catch(() => {});
+  return queue;
+}
 
 const ring = createAudioPlayer(require('../../assets/sounds/beep.wav'));
 
@@ -28,26 +41,23 @@ export async function ringRestOver(): Promise<void> {
   }
 }
 
-/** Schedules the "rest over" notification for when the app is in the background. */
-export async function scheduleRestAlert(endsAt: number): Promise<void> {
-  await cancelRestAlert();
-  try {
+/** Schedules the "rest over" notification for when the app is in the background, in place of any before it. */
+export function scheduleRestAlert(endsAt: number): Promise<void> {
+  return inTurn(async () => {
     const { granted } = await Notifications.getPermissionsAsync();
     if (!granted && !(await Notifications.requestPermissionsAsync()).granted) return;
     showRestCountdown(endsAt);
-    scheduledId = await Notifications.scheduleNotificationAsync({
+    await Notifications.scheduleNotificationAsync({
+      identifier: REST_OVER,
       content: { title: 'Rest over', sound: true },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: endsAt },
     });
-  } catch {
-    // Notifications are unavailable (for example in Expo Go); the in-app timer still works.
-  }
+  });
 }
 
-export async function cancelRestAlert(): Promise<void> {
-  hideRestCountdown();
-  if (!scheduledId) return;
-  const id = scheduledId;
-  scheduledId = null;
-  await Notifications.cancelScheduledNotificationAsync(id).catch(() => {});
+export function cancelRestAlert(): Promise<void> {
+  return inTurn(async () => {
+    hideRestCountdown();
+    await Notifications.cancelScheduledNotificationAsync(REST_OVER);
+  });
 }

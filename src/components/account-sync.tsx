@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
 import { countUnsent, getAccount } from '@/db/sync';
-import { useQuery } from '@/db/use-query';
+import { accountTables, useQuery } from '@/db/use-query';
 import { requestSync, useSyncState } from '@/lib/account';
 
 /**
@@ -14,7 +14,7 @@ import { requestSync, useSyncState } from '@/lib/account';
  */
 export function AccountSync() {
   const db = useSQLiteContext();
-  const signedIn = useQuery(async (db) => (await getAccount(db)) !== null, []);
+  const signedIn = useQuery(async (db) => (await getAccount(db)) !== null, [], { tables: accountTables });
   const online = useNetworkState().isInternetReachable;
   const { failed } = useSyncState();
 

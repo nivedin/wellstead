@@ -7,8 +7,7 @@ import { useKeypadOpen } from '@/components/keypad';
 import { PressScale } from '@/components/press-scale';
 import { RestBar } from '@/components/rest-bar';
 import { spacing, useColors } from '@/constants/theme';
-import { useQuery } from '@/db/use-query';
-import { getActiveWorkout } from '@/db/workouts';
+import { useActiveWorkout } from '@/db/use-query';
 import { formatDuration } from '@/lib/units';
 import { useNow } from '@/lib/use-now';
 
@@ -18,7 +17,7 @@ const ROOM = 80 + spacing.md;
 
 /** The extra room a page needs at its end, so the bar never covers its last row. */
 export function useWorkoutBarPadding() {
-  const active = useQuery(getActiveWorkout, []);
+  const active = useActiveWorkout();
   return active ? ROOM : 0;
 }
 
@@ -29,7 +28,7 @@ export function useWorkoutBarPadding() {
  */
 export function WorkoutBar({ tabBarHeight }: { tabBarHeight?: number }) {
   const c = useColors();
-  const active = useQuery(getActiveWorkout, []);
+  const active = useActiveWorkout();
   const keypadOpen = useKeypadOpen();
   const now = useNow(!!active);
 

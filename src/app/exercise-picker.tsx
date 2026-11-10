@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
+import { headerIcon } from '@/components/tap-target';
 import { Icon, type IconName } from '@/components/icon';
 import { Menu } from '@/components/menu';
 import { spacing, useColors } from '@/constants/theme';
@@ -44,13 +45,19 @@ export default function ExercisePicker() {
   // On Android an open search takes the whole header, Add with it.
   const [searchOpen, setSearchOpen] = useState(false);
   const insets = useSafeAreaInsets();
-  const exercises = useQuery((db) => listExercises(db, { search, muscle, equipment }), [search, muscle, equipment]);
+  // The list stays while the next search loads, not blank between letters.
+  const exercises = useQuery((db) => listExercises(db, { search, muscle, equipment }), [search, muscle, equipment], {
+    tables: ['exercise'],
+    keep: true,
+  });
   const recent = useQuery(listRecentExercises, []);
   const recommended = useQuery(
     (db) => getRecommendedExercises(db, around ? around.split(',') : [], replacing ?? null, Date.now()),
     [around, replacing],
   );
 
+  // What the workout or template already holds, marked so it isn't added twice by accident.
+  const added = new Set(around ? around.split(',') : []);
   const typed = search.trim();
   const filtered = !!typed || !!muscle || !!equipment;
   // The best few that fit the search and filters, above the rest.
@@ -113,16 +120,21 @@ export default function ExercisePicker() {
             onOpen: () => setSearchOpen(true),
             onClose: () => setSearchOpen(false),
           },
-          headerLeft: () => <Button title="Cancel" variant="plain" size="small" onPress={() => router.back()} />,
+          headerLeft: () => <Button title="Cancel" variant="plain" size="small" header onPress={() => router.back()} />,
           headerRight: () => (
             <View style={styles.headerRight}>
-              <Pressable hitSlop={8} accessibilityLabel="New Exercise" onPress={() => startNew(typed)}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="New Exercise"
+                onPress={() => startNew(typed)}
+                style={single ? headerIcon : styles.plus}>
                 <Icon ios="plus" android="add" color={c.accent} />
               </Pressable>
               {!single && (
                 <Button
                   title={selected.length ? `Add (${selected.length})` : 'Add'}
                   size="small"
+                  header
                   disabled={selected.length === 0}
                   onPress={() => confirm(selected)}
                 />
@@ -174,7 +186,7 @@ export default function ExercisePicker() {
               <Pressable
                 accessibilityRole="button"
                 onPress={() => startNew(item.name)}
-                style={({ pressed }) => [styles.row, styles.create, pressed && { opacity: 0.6 }]}>
+                style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
                 <Icon ios="plus" android="add" size={20} color={c.accent} />
                 <Text style={[styles.name, styles.text, { color: c.accent }]} numberOfLines={1}>
                   Create “{item.name}”
@@ -186,6 +198,8 @@ export default function ExercisePicker() {
           const index = selected.indexOf(exercise.id);
           return (
             <Pressable
+              accessibilityRole="button"
+              accessibilityState={single ? undefined : { selected: index >= 0 }}
               onPress={() => {
                 Haptics.selectionAsync();
                 if (single) return confirm([exercise.id]);
@@ -198,10 +212,12 @@ export default function ExercisePicker() {
                   {muscleLabel[exercise.muscle]} · {equipmentLabel[exercise.equipment]}
                 </Text>
               </View>
-              {index >= 0 && (
+              {index >= 0 ? (
                 <View style={[styles.order, { backgroundColor: c.accentFill }]}>
                   <Text style={[styles.orderText, { color: c.onAccent }]}>{index + 1}</Text>
                 </View>
+              ) : (
+                added.has(exercise.id) && <Text style={[styles.meta, { color: c.textSecondary }]}>Added</Text>
               )}
             </Pressable>
           );
@@ -228,12 +244,19 @@ export default function ExercisePicker() {
 const ADD_ROOM = 80;
 
 const styles = StyleSheet.create({
-  headerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  // The plus is a 44pt target, so the 10pt either side of its icon is part of the gap.
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.md - 10 },
+  plus: { ...headerIcon, alignItems: 'center' },
   filters: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   header: { fontSize: 15, fontWeight: '600', paddingHorizontal: spacing.md, paddingTop: spacing.md, paddingBottom: 4 },
-  row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.md, paddingVertical: 12 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 12,
+  },
   text: { flex: 1, gap: 2 },
-  create: { gap: spacing.sm },
   name: { fontSize: 17 },
   meta: { fontSize: 13 },
   order: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },

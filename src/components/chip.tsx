@@ -3,7 +3,7 @@ import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
 import { Icon, type IconName } from '@/components/icon';
 import { PressScale } from '@/components/press-scale';
-import { spacing, useColors } from '@/constants/theme';
+import { radius, spacing, useColors } from '@/constants/theme';
 
 /** A pill that filters a list. Selected is filled with the accent. `lead` sits before the title, `icon` after it. */
 export function Chip({
@@ -38,7 +38,7 @@ export function Chip({
   );
   if (!onPress) return body;
   return (
-    <PressScale accessibilityState={{ selected }} onPress={onPress} scale={0.95}>
+    <PressScale accessibilityState={{ selected }} hitSlop={{ top: 5, bottom: 5 }} onPress={onPress} scale={0.95}>
       {body}
     </PressScale>
   );
@@ -46,8 +46,9 @@ export function Chip({
 
 const styles = StyleSheet.create({
   chip: {
-    height: 34,
-    borderRadius: 17,
+    minHeight: 34,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
     borderCurve: 'continuous',
     overflow: 'hidden',
     paddingHorizontal: 14,

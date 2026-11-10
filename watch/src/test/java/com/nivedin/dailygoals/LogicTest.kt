@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Calendar
@@ -137,6 +138,10 @@ class LogicTest {
     assertEquals(62.5, stepWeight(60.0, 2.5, true, "kg"), 0.001)
     assertEquals(0.0, stepWeight(1.0, 2.5, false, "kg"), 0.001)
     assertEquals(2.5, stepWeight(null, 2.5, true, "kg"), 0.001)
+    // Help from a machine: up is more help, and it never turns into added weight.
+    assertEquals(-32.5, stepWeight(-30.0, 2.5, true, "kg"), 0.001)
+    assertEquals(-27.5, stepWeight(-30.0, 2.5, false, "kg"), 0.001)
+    assertEquals(0.0, stepWeight(-1.0, 2.5, false, "kg"), 0.001)
     assertEquals(140.0, displayWeight(stepWeight(61.235, 5.0, true, "lb"), "lb"), 0.05)
   }
 
@@ -243,6 +248,7 @@ class LogicTest {
   @Test fun valuesReadLikeTheyDoOnThePhone() {
     assertEquals("70 × 5", formatValues(70.0, 5, null, "kg"))
     assertEquals("62.5 × 8", formatValues(62.5, 8, null, "kg"))
+    assertEquals("−30 × 8", formatValues(-30.0, 8, null, "kg"))
     assertEquals("12", formatValues(null, 12, null, "kg"))
     assertEquals("60s", formatValues(null, null, 60, "kg"))
   }
@@ -270,5 +276,194 @@ class LogicTest {
     assertEquals(6, bench.sets[0].previous?.reps)
     assertEquals("Chest recovered", plan.upNext?.reason)
     assertEquals(emptyList<HistoryEntry>(), plan.history)
+  }
+
+  @Test fun aWorkoutEndedHereIsNotTakenUpAgainFromAPhoneThatHasntHeard() {
+    val p = workout(exercise("a", listOf(set("1")))).copy(id = "p", onPhone = true)
+    val phone = p.copy(onPhone = false)
+    // P is finished here while the phone, its app closed, still shows it running.
+    var ended = listOf("p")
+    assertEquals(FromPhone.Keep, settle(null, phone, ended.toSet()))
+
+    // A second workout is started and ended here: P is still remembered.
+    val q = workout(exercise("a", listOf(set("2")))).copy(id = "q")
+    assertEquals(FromPhone.Keep, settle(q, phone, ended.toSet()))
+    ended = stillEnded(ended + "q", emptySet(), "p")
+    assertEquals(listOf("p", "q"), ended)
+    assertEquals(FromPhone.Keep, settle(null, phone, ended.toSet()))
+
+    // The phone takes P in. It's forgotten only once the phone no longer shows it.
+    assertEquals(listOf("p", "q"), stillEnded(ended, setOf("p"), "p"))
+    assertEquals(listOf("q"), stillEnded(ended, setOf("p"), null))
+  }
+
+  @Test fun theSameWorkoutOnThePhoneMerges() {
+    val mine = workout(exercise("a", listOf(set("1", 500, reps = 5))))
+    val phone = workout(exercise("a", listOf(set("1", 100, reps = 9))))
+    val taken = settle(mine, phone, emptySet()) as FromPhone.Take
+    assertEquals(5, taken.workout.exercises[0].sets[0].reps)
+    assertTrue(taken.workout.onPhone)
+    assertEquals(FromPhone.Keep, settle(taken.workout, phone, emptySet()))
+  }
+
+  @Test fun aWorkoutStartedOnThePhoneIsTakenUp() {
+    val phone = workout(exercise("a", listOf(set("1"))))
+    assertEquals(FromPhone.Take(phone.copy(onPhone = true)), settle(null, phone, emptySet()))
+  }
+
+  @Test fun anotherWorkoutOnThePhoneWaits() {
+    val mine = workout(exercise("a", listOf(set("1"))))
+    val phone = mine.copy(id = "other")
+    assertEquals(FromPhone.Keep, settle(mine, phone, emptySet()))
+  }
+
+  @Test fun aWorkoutThePhoneEndedGoesButOneItNeverShowedStays() {
+    val mine = workout(exercise("a", listOf(set("1"))))
+    assertEquals(FromPhone.Clear, settle(mine.copy(onPhone = true), null, emptySet()))
+    assertEquals(FromPhone.Keep, settle(mine, null, emptySet()))
+    assertEquals(FromPhone.Clear, settle(mine, null, setOf(mine.id)))
+    assertEquals(FromPhone.Clear, settle(mine, mine.copy(id = "other"), setOf(mine.id)))
+    assertEquals(FromPhone.Keep, settle(null, null, emptySet()))
+  }
+
+  @Test fun onlyTheLatestEndedWorkoutsAreRemembered() {
+    val ended = (1..60).map { "w$it" }
+    val kept = stillEnded(ended, emptySet(), null)
+    assertEquals(50, kept.size)
+    assertEquals("w60", kept.last())
+  }
+
+  @Test fun uncheckingTheSetThatStartedARestEndsIt() {
+    val w = workout(exercise("a", listOf(set("1"), set("2"))))
+      .complete(SetAt(0, 0), 1000)
+      .complete(SetAt(0, 1), 2000)
+    assertEquals(92_000L, w.restEndsAt)
+
+    val earlier = w.uncomplete(SetAt(0, 0), 3000)
+    assertEquals(92_000L, earlier.restEndsAt)
+
+    val latest = w.uncomplete(SetAt(0, 1), 3000)
+    assertNull(latest.restEndsAt)
+    assertNull(latest.restSeconds)
+    assertEquals(3000, latest.updatedAt)
+  }
+
+  @Test fun uncheckingAfterRestIsOverLeavesItAlone() {
+    val w = workout(exercise("a", listOf(set("1")))).complete(SetAt(0, 0), 1000)
+    assertEquals(91_000L, w.uncomplete(SetAt(0, 0), 95_000).restEndsAt)
+  }
+
+  @Test fun setsAreNumberedAmongAllButWarmUps() {
+    val tags = listOf("warmup", "normal", "drop", "failure", "normal")
+    val e = exercise("a", tags.mapIndexed { i, tag -> set("$i").copy(tag = tag) })
+    assertEquals(listOf("Warm-up", "1/4", "Drop Set", "To Failure", "4/4"), tags.indices.map(e::setLabel))
+  }
+
+  @Test fun aTargetIsOfferedOnNormalAndFailureSets() {
+    val target = Target(62.5, 8, null, "Add 2.5 kg")
+    val e = exercise("a", emptyList()).copy(target = target)
+    assertEquals(target, e.tryFor(set("1")))
+    assertEquals(target, e.tryFor(set("1").copy(tag = "failure")))
+    assertNull(e.tryFor(set("1").copy(tag = "warmup")))
+    assertNull(e.tryFor(set("1").copy(tag = "drop")))
+    assertNull(e.tryFor(set("1", 5, done = true)))
+    assertNull(e.tryFor(set("1").copy(weightKg = 62.5)))
+  }
+
+  @Test fun aClockNeverRunsBelowZero() {
+    assertEquals("0:00", formatClock(-3))
+    assertEquals("1:05", formatClock(65))
+    assertEquals("1:02:05", formatClock(3725))
+  }
+
+  private fun plan(upNext: UpNext?, day: Long?, takenIn: Set<String> = emptySet()) = Plan(
+    "kg", "#8C1D40", "#E0607E", upNext, listOf(Template("t", "Push", emptyList())), emptyList(), takenIn, day,
+  )
+
+  @Test fun upNextKeepsItsReasonOnlyForItsDay() {
+    val now = Calendar.getInstance().apply { set(2026, Calendar.NOVEMBER, 6, 12, 0) }.timeInMillis
+    val pick = UpNext("t", "Chest recovered")
+    assertEquals(pick, plan(pick, startOfDay(now)).upNextNow(now, emptyList()))
+    assertEquals(pick, plan(pick, startOfDay(now)).upNextNow(now + 60_000, emptyList()))
+    assertEquals(UpNext("t", null), plan(pick, startOfDay(now)).upNextNow(now + 24 * 60 * 60 * 1000L, emptyList()))
+    // An older phone app doesn't say which day.
+    assertEquals(pick, plan(pick, null).upNextNow(now, emptyList()))
+    assertNull(plan(null, startOfDay(now)).upNextNow(now, emptyList()))
+  }
+
+  @Test fun upNextGoesOnceItsBeenDoneHere() {
+    val pick = UpNext("t", "Chest recovered")
+    val done = workout(exercise("a", listOf(set("1", 1, done = true)))).copy(templateId = "t", endedAt = 900)
+    assertNull(plan(pick, null).upNextNow(0, listOf(done)))
+    assertEquals(pick, plan(pick, null).upNextNow(0, listOf(done.copy(templateId = "other"))))
+    // The phone has it now, and picked again knowing so.
+    assertEquals(pick, plan(pick, null, setOf("w")).upNextNow(0, listOf(done)))
+
+    val planned = UpNext(null, null, Template("", "Chest", emptyList()))
+    assertNull(plan(planned, null).upNextNow(0, listOf(done.copy(templateId = null, name = "Chest"))))
+    assertEquals(planned, plan(planned, null).upNextNow(0, listOf(done.copy(templateId = null))))
+  }
+
+  @Test fun theUnitTravelsWithTheWorkout() {
+    val template = Template("t", "Push", listOf(exercise("", listOf(set("")))))
+    val mine = template.start(500, "lb") { "id" }
+    assertEquals("lb", mine.unit)
+    assertEquals("lb", parseWorkout(mine.toJson())?.unit)
+    // An older phone app doesn't send one; a newer one's is the one to show.
+    assertEquals("lb", mine.merge(mine.copy(unit = null)).unit)
+    assertEquals("kg", mine.merge(mine.copy(unit = "kg")).unit)
+  }
+
+  @Test fun aTemplateThatWontReadCostsOnlyItself() {
+    val plan = parsePlan(
+      """{"unit":"kg","fill":"#8C1D40","text":"#E0607E","up_next":{"template_id":"t","reason":null,"planned":{"exercises":7}},
+        "templates":[{"id":"bad","name":"Broken","exercises":[{"name":"No id"}]},{"id":"t","name":"Push","exercises":[]}],
+        "history":[{"id":"bad"}],"taken_in":["a"],"day":86400000}""",
+    )
+    assertEquals(listOf("t"), plan.templates.map { it.id })
+    assertNull(plan.upNext)
+    assertEquals(setOf("a"), plan.takenIn)
+    assertEquals(86_400_000L, plan.day)
+  }
+
+  @Test fun aDocumentFromANewerPhoneAppIsRefusedAndAnOlderOneRead() {
+    val newer = VERSION + 1
+    assertThrows(NewerVersion::class.java) { parsePlan("""{"v":$newer,"templates":[]}""") }
+    assertThrows(NewerVersion::class.java) { parseWorkout("""{"v":$newer,"id":"w"}""") }
+    assertEquals(emptyList<Template>(), parsePlan("""{"v":$VERSION,"templates":[]}""").templates)
+    assertNull(parsePlan("""{"unit":"lb","fill":"#000000","text":"#FFFFFF","templates":[]}""").day)
+  }
+
+  /** `src/db/watch.test.ts` writes this file from what the phone really sends. */
+  @Test fun whatThePhoneSendsReads() {
+    val sent = org.json.JSONObject(javaClass.getResource("/phone.json")!!.readText())
+    val plan = parsePlan(sent.getJSONObject("plan").toString())
+    val workout = parseWorkout(sent.getJSONObject("workout").toString())!!
+
+    assertEquals("kg", plan.unit)
+    assertEquals(1_793_923_200_000L, plan.day)
+    assertEquals("Chest recovered", plan.upNext?.reason)
+    val push = plan.templates.single()
+    assertEquals(plan.upNext?.templateId, push.id)
+    assertEquals("Bench Press (Barbell)", push.exercises.single().name)
+    assertEquals(120, push.exercises.single().restSeconds)
+    assertEquals(2.5, push.exercises.single().step, 0.0)
+    assertEquals(55.0, push.exercises.single().target?.weightKg)
+    assertEquals(Past(60.0, 8, null), push.exercises.single().sets.single().previous)
+    val past = plan.history.single()
+    assertEquals(push.id, past.templateId)
+    assertEquals(480.0, past.volumeKg, 0.0)
+    assertEquals(setOf(past.id), plan.takenIn)
+
+    assertEquals("kg", workout.unit)
+    assertEquals(push.id, workout.templateId)
+    assertNull(workout.endedAt)
+    val sets = workout.exercises.single().sets
+    assertEquals(listOf(true, false), sets.map { it.done })
+    assertEquals(Past(60.0, 8, null), sets[0].previous)
+    assertEquals(workout, parseWorkout(workout.toJson()))
+    // Started from the plan, it's a workout the phone's own would merge with.
+    val started = push.start(500, plan.unit) { "id" }
+    assertEquals(started.exercises.single().exerciseId, workout.exercises.single().exerciseId)
   }
 }

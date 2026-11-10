@@ -27,11 +27,17 @@ const THRESHOLD = 0.35;
 export function SwipeToDelete({
   onDelete,
   background,
+  label,
   children,
 }: {
   onDelete: () => void;
   /** What the row sits on; the card colour when left out. */
   background?: ColorValue;
+  /**
+   * What a screen reader says for the row, which then offers Delete as an action. For rows of
+   * plain text: one with controls inside keeps them reachable and has its own way to delete.
+   */
+  label?: string;
   children: ReactNode;
 }) {
   const c = useColors();
@@ -86,11 +92,20 @@ export function SwipeToDelete({
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       <Animated.View style={[StyleSheet.absoluteFill, styles.behind, { backgroundColor: c.destructive }, behind]}>
         <Animated.View style={icon}>
-          <Icon ios="trash" android="delete" color="#FFFFFF" />
+          <Icon ios="trash" android="delete" color={c.onAccent} />
         </Animated.View>
       </Animated.View>
       <GestureDetector gesture={pan}>
-        <Animated.View style={[{ backgroundColor: background ?? c.surface }, row]}>{children}</Animated.View>
+        <Animated.View
+          accessible={label !== undefined}
+          accessibilityLabel={label}
+          accessibilityActions={label === undefined ? undefined : [{ name: 'delete', label: 'Delete' }]}
+          onAccessibilityAction={(e) => {
+            if (e.nativeEvent.actionName === 'delete') onDelete();
+          }}
+          style={[{ backgroundColor: background ?? c.surface }, row]}>
+          {children}
+        </Animated.View>
       </GestureDetector>
     </Animated.View>
   );

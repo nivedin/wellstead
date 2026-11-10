@@ -4,6 +4,14 @@ import type { WorkoutDetail } from '@/db/workouts';
 import { usualJump, type Suggestion } from './progression';
 
 /**
+ * The shape of the documents below, which is `VERSION` in the watch's `Model.kt`. The two apps are
+ * installed apart, so either can be the older one: add a key as optional and neither minds. Raise
+ * this only for a change the older app can't read. It then leaves the document alone, and the
+ * watch says to update. A document without a version is from before they were numbered.
+ */
+export const WATCH_VERSION = 1;
+
+/**
  * What the phone and the watch send each other. Each side publishes a whole workout rather than
  * events, so an update can be lost, repeated or late without harm: the newest `updated_at` wins,
  * set by set. Only the phone changes a workout's structure; the watch changes values and checks.
@@ -34,6 +42,7 @@ export type WatchExercise = {
 };
 
 export type WatchWorkout = {
+  v?: number;
   id: string;
   template_id: string | null;
   name: string;
@@ -43,6 +52,8 @@ export type WatchWorkout = {
   rest_ends_at: number | null;
   rest_seconds: number | null;
   updated_at: number;
+  /** What it's shown in. It comes with the workout because no plan is sent while one runs. */
+  unit?: Unit | null;
   exercises: WatchExercise[];
 };
 
@@ -65,6 +76,9 @@ export type WatchHistoryEntry = {
 
 /** What the watch can start. */
 export type WatchPlan = {
+  v?: number;
+  /** The day Up Next was picked for. On any other the watch drops its reason, as the widget does. */
+  day: number;
   unit: Unit;
   /** The accent behind white text. */
   fill: string;
@@ -95,6 +109,8 @@ export function watchWorkout(
   unit: Unit,
 ): WatchWorkout {
   return {
+    v: WATCH_VERSION,
+    unit,
     id: workout.id,
     template_id: workout.template_id,
     name: workout.name,
@@ -124,4 +140,18 @@ export function watchWorkout(
       })),
     })),
   };
+}
+
+/**
+ * A workout the watch has published, or null for one this app can't read: broken, or written by a
+ * newer watch app, which waits where it is until this app is updated.
+ */
+export function readWatchWorkout(json: string): WatchWorkout | null {
+  try {
+    const doc: WatchWorkout | null = JSON.parse(json);
+    if (typeof doc?.id !== 'string' || !Array.isArray(doc.exercises)) return null;
+    return (doc.v ?? WATCH_VERSION) > WATCH_VERSION ? null : doc;
+  } catch {
+    return null;
+  }
 }

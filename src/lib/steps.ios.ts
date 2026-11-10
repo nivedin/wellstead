@@ -13,6 +13,9 @@ export type StepsAccess = 'connected' | 'disconnected' | 'install';
 
 export const stepsSource = 'Apple Health';
 
+/** An iPad has no Apple Health. */
+export const hasStepsSource = () => isHealthDataAvailable();
+
 const readSteps = { toRead: ['HKQuantityTypeIdentifierStepCount'] } as const;
 
 /**

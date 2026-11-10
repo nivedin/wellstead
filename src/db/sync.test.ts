@@ -7,8 +7,11 @@ import { clear, schema, sync as serverSync, type Sql } from '../../server/src/st
 import { PULL_LIMIT, PUSH_LIMIT, type Profile, type SyncRequest } from '../lib/sync-protocol';
 import { getExercise, updateExercise } from './exercises';
 import { getSettings, updateSetting } from './settings';
+import { listBodyWeight, logBodyWeight } from './body-weight';
+import { getSchedule, setScheduleDay } from './schedule';
 import {
   countUnsent,
+  dropCopies,
   endAccount,
   fetchAll,
   getAccount,
@@ -18,6 +21,7 @@ import {
   sync,
   type Send,
 } from './sync';
+import { newTemplateDraft, saveTemplate } from './templates';
 import { openTestDb } from './test-db';
 import { listWater, logWater } from './water';
 import { addExercisesToWorkout, completeSet, deleteWorkout, finishWorkout, getWorkoutDetail, startWorkout, updateSet } from './workouts';
@@ -45,6 +49,8 @@ function testServer() {
   return {
     send,
     clear: () => clear(sql),
+    data: (tbl: string, id: string) =>
+      JSON.parse(sql.all<{ data: string }>('SELECT data FROM row WHERE tbl = ? AND id = ?', tbl, id)[0].data),
     rowCount: (tbl: string) => sql.all<{ n: number }>('SELECT COUNT(*) AS n FROM row WHERE tbl = ?', tbl)[0].n,
     setReachable: (on: boolean) => {
       reachable = on;
@@ -78,7 +84,7 @@ describe('sync', () => {
 
     const b = await openTestDb();
     const all = await fetchAll(server.send);
-    await replaceWithAccount(b, profile, all.rows, all.cursor);
+    await replaceWithAccount(b, profile, all);
 
     const workout = await getWorkoutDetail(b, id);
     assert.equal(workout?.exercises[0].sets[0].weight_kg, 60);
@@ -97,7 +103,7 @@ describe('sync', () => {
     await sync(a, server.send);
     const b = await openTestDb();
     const all = await fetchAll(server.send);
-    await replaceWithAccount(b, profile, all.rows, all.cursor);
+    await replaceWithAccount(b, profile, all);
 
     await updateSet(a, setId, { reps: 10 });
     await tick();
@@ -122,7 +128,7 @@ describe('sync', () => {
     await sync(a, server.send);
     const b = await openTestDb();
     const all = await fetchAll(server.send);
-    await replaceWithAccount(b, profile, all.rows, all.cursor);
+    await replaceWithAccount(b, profile, all);
 
     await tick();
     await deleteWorkout(a, id);
@@ -237,5 +243,178 @@ describe('sync', () => {
     assert.equal(await getAccount(a), null);
     assert.equal(await countUnsent(a), 0);
     assert.equal((await localSummary(a)).workouts, 1);
+  });
+});
+
+describe('sync, when things go wrong', () => {
+  it('brings a phone into line after another replaces the account, keeping what it logged since', async () => {
+    const server = testServer();
+    const a = await openTestDb();
+    const old = await workoutWithSet(a);
+    await startAccount(a, profile, { sendAll: true });
+    await sync(a, server.send);
+    await tick();
+    const fresh = await workoutWithSet(a);
+
+    server.clear();
+    const b = await openTestDb();
+    await logWater(b, 500);
+    await startAccount(b, profile, { sendAll: true });
+    await sync(b, server.send);
+
+    await sync(a, server.send);
+    await sync(b, server.send);
+    for (const phone of [a, b]) {
+      assert.deepEqual(await localSummary(phone), { workouts: 1, templates: 0, weigh_ins: 0, drinks: 1 });
+      assert.equal(await getWorkoutDetail(phone, old.id), null);
+      assert.equal((await getWorkoutDetail(phone, fresh.id))?.exercises[0].sets[0].weight_kg, 60);
+      assert.equal(await countUnsent(phone), 0);
+    }
+    assert.equal(server.rowCount('workout'), 1);
+  });
+
+  it('takes nothing in from a phone that hasn’t heard the account was replaced', async () => {
+    const server = testServer();
+    const epoch = (await server.send({ cursor: 0, changes: [], epoch: null })).epoch!;
+    server.clear();
+    const row = { tbl: 'water', id: 'w1', updated_at: 5, data: { id: 'w1', ml: 250 } };
+    const refused = await server.send({ cursor: 0, changes: [row], epoch });
+    assert.equal(refused.epoch, epoch + 1);
+    assert.equal(server.rowCount('water'), 0);
+    await server.send({ cursor: 0, changes: [row], epoch: epoch + 1 });
+    assert.equal(server.rowCount('water'), 1);
+  });
+
+  it('lets a later edit win over a row stamped by a clock that ran fast', async () => {
+    const server = testServer();
+    const a = await openTestDb();
+    const { id, setId } = await workoutWithSet(a);
+    await startAccount(a, profile, { sendAll: true });
+    await sync(a, server.send);
+    const b = await openTestDb();
+    await replaceWithAccount(b, profile, await fetchAll(server.send));
+
+    await a.runAsync('UPDATE workout_set SET reps = 10, updated_at = ? WHERE id = ?', Date.now() + 600_000, setId);
+    await sync(a, server.send);
+    await sync(b, server.send);
+    await updateSet(b, setId, { reps: 12 });
+    await sync(b, server.send);
+    await sync(a, server.send);
+
+    for (const phone of [a, b]) {
+      assert.equal((await getWorkoutDetail(phone, id))?.exercises[0].sets[0].reps, 12);
+    }
+  });
+
+  it('dates a change after the row it replaces, even when it names no time', async () => {
+    const a = await openTestDb();
+    const { setId } = await workoutWithSet(a);
+    const at = async () =>
+      (await a.getFirstAsync<{ updated_at: number }>('SELECT updated_at FROM workout_set WHERE id = ?', setId))!.updated_at;
+    const before = await at();
+    await a.runAsync('UPDATE workout_set SET reps = 3 WHERE id = ?', setId);
+    assert.equal(await at(), before + 1);
+  });
+
+  it('leaves out a row it can’t store and takes the rest', async () => {
+    const server = testServer();
+    const a = await openTestDb();
+    const { id } = await workoutWithSet(a);
+    await startAccount(a, profile, { sendAll: true });
+    await sync(a, server.send);
+    const detail = (await getWorkoutDetail(a, id))!;
+    const set = await a.getFirstAsync<Record<string, unknown>>('SELECT * FROM workout_set WHERE id = ?', detail.exercises[0].sets[0].id);
+
+    // A set from a newer version, with a tag this one has no name for, then a drink.
+    await server.send({
+      cursor: 0,
+      changes: [
+        { tbl: 'workout_set', id: 'newer', updated_at: 9, data: { ...set, id: 'newer', tag: 'amrap', updated_at: 9 } },
+        { tbl: 'water', id: 'w1', updated_at: 9, data: { id: 'w1', ml: 250, logged_at: Date.now(), created_at: 9, updated_at: 9 } },
+      ],
+      epoch: null,
+    });
+    await sync(a, server.send);
+    assert.equal((await localSummary(a)).drinks, 1);
+    assert.equal((await getWorkoutDetail(a, id))?.exercises[0].sets.length, 1);
+    await replaceWithAccount(a, profile, await fetchAll(server.send));
+    assert.equal((await localSummary(a)).drinks, 1);
+  });
+
+  it('keeps columns a phone on an older version doesn’t send', async () => {
+    const server = testServer();
+    await server.send({ cursor: 0, changes: [{ tbl: 'water', id: 'w1', updated_at: 5, data: { id: 'w1', ml: 250, cup: 'mug' } }], epoch: null });
+    await server.send({ cursor: 0, changes: [{ tbl: 'water', id: 'w1', updated_at: 6, data: { id: 'w1', ml: 300, deleted_at: null } }], epoch: null });
+    assert.deepEqual(server.data('water', 'w1'), { id: 'w1', ml: 300, cup: 'mug', deleted_at: null });
+  });
+
+  it('doesn’t double the workouts two phones both hold', async () => {
+    const server = testServer();
+    const a = await openTestDb();
+    const b = await openTestDb();
+    const at = new Date(2026, 10, 2, 18, 30).getTime();
+    for (const phone of [a, b]) {
+      const { id } = await workoutWithSet(phone);
+      await phone.runAsync("UPDATE workout SET name = 'Push Day', started_at = ? WHERE id = ?", at, id);
+    }
+    await workoutWithSet(b);
+    await startAccount(a, profile, { sendAll: true });
+    await sync(a, server.send);
+
+    await dropCopies(b, (await fetchAll(server.send)).rows);
+    await startAccount(b, profile, { sendAll: true });
+    await sync(b, server.send);
+    await sync(a, server.send);
+    for (const phone of [a, b]) assert.equal((await localSummary(phone)).workouts, 2);
+    assert.equal(server.rowCount('workout'), 2);
+  });
+
+  it('runs one transaction at a time, so none undoes another', async () => {
+    const a = await openTestDb();
+    const started = await Promise.allSettled([startWorkout(a), startWorkout(a)]);
+    assert.deepEqual(started.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
+
+    const server = testServer();
+    const id = (started.find((r) => r.status === 'fulfilled') as PromiseFulfilledResult<string>).value;
+    await addExercisesToWorkout(a, id, ['bench-press-barbell']);
+    const set = (await getWorkoutDetail(a, id))!.exercises[0].sets[0];
+    await updateSet(a, set.id, { weight_kg: 60, reps: 8 });
+    await completeSet(a, set.id);
+    await startAccount(a, profile, { sendAll: true });
+    // Finish lands while the sync is writing down what the server answered.
+    await Promise.all([sync(a, server.send), tick().then(() => finishWorkout(a, id))]);
+    await sync(a, server.send);
+    assert.ok((await getWorkoutDetail(a, id))?.ended_at);
+    assert.equal(await countUnsent(a), 0);
+    assert.equal(server.rowCount('workout'), 1);
+  });
+
+  it('settles on one weight a day and one plan a weekday when two phones each set one', async () => {
+    const server = testServer();
+    const a = await openTestDb();
+    await startAccount(a, profile, { sendAll: true });
+    const [first, second] = [{ ...newTemplateDraft(), name: 'Push' }, { ...newTemplateDraft(), name: 'Pull' }];
+    for (const draft of [first, second]) await saveTemplate(a, draft);
+    await sync(a, server.send);
+    const b = await openTestDb();
+    await replaceWithAccount(b, profile, await fetchAll(server.send));
+
+    const morning = new Date(2026, 10, 9, 8).getTime();
+    await logBodyWeight(a, 80.4, morning);
+    await setScheduleDay(a, 1, first.id);
+    await tick();
+    await logBodyWeight(b, 80, morning + 3_600_000);
+    await setScheduleDay(b, 1, second.id);
+    await sync(a, server.send);
+    await sync(b, server.send);
+    await sync(a, server.send);
+
+    for (const phone of [a, b]) {
+      assert.deepEqual((await listBodyWeight(phone)).map((w) => w.kg), [80]);
+      assert.equal((await getSchedule(phone)).get(1), second.id);
+    }
+    await logBodyWeight(a, 81, morning + 7_200_000);
+    assert.deepEqual((await listBodyWeight(a)).map((w) => w.kg), [81]);
+    assert.equal((await a.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM body_weight WHERE deleted_at IS NULL'))!.n, 1);
   });
 });
