@@ -43,3 +43,6 @@ yarn-error.*
 
 # local module build output
 modules/*/android/build/
+
+# the release signing key's passwords: see plugins/release-signing.js
+keystore.properties

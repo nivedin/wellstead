@@ -79,6 +79,7 @@
       ],
       "./plugins/gradle-heap",
       "./plugins/latest-intent",
+      "./plugins/release-signing",
       [
         "expo-audio",
         {

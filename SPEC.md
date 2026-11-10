@@ -498,6 +498,7 @@ A one-time purchase, push notifications, a web dashboard for trainers, a web che
 
 - **iOS:** Xcode Simulator on the Mac. Running on a device, TestFlight, Sign in with Apple and the App Store all need the Apple Developer Program ($99/yr). It isn't needed for 1a; it is needed before sign-in on iOS and any iOS release.
 - **Android:** development build installed on the physical phone over USB (`npx expo run:android`, needs Android Studio).
+- **Signing:** release builds of the phone and watch apps are signed with the app's own key. `keystore.properties` at the repo's root names it (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) and is never committed; without it a release is signed with the debug key. Google sign-in needs an Android OAuth client in Google Cloud for each key's SHA-1, so the debug key keeps its own for development builds.
 - **Server:** `cd server && npm run dev` runs it locally with its own D1 and Durable Objects; `npm run deploy` applies D1 migrations and deploys. `API_URL` and `GOOGLE_WEB_CLIENT_ID` in `src/lib/account.ts`, and `GOOGLE_CLIENT_ID` in `server/wrangler.jsonc`, connect the two; sign-in stays hidden until they're set.
 
 ## Not in 1a

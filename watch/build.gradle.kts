@@ -1,7 +1,13 @@
+import java.util.Properties
+
 plugins {
   id("com.android.application") version "9.2.1"
   id("org.jetbrains.kotlin.plugin.compose") version "2.2.10"
 }
+
+// The key release builds are signed with, the phone's own: see plugins/release-signing.js.
+val releaseKeyFile = rootProject.file("../keystore.properties")
+val releaseKey = Properties().apply { if (releaseKeyFile.exists()) releaseKeyFile.inputStream().use(::load) }
 
 android {
   // The Data Layer only connects apps with the same package and signing key as the phone's.
@@ -23,11 +29,19 @@ android {
       keyAlias = "androiddebugkey"
       keyPassword = "android"
     }
+    if (releaseKeyFile.exists()) {
+      create("release") {
+        storeFile = file(releaseKey.getProperty("storeFile"))
+        storePassword = releaseKey.getProperty("storePassword")
+        keyAlias = releaseKey.getProperty("keyAlias")
+        keyPassword = releaseKey.getProperty("keyPassword")
+      }
+    }
   }
 
   buildTypes {
     release {
-      signingConfig = signingConfigs.getByName("debug")
+      signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
