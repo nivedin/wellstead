@@ -3,8 +3,16 @@ import assert from 'node:assert/strict';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { describe, it } from 'node:test';
 
-import { clear, schema, sync as serverSync, type Sql } from '../../server/src/store';
-import { PULL_LIMIT, PUSH_LIMIT, type Profile, type SyncRequest } from '../lib/sync-protocol';
+import { clear, parseSync, schema, sync as serverSync, type Sql } from '../../server/src/store';
+import {
+  BATCH_CHARS,
+  PULL_LIMIT,
+  PUSH_LIMIT,
+  ROW_CHARS,
+  SYNC_BYTES,
+  type Profile,
+  type SyncRequest,
+} from '../lib/sync-protocol';
 import { getExercise, updateExercise } from './exercises';
 import { getSettings, updateSetting } from './settings';
 import { listBodyWeight, logBodyWeight } from './body-weight';
@@ -30,7 +38,7 @@ import { addExercisesToWorkout, completeSet, deleteWorkout, finishWorkout, getWo
 
 const profile: Profile = { email: 'sam@example.com', name: 'Sam Lee', given_name: 'Sam', photo: null };
 
-/** A user's store on the server, reached through JSON as over the network. */
+/** A user's store on the server, reached through JSON as over the network, and refusing what the server does. */
 function testServer() {
   const raw = new DatabaseSync(':memory:');
   raw.exec(schema);
@@ -43,8 +51,12 @@ function testServer() {
   let reachable = true;
   const send: Send = async (request: SyncRequest) => {
     if (!reachable) throw new TypeError('Network request failed');
+    const sent = JSON.stringify(request);
+    if (Buffer.byteLength(sent) > SYNC_BYTES) throw new Error('Server answered 413');
+    const body = parseSync(JSON.parse(sent));
+    if (!body) throw new Error('Server answered 400');
     raw.exec('BEGIN');
-    const response = serverSync(sql, JSON.parse(JSON.stringify(request)));
+    const response = serverSync(sql, body);
     raw.exec('COMMIT');
     return JSON.parse(JSON.stringify(response));
   };
@@ -61,6 +73,23 @@ function testServer() {
 }
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 2));
+
+/** A finished workout whose notes are `notes`, written as the app would but for their length. */
+async function workoutWithNotes(db: Awaited<ReturnType<typeof openTestDb>>, id: string, notes: string) {
+  await db.runAsync(
+    'INSERT INTO workout (id, name, notes, started_at, ended_at, created_at, updated_at) VALUES (?, ?, ?, 1, 2, 3, 4)',
+    id,
+    'Legs',
+    notes,
+  );
+}
+
+const water = (id: string, more: Record<string, unknown> = {}) => ({
+  tbl: 'water',
+  id,
+  updated_at: 9,
+  data: { id, ml: 250, logged_at: 9, created_at: 9, updated_at: 9, ...more },
+});
 
 async function workoutWithSet(db: Awaited<ReturnType<typeof openTestDb>>) {
   const id = await startWorkout(db);
@@ -411,6 +440,115 @@ describe('sync, when things go wrong', () => {
     assert.equal((await listWater(b, new Date(2026, 10, 9).getTime())).length, many);
     assert.equal(await countUnsent(b), 0);
     assert.ok(statements < many / 100, `${statements} statements for ${many} rows`);
+  });
+
+  it('starts over when the account is replaced between two pages of it', async () => {
+    const server = testServer();
+    const a = await openTestDb();
+    await startAccount(a, profile, { sendAll: false });
+    for (let i = 0; i < PULL_LIMIT + 5; i++) await logWater(a, 100);
+    await sync(a, server.send);
+
+    let pages = 0;
+    const all = await fetchAll(async (request) => {
+      const response = await server.send(request);
+      if (++pages === 1) {
+        // Another phone replaces the account with one drink of its own.
+        const epoch = server.clear();
+        await server.send({ cursor: 0, changes: [water('w1')], epoch });
+      }
+      return response;
+    });
+    assert.deepEqual(all.rows.map((row) => row.id), ['w1']);
+    assert.equal(all.epoch, 1);
+  });
+
+  it('leaves out a row that is another inside than it says outside', async () => {
+    const server = testServer();
+    const a = await openTestDb();
+    await startAccount(a, profile, { sendAll: false });
+    await updateSetting(a, 'unit', 'lb');
+    await sync(a, server.send);
+
+    const later = Date.now() + 1000;
+    await server.send({
+      cursor: 0,
+      changes: [
+        // A setting every phone shares on the outside, one this phone keeps to itself inside.
+        { tbl: 'setting', id: 'unit', updated_at: later, data: { key: 'onboarded', value: 'true', updated_at: later } },
+        { tbl: 'water', id: 'w1', updated_at: 9, data: { ...water('w2').data, id: '' } },
+        { tbl: 'water', id: 'w3', updated_at: 9, data: { ...water('w3').data, updated_at: 5 } },
+        water('w4'),
+      ],
+      epoch: null,
+    });
+    await sync(a, server.send);
+    const settings = await getSettings(a);
+    assert.equal(settings.onboarded, false);
+    assert.equal(settings.unit, 'lb');
+    assert.deepEqual(await a.getAllAsync('SELECT id FROM water'), [{ id: 'w4' }]);
+    assert.equal(await countUnsent(a), 0);
+  });
+
+  it('sends in requests the server takes, however long the rows', async () => {
+    const server = testServer();
+    const a = await openTestDb();
+    await startAccount(a, profile, { sendAll: false });
+    // Three bytes a character: together more than one request may be.
+    const notes = 'あ'.repeat(90_000);
+    for (let i = 0; i < 20; i++) await workoutWithNotes(a, `w${i}`, notes);
+    await sync(a, server.send);
+    assert.equal(await countUnsent(a), 0);
+    assert.equal(server.rowCount('workout'), 20);
+
+    const b = await openTestDb();
+    await startAccount(b, profile, { sendAll: false });
+    await sync(b, server.send);
+    assert.equal((await localSummary(b)).workouts, 20);
+  });
+
+  it('leaves out a row too long for the server, and sends the rest', async () => {
+    const server = testServer();
+    const a = await openTestDb();
+    await startAccount(a, profile, { sendAll: false });
+    await workoutWithNotes(a, 'long', 'x'.repeat(ROW_CHARS));
+    await logWater(a, 250);
+    await sync(a, server.send);
+    assert.equal(await countUnsent(a), 0);
+    assert.equal(server.rowCount('workout'), 0);
+    assert.equal(server.rowCount('water'), 1);
+    assert.equal((await localSummary(a)).workouts, 1);
+
+    // Shortened, it's a change like any other.
+    await a.runAsync("UPDATE workout SET notes = '', updated_at = 5 WHERE id = 'long'");
+    await sync(a, server.send);
+    assert.equal(server.rowCount('workout'), 1);
+  });
+
+  it('keeps no row longer than a phone would send', async () => {
+    const server = testServer();
+    const long = 'x'.repeat(ROW_CHARS);
+    await server.send({ cursor: 0, changes: [water('w1', { note: long }), water('w2')], epoch: null });
+    assert.equal(server.rowCount('water'), 1);
+
+    // Columns of a newer version stay only while the row is within its limit with them.
+    const half = 'x'.repeat(ROW_CHARS * 0.6);
+    await server.send({ cursor: 0, changes: [water('w2', { cup: half, updated_at: 10 })].map((r) => ({ ...r, updated_at: 10 })), epoch: null });
+    await server.send({ cursor: 0, changes: [water('w2', { note: half, updated_at: 11 })].map((r) => ({ ...r, updated_at: 11 })), epoch: null });
+    assert.equal(server.data('water', 'w2').cup, undefined);
+    assert.equal(server.data('water', 'w2').note, half);
+  });
+
+  it('ends a page of a pull by its size too', async () => {
+    const server = testServer();
+    const notes = 'x'.repeat(90_000);
+    const rows = Array.from({ length: 30 }, (_, i) => water(`w${i}`, { notes }));
+    for (let i = 0; i < rows.length; i += 10) await server.send({ cursor: 0, changes: rows.slice(i, i + 10), epoch: null });
+
+    const first = await server.send({ cursor: 0, changes: [], epoch: null });
+    assert.equal(first.more, true);
+    assert.ok(JSON.stringify(first.changes).length <= BATCH_CHARS + 10_000);
+    assert.equal((await fetchAll(server.send)).rows.length, 30);
   });
 
   it('keeps columns a phone on an older version doesn’t send', async () => {

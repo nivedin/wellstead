@@ -5,12 +5,12 @@ import { AppState } from 'react-native';
 
 import { countUnsent, getAccount } from '@/db/sync';
 import { accountTables, useQuery } from '@/db/use-query';
-import { requestSync, useSyncState } from '@/lib/account';
+import { endLeftSessions, requestSync, useSyncState } from '@/lib/account';
 
 /**
  * Keeps a signed-in phone in step with its account while the app runs: on opening, a little after
  * each change, when the connection comes back, soon after a failure, and every minute for changes
- * from other phones.
+ * from other phones. Signed in or not, it ends the sessions the phone left without the server hearing.
  */
 export function AccountSync() {
   const db = useSQLiteContext();
@@ -45,6 +45,11 @@ export function AccountSync() {
   useEffect(() => {
     if (signedIn && online) requestSync(db);
   }, [db, signedIn, online]);
+
+  // Signed out while the server couldn't be reached: it hears now, whoever is signed in since.
+  useEffect(() => {
+    if (online !== false) endLeftSessions();
+  }, [online]);
 
   // A server that couldn't be reached gets another try soon, not just at the minute.
   useEffect(() => {

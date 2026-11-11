@@ -32,6 +32,39 @@ export type SyncResponse = { cursor: number; changes: SyncRow[]; more: boolean; 
 export const PUSH_LIMIT = 500;
 export const PULL_LIMIT = 1000;
 
+/**
+ * The most one row's data may be as JSON, in characters: hundreds of times what the app writes.
+ * Neither side keeps a longer one from the other, as a row one can't take back stops a phone syncing.
+ */
+export const ROW_CHARS = 100_000;
+
+/**
+ * The most the rows of one push, or of one page of a pull, may come to, counted the same way. A
+ * character is three bytes at most, so with the rest of a request it stays within `SYNC_BYTES`.
+ */
+export const BATCH_CHARS = 1_000_000;
+
+/** The most the server reads of a sync request. */
+export const SYNC_BYTES = 4 * 1024 * 1024;
+
+/** Whether the server takes `r` as a row. The phone asks too, so it sends nothing that would be refused. */
+export function isSyncRow(r: unknown): r is SyncRow {
+  if (typeof r !== 'object' || r === null) return false;
+  const { tbl, id, updated_at, data } = r as Record<string, unknown>;
+  return (
+    typeof tbl === 'string' &&
+    /^[a-z_]{1,40}$/.test(tbl) &&
+    typeof id === 'string' &&
+    id.length > 0 &&
+    id.length <= 100 &&
+    typeof updated_at === 'number' &&
+    Number.isFinite(updated_at) &&
+    typeof data === 'object' &&
+    data !== null &&
+    !Array.isArray(data)
+  );
+}
+
 export type Profile = { email: string; name: string; given_name: string; photo: string | null };
 
 /** Counts of the things a person would miss, to tell two sets of data apart. */

@@ -47,6 +47,19 @@ describe('csv', () => {
     assert.equal(number('62,5'), 62.5);
     assert.equal(number('1,234.5'), 1234.5);
     assert.equal(number('100'), 100);
+    assert.equal(number(' -2.5 '), -2.5);
+  });
+
+  it('reads only digits as a number', () => {
+    for (const text of ['', ' ', 'Infinity', '-Infinity', '0x10', '1e9', 'NaN', '12kg', '9'.repeat(400)]) {
+      assert.equal(number(text), null, text);
+    }
+  });
+
+  it('reads a duration of a day at most', () => {
+    assert.equal(parseStrongDuration('50'), 50);
+    assert.equal(parseStrongDuration('9'.repeat(400)), 86_400);
+    assert.equal(parseStrongDuration('99999h'), 86_400);
   });
 });
 

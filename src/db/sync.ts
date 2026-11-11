@@ -1,5 +1,8 @@
 import {
+  BATCH_CHARS,
+  isSyncRow,
   PUSH_LIMIT,
+  ROW_CHARS,
   summaryTables,
   type DataSummary,
   type Profile,
@@ -216,13 +219,21 @@ async function removeSyncedData(db: Db) {
 
 /** Every row the account has, page by page. */
 export async function fetchAll(send: Send): Promise<Fetched> {
-  const rows: SyncRow[] = [];
+  let rows: SyncRow[] = [];
   let cursor = 0;
+  let epoch: number | undefined;
   for (;;) {
     const response = await send({ cursor, changes: [], epoch: null });
+    // Replaced from another phone between two pages: the earlier ones are of what was there before.
+    if (cursor > 0 && response.epoch !== epoch) {
+      rows = [];
+      cursor = 0;
+      continue;
+    }
+    epoch = response.epoch;
     rows.push(...response.changes);
     cursor = response.cursor;
-    if (!response.more) return { rows, cursor, epoch: response.epoch };
+    if (!response.more) return { rows, cursor, epoch };
   }
 }
 
@@ -236,11 +247,11 @@ export async function sync(db: Db, send: Send): Promise<void> {
     const out = await exclusive(db, async () => {
       const account = await getAccount(db);
       if (!account) return null;
-      const unsent = await db.getAllAsync<{ tbl: string; row_id: string; last: number }>(
+      const queued = await db.getAllAsync<Queued>(
         `SELECT tbl, row_id, MAX(id) AS last FROM sync_change GROUP BY tbl, row_id ORDER BY MIN(id) LIMIT ?`,
         PUSH_LIMIT,
       );
-      return { account, unsent, changes: await readRows(db, unsent) };
+      return { account, queued, ...push(queued, await readRows(db, queued)) };
     });
     if (!out) return;
     const { account, unsent } = out;
@@ -274,8 +285,38 @@ export async function sync(db: Db, send: Send): Promise<void> {
         Date.now(),
       );
     });
-    if (!response.more && unsent.length < PUSH_LIMIT) return;
+    if (!response.more && out.queued.length < PUSH_LIMIT && unsent.length === out.queued.length) return;
   }
+}
+
+type Queued = { tbl: string; row_id: string; last: number };
+
+/**
+ * The rows of one request, oldest change first, and the changes it answers for. It stops at
+ * `BATCH_CHARS`, so the server never finds it too large, and the rest go with the next. A row the
+ * server wouldn't take is left out and its change answered for, so it can't hold up the others.
+ */
+function push(queued: Queued[], rows: SyncRow[]): { changes: SyncRow[]; unsent: Queued[] } {
+  const found = new Map(rows.map((row) => [`${row.tbl} ${row.id}`, row]));
+  const changes: SyncRow[] = [];
+  const unsent: Queued[] = [];
+  let chars = 0;
+  for (const change of queued) {
+    // A row deleted outright has nothing to send.
+    const row = found.get(`${change.tbl} ${change.row_id}`);
+    if (row) {
+      const size = JSON.stringify(row.data).length;
+      if (!isSyncRow(row) || size > ROW_CHARS) {
+        console.warn(`Left out a ${row.tbl} row the server wouldn't take`);
+      } else {
+        if (changes.length > 0 && chars + size > BATCH_CHARS) break;
+        chars += size;
+        changes.push(row);
+      }
+    }
+    unsent.push(change);
+  }
+  return { changes, unsent };
 }
 
 async function readRows(db: Db, changes: { tbl: string; row_id: string }[]): Promise<SyncRow[]> {
@@ -320,6 +361,9 @@ async function applyRows(db: Db, rows: SyncRow[], { ours = false } = {}): Promis
     const key = syncedTables.get(row.tbl);
     // A table from a newer version of the app, which this one can't hold.
     if (!key) continue;
+    // Every phone sends a row under its own key and date. One that says otherwise inside would get past
+    // the checks made on the outside, here and on the server, and couldn't be sent back.
+    if (row.data[key] !== row.id || row.data.updated_at !== row.updated_at) continue;
     if (row.tbl === 'setting' && localSettings.includes(row.id)) continue;
     if (!columns.has(row.tbl)) {
       const info = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(${row.tbl})`);

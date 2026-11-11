@@ -82,8 +82,12 @@ export function needsChoice(pending: PendingSignIn): boolean {
   return hasData(pending.local) && hasData(pending.data);
 }
 
-/** Shows Google's account sheet, then signs in to the server. Null when the person backs out. */
+/**
+ * Shows Google's account sheet, then signs in to the server. Null when the person backs out, and
+ * when this phone is signed in already: a second session would take the place of one never ended.
+ */
 export async function signInWithGoogle(db: Db): Promise<PendingSignIn | null> {
+  if (await getAccount(db)) return null;
   GoogleOneTapSignIn.configure({ webClientId: GOOGLE_WEB_CLIENT_ID });
   await GoogleOneTapSignIn.checkPlayServices();
   // An account used here before signs straight in; otherwise every account on the phone is offered.
@@ -121,7 +125,9 @@ export async function finishSignIn(db: Db, pending: PendingSignIn, keep?: Keep):
 
 /** Lets go of a sign-in that wasn't finished. */
 export function abandonSignIn(pending: PendingSignIn): void {
-  call('/auth/sign-out', { token: pending.token }).catch(() => {});
+  leaveSession(pending.token)
+    .then(endLeftSessions)
+    .catch(() => {});
   forgetGoogle();
 }
 
@@ -145,12 +151,67 @@ export async function signOut(db: Db, { discard = false, everywhere = false } = 
       if (!(error instanceof ApiError && error.status === 401)) throw error;
     });
   }
+  // Noted before it's let go of: a server that can't be reached now hears of it later.
+  if (token && !everywhere) await leaveSession(token);
   await endAccount(db, { keepData: false });
   await SecureStore.deleteItemAsync(TOKEN);
-  // Courtesies that needn't hold the phone up: ending the session on the server, and Google's.
-  if (token && !everywhere) call('/auth/sign-out', { token }).catch(() => {});
+  // Neither holds the phone up: ending the session on the server, and Google's.
+  void endLeftSessions();
   forgetGoogle();
   return 0;
+}
+
+/** Sessions this phone has left that the server hasn't heard are over, as a JSON list of tokens. */
+const LEFT = 'sessions_left';
+/** As many as the server keeps for an account. */
+const LEFT_LIMIT = 20;
+
+async function leftSessions(): Promise<string[]> {
+  try {
+    const list: unknown = JSON.parse((await SecureStore.getItemAsync(LEFT)) ?? '[]');
+    return Array.isArray(list) ? list.filter((token) => typeof token === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+// One change to the list at a time, as each reads it and writes it back.
+let listed: Promise<void> = Promise.resolve();
+
+function changeLeft(change: (left: string[]) => string[]): Promise<void> {
+  const done = listed.then(async () => {
+    const left = change(await leftSessions());
+    if (left.length > 0) await SecureStore.setItemAsync(LEFT, JSON.stringify(left));
+    else await SecureStore.deleteItemAsync(LEFT);
+  });
+  listed = done.catch(() => {});
+  return done;
+}
+
+const leaveSession = (token: string) =>
+  changeLeft((left) => [...left.filter((t) => t !== token), token].slice(-LEFT_LIMIT));
+
+let ending: Promise<void> = Promise.resolve();
+
+/**
+ * Tells the server of each session this phone has left. One it can't tell stays for the next time:
+ * on opening the app, and when the connection comes back.
+ */
+export function endLeftSessions(): Promise<void> {
+  ending = ending
+    .then(async () => {
+      for (const token of await leftSessions()) {
+        try {
+          await call('/auth/sign-out', { token });
+        } catch (error) {
+          // Ended already is ended. Anything else, the server hasn't heard.
+          if (!(error instanceof ApiError && error.status === 401)) continue;
+        }
+        await changeLeft((left) => left.filter((t) => t !== token));
+      }
+    })
+    .catch(() => {});
+  return ending;
 }
 
 /** Removes the account and everything the server holds. This phone keeps its data. Throws offline. */

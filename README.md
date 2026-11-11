@@ -13,7 +13,7 @@
   <img alt="Expo SDK 58" src="https://img.shields.io/badge/Expo-SDK%2058-8C1D40?logo=expo&logoColor=white">
   <img alt="React Native 0.88" src="https://img.shields.io/badge/React%20Native-0.88-8C1D40?logo=react&logoColor=white">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-8C1D40?logo=typescript&logoColor=white">
-  <img alt="Data stays on the device" src="https://img.shields.io/badge/data-on--device-8C1D40">
+  <img alt="Works offline" src="https://img.shields.io/badge/data-offline--first-8C1D40">
 </p>
 
 ---
@@ -133,7 +133,7 @@ Pick from eight accents in Settings: Burgundy, Ember, Amber, Forest, Teal, Ocean
 
 ## Your data stays yours
 
-There's no account and no server. Workouts, water, body weight and settings live in a SQLite database on the phone, and steps are read fresh from the platform's health store each time, never copied.
+The app needs no account. Workouts, water, body weight and settings live in a SQLite database on the phone, and everything works offline. Signing in with Google is optional: it keeps a copy on the app's server, so a new phone or a second one has it all, and deleting the account removes that copy. Steps are read from the platform's health store and never sent to the server.
 
 To take your data elsewhere, **Export CSV** writes every workout in Hevy's format. To bring it in, **Import** reads Hevy, Strong, FitNotes, Fitbod, Lyfta, StrongLifts and GymRun exports, matches the columns of any other CSV, and shows you what it found before anything is written.
 

@@ -41,7 +41,8 @@ import { radius, spacing, useColors } from '@/constants/theme';
 import { listBodyWeight, logBodyWeight } from '@/db/body-weight';
 import { setUnit, updateSetting } from '@/db/settings';
 import { trainingGoals, type Unit } from '@/db/types';
-import { useQuery, useSettings } from '@/db/use-query';
+import { getAccount } from '@/db/sync';
+import { accountTables, useQuery, useSettings } from '@/db/use-query';
 import {
   abandonSignIn,
   canSignIn,
@@ -60,12 +61,15 @@ type Step = 'welcome' | 'back' | 'name' | 'weight' | 'goals' | 'colour';
 
 /** `lower` is the room a step needs below the gradient. */
 const steps: { step: Step; title: string; lower: number }[] = [
-  { step: 'welcome', title: 'Small goals, every day', lower: canSignIn ? 430 : 330 },
+  { step: 'welcome', title: 'Small goals, every day', lower: 330 },
   { step: 'name', title: 'What should we call you?', lower: 330 },
   { step: 'weight', title: 'What do you weigh?', lower: 470 },
   { step: 'goals', title: 'Your goals', lower: 440 },
   { step: 'colour', title: 'Pick your color', lower: 330 },
 ];
+
+/** The room Continue with Google and the notice under it add to Welcome. */
+const SIGN_IN_LOWER = 100;
 
 /** Shown in place of Welcome to someone whose account already has data, before any of it is touched. */
 const welcomeBack = { step: 'back', lower: 400 } as const;
@@ -112,6 +116,9 @@ export default function OnboardingScreen() {
   // A sign-in the server has accepted for an account with data, until they say what becomes of it.
   const [returning, setReturning] = useState<PendingSignIn>();
   const [confirm, confirmSheet] = useConfirm();
+  // Someone back at Welcome from Name, or who left before the last step, may be signed in already.
+  const signedIn = useQuery(async (db) => (await getAccount(db)) !== null, [], { tables: accountTables });
+  const offersSignIn = canSignIn && (signedIn === false || signingIn);
 
   const goBack = () => {
     if (!returning) return setIndex(index - 1);
@@ -132,7 +139,8 @@ export default function OnboardingScreen() {
   });
 
   const page = keyboard.page ?? height;
-  const hero = page - (keyboard.open ? TYPING_LOWER : (returning ? welcomeBack : steps[index]).lower) - keyboard.cover;
+  const lower = returning ? welcomeBack.lower : steps[index].lower + (index === 0 && offersSignIn ? SIGN_IN_LOWER : 0);
+  const hero = page - (keyboard.open ? TYPING_LOWER : lower) - keyboard.cover;
   const heroStyle = useAnimatedStyle(() => ({ height: withTiming(hero, glide) }));
   const arc = width * ARC;
   // One size for every step, so the mark only glides as the gradient grows and shrinks; it shrinks only
@@ -142,7 +150,7 @@ export default function OnboardingScreen() {
   const fits = Math.min(1, ((hero - insets.top - TOP_BAR - arc) * 0.85) / markSize);
   const markStyle = useAnimatedStyle(() => ({ transform: [{ scale: withTiming(fits, glide) }] }));
 
-  if (!settings || !weights) return null;
+  if (!settings || !weights || signedIn === undefined) return null;
 
   const given = returning?.profile.given_name;
   const { step, title } = returning
@@ -460,7 +468,7 @@ export default function OnboardingScreen() {
           ) : (
             <Button title="Continue" onPress={next} disabled={signingIn} style={styles.continue} />
           )}
-          {(step === 'back' || (step === 'welcome' && canSignIn)) && (
+          {(step === 'back' || (step === 'welcome' && offersSignIn)) && (
             <View>
               {step === 'back' ? (
                 <Button

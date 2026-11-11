@@ -1,6 +1,7 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 
-import { PUSH_LIMIT, type SignInResponse, type SyncRequest, type SyncRow } from '../../src/lib/sync-protocol';
+import { SYNC_BYTES, type SignInResponse } from '../../src/lib/sync-protocol';
+import { parseSync } from './store';
 
 export { UserData } from './user-data';
 
@@ -21,9 +22,8 @@ const DAY = 24 * 60 * 60 * 1000;
 const SESSION_IDLE = 90 * DAY;
 /** Phones signed in to one account at a time; the longest unused go first. */
 const SESSION_LIMIT = 20;
-/** A sign-in is one token; a sync is 500 rows at most, a few hundred bytes each. */
+/** A sign-in is one token. */
 const SIGN_IN_BYTES = 16 * 1024;
-const SYNC_BYTES = 4 * 1024 * 1024;
 
 export default {
   async fetch(request, env, ctx): Promise<Response> {
@@ -198,30 +198,4 @@ function randomToken(): string {
 async function sha256(text: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-/** The request if it's well formed, else null. Rows are otherwise stored as they come. */
-function parseSync(body: unknown): SyncRequest | null {
-  if (typeof body !== 'object' || body === null) return null;
-  const { cursor, changes, epoch } = body as Record<string, unknown>;
-  if (typeof cursor !== 'number' || !Number.isSafeInteger(cursor) || cursor < 0) return null;
-  if (epoch != null && (typeof epoch !== 'number' || !Number.isSafeInteger(epoch))) return null;
-  if (!Array.isArray(changes) || changes.length > PUSH_LIMIT) return null;
-  const isRow = (r: unknown): r is SyncRow => {
-    if (typeof r !== 'object' || r === null) return false;
-    const { tbl, id, updated_at, data } = r as Record<string, unknown>;
-    return (
-      typeof tbl === 'string' &&
-      /^[a-z_]{1,40}$/.test(tbl) &&
-      typeof id === 'string' &&
-      id.length > 0 &&
-      id.length <= 100 &&
-      typeof updated_at === 'number' &&
-      Number.isFinite(updated_at) &&
-      typeof data === 'object' &&
-      data !== null &&
-      !Array.isArray(data)
-    );
-  };
-  return changes.every(isRow) ? { cursor, changes, epoch: epoch ?? null } : null;
 }

@@ -1,5 +1,9 @@
 import {
+  BATCH_CHARS,
+  isSyncRow,
   PULL_LIMIT,
+  PUSH_LIMIT,
+  ROW_CHARS,
   summaryTables,
   type DataSummary,
   type SyncRequest,
@@ -36,6 +40,16 @@ CREATE TABLE IF NOT EXISTS epoch (n INTEGER NOT NULL);
 INSERT INTO epoch (n) SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM epoch);
 `;
 
+/** The request if it's well formed, else null. Rows are otherwise stored as they come. */
+export function parseSync(body: unknown): SyncRequest | null {
+  if (typeof body !== 'object' || body === null) return null;
+  const { cursor, changes, epoch } = body as Record<string, unknown>;
+  if (typeof cursor !== 'number' || !Number.isSafeInteger(cursor) || cursor < 0) return null;
+  if (epoch != null && (typeof epoch !== 'number' || !Number.isSafeInteger(epoch))) return null;
+  if (!Array.isArray(changes) || changes.length > PUSH_LIMIT) return null;
+  return changes.every(isSyncRow) ? { cursor, changes, epoch: epoch ?? null } : null;
+}
+
 /** Keeps the newer of each row, then returns what the phone hasn't seen. Run it in a transaction. */
 export function sync(sql: Sql, { cursor, changes, epoch }: SyncRequest): SyncResponse {
   const current = currentEpoch(sql);
@@ -44,6 +58,9 @@ export function sync(sql: Sql, { cursor, changes, epoch }: SyncRequest): SyncRes
 
   let firstWritten = Infinity;
   for (const row of changes) {
+    let data = JSON.stringify(row.data);
+    // More than a phone could send back, so not one's own row: left out, and the rest go in.
+    if (data.length > ROW_CHARS) continue;
     const [old] = sql.all<{ updated_at: number; data: string }>(
       'SELECT updated_at, data FROM row WHERE tbl = ? AND id = ?',
       row.tbl,
@@ -52,15 +69,19 @@ export function sync(sql: Sql, { cursor, changes, epoch }: SyncRequest): SyncRes
     if (old && old.updated_at >= row.updated_at) continue;
     sql.run('UPDATE counter SET seq = seq + 1');
     const seq = latestSeq(sql);
-    // A phone on an older version doesn't send columns it doesn't know; they stay as a newer one left them.
-    const data = old ? { ...(JSON.parse(old.data) as Record<string, unknown>), ...row.data } : row.data;
+    if (old) {
+      // A phone on an older version doesn't send columns it doesn't know; they stay as a newer one left
+      // them, unless that takes the row past its limit.
+      const merged = JSON.stringify({ ...(JSON.parse(old.data) as Record<string, unknown>), ...row.data });
+      if (merged.length <= ROW_CHARS) data = merged;
+    }
     sql.run(
       `INSERT INTO row (tbl, id, updated_at, data, seq) VALUES (?, ?, ?, ?, ?)
        ON CONFLICT (tbl, id) DO UPDATE SET updated_at = excluded.updated_at, data = excluded.data, seq = excluded.seq`,
       row.tbl,
       row.id,
       row.updated_at,
-      JSON.stringify(data),
+      data,
       seq,
     );
     firstWritten = Math.min(firstWritten, seq);
@@ -73,8 +94,14 @@ export function sync(sql: Sql, { cursor, changes, epoch }: SyncRequest): SyncRes
     Number.isFinite(firstWritten) ? firstWritten : Number.MAX_SAFE_INTEGER,
     PULL_LIMIT + 1,
   );
-  const more = rows.length > PULL_LIMIT;
-  const page = rows.slice(0, PULL_LIMIT);
+  // A page ends at PULL_LIMIT rows or BATCH_CHARS of them, whichever comes first, and holds one at least.
+  let chars = 0;
+  let size = 0;
+  while (size < Math.min(rows.length, PULL_LIMIT) && (size === 0 || chars + rows[size].data.length <= BATCH_CHARS)) {
+    chars += rows[size++].data.length;
+  }
+  const more = rows.length > size;
+  const page = rows.slice(0, size);
   const last = more ? page[page.length - 1].seq : latestSeq(sql);
   return {
     cursor: Math.max(cursor, last),

@@ -69,20 +69,23 @@ export function parseDate(text: string): number | null {
   return null;
 }
 
-/** Strong's durations: "1h 5m", "45m", "50s", or plain seconds. */
+/** Strong's durations: "1h 5m", "45m", "50s", or plain seconds. A day at most, whatever the file says. */
 export function parseStrongDuration(text: string): number {
   const t = text.trim();
-  if (/^\d+$/.test(t)) return +t;
   let seconds = 0;
-  for (const [, n, u] of t.matchAll(/(\d+)\s*([hms])/g)) seconds += +n * { h: 3600, m: 60, s: 1 }[u as 'h' | 'm' | 's'];
-  return seconds;
+  if (/^\d+$/.test(t)) seconds = +t;
+  else for (const [, n, u] of t.matchAll(/(\d+)\s*([hms])/g)) seconds += +n * { h: 3600, m: 60, s: 1 }[u as 'h' | 'm' | 's'];
+  return Math.min(seconds, 24 * 3600);
 }
 
+/** A number written in digits. Null for anything else `Number` would read, as "Infinity", "0x10" and "1e9" are. */
 export const number = (text: string | undefined) => {
-  if (text == null || text.trim() === '') return null;
+  if (text == null) return null;
   // "1,234.5" has a thousands comma; "62,5" a decimal one.
-  const value = Number(text.includes('.') ? text.replace(/,/g, '') : text.replace(',', '.'));
-  return Number.isNaN(value) ? null : value;
+  const digits = (text.includes('.') ? text.replace(/,/g, '') : text.replace(',', '.')).trim();
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(digits)) return null;
+  const value = Number(digits);
+  return Number.isFinite(value) ? value : null;
 };
 
 /** Recognises a Hevy or Strong export by its header row. Null when it's neither. */

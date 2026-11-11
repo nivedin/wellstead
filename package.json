@@ -57,7 +57,7 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "lint": "expo lint",
-    "test": "tsx --test 'src/**/*.test.ts'",
+    "test": "tsx --experimental-test-module-mocks --test 'src/**/*.test.ts'",
     "typecheck": "tsc --noEmit"
   },
   "private": true

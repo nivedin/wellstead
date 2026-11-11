@@ -1,4 +1,3 @@
-import { File } from 'expo-file-system';
 import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -12,7 +11,7 @@ import { importKey, narrowPlan, planImport, runImport, type ImportPlan } from '@
 import type { Unit } from '@/db/types';
 import { useSettings } from '@/db/use-query';
 import { parseMapped, readWorkoutFile, type ReadResult } from '@/lib/csv-columns';
-import { pickWorkoutFile } from '@/lib/pick-workout-file';
+import { pickedWorkoutFile, pickWorkoutFile } from '@/lib/pick-workout-file';
 import type { ParsedFile } from '@/lib/workout-csv';
 
 type Loaded = { read: ReadResult } | { failed: true };
@@ -22,9 +21,10 @@ const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
 
 export default function ImportScreen() {
   const db = useSQLiteContext();
-  const params = useLocalSearchParams<{ uri: string; name?: string }>();
+  const params = useLocalSearchParams<{ name?: string }>();
   const settings = useSettings();
-  const [picked, setPicked] = useState({ uri: params.uri, name: params.name });
+  // `pick` counts the files chosen, as each is copied to the same place.
+  const [picked, setPicked] = useState({ name: params.name, pick: 0 });
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [fileUnit, setFileUnit] = useState<Unit | null>(null);
   const [columns, setColumns] = useState<ColumnChoice | null>(null);
@@ -48,7 +48,7 @@ export default function ImportScreen() {
     (async () => {
       await nextFrame();
       try {
-        const text = await new File(picked.uri).text();
+        const text = await pickedWorkoutFile().text();
         await nextFrame();
         if (current) setLoaded({ read: readWorkoutFile(text, unit) });
       } catch {
@@ -58,7 +58,7 @@ export default function ImportScreen() {
     return () => {
       current = false;
     };
-  }, [picked.uri, unit]);
+  }, [picked.pick, unit]);
 
   const read = loaded && 'read' in loaded ? loaded.read : null;
   const chosenUnit = fileUnit ?? unit ?? 'kg';
@@ -106,7 +106,7 @@ export default function ImportScreen() {
     setMatching(true);
     setExcluded(new Set());
     setChoices(new Map());
-    setPicked(next);
+    setPicked((last) => ({ name: next.name, pick: last.pick + 1 }));
   }, []);
 
   const run = async () => {
