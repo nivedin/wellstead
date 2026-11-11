@@ -118,6 +118,9 @@ private const val SECONDS_STEP = 5
 // Below this, as on a 40mm watch, the round edge cuts into a full-size layout.
 private const val COMPACT_HEIGHT_DP = 210
 private const val SET_PAGE = 0
+
+// What the page dots took at the top of the set's page, where the clock is now.
+private val CLOCK_ROOM = 8.dp
 private const val OVERVIEW_PAGE = 1
 
 // Turning the bezel by a notch sends about this many pixels.
@@ -440,7 +443,8 @@ private fun WorkoutScreen(workout: Workout, unit: String, accent: Color, fill: C
       val now = rememberTime(from = restEndsAt, until = restEndsAt)
       val resting = restEndsAt > now.value
       LaunchedEffect(resting) { if (!resting) editing = false }
-      ScreenScaffold(timeText = {}) {
+      // The clock stays at the top, as on every other screen: mid-set is when the time is wanted.
+      ScreenScaffold {
         SteadyType {
           when {
             order.isEmpty() -> EmptyPage(workout)
@@ -575,8 +579,6 @@ private fun EmptyPage(workout: Workout) {
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.Center,
   ) {
-    PageDots(SET_PAGE)
-    Spacer(Modifier.height(8.dp))
     Text(
       workout.name,
       fontSize = 14.sp,
@@ -588,6 +590,7 @@ private fun EmptyPage(workout: Workout) {
     Spacer(Modifier.height(8.dp))
     Text("Add exercises on your phone", fontSize = 12.sp, color = Muted, textAlign = TextAlign.Center)
   }
+  PageDots(SET_PAGE)
 }
 
 private enum class Field(val label: String) { Weight(""), Reps("Reps"), Seconds("Sec") }
@@ -690,8 +693,8 @@ private fun SetPage(
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.Center,
   ) {
-    PageDots(SET_PAGE)
-    Spacer(Modifier.height(2.dp))
+    // The clock's room, at the top of the screen.
+    Spacer(Modifier.height(CLOCK_ROOM))
     Text(
       exercise.name,
       fontSize = 14.sp,
@@ -780,6 +783,7 @@ private fun SetPage(
       }
     }
   }
+  PageDots(SET_PAGE)
 }
 
 /** Starts the stopwatch. As big as the wheel beside it, for a hand about to be busy. */
@@ -841,11 +845,14 @@ private fun Pulse(heartRate: HeartRate, accent: Color) {
   }
 }
 
+/** Which of the workout's two pages this is, at the foot of the screen: the clock has the top. They take no touches. */
 @Composable
 private fun PageDots(current: Int) {
-  Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-    repeat(2) {
-      Box(Modifier.size(6.dp).clip(CircleShape).background(if (it == current) Color.White else Muted.copy(alpha = 0.5f)))
+  Box(Modifier.fillMaxSize().padding(bottom = 3.dp), contentAlignment = Alignment.BottomCenter) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+      repeat(2) {
+        Box(Modifier.size(5.dp).clip(CircleShape).background(if (it == current) Color.White else Muted.copy(alpha = 0.5f)))
+      }
     }
   }
 }
