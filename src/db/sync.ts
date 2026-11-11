@@ -297,8 +297,11 @@ async function readRows(db: Db, changes: { tbl: string; row_id: string }[]): Pro
 
 type Value = string | number | null;
 
-/** How many values one statement carries, as SQLite takes only so many. */
-const VALUES_LIMIT = 500;
+/**
+ * How many values one statement carries: SQLite takes 32,766. A page of one table goes in one
+ * statement, as each is a turn on the one connection, taken behind whatever the screens are reading.
+ */
+const VALUES_LIMIT = 30_000;
 
 /**
  * Writes rows over older ones here. Rows from the server don't count as changes to send back;

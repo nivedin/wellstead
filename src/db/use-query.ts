@@ -2,6 +2,7 @@ import { addDatabaseChangeListener, useSQLiteContext, type SQLiteDatabase } from
 import { useEffect, useRef, useState } from 'react';
 
 import { getSettings } from './settings';
+import { settled, writing } from './transaction';
 import { getActiveWorkout } from './workouts';
 
 type Options = {
@@ -32,18 +33,25 @@ let subscription: { remove: () => void } | undefined;
 let changed = new Set<string>();
 let timer: ReturnType<typeof setTimeout>;
 
+/** Tells the queries once the burst is over. */
+function tell() {
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    // A transaction still open has more to write. Read now, a query would see it half done, and
+    // hold its next write up: a long restore then waits on every query between each of its writes.
+    if (writing()) return void settled().then(tell);
+    const tables = changed;
+    changed = new Set();
+    listeners.forEach((each) => each(tables));
+  }, 30);
+}
+
 /** One listener for every query: a transaction fires an event per row, and each is heard once, not once per query. */
 function onChange(listener: Listener): () => void {
   listeners.add(listener);
   subscription ??= addDatabaseChangeListener(({ tableName }) => {
     changed.add(tableName);
-    // Tell the queries once the burst is over.
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      const tables = changed;
-      changed = new Set();
-      listeners.forEach((each) => each(tables));
-    }, 30);
+    tell();
   });
   return () => {
     listeners.delete(listener);

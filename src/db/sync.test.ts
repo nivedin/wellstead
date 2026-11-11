@@ -24,7 +24,7 @@ import {
 } from './sync';
 import { newTemplateDraft, saveTemplate } from './templates';
 import { openTestDb } from './test-db';
-import { transaction } from './transaction';
+import { settled, transaction, writing } from './transaction';
 import { listWater, logWater } from './water';
 import { addExercisesToWorkout, completeSet, deleteWorkout, finishWorkout, getWorkoutDetail, startWorkout, updateSet } from './workouts';
 
@@ -391,7 +391,8 @@ describe('sync, when things go wrong', () => {
     const a = await openTestDb();
     await startAccount(a, profile, { sendAll: false });
     const day = new Date(2026, 10, 9, 9).getTime();
-    const many = PULL_LIMIT * 2;
+    // More than one statement carries.
+    const many = PULL_LIMIT * 6;
     await transaction(a, async () => {
       for (let i = 0; i < many; i++) await logWater(a, 100, day + i);
     });
@@ -409,7 +410,7 @@ describe('sync, when things go wrong', () => {
     await replaceWithAccount(counted, profile, await fetchAll(server.send));
     assert.equal((await listWater(b, new Date(2026, 10, 9).getTime())).length, many);
     assert.equal(await countUnsent(b), 0);
-    assert.ok(statements < many / 10, `${statements} statements for ${many} rows`);
+    assert.ok(statements < many / 100, `${statements} statements for ${many} rows`);
   });
 
   it('keeps columns a phone on an older version doesn’t send', async () => {
@@ -458,6 +459,27 @@ describe('sync, when things go wrong', () => {
     assert.ok((await getWorkoutDetail(a, id))?.ended_at);
     assert.equal(await countUnsent(a), 0);
     assert.equal(server.rowCount('workout'), 1);
+  });
+
+  it('says when the writes queued are done, for the queries waiting to read', async () => {
+    const a = await openTestDb();
+    assert.equal(writing(), false);
+    await settled();
+
+    const order: string[] = [];
+    const first = transaction(a, async () => {
+      await tick();
+      order.push('first');
+    });
+    const second = transaction(a, () => Promise.reject(new Error('no')));
+    assert.equal(writing(), true);
+    const done = settled().then(() => order.push('settled'));
+    await first;
+    assert.equal(writing(), true);
+    await assert.rejects(second);
+    await done;
+    assert.deepEqual(order, ['first', 'settled']);
+    assert.equal(writing(), false);
   });
 
   it('settles on one weight a day and one plan a weekday when two phones each set one', async () => {

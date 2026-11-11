@@ -8,12 +8,27 @@ const queues = new WeakMap<Db, Promise<unknown>>();
  * Not re-entrant: a task that queues another and awaits it never finishes.
  */
 export function exclusive<T>(db: Db, task: () => Promise<T>): Promise<T> {
+  open++;
   const run = (queues.get(db) ?? Promise.resolve()).then(task, task);
-  queues.set(
-    db,
-    run.catch(() => {}),
-  );
+  const done = () => {
+    if (--open > 0) return;
+    const all = waiting;
+    waiting = [];
+    all.forEach((resolve) => resolve());
+  };
+  queues.set(db, run.then(done, done));
   return run;
+}
+
+let open = 0;
+let waiting: (() => void)[] = [];
+
+/** Whether anything queued here is still to finish. */
+export const writing = () => open > 0;
+
+/** Resolves once nothing queued here is left to finish. */
+export function settled(): Promise<void> {
+  return open === 0 ? Promise.resolve() : new Promise((resolve) => waiting.push(resolve));
 }
 
 /**
