@@ -3,7 +3,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
+import Animated, { LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
 
 import { Button } from '@/components/button';
 import { useConfirm } from '@/components/confirm';
@@ -35,6 +35,7 @@ import {
 } from '@/db/workouts';
 import { DIAL_STEP } from '@/lib/dial';
 import { pickExercises } from '@/lib/exercise-pick';
+import { fadeIn } from '@/lib/motion';
 import { suggestTarget, type Suggestion } from '@/lib/progression';
 import { cancelRestAlert, scheduleRestAlert } from '@/lib/rest-alert';
 import { stopStopwatch } from '@/lib/stopwatch';
@@ -161,7 +162,7 @@ export default function WorkoutScreen() {
   };
 
   return (
-    <Animated.View entering={FadeIn.duration(180)} style={{ flex: 1, backgroundColor: c.background }}>
+    <Animated.View entering={fadeIn(180)} style={{ flex: 1, backgroundColor: c.background }}>
       <Stack.Screen
         options={{
           headerBackVisible: !live,

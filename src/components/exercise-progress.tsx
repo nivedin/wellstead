@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
+import Animated, { LinearTransition } from 'react-native-reanimated';
 
 import { Icon } from '@/components/icon';
 import { Menu } from '@/components/menu';
@@ -10,6 +10,7 @@ import { Segmented } from '@/components/segmented';
 import { radius, spacing, useColors } from '@/constants/theme';
 import type { ExerciseSession } from '@/db/exercises';
 import type { ExerciseKind, Unit, WorkoutSet } from '@/db/types';
+import { fadeIn } from '@/lib/motion';
 import {
   metricsFor,
   metricTitles,
@@ -74,7 +75,7 @@ export function ExerciseProgress({ kind, history, unit }: Props) {
   const records = topSets(sessions, kind);
 
   return (
-    <Animated.View entering={FadeIn.duration(200)} style={styles.wrap}>
+    <Animated.View entering={fadeIn(200)} style={styles.wrap}>
       <View style={styles.top}>
         <View style={styles.headline}>
           <Menu
@@ -256,7 +257,7 @@ function RecordRow({
         />
       </Pressable>
       {open && (
-        <Animated.View entering={FadeIn.duration(180)}>
+        <Animated.View entering={fadeIn(180)}>
           <Pressable
             accessibilityRole="button"
             onPress={() => router.push({ pathname: '/history/[id]', params: { id: record.workout_id } })}

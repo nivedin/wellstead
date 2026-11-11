@@ -37,7 +37,7 @@ import { GrainyGradient } from '@/components/grainy-gradient';
 import { Icon, type IconName } from '@/components/icon';
 import { LegalNotice } from '@/components/legal';
 import { LiveText } from '@/components/live-text';
-import { Choice, fadeIn, GoalTile, onGradient, riseIn, StepBars, Swatches } from '@/components/onboarding-controls';
+import { Choice, GoalTile, onGradient, StepBars, Swatches } from '@/components/onboarding-controls';
 import { Ruler } from '@/components/ruler';
 import { SlideToStart } from '@/components/slide-to-start';
 import { startingKg, weightRange } from '@/components/weight-log';
@@ -59,6 +59,7 @@ import {
 import { liftSplash, splash, splashUp } from '@/lib/splash';
 import { hasData, type DataSummary } from '@/lib/sync-protocol';
 import { trainingGoalLabel } from '@/lib/labels';
+import { fadeIn, riseIn } from '@/lib/motion';
 import { weeklySets } from '@/lib/recommend';
 import {
   fromDisplayWater,

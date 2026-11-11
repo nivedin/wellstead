@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
+import Animated, { LinearTransition } from 'react-native-reanimated';
 
 import { BodyFigure } from '@/components/body/body-figure';
 import { Button } from '@/components/button';
@@ -45,6 +45,7 @@ import {
 } from '@/db/workouts';
 import { pickExercises } from '@/lib/exercise-pick';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
+import { fadeIn, fadeOut } from '@/lib/motion';
 import { platesLine, warmupSets } from '@/lib/plates';
 import { exerciseMuscles } from '@/lib/muscle-progress';
 import { recordSetId } from '@/lib/progress';
@@ -222,8 +223,8 @@ export function WorkoutExercise({
   return (
     <Animated.View
       // Fades in once what's below has slid out of its way.
-      entering={FadeIn.delay(200).duration(220)}
-      exiting={FadeOut.duration(160)}
+      entering={fadeIn(220).delay(200)}
+      exiting={fadeOut(160)}
       layout={LinearTransition.duration(220)}>
       <ReorderHandle index={index}>
         <Menu actions={actions} title={entry.exercise.name} fill>
@@ -336,7 +337,7 @@ export function WorkoutExercise({
             }}
           />
           {target && set.id === toFill[0] && (
-            <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(140)}>
+            <Animated.View entering={fadeIn(180)} exiting={fadeOut(140)}>
               <Pressable
                 accessibilityRole="button"
                 hitSlop={spacing.sm}
@@ -490,8 +491,8 @@ function SetRow({
       <View style={[styles.row, styles.setRow]}>
         {done && (
           <Animated.View
-            entering={FadeIn.duration(180)}
-            exiting={FadeOut.duration(140)}
+            entering={fadeIn(180)}
+            exiting={fadeOut(140)}
             style={[StyleSheet.absoluteFill, { backgroundColor: c.accentTint }]}
           />
         )}
@@ -625,7 +626,7 @@ function SetRow({
             style={[styles.checkCol, styles.check, { backgroundColor: c.surface }]}>
             {done && (
               <Animated.View
-                entering={FadeIn.duration(120)}
+                entering={fadeIn(120)}
                 style={[StyleSheet.absoluteFill, styles.checkFill, { backgroundColor: c.accentFill }]}
               />
             )}

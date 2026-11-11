@@ -1,9 +1,10 @@
 import { StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 
 import { Icon, type IconName } from '@/components/icon';
 import { PressScale } from '@/components/press-scale';
 import { radius, spacing, useColors } from '@/constants/theme';
+import { fadeIn, fadeOut } from '@/lib/motion';
 
 /**
  * A pill that filters a list, or is one of a few to pick from. Selected is filled with the accent.
@@ -29,8 +30,8 @@ export function Chip({
     <View style={[styles.chip, { backgroundColor: sheet ? c.sheetGroup : c.surface }]}>
       {selected && (
         <Animated.View
-          entering={FadeIn.duration(150)}
-          exiting={FadeOut.duration(120)}
+          entering={fadeIn(150)}
+          exiting={fadeOut(120)}
           style={[StyleSheet.absoluteFill, { backgroundColor: c.accentFill }]}
         />
       )}

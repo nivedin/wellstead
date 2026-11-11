@@ -1,13 +1,12 @@
 import { StyleSheet, Text, View, type ColorValue, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 
 import { Icon } from '@/components/icon';
 import { spacing, useColors } from '@/constants/theme';
+import { riseIn } from '@/lib/motion';
 
 /** The gold of the first-place medal on the exercise screen. */
 export const GOLD = '#D9A53A';
-
-const rise = FadeInDown.duration(200).withInitialValues({ transform: [{ translateY: 6 }] });
 
 /**
  * A small label over a number, such as Time over "1h 5min". `trophy` puts a gold trophy before it.
@@ -29,6 +28,7 @@ export function Stat({
   style?: StyleProp<ViewStyle>;
 }) {
   const c = useColors();
+  const still = useReducedMotion();
   return (
     <View style={[styles.stat, style]}>
       <Text style={[styles.label, { color: c.textSecondary }]}>{label}</Text>
@@ -36,7 +36,7 @@ export function Stat({
         {trophy && <Icon ios="trophy.fill" android="emoji_events" size={18} color={GOLD} />}
         <Animated.Text
           key={rises ? value : undefined}
-          entering={rises ? rise : undefined}
+          entering={rises ? riseIn(6, still).duration(200) : undefined}
           style={[styles.value, { color: color ?? c.text }]}>
           {value}
         </Animated.Text>

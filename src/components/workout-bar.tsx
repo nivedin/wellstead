@@ -1,13 +1,14 @@
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { StyleSheet, Text } from 'react-native';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 
 import { useKeypadOpen } from '@/components/keypad';
 import { PressScale } from '@/components/press-scale';
 import { RestBar } from '@/components/rest-bar';
 import { spacing, useColors } from '@/constants/theme';
 import { useActiveWorkout } from '@/db/use-query';
+import { fadeIn, fadeOut } from '@/lib/motion';
 import { formatDuration } from '@/lib/units';
 import { useNow } from '@/lib/use-now';
 
@@ -39,8 +40,8 @@ export function WorkoutBar({ tabBarHeight }: { tabBarHeight?: number }) {
 
   return (
     <Animated.View
-      entering={FadeIn.duration(200)}
-      exiting={FadeOut.duration(150)}
+      entering={fadeIn(200)}
+      exiting={fadeOut(150)}
       style={[styles.bar, { bottom: tabBarHeight + spacing.sm }]}>
       <PressScale
         accessibilityLabel={`Resume ${active.name}`}

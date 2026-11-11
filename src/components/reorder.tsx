@@ -3,8 +3,6 @@ import { createContext, use, useRef, useState, type ComponentRef, type ReactNode
 import { StyleSheet, Text, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
-  FadeIn,
-  FadeOut,
   useAnimatedReaction,
   useAnimatedStyle,
   useDerivedValue,
@@ -15,6 +13,7 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { radius, spacing, useColors } from '@/constants/theme';
+import { fadeIn, fadeOut } from '@/lib/motion';
 
 export type ReorderItem = { id: string; title: string; badge?: string };
 
@@ -115,8 +114,8 @@ export function ReorderArea({
         {children}
         {dragging && (
           <Animated.View
-            entering={FadeIn.duration(120)}
-            exiting={FadeOut.duration(160)}
+            entering={fadeIn(120)}
+            exiting={fadeOut(160)}
             pointerEvents="none"
             style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}>
             {items.map((item, i) => (

@@ -2,7 +2,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 
 import { ExerciseBody } from '@/components/body/exercise-body';
 import { Button } from '@/components/button';
@@ -20,6 +20,7 @@ import { deleteExercise, getExercise, getExerciseHistory, mergeExercise, updateE
 import { useQuery, useSettings } from '@/db/use-query';
 import { pickExercises } from '@/lib/exercise-pick';
 import { equipmentLabel, kindLabel, muscleLabel } from '@/lib/labels';
+import { fadeIn } from '@/lib/motion';
 import { exerciseMuscles } from '@/lib/muscle-progress';
 import { formatSet, setLabels } from '@/lib/set-format';
 
@@ -127,7 +128,7 @@ export default function ExerciseDetail() {
         {tab === 'progress' ? (
           <ExerciseProgress kind={exercise.kind} history={history} unit={exercise.unit ?? settings.unit} />
         ) : (
-          <Animated.View entering={FadeIn.duration(200)} style={styles.history}>
+          <Animated.View entering={fadeIn(200)} style={styles.history}>
             {history.length === 0 && <Text style={[styles.empty, { color: c.textSecondary }]}>No workouts</Text>}
             {history.slice(0, sessionsShown).map((session) => {
               const labels = setLabels(session.sets);

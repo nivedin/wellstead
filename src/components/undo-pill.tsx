@@ -1,10 +1,11 @@
 import * as Haptics from 'expo-haptics';
 import { StyleSheet, Text } from 'react-native';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 
 import { Icon } from '@/components/icon';
 import { PressScale } from '@/components/press-scale';
 import { radius, spacing, useColors } from '@/constants/theme';
+import { fadeIn, fadeOut } from '@/lib/motion';
 import { useUndo } from '@/lib/undo';
 
 /**
@@ -20,8 +21,8 @@ export function UndoPill({ bottom }: { bottom: number }) {
 
   return (
     <Animated.View
-      entering={FadeIn.duration(180)}
-      exiting={FadeOut.duration(140)}
+      entering={fadeIn(180)}
+      exiting={fadeOut(140)}
       pointerEvents="box-none"
       style={[styles.wrap, { bottom }]}>
       <PressScale

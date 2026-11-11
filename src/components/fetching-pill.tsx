@@ -1,9 +1,10 @@
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 
 import { useWorkoutBarPadding } from '@/components/workout-bar';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { useSyncState } from '@/lib/account';
+import { fadeIn, fadeOut } from '@/lib/motion';
 
 /**
  * Floats above the tab bar while an account's data comes down to a phone that has just signed in,
@@ -17,8 +18,8 @@ export function FetchingPill({ tabBarHeight }: { tabBarHeight: number }) {
 
   return (
     <Animated.View
-      entering={FadeIn.duration(180)}
-      exiting={FadeOut.duration(140)}
+      entering={fadeIn(180)}
+      exiting={fadeOut(140)}
       pointerEvents="none"
       style={[styles.wrap, { bottom: tabBarHeight + spacing.sm + workoutBar }]}>
       <View

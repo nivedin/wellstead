@@ -186,7 +186,7 @@ Shown full screen after Finish. Done goes to the history detail.
   - Chips fade between selected and not.
   - On Android, modal pages rise and fade in from the bottom, the workout slides up from the bottom and tucks back down when minimized, and pages inside a tab slide in from the right. iOS keeps its native sheet and push.
   - The rest bar and the floating workout bar fade in and out, and the rest line runs down continuously.
-  - Nothing decorative, and all of it is off under Reduce Motion, except the rest line, which reports time left.
+  - Nothing decorative. Under Reduce Motion nothing moves and changes happen at once, with two exceptions: what comes and goes still fades, where it is (`src/lib/motion.ts`), and the rest line still runs, as it reports time left.
   - Clocks, countdown digits, tab switches and keypad keys don't animate: they happen too often.
 - **Haptics:**
 

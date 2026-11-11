@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
-import Animated, { FadeIn, LayoutAnimationConfig, useSharedValue } from 'react-native-reanimated';
+import Animated, { LayoutAnimationConfig, useSharedValue } from 'react-native-reanimated';
 
 import { GradientHeader } from '@/components/gradient-header';
 import { PressScale } from '@/components/press-scale';
 import { spacing, useColors } from '@/constants/theme';
+import { fadeIn } from '@/lib/motion';
 
 type Props = {
   /** A workout is in progress: the floating bar takes over from the button. */
@@ -30,7 +31,7 @@ export function WorkoutHero({ active, onPress, actions, scrolledPast, onLayout, 
         {active ? (
           <View style={styles.space} />
         ) : (
-          <Animated.View entering={FadeIn.duration(200)} onLayout={onPillLayout} style={styles.space}>
+          <Animated.View entering={fadeIn(200)} onLayout={onPillLayout} style={styles.space}>
             <PressScale onPress={onPress} pressed={pressed} style={styles.pill}>
               <Text style={[styles.pillText, { color: c.accentFill }]}>Start Empty Workout</Text>
             </PressScale>

@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
@@ -19,6 +19,7 @@ import { equipments, muscles, type Equipment, type Exercise, type Muscle } from 
 import { useQuery } from '@/db/use-query';
 import { newExercise, resolvePick } from '@/lib/exercise-pick';
 import { equipmentLabel, muscleLabel } from '@/lib/labels';
+import { fadeIn, fadeOut } from '@/lib/motion';
 
 type Item =
   | { type: 'header'; title: string }
@@ -253,8 +254,8 @@ export default function ExercisePicker() {
       />
       {addBelow && (
         <Animated.View
-          entering={FadeIn.duration(150)}
-          exiting={FadeOut.duration(150)}
+          entering={fadeIn(150)}
+          exiting={fadeOut(150)}
           style={[styles.addBelow, { bottom: insets.bottom + spacing.md }]}>
           <Button title={`Add (${selected.length})`} onPress={() => confirm(selected)} />
         </Animated.View>

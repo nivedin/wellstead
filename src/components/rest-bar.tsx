@@ -5,8 +5,6 @@ import { useEffect } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
-  FadeIn,
-  FadeOut,
   ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
@@ -21,6 +19,7 @@ import { spacing, useColors } from '@/constants/theme';
 import type { Workout } from '@/db/types';
 import { useActiveWorkout } from '@/db/use-query';
 import { adjustRest, endRest } from '@/db/workouts';
+import { fadeIn, fadeOut } from '@/lib/motion';
 import { cancelRestAlert, ringRestOver, scheduleRestAlert } from '@/lib/rest-alert';
 import { formatDuration } from '@/lib/units';
 import { useNow } from '@/lib/use-now';
@@ -86,8 +85,8 @@ export function RestBar({ workout, tabBarHeight }: { workout: Workout; tabBarHei
 
   return (
     <Animated.View
-      entering={FadeIn.duration(200)}
-      exiting={FadeOut.duration(150)}
+      entering={fadeIn(200)}
+      exiting={fadeOut(150)}
       style={[
         styles.bar,
         {

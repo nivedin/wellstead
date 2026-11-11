@@ -1,12 +1,13 @@
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { cubicBezier, FadeIn, FadeInDown, ReduceMotion, useReducedMotion } from 'react-native-reanimated';
+import Animated, { cubicBezier, useReducedMotion } from 'react-native-reanimated';
 
 import { Icon, type IconName } from '@/components/icon';
 import { PressScale } from '@/components/press-scale';
 import { accents, type AccentId } from '@/constants/accents';
 import { radius, spacing, useColors } from '@/constants/theme';
+import { riseIn } from '@/lib/motion';
 
 /** White at the strengths text and surfaces take on the gradient, whatever the theme. */
 export const onGradient = {
@@ -115,16 +116,6 @@ const fits = {
 /** For an animated view: it fades as `shown` changes. */
 const fade = (shown: boolean, duration = 200) =>
   ({ opacity: shown ? 1 : 0, transitionProperty: 'opacity', transitionDuration: duration }) as const;
-
-/**
- * A fade in that Reduce Motion leaves be: it asks for less movement, not for no fading. Left to it,
- * Reanimated ends an entering animation as it starts, and on Android the view can stay unseen.
- */
-export const fadeIn = (duration: number) => FadeIn.duration(duration).reduceMotion(ReduceMotion.Never);
-
-/** Fades in coming up `by` into place, or with Reduce Motion (`still`) where it is. */
-export const riseIn = (by: number, still: boolean) =>
-  FadeInDown.reduceMotion(ReduceMotion.Never).withInitialValues({ transform: [{ translateY: still ? 0 : by }] });
 
 /** A daily goal on a tile of its own: its name, its value large, and a step down or up. */
 export function GoalTile({

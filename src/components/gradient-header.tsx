@@ -10,12 +10,13 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
-import Animated, { FadeIn, FadeOut, type SharedValue } from 'react-native-reanimated';
+import Animated, { type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GrainyGradient } from '@/components/grainy-gradient';
 import { useWorkoutBarPadding } from '@/components/workout-bar';
 import { hex, spacing, useColors } from '@/constants/theme';
+import { fadeIn, fadeOut } from '@/lib/motion';
 
 type Props = {
   title: string;
@@ -68,11 +69,7 @@ export function StatusBarCover({ shown }: { shown: boolean }) {
     <>
       {focused && <StatusBar style={shown ? 'auto' : 'light'} />}
       {shown && (
-        <Animated.View
-          entering={FadeIn.duration(150)}
-          exiting={FadeOut.duration(150)}
-          pointerEvents="none"
-          style={styles.cover}>
+        <Animated.View entering={fadeIn(150)} exiting={fadeOut(150)} pointerEvents="none" style={styles.cover}>
           <View style={{ height: insets.top, backgroundColor: page }} />
           <View style={[styles.edge, { experimental_backgroundImage: `linear-gradient(${page}, ${page}00)` }]} />
         </Animated.View>

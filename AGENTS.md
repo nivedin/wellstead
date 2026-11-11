@@ -40,6 +40,7 @@ Run tests, lint and typecheck before declaring any task done.
 - `watch/` is the Wear OS app, a separate Gradle project in Kotlin, signed with the phone app's key so it can reach the phone. `src/lib/watch-sync.ts` defines what the two exchange, and `watch/.../Model.kt` must match it. Debug builds add `FakePhone`, which stands in for the phone on an emulator.
 - Release builds of both apps are signed with the key `keystore.properties` names (`plugins/release-signing.js`, `watch/build.gradle.kts`). That file and the key stay out of git; without it a release falls back to the debug key, which Google sign-in rejects. Debug builds always use the debug key.
 - Colors come from `useColors()` in `src/constants/theme.ts`. One accent at a time: the user picks it in Settings from `src/constants/accents.ts`, and burgundy is the default. Never hard-code an accent colour.
+- A view that enters or exits does it with `fadeIn`, `fadeOut` or `riseIn` from `src/lib/motion.ts`, never Reanimated's `FadeIn` and the like bare: with Android's animations off those can leave the view invisible. Anything that moves instead needs a `useReducedMotion()` branch that fades.
 
 ## Navigation & Routing
 

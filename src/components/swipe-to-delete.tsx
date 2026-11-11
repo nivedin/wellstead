@@ -4,7 +4,6 @@ import { StyleSheet, type ColorValue } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
-  FadeIn,
   interpolate,
   LinearTransition,
   useAnimatedStyle,
@@ -16,6 +15,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { Icon } from '@/components/icon';
 import { useColors } from '@/constants/theme';
+import { fadeIn } from '@/lib/motion';
 
 // How far, as a share of the row's width, a swipe must go before letting go deletes.
 const THRESHOLD = 0.35;
@@ -86,7 +86,7 @@ export function SwipeToDelete({
   return (
     <Animated.View
       // Fades in once the rows below have slid out of its way.
-      entering={FadeIn.delay(180).duration(200)}
+      entering={fadeIn(200).delay(180)}
       layout={LinearTransition.duration(200)}
       style={styles.clip}
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>

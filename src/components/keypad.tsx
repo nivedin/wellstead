@@ -20,7 +20,7 @@ import {
   View,
   type ScrollViewProps,
 } from 'react-native';
-import Animated, { FadeIn, FadeOut, SlideInDown } from 'react-native-reanimated';
+import Animated, { SlideInDown, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/icon';
@@ -36,6 +36,7 @@ import {
   type FieldKind,
   type Key,
 } from '@/lib/keypad';
+import { fadeIn, fadeOut } from '@/lib/motion';
 
 export type KeypadField = {
   kind: FieldKind;
@@ -259,18 +260,20 @@ function KeypadKeys({
 }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
+  // It comes up from the foot, or with Reduce Motion fades in there.
+  const still = useReducedMotion();
 
   return (
     <Animated.View
-      entering={SlideInDown.duration(220)}
+      entering={still ? fadeIn(150) : SlideInDown.duration(220)}
       style={[
         styles.keypad,
         { backgroundColor: c.background, borderTopColor: c.separator, paddingBottom: insets.bottom + spacing.xs },
       ]}>
       {note && (
         <Animated.Text
-          entering={FadeIn.duration(150)}
-          exiting={FadeOut.duration(100)}
+          entering={fadeIn(150)}
+          exiting={fadeOut(100)}
           accessibilityLiveRegion="polite"
           maxFontSizeMultiplier={MAX_TEXT_SCALE}
           numberOfLines={1}

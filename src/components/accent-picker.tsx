@@ -1,11 +1,12 @@
 import * as Haptics from 'expo-haptics';
 import { StyleSheet, useColorScheme, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 
 import { Icon } from '@/components/icon';
 import { PressScale } from '@/components/press-scale';
 import { accents, type AccentId } from '@/constants/accents';
 import { radius, spacing, useColors } from '@/constants/theme';
+import { fadeIn } from '@/lib/motion';
 
 const ids = Object.keys(accents) as AccentId[];
 
@@ -33,7 +34,7 @@ export function AccentPicker({ value, onChange }: { value: AccentId; onChange: (
             style={styles.cell}>
             <View style={[styles.swatch, { backgroundColor: accents[id][scheme] }]}>
               {selected && (
-                <Animated.View entering={FadeIn.duration(150)}>
+                <Animated.View entering={fadeIn(150)}>
                   <Icon ios="checkmark" android="check" size={16} color={scheme === 'dark' ? '#000000' : c.onAccent} />
                 </Animated.View>
               )}
