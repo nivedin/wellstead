@@ -1,19 +1,40 @@
-import { Linking, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
+import {
+  Linking,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type ColorValue,
+  type StyleProp,
+  type TextStyle,
+} from 'react-native';
 
 import { FormGroup, FormRow } from '@/components/form';
 import { useColors } from '@/constants/theme';
 import { legal } from '@/lib/account';
 
-/** What signing in agrees to, under a Continue with Google button. Each name opens its page. */
-export function LegalNotice({ style }: { style?: StyleProp<TextStyle> }) {
+/**
+ * What signing in agrees to, under a Continue with Google button. Each name opens its page.
+ * `colors` are the notice's and its links', where the page's own wouldn't show.
+ */
+export function LegalNotice({
+  style,
+  colors,
+}: {
+  style?: StyleProp<TextStyle>;
+  colors?: { text: ColorValue; link: ColorValue };
+}) {
   const c = useColors();
   const link = (title: string, url: string) => (
-    <Text accessibilityRole="link" onPress={() => Linking.openURL(url)} style={[styles.link, { color: c.text }]}>
+    <Text
+      accessibilityRole="link"
+      onPress={() => Linking.openURL(url)}
+      style={[styles.link, { color: colors?.link ?? c.text }]}>
       {title}
     </Text>
   );
   return (
-    <Text style={[styles.notice, { color: c.textSecondary }, style]}>
+    <Text style={[styles.notice, { color: colors?.text ?? c.textSecondary }, style]}>
       By continuing, you agree to the {link('Terms', legal.terms)} and {link('Privacy Policy', legal.privacy)}.
     </Text>
   );

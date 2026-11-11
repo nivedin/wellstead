@@ -12,6 +12,7 @@
       "bundleIdentifier": "com.nivedin.dailygoals"
     },
     "android": {
+      "backgroundColor": "#8C1D40",
       "adaptiveIcon": {
         "backgroundColor": "#8C1D40",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   clamp,
+  useAnimatedReaction,
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
@@ -29,6 +30,9 @@ const RIDGES = 12;
 const COMMIT = 0.7;
 const FLICK = 0.15;
 const settle = { duration: 400, dampingRatio: 1 };
+/** It sits on the gradient: the track is a wash of white, and the trail behind the thumb a second one over it. */
+const TRACK = 'rgba(255, 255, 255, 0.14)';
+const LABEL = 'rgba(255, 255, 255, 0.7)';
 
 /** Each ridge a little firmer than the last, so the slide builds to the end. */
 function ridge(progress: number) {
@@ -89,10 +93,7 @@ export function SlideToStart({
       if (closed.get()) return;
       const next = clamp(grabbedAt.get() + e.translationX, 0, travel);
       x.set(next);
-      if (next >= travel) {
-        close();
-        return;
-      }
+      if (next >= travel) return;
       const reached = Math.floor((next / travel) * RIDGES);
       if (reached !== passed.get()) {
         passed.set(reached);
@@ -103,11 +104,7 @@ export function SlideToStart({
       'worklet';
       if (closed.get()) return;
       const carried = x.get() + e.velocityX * FLICK >= travel * COMMIT;
-      x.set(
-        withSpring(carried ? travel : 0, { ...settle, velocity: e.velocityX }, (finished) => {
-          if (finished && carried) close();
-        }),
-      );
+      x.set(withSpring(carried ? travel : 0, { ...settle, velocity: e.velocityX }));
       passed.set(0);
     },
     onFinalize: () => {
@@ -115,6 +112,14 @@ export function SlideToStart({
       if (!closed.get()) scale.set(withTiming(1, { duration: 120 }));
     },
   });
+
+  // It closes as the thumb gets to the end, dragged there or carried: not once a spring has come to rest.
+  useAnimatedReaction(
+    () => x.get() >= travel - 0.5,
+    (there) => {
+      if (there) close();
+    },
+  );
 
   const ringEnd = useDerivedValue(() => {
     const along = Math.min(x.get() / travel, 1);
@@ -141,10 +146,10 @@ export function SlideToStart({
       accessibilityLabel="Start"
       accessibilityActions={[{ name: 'activate' }]}
       onAccessibilityAction={onStart}
-      style={[styles.track, { width, backgroundColor: c.surface }]}>
-      <Text style={[styles.label, { color: c.textSecondary }]}>Slide to start</Text>
+      style={[styles.track, { width, backgroundColor: TRACK }]}>
+      <Text style={[styles.label, { color: LABEL }]}>Slide to start</Text>
 
-      <Animated.View style={[styles.fill, { backgroundColor: c.accentFill }, fillStyle]}>
+      <Animated.View style={[styles.fill, { backgroundColor: TRACK }, fillStyle]}>
         <Animated.View style={[styles.ridges, ridgesStyle]}>
           {Array.from({ length: RIDGES }, (_, i) => (
             <View key={i} style={[styles.ridge, { backgroundColor: c.onAccent }]} />
@@ -153,7 +158,7 @@ export function SlideToStart({
       </Animated.View>
 
       <GestureDetector gesture={pan}>
-        <Animated.View style={[styles.thumb, { backgroundColor: c.gradient.base }, thumbStyle]}>
+        <Animated.View style={[styles.thumb, { backgroundColor: c.onAccent }, thumbStyle]}>
           <Animated.View style={[styles.ring, ringStyle]}>
             <Canvas style={StyleSheet.absoluteFill}>
               <Path
@@ -161,14 +166,14 @@ export function SlideToStart({
                 style="stroke"
                 strokeWidth={STROKE}
                 strokeCap="round"
-                color={c.onAccent}
+                color={c.accentFill}
                 start={0}
                 end={ringEnd}
               />
             </Canvas>
           </Animated.View>
           <Animated.View style={[styles.check, checkStyle]}>
-            <Icon ios="checkmark" android="check" size={18} color={c.onAccent} />
+            <Icon ios="checkmark" android="check" size={18} color={c.accentFill} />
           </Animated.View>
         </Animated.View>
       </GestureDetector>

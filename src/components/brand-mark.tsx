@@ -1,14 +1,7 @@
 import { Canvas, Path, Skia } from '@shopify/react-native-skia';
-import { useEffect, useMemo, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import {
-  Easing,
-  useDerivedValue,
-  useReducedMotion,
-  useSharedValue,
-  withTiming,
-  type SharedValue,
-} from 'react-native-reanimated';
+import { useDerivedValue, type SharedValue } from 'react-native-reanimated';
 
 /** The app icon's ring, drawn from its lower cap clockwise round to its upper one. */
 const FROM = -17;
@@ -22,21 +15,12 @@ type Props = {
   color: string;
   /** 0 to 1: the gap closes. */
   close?: SharedValue<number>;
-  /** Draws the ring in on first show. */
-  drawIn?: boolean;
   /** In the ring's middle; the icon's dumbbell when left out. */
   children?: ReactNode;
 };
 
 /** The app's mark at any size: a ring, open at the top right, round a dumbbell or whatever it holds. */
-export function BrandMark({ size, color, close, drawIn = false, children }: Props) {
-  const reduceMotion = useReducedMotion();
-  const drawn = useSharedValue(drawIn && !reduceMotion ? 0 : 1);
-
-  useEffect(() => {
-    drawn.set(withTiming(1, { duration: 900, easing: Easing.bezier(0.23, 1, 0.32, 1) }));
-  }, [drawn]);
-
+export function BrandMark({ size, color, close, children }: Props) {
   const stroke = size * STROKE;
   // Just under a full turn: from an angle off the quarter marks, Skia can reduce 360° to a single point.
   const ring = useMemo(
@@ -46,7 +30,7 @@ export function BrandMark({ size, color, close, drawIn = false, children }: Prop
         .build(),
     [size, stroke],
   );
-  const end = useDerivedValue(() => OPEN * drawn.get() + (1 - OPEN) * (close?.get() ?? 0));
+  const end = useDerivedValue(() => OPEN + (1 - OPEN) * (close?.get() ?? 0));
 
   return (
     <View style={{ width: size, height: size }}>

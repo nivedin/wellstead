@@ -14,8 +14,8 @@ import type { Unit } from '@/db/types';
 import { addDays, recentDay, sameTimeOn, startOfDay } from '@/lib/days';
 import { fromDisplayWeight, toDisplayWeight } from '@/lib/units';
 
-/** Whole numbers the wheel offers, by unit. */
-const range = { kg: { from: 20, to: 300 }, lb: { from: 44, to: 660 } };
+/** Whole numbers a weight can be set to, by unit. */
+export const weightRange = { kg: { from: 20, to: 300 }, lb: { from: 44, to: 660 } };
 /** Where the wheels start before the first weight. */
 export const startingKg = 70;
 const tenths = Array.from({ length: 10 }, (_, i) => String(i));
@@ -82,7 +82,7 @@ export function WeightWheels({
   onChange: (kg: number) => void;
 }) {
   const c = useColors();
-  const { from, to } = range[unit];
+  const { from, to } = weightRange[unit];
   const wholes = useMemo(() => Array.from({ length: to - from + 1 }, (_, i) => String(from + i)), [from, to]);
 
   const startTenths = Math.round(toDisplayWeight(startKg, unit) * 10);

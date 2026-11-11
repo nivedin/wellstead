@@ -3,10 +3,12 @@ import { useIsFocused } from 'expo-router';
 import { useEffect } from 'react';
 import { StyleSheet, useColorScheme } from 'react-native';
 import {
+  Easing,
   useDerivedValue,
   useFrameCallback,
   useReducedMotion,
   useSharedValue,
+  withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
 
@@ -79,20 +81,51 @@ type Props = {
   still?: boolean;
   /** 0 at rest, 1 while pressed: the lights swell. */
   pressed?: SharedValue<number>;
+  /** Keeps the low light dim in either theme, for a whole page of white text over it. */
+  deep?: boolean;
 };
 
-/** Fills its parent. Drifts only while the screen is focused and Reduce Motion is off. */
-export function GrainyGradient({ colors: given, fadeTo, still = false, pressed }: Props) {
+/** How long the lights take to turn from one accent's colours to another's. */
+const TURN = 500;
+
+/**
+ * Fills its parent. Drifts only while the screen is focused and Reduce Motion is off. When its colours
+ * change, as on picking another accent, the lights turn to them rather than switch.
+ */
+export function GrainyGradient(props: Props) {
+  const focused = useIsFocused();
+  return <Lights {...props} still={props.still || !focused} />;
+}
+
+/** The same, for above the navigator, where there's no screen to be focused. */
+export function Lights({ colors: given, fadeTo, still = false, pressed, deep = false }: Props) {
   const accentGradient = useColors().gradient;
   const colors = given ?? accentGradient;
   const base = rgb(colors.base);
   const left = rgb(colors.left);
   const right = rgb(colors.right);
-  const low = useColorScheme() === 'dark' ? nightLow(rgb(colors.low), right) : rgb(colors.low);
+  const dark = useColorScheme() === 'dark';
+  const low = dark || deep ? nightLow(rgb(colors.low), right) : rgb(colors.low);
   const page = rgb(fadeTo ?? colors.base);
   const fade = fadeTo ? 1 : 0;
   const reduceMotion = useReducedMotion();
-  const focused = useIsFocused();
+  // The four lights end to end: where they're turning from, where to, and how far along.
+  const lights = [...base, ...left, ...right, ...low];
+  const turnFrom = useSharedValue(lights);
+  const turnTo = useSharedValue(lights);
+  const turned = useSharedValue(1);
+  const shade = lights.join();
+
+  useEffect(() => {
+    const [a, b, t] = [turnFrom.get(), turnTo.get(), turned.get()];
+    turnFrom.set(a.map((v, i) => v + (b[i] - v) * t));
+    turnTo.set(lights);
+    turned.set(0);
+    turned.set(withTiming(1, { duration: reduceMotion ? 0 : TURN, easing: Easing.out(Easing.cubic) }));
+    // `shade` is the lights as a string: the array is new every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shade, reduceMotion]);
+
   const size = useSharedValue({ width: 0, height: 0 });
   const time = useSharedValue(4);
 
@@ -101,24 +134,26 @@ export function GrainyGradient({ colors: given, fadeTo, still = false, pressed }
   }, false);
 
   useEffect(() => {
-    const moving = focused && !reduceMotion && !still;
+    const moving = !reduceMotion && !still;
     // On iOS a canvas inside a modal that's still sliding in loses its first frame, and a still one has no second.
     clock.setActive(true);
     if (moving) return;
     const settle = setTimeout(() => clock.setActive(false), 600);
     return () => clearTimeout(settle);
-  }, [clock, focused, reduceMotion, still]);
+  }, [clock, reduceMotion, still]);
 
   const uniforms = useDerivedValue(() => {
     const { width, height } = size.get();
+    const [a, b, t] = [turnFrom.get(), turnTo.get(), turned.get()];
+    const light = (at: number) => [0, 1, 2].map((i) => a[at + i] + (b[at + i] - a[at + i]) * t);
     return {
       size: [Math.max(width, 1), Math.max(height, 1)],
       time: time.get(),
       bloom: pressed?.get() ?? 0,
-      base,
-      left,
-      right,
-      low,
+      base: light(0),
+      left: light(3),
+      right: light(6),
+      low: light(9),
       page,
       fade,
     };

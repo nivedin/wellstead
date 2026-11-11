@@ -6,7 +6,8 @@ import { radius, useColors } from '@/constants/theme';
 type Props = {
   title: string;
   onPress: () => void;
-  variant?: 'primary' | 'tinted' | 'plain' | 'destructive' | 'neutral';
+  /** `white` and `ghost` are for the gradient: a white pill, and white text alone. */
+  variant?: 'primary' | 'tinted' | 'plain' | 'destructive' | 'neutral' | 'white' | 'ghost';
   size?: 'large' | 'small';
   disabled?: boolean;
   /**
@@ -25,10 +26,18 @@ export function Button({ title, onPress, variant = 'primary', size = 'large', di
     plain: 'transparent',
     destructive: 'transparent',
     neutral: c.surface,
+    white: c.onAccent,
+    ghost: 'transparent',
   }[variant];
-  const color = { primary: c.onAccent, tinted: c.onTint, plain: c.accent, destructive: c.destructive, neutral: c.text }[
-    variant
-  ];
+  const color = {
+    primary: c.onAccent,
+    tinted: c.onTint,
+    plain: c.accent,
+    destructive: c.destructive,
+    neutral: c.text,
+    white: c.accentFill,
+    ghost: c.onAccent,
+  }[variant];
 
   const pill = [
     styles.base,

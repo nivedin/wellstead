@@ -9,7 +9,7 @@ import { trainingGoalLabel } from '@/lib/labels';
 import { fromDisplayWater, toDisplayWater, waterGoals, waterUnit } from '@/lib/units';
 import { scheduleWaterReminders } from '@/lib/water-reminders';
 
-const stepGoals = [5000, 6000, 7000, 8000, 9000, 10000, 12000, 15000, 20000];
+export const stepGoals = [5000, 6000, 7000, 8000, 9000, 10000, 12000, 15000, 20000];
 
 type GoalMenuProps = {
   settings: Settings;

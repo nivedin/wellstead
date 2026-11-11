@@ -42,17 +42,23 @@ const themes = {
   dark: { background: '#131314', border: '#8E918F', text: '#E3E3E3' },
 };
 
-/** "Continue with Google", as Google's branding draws it. Shows a spinner while `busy`. */
+/**
+ * "Continue with Google", as Google's branding draws it. Shows a spinner while `busy`. `dark` is
+ * for a dark surface in either theme, such as the gradient.
+ */
 export function GoogleButton({
   onPress,
   busy = false,
+  dark = false,
   style,
 }: {
   onPress: () => void;
   busy?: boolean;
+  dark?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
-  const theme = themes[useColorScheme() === 'dark' ? 'dark' : 'light'];
+  const scheme = useColorScheme();
+  const theme = themes[dark || scheme === 'dark' ? 'dark' : 'light'];
   return (
     <PressScale
       accessibilityLabel="Continue with Google"
