@@ -27,16 +27,16 @@ It's built to be obvious on sight: no tooltips, no explanations under every butt
 ## First run
 
 <p align="center">
-  <img src="docs/images/onboarding-welcome.png" width="260" alt="The welcome step: the app's ring and dumbbell on the accent gradient, above a curved panel">
+  <img src="docs/images/onboarding-welcome.png" width="260" alt="The welcome step: Small goals, every day, over the app's ring and dumbbell on the accent gradient">
   &nbsp;
-  <img src="docs/images/onboarding-weight.png" width="260" alt="The weight step: the weight on the wheels shows inside the ring">
+  <img src="docs/images/onboarding-weight.png" width="260" alt="The weight step: 70.0 kg inside the ring, above a ruler under a needle">
   &nbsp;
   <img src="docs/images/onboarding-slide.png" width="260" alt="The colour step with Slide to start halfway, the big ring closing with it">
 </p>
 
-Five short steps, shown once: a welcome, your name, your weight, your goals and a colour. Every one can be passed untouched. The app's mark sits on the accent's gradient throughout and fills with your answers: your initial as you type, your weight as the wheels turn, the weekly sets your training goal sets. Picking a colour repaints the whole screen.
+Five short steps, shown once: a welcome, your name, your weight, your goals and a colour. Every one can be passed untouched. The accent's gradient fills the whole screen, and the app's mark sits in the middle of it, filled with your answers: your initial as you type, your weight as the ruler slides under its needle, the weekly sets your training goal sets. Picking a colour repaints the whole screen.
 
-The last ends in **Slide to start**. The app's ring rolls along a ridged track with a haptic at each ridge, firmer toward the end, and the big ring above closes with it as it lands.
+It opens out of the splash screen: the lights come up around the mark, and the mark grows into the page. The last step ends in **Slide to start**. The app's ring rolls along a ridged track with a haptic at each ridge, firmer toward the end, and the big ring above closes with it as it lands. Then the page gathers back into the mark, and Today comes up through it.
 
 ## Today
 
@@ -182,6 +182,8 @@ src/
   lib/          pure logic: days, units, reminders, Up Next, recommendations, steps, training stats
 modules/        rest-countdown: the Android lock-screen timer
 plugins/        Expo config plugins
+server/         the Cloudflare Worker that signs in with Google and syncs
+watch/          the Wear OS app, in Kotlin
 SPEC.md         what the app does, screen by screen
 ```
 
@@ -194,7 +196,8 @@ Every database function takes the database as its first argument, so the tests r
 | ✅ **Phase 1a** | Workout logging, templates, rest timer, history, progress, import and export |
 | ✅ **Phase 2** | Today, water and reminders, steps from Health Connect and Apple Health. |
 | ✅ **Phase 1b** | Body weight, weekly schedule, interval timer, Android lock-screen timer, Profile, onboarding, accent colours |
-| ◻️ **Later** | Sign-in and backup, a lock-screen timer on iOS |
+| ✅ **Since** | Sign-in with Google and sync, home screen widgets, the Galaxy Watch app |
+| ◻️ **Later** | A lock-screen timer on iOS |
 
 The full specification, decisions included, is in [SPEC.md](SPEC.md).
 
