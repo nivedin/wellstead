@@ -317,7 +317,7 @@ private fun Templates(
   ScreenScaffold(scrollState = list) { padding ->
     ScalingLazyColumn(state = list, contentPadding = padding, modifier = Modifier.fillMaxSize()) {
       if (templates.isEmpty()) {
-        item { Text("Open Daily Goals on your phone", color = Muted, textAlign = TextAlign.Center) }
+        item { Text("Open Wellstead on your phone", color = Muted, textAlign = TextAlign.Center) }
       }
       if (upNext != null) {
         item { ListHeader { Text("Up Next") } }
@@ -382,7 +382,7 @@ private fun SyncButton() {
           SyncState.SYNCING -> "Syncing"
           SyncState.SYNCED -> "Synced"
           SyncState.NO_PHONE -> "Phone not connected"
-          SyncState.APP_CLOSED -> "Open Daily Goals on your phone"
+          SyncState.APP_CLOSED -> "Open Wellstead on your phone"
         },
         textAlign = TextAlign.Center,
         maxLines = 2,

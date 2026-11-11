@@ -1,4 +1,4 @@
-# dailygoals
+# Wellstead
 
 The fastest way to log a workout, and later, the rest of your daily goals.
 
@@ -9,7 +9,7 @@ The fastest way to log a workout, and later, the rest of your daily goals.
 | **1a** | Workout logging, templates, rest timer, history. On-device only. |
 | 1b | Live Activity / lock-screen timer, interval timer, PRs, charts, body weight, weekly schedule, sign-in backup. Specified below. |
 | 2+ | Water intake, steps (Apple Health, Health Connect, Samsung). |
-| 3 | Paid plans: Daily Goals Plus (AI) and Daily Goals Coach (trainers). Planned, not built. |
+| 3 | Paid plans: Wellstead Plus (AI) and Wellstead Coach (trainers). Planned, not built. |
 
 This document specifies **1a**, then **phase 2** and **1b** (below), and ends with the plan for **phase 3**.
 
@@ -448,9 +448,9 @@ Planned on 2026-11-10 and not built. Everything in phases 1 and 2 stays free for
 
 | Plan | For | Monthly | Yearly |
 |---|---|---|---|
-| **Daily Goals Plus** | A lifter who wants AI | $5.99 | $39.99 |
-| **Daily Goals Coach**, up to 15 clients | A trainer | $14.99 | $119.99 |
-| **Daily Goals Coach**, unlimited clients | A trainer | $29.99 | $249.99 |
+| **Wellstead Plus** | A lifter who wants AI | $5.99 | $39.99 |
+| **Wellstead Coach**, up to 15 clients | A trainer | $14.99 | $119.99 |
+| **Wellstead Coach**, unlimited clients | A trainer | $29.99 | $249.99 |
 
 Coach includes Plus. A trainer's first client is free. Prices are set in USD and the stores convert them elsewhere. There's no one-time purchase.
 
@@ -496,6 +496,7 @@ A one-time purchase, push notifications, a web dashboard for trainers, a web che
 
 ## Development
 
+- **Name:** the app is Wellstead (first called Daily Goals, a name that was taken). Its identifiers keep the first name and stay as they are: the package and bundle ID `com.nivedin.dailygoals`, the `dailygoals://` scheme, the database file `dailygoals.db`, and the Worker `dailygoals-api` with its D1 database. Renaming the database file would leave everyone's data behind, and the package is what the signing key and Google sign-in are registered against.
 - **iOS:** Xcode Simulator on the Mac. Running on a device, TestFlight, Sign in with Apple and the App Store all need the Apple Developer Program ($99/yr). It isn't needed for 1a; it is needed before sign-in on iOS and any iOS release.
 - **Android:** development build installed on the physical phone over USB (`npx expo run:android`, needs Android Studio).
 - **Signing:** release builds of the phone and watch apps are signed with the app's own key. `keystore.properties` at the repo's root names it (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) and is never committed; without it a release is signed with the debug key. Google sign-in needs an Android OAuth client in Google Cloud for each key's SHA-1, so the debug key keeps its own for development builds.

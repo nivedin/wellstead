@@ -30,6 +30,7 @@ Run tests, lint and typecheck before declaring any task done.
 ## Project
 
 - Product and scope: `SPEC.md`.
+- The app's name is Wellstead. Identifiers keep its first name, `dailygoals`, and must not be renamed: the package `com.nivedin.dailygoals`, the `dailygoals://` scheme, the database file `dailygoals.db`, and the Worker `dailygoals-api`.
 - `src/db/` is the whole data layer: plain SQL over `expo-sqlite`, one file per area (`workouts`, `templates`, `exercises`, `settings`). Every function takes the database as its first argument, so tests run it against an in-memory `node:sqlite` database (`test-db.ts`).
 - Schema changes go in a new entry in `src/db/migrations.ts`; never edit a shipped migration.
 - Rows are soft-deleted (`deleted_at`) and keyed by UUID, and every write sets `updated_at`: sync keeps the newer row. Weights are stored in kg.

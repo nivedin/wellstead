@@ -48,7 +48,7 @@ export default function SettingsScreen() {
     setExportFailed(false);
     setExporting(true);
     try {
-      const file = new File(Paths.cache, 'dailygoals-workouts.csv');
+      const file = new File(Paths.cache, 'wellstead-workouts.csv');
       file.create({ overwrite: true });
       await file.write(await exportCsv(db));
       setExporting(false);

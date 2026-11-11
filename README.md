@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/images/hero.jpg" alt="dailygoals: an active workout, Today and Profile on three phones over a burgundy gradient" width="100%">
+  <img src="docs/images/hero.jpg" alt="Wellstead: an active workout, Today and Profile on three phones over a burgundy gradient" width="100%">
 </p>
 
-<h1 align="center">dailygoals</h1>
+<h1 align="center">Wellstead</h1>
 
 <p align="center">
   <b>Lift, drink, walk. See today at a glance.</b><br>
@@ -18,7 +18,7 @@
 
 ---
 
-Most fitness apps want to be your whole life. dailygoals wants about ten seconds of it.
+Most fitness apps want to be your whole life. Wellstead wants about ten seconds of it.
 
 Open it in the morning and it tells you three things: whether you've trained, how much you've drunk, and how far you've walked. One tap logs a glass of water. One more starts the workout you're due for. Everything else stays out of the way until you go looking for it.
 
@@ -150,7 +150,7 @@ To take your data elsewhere, **Export CSV** writes every workout in Hevy's forma
 
 ## Running it
 
-dailygoals uses native modules, so it runs as a [development build](https://docs.expo.dev/develop/development-builds/introduction/), not in Expo Go.
+Wellstead uses native modules, so it runs as a [development build](https://docs.expo.dev/develop/development-builds/introduction/), not in Expo Go.
 
 ```bash
 npm install
