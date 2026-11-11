@@ -8,6 +8,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { useConfirm } from '@/components/confirm';
 import { FormError, FormGroup } from '@/components/form';
 import { GoogleMark } from '@/components/google-button';
+import { LegalNotice } from '@/components/legal';
 import { Sheet, SheetButton, SheetGroup, SheetRow } from '@/components/sheet';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { countUnsent, getAccount, type Account } from '@/db/sync';
@@ -144,6 +145,7 @@ export function AccountRows() {
         )}
         {failed && <FormError text={failed} />}
       </FormGroup>
+      {!account && <LegalNotice style={styles.legal} />}
 
       <Sheet visible={choiceOpen} onClose={() => setChoiceOpen(false)} onClosed={afterChoice} title="Keep Which Data?">
         {choosing && (
@@ -339,6 +341,7 @@ function ago(at: number, now: number): string {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm + 4, minHeight: 48, paddingHorizontal: spacing.md },
   separator: { borderTopWidth: StyleSheet.hairlineWidth },
+  legal: { textAlign: 'left', paddingHorizontal: spacing.md, marginTop: spacing.sm },
   profile: { paddingVertical: spacing.sm + 4 },
   avatar: { width: 48, height: 48, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   avatarInitial: { fontSize: 20, fontWeight: '700' },

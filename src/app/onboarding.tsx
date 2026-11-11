@@ -33,6 +33,7 @@ import { GoogleButton } from '@/components/google-button';
 import { DailyGoalRows } from '@/components/goal-rows';
 import { GrainyGradient } from '@/components/grainy-gradient';
 import { Icon, type IconName } from '@/components/icon';
+import { LegalNotice } from '@/components/legal';
 import { Segmented } from '@/components/segmented';
 import { SlideToStart } from '@/components/slide-to-start';
 import { startingKg, WeightWheels } from '@/components/weight-log';
@@ -59,7 +60,7 @@ type Step = 'welcome' | 'back' | 'name' | 'weight' | 'goals' | 'colour';
 
 /** `lower` is the room a step needs below the gradient. */
 const steps: { step: Step; title: string; lower: number }[] = [
-  { step: 'welcome', title: 'Small goals, every day', lower: canSignIn ? 400 : 330 },
+  { step: 'welcome', title: 'Small goals, every day', lower: canSignIn ? 430 : 330 },
   { step: 'name', title: 'What should we call you?', lower: 330 },
   { step: 'weight', title: 'What do you weigh?', lower: 470 },
   { step: 'goals', title: 'Your goals', lower: 440 },
@@ -470,7 +471,10 @@ export default function OnboardingScreen() {
                   style={styles.continue}
                 />
               ) : (
-                <GoogleButton onPress={continueWithGoogle} busy={signingIn} style={styles.continue} />
+                <>
+                  <GoogleButton onPress={continueWithGoogle} busy={signingIn} style={styles.continue} />
+                  <LegalNotice style={styles.legal} />
+                </>
               )}
               {signInFailed && (
                 <Animated.Text
@@ -562,6 +566,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   continue: { minHeight: 56 },
+  legal: { marginTop: spacing.sm + spacing.xs },
   // Red on the page colour: large enough, and heavy enough, to read.
   failed: {
     position: 'absolute',

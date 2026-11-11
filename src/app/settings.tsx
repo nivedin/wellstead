@@ -11,6 +11,7 @@ import { AccountRows, DeleteAccountRow } from '@/components/account-rows';
 import { Button } from '@/components/button';
 import { FormError, FormGroup, FormRow, FormSwitch, FormText } from '@/components/form';
 import { GoalRows } from '@/components/goal-rows';
+import { LegalRows } from '@/components/legal';
 import { Menu } from '@/components/menu';
 import { RestDial, restTitle } from '@/components/rest-dial';
 import { spacing, useColors } from '@/constants/theme';
@@ -181,6 +182,8 @@ export default function SettingsScreen() {
         </Pressable>
         {exportFailed && <FormError text="Couldn’t export" />}
       </FormGroup>
+
+      <LegalRows />
 
       <DeleteAccountRow />
 

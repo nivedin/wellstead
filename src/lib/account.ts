@@ -26,6 +26,9 @@ import { hasData, type DataSummary, type SignInResponse, type SyncResponse } fro
 const API_URL: string = 'https://dailygoals-api.nivedinp.workers.dev';
 const GOOGLE_WEB_CLIENT_ID: string = '639667856054-uh6qr8f8ofmsgspnu1104mk5lt01ml7k.apps.googleusercontent.com';
 
+/** The pages in `server/public`, which the stores link to as well. */
+export const legal = { terms: `${API_URL}/terms`, privacy: `${API_URL}/privacy` };
+
 /** iOS waits for an Apple developer account and its own Google client. */
 export const canSignIn = API_URL !== '' && GOOGLE_WEB_CLIENT_ID !== '' && process.env.EXPO_OS === 'android';
 
