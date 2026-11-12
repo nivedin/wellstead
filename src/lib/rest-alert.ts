@@ -1,6 +1,7 @@
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import * as Notifications from 'expo-notifications';
 
+import { timerAlertsAllowed } from './exact-alarms';
 import { hideRestCountdown, showRestCountdown } from './rest-countdown';
 
 // In the foreground the rest bar and haptics already signal the end of rest.
@@ -44,8 +45,7 @@ export async function ringRestOver(): Promise<void> {
 /** Schedules the "rest over" notification for when the app is in the background, in place of any before it. */
 export function scheduleRestAlert(endsAt: number): Promise<void> {
   return inTurn(async () => {
-    const { granted } = await Notifications.getPermissionsAsync();
-    if (!granted && !(await Notifications.requestPermissionsAsync()).granted) return;
+    if (!(await timerAlertsAllowed())) return;
     showRestCountdown(endsAt);
     await Notifications.scheduleNotificationAsync({
       identifier: REST_OVER,

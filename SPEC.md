@@ -376,11 +376,13 @@ How the two sides stay together, in `src/lib/watch-sync.ts`, `src/db/watch.ts` a
 
 From the Workout tab's **+** menu. Work (40 seconds) and Rest (20 seconds, or Off) are set on the rest dial, Work at least 0:05, and Rounds (8) from a list; all three are remembered in `setting`. There's no rest after the last round. It stands alone: nothing is logged.
 
-While it runs, the screen shows the phase, a ring counting down, the time and the round, with Pause and End, and stays awake. Android's back asks "End timer?" first. Each change beeps and buzzes in the app; in the background, a scheduled notification sounds instead, on time because Android holds `USE_EXACT_ALARM`. Those notifications clear when the timer ends. Timing comes from the start timestamp, so it survives the background, and pausing moves that timestamp on.
+While it runs, the screen shows the phase, a ring counting down, the time and the round, with Pause and End, and stays awake. Android's back asks "End timer?" first. Each change beeps and buzzes in the app; in the background, a scheduled notification sounds instead, on time where Android allows exact alarms (see Lock-screen timer). Those notifications clear when the timer ends. Timing comes from the start timestamp, so it survives the background, and pausing moves that timestamp on.
 
 ### Lock-screen timer
 
 On Android, rest shows as a silent notification counting down, on the lock screen too (`modules/rest-countdown`, a local Expo module). It goes when rest ends or is skipped, and "Rest over" still sounds. iOS needs a Live Activity, so it comes later.
+
+**Exact alarms.** "Rest over", a stopwatch's time reached and the Interval Timer's changes are alarms set to the second, which needs Android's `SCHEDULE_EXACT_ALARM` (`USE_EXACT_ALARM` is kept by Google Play for alarm clocks and calendars). Android 12 and 13 allow it from the start; from Android 14 it starts off, behind the **Alarms & reminders** switch in system settings. The first time a rest or the Interval Timer asks to show notifications and is allowed, that switch's page opens next, that once (`src/lib/exact-alarms.ts`). While it's off, Settings has an **Alarms & Reminders** switch under Default Rest Timer that opens the same page, and the alerts are set as closely as the system allows, so they can come late. The watch app does the same: the page opens once, after notifications are allowed on first opening it, and a rest's end buzzes as closely as the system allows without it.
 
 ### Onboarding
 

@@ -1,5 +1,6 @@
 import * as Notifications from 'expo-notifications';
 
+import { timerAlertsAllowed } from './exact-alarms';
 import { intervalChanges, type IntervalPlan } from './interval';
 
 const titles = { work: 'Work', rest: 'Rest', done: 'Done' };
@@ -20,8 +21,7 @@ export async function scheduleIntervalAlerts(plan: IntervalPlan, startedAt: numb
   await cancelIntervalAlerts();
   const thisRun = run;
   try {
-    const { granted } = await Notifications.getPermissionsAsync();
-    if (!granted && !(await Notifications.requestPermissionsAsync()).granted) return;
+    if (!(await timerAlertsAllowed())) return;
     const upcoming = intervalChanges(plan).filter(({ at }) => startedAt + at * 1000 > Date.now());
     const ids = await Promise.all(
       upcoming.map(({ at, phase, round }) =>

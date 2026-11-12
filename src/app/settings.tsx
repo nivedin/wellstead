@@ -20,6 +20,7 @@ import { exportCsv } from '@/db/transfer';
 import type { Unit } from '@/db/types';
 import { useSettings } from '@/db/use-query';
 import { startOfDay } from '@/lib/days';
+import { askForExactAlarms, useExactAlarmsAllowed } from '@/lib/exact-alarms';
 import { turnOnHealthWrite } from '@/lib/health-write';
 import { pickWorkoutFile } from '@/lib/pick-workout-file';
 import { stepsSource } from '@/lib/steps';
@@ -33,6 +34,7 @@ export default function SettingsScreen() {
   const settings = useSettings();
   const steps = useSteps(startOfDay(useNow(true, 60_000)));
   const remindersAllowed = useRemindersAllowed(db);
+  const alarmsAllowed = useExactAlarmsAllowed();
   const [exporting, setExporting] = useState(false);
   const [exportFailed, setExportFailed] = useState(false);
   const [restOpen, setRestOpen] = useState(false);
@@ -122,6 +124,10 @@ export default function SettingsScreen() {
           action="Done"
           onDone={(seconds) => updateSetting(db, 'default_rest_seconds', seconds)}
         />
+        {/* Only while the system has them off: without them a timer's end can sound late. It opens the system's switch. */}
+        {alarmsAllowed === false && (
+          <FormSwitch label="Alarms & Reminders" value={false} separator onChange={askForExactAlarms} />
+        )}
       </FormGroup>
 
       <FormGroup>

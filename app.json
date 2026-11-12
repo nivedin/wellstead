@@ -20,11 +20,12 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.nivedin.dailygoals",
+      "versionCode": 2,
       "permissions": [
         "android.permission.health.READ_STEPS",
         "android.permission.health.WRITE_EXERCISE",
         "android.permission.health.WRITE_WEIGHT",
-        "android.permission.USE_EXACT_ALARM"
+        "android.permission.SCHEDULE_EXACT_ALARM"
       ],
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
