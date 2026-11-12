@@ -1,0 +1,133 @@
+/* The app's own colours: one accent, a page, groups on it. Day by default, night where the device asks for it. */
+:root {
+  color-scheme: light dark;
+  --text: #111114; --soft: #5c5c66; --page: #f2f1f6; --card: #ffffff; --line: #d9d8e0; --accent: #8c1d40;
+  --edge: rgb(255 255 255 / 0);
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --text: #f2f1f6; --soft: #a3a3ad; --page: #0c0c0e; --card: #1c1c1f; --line: #2c2c31; --accent: #e0607e; --edge: rgb(255 255 255 / 0.16); }
+}
+/* The page turns to night for the screens that were captured at night, whatever the device's theme. */
+:root.night { --text: #f2f1f6; --soft: #a3a3ad; --page: #0c0c0e; --card: #1c1c1f; --line: #2c2c31; --accent: #e0607e; --edge: rgb(255 255 255 / 0.16); }
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--page); color: var(--text); font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; transition: background-color 0.5s ease, color 0.5s ease; }
+img { display: block; max-width: 100%; height: auto; }
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.column { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+h1, h2 { margin: 0; font-weight: 800; letter-spacing: -0.03em; }
+h2 { font-size: clamp(36px, 6vw, 68px); line-height: 1.04; }
+h2 + p { margin: 14px 0 0; max-width: 21em; font-size: clamp(17px, 1.7vw, 21px); line-height: 1.45; color: var(--soft); transition: color 0.5s ease; }
+
+/* The lights: the app's gradient. Drawn here in CSS, and over it by the shader the app itself uses, where there is WebGL. */
+.lights {
+  --left: 176 36 79; --right: 217 80 111; --low: 111 49 63; --veil: linear-gradient(transparent, transparent);
+  position: absolute; inset: 0; overflow: hidden; background-color: var(--base, #14050b);
+  background-image:
+    var(--veil),
+    radial-gradient(ellipse 64% 60% at 55% 86%, rgb(var(--low)) 0%, rgb(var(--low) / 0.78) 25%, rgb(var(--low) / 0.37) 50%, rgb(var(--low) / 0.1) 75%, rgb(var(--low) / 0) 100%),
+    radial-gradient(ellipse 60% 170% at 104% 20%, rgb(var(--right)) 0%, rgb(var(--right) / 0.78) 25%, rgb(var(--right) / 0.37) 50%, rgb(var(--right) / 0.1) 75%, rgb(var(--right) / 0) 100%),
+    radial-gradient(ellipse 68% 200% at -2% 55%, rgb(var(--left)) 0%, rgb(var(--left) / 0.78) 25%, rgb(var(--left) / 0.37) 50%, rgb(var(--left) / 0.1) 75%, rgb(var(--left) / 0) 100%);
+  background-blend-mode: normal, screen, screen, screen;
+}
+.lights canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.6s ease; }
+.lights.lit canvas { opacity: 1; }
+
+.stage { position: relative; }
+/* Under the opening they fade into the page at their foot. */
+.stage > .lights {
+  --low: 255 201 211;
+  --veil: linear-gradient(to bottom, transparent 68%, color-mix(in srgb, var(--page) 16%, transparent) 76%, color-mix(in srgb, var(--page) 50%, transparent) 84%, color-mix(in srgb, var(--page) 84%, transparent) 92%, var(--page) 100%);
+  bottom: auto; height: 116vh; height: 116svh;
+}
+@media (prefers-color-scheme: dark) { .stage > .lights { --low: 111 49 63; } }
+
+.brand { position: absolute; z-index: 3; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 10px; padding-top: 26px; color: #fff; font-size: 19px; font-weight: 600; }
+.brand img { width: 30px; height: 30px; }
+
+/* The phone: a screen in a dark body, drawn here so it can turn and its screens can change. */
+.phone { --w: 300px; position: relative; flex: none; width: var(--w); padding: calc(var(--w) * 0.026); border-radius: calc(var(--w) * 0.14); background: #120a0e; box-shadow: 0 0 0 1px var(--edge), 0 40px 70px -34px rgb(20 0 8 / 0.55); transform-style: preserve-3d; transition: box-shadow 0.5s ease; }
+/* Its far side, a little behind: an edge to see when it's turned. */
+.phone::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: #2a181f; transform: translateZ(-14px); }
+.screen { position: relative; aspect-ratio: 600 / 1333; overflow: hidden; border-radius: calc(var(--w) * 0.115); background: #000; }
+.screen picture { display: contents; }
+.screen img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.32s ease; }
+.screen img.on { opacity: 1; }
+
+/* Small screens: the phone holds the upper part of the window, and each chapter's words hold at a line under it. */
+.story { position: relative; display: grid; --pw: min(58vw, 26vh, 300px); --stick: 67vh; }
+/* Both in the one cell: the phone holds for as long as the chapters last, and leaves with the last of them. */
+.rail, .chapters { grid-area: 1 / 1; min-width: 0; }
+@supports (height: 1svh) { .story { --pw: min(58vw, 26svh, 300px); --stick: 67svh; } }
+.rail { position: sticky; z-index: 2; top: 0; align-self: start; height: 100vh; height: 100svh; display: flex; justify-content: center; align-items: flex-start; padding-top: 7vh; padding-top: 7svh; pointer-events: none; }
+.rail .phone { --w: var(--pw); will-change: transform; }
+.chapter { position: relative; z-index: 1; min-height: 90vh; min-height: 90svh; }
+/* The last is shorter: the phone leaves with it, and nothing is left to hold the window. */
+.chapter:last-child { min-height: 70vh; min-height: 70svh; }
+.chapter .words { position: sticky; top: var(--stick); }
+.opening { display: flex; flex-direction: column; min-height: 100vh; min-height: 100svh; padding-top: 96px; color: #fff; }
+.opening .words { position: static; }
+/* Room for the phone under the opening's words, where it starts. */
+.opening::after { content: ""; flex: none; height: calc(var(--pw) * 2.158 + 64px); }
+h1 { font-size: clamp(44px, 12.4vw, 104px); line-height: 0.98; }
+.opening p { margin: 18px 0 0; max-width: 20em; font-size: clamp(18px, 2vw, 23px); line-height: 1.4; color: rgb(255 255 255 / 0.84); }
+.opening .soon { margin-top: 20px; font-size: 15px; font-weight: 600; color: rgb(255 255 255 / 0.7); }
+
+/* The one moment on arriving: the three words, then the rest, then the phone. */
+@keyframes rise { from { opacity: 0; transform: translateY(16px); } }
+@keyframes arrive { from { opacity: 0; transform: translateY(40px); } }
+h1 span { display: inline-block; animation: rise 0.8s var(--ease) both; }
+h1 span:nth-child(2) { animation-delay: 0.1s; }
+h1 span:nth-child(3) { animation-delay: 0.2s; }
+.opening p { animation: rise 0.8s var(--ease) 0.34s both; }
+.opening .soon { animation-delay: 0.44s; }
+.arrive { animation: arrive 1s var(--ease) 0.25s both; }
+
+.wrist { display: grid; gap: 40px; padding-top: 96px; padding-bottom: 96px; align-items: center; }
+.watches { display: flex; gap: 20px; justify-content: center; }
+.watches img { width: min(40vw, 190px); border: 6px solid #17161a; border-radius: 50%; box-shadow: 0 0 0 1px var(--edge); }
+
+/* Your colour: a card of the lights, as Up Next is in the app. They turn to the accent that's picked. */
+.colour { position: relative; overflow: hidden; display: grid; gap: 36px; padding: 40px 24px 0; border-radius: 16px; color: #fff; isolation: isolate; }
+.colour .lights { z-index: -1; }
+.colour h2 + p { color: rgb(255 255 255 / 0.84); }
+.swatches { display: flex; margin: 26px -6px 0; max-width: 380px; }
+.swatches button { flex: 1; height: 44px; padding: 0; border: 0; background: none; display: grid; place-items: center; cursor: pointer; color: #fff; -webkit-tap-highlight-color: transparent; }
+.swatches i { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--swatch); box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.28); transition: box-shadow 0.15s ease, transform 0.1s ease; }
+.swatches button:active i { transform: scale(0.94); }
+.swatches svg { width: 16px; height: 16px; opacity: 0; transition: opacity 0.15s ease; }
+.swatches [aria-checked="true"] i { box-shadow: 0 0 0 2.5px #fff; }
+.swatches [aria-checked="true"] svg { opacity: 1; }
+.colour .named { margin: 14px 0 0; font-size: 15px; font-weight: 600; color: rgb(255 255 255 / 0.7); }
+.colour .phone { --w: min(64vw, 280px); justify-self: center; margin-bottom: calc(var(--w) * -0.9); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14), 0 40px 70px -34px rgb(0 0 0 / 0.6); }
+
+.yours { padding-top: 104px; }
+.group { list-style: none; margin: 28px 0 0; padding: 0 20px; max-width: 560px; background: var(--card); border-radius: 12px; transition: background-color 0.5s ease; }
+.group li { padding: 15px 0; border-top: 1px solid var(--line); transition: border-color 0.5s ease; }
+.group li:first-child { border-top: 0; }
+footer.column { padding-top: 96px; padding-bottom: 56px; font-size: 15px; }
+footer a { margin-right: 20px; }
+
+/* Wide screens: words on the left pass a phone held at the right. */
+@media (min-width: 860px) {
+  .story { grid-template-columns: minmax(0, 1fr) 400px; --pw: min(330px, 37vh); --stick: calc(50vh - 96px); }
+  .rail { grid-area: 1 / 2; height: 100vh; align-items: center; padding-top: 0; }
+  .chapter, .chapter:last-child { min-height: 92vh; }
+  .opening { min-height: 100vh; padding-top: 0; justify-content: center; }
+  .opening::after { display: none; }
+  h1 { font-size: clamp(64px, 8vw, 104px); }
+  .wrist { grid-template-columns: minmax(0, 1fr) 400px; padding-top: 140px; padding-bottom: 140px; }
+  .watches img { width: 186px; }
+  .colour { grid-template-columns: minmax(0, 1fr) 400px; padding: 72px 0 0 64px; min-height: 600px; }
+  .colour .pick { padding-bottom: 72px; align-self: center; }
+  .colour .phone { --w: 300px; margin-bottom: -150px; }
+  .yours { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 560px); align-items: start; padding-top: 140px; }
+  .group { margin-top: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  h1 span, .opening p, .arrive { animation: none; }
+}

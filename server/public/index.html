@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wellstead</title>
+    <meta name="description" content="A workout log, a water tracker and a step counter, sharing one quiet screen." />
+    <meta property="og:title" content="Wellstead" />
+    <meta property="og:description" content="Lift, drink, walk. See today at a glance." />
+    <meta property="og:image" content="https://dailygoals-api.nivedinp.workers.dev/site/share.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#8c1d40" />
+    <link rel="icon" href="/site/icon.png" />
+    <link rel="apple-touch-icon" href="/site/icon.png" />
+    <link rel="stylesheet" href="/site/site.css" />
+    <script src="/site/site.js" defer></script>
+    <!-- Without the script the phone can't follow the page, so the words don't hold for it: on a small screen it sits under the opening, once. -->
+    <noscript>
+      <style>
+        .chapter .words { position: static; }
+        @media (min-width: 860px) {
+          .chapter { display: flex; flex-direction: column; justify-content: center; }
+        }
+        @media (max-width: 859px) {
+          .story { display: flex; flex-direction: column; }
+          .chapters { display: contents; }
+          .chapter, .chapter:last-child { order: 2; min-height: 0; padding: 28px 0; }
+          .chapter.opening { order: 0; padding: 96px 0 40px; }
+          .opening::after { display: none; }
+          .rail { order: 1; position: static; align-self: auto; height: auto; padding: 0 0 28px; }
+        }
+      </style>
+    </noscript>
+  </head>
+  <body>
+    <!-- One phone stays in view while the page scrolls by: each chapter names the screen it shows. -->
+    <div class="stage">
+      <div class="lights" id="lights"><canvas aria-hidden="true"></canvas></div>
+      <div class="column brand"><img src="/site/mark.png" alt="" width="30" height="30" />Wellstead</div>
+
+      <div class="column story">
+        <div class="rail">
+          <div class="arrive">
+            <div class="phone" id="phone">
+              <div class="screen">
+                <picture data-screen="today">
+                  <source srcset="/site/today-night.webp" media="(prefers-color-scheme: dark)" />
+                  <img class="on" src="/site/today.webp" width="600" height="1333" alt="Today: a greeting, a + Glass button, the workout that's due and a ring of water drunk" />
+                </picture>
+                <picture data-screen="lift">
+                  <source srcset="/site/lift-night.webp" media="(prefers-color-scheme: dark)" />
+                  <img src="/site/lift.webp" width="600" height="1333" alt="A workout in progress: two sets of squats ticked and the rest timer at 1:24" />
+                </picture>
+                <picture data-screen="drink">
+                  <source srcset="/site/drink-night.webp" media="(prefers-color-scheme: dark)" />
+                  <img src="/site/drink.webp" width="600" height="1333" alt="The Water page: 1,750 of 2,500 ml in a ring, above today's glasses" />
+                </picture>
+                <picture data-screen="walk">
+                  <img src="/site/walk-night.webp" width="600" height="1333" alt="The Steps page: 6,420 of 10,000 steps in a ring, above the last seven days" />
+                </picture>
+                <picture data-screen="look-back">
+                  <img src="/site/look-back-night.webp" width="600" height="1333" alt="Profile: 63 workouts, an 18 week streak, and a figure with this week's muscles coloured" />
+                </picture>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="chapters">
+          <section class="chapter opening" data-screen="today">
+            <div class="words">
+              <h1><span>Lift,</span> <span>drink,</span> <span>walk.</span></h1>
+              <p>A workout log, a water tracker and a step counter, sharing one quiet screen.</p>
+              <p class="soon">Coming to Google Play</p>
+            </div>
+          </section>
+          <section class="chapter" data-screen="today">
+            <div class="words">
+              <h2>Today</h2>
+              <p>Open it and it tells you three things: whether you've trained, how much you've drunk, and how far you've walked.</p>
+            </div>
+          </section>
+          <section class="chapter" data-screen="lift">
+            <div class="words">
+              <h2>Lift</h2>
+              <p>Every set shows what you did last time. Tick it, and the rest timer starts itself.</p>
+            </div>
+          </section>
+          <section class="chapter" data-screen="drink">
+            <div class="words">
+              <h2>Drink</h2>
+              <p>One tap adds a glass. A ring fills toward the day's goal.</p>
+            </div>
+          </section>
+          <section class="chapter" data-screen="walk" data-night>
+            <div class="words">
+              <h2>Walk</h2>
+              <p>Steps come from Health Connect, against the goal you set.</p>
+            </div>
+          </section>
+          <section class="chapter" data-screen="look-back" data-night>
+            <div class="words">
+              <h2>Look back</h2>
+              <p>Your streak, your records, and every muscle you've trained this week.</p>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <main>
+      <section class="column wrist">
+        <div>
+          <h2>On your wrist</h2>
+          <p>The Wear OS app logs a workout with no phone nearby, and buzzes when your rest ends.</p>
+        </div>
+        <div class="watches">
+          <img src="/site/watch-set.webp" width="454" height="454" loading="lazy" alt="The watch on a set of squats: 97.5 kg, 7 reps and a tick" />
+          <img src="/site/watch-rest.webp" width="454" height="454" loading="lazy" alt="The watch counting down a rest, 1:07 left" />
+        </div>
+      </section>
+
+      <section class="column">
+        <div class="colour" id="colour">
+          <div class="lights"><canvas aria-hidden="true"></canvas></div>
+          <div class="pick">
+            <h2>Your colour</h2>
+            <p>Eight accents. Pick one, and everything follows.</p>
+            <div class="swatches" role="radiogroup" aria-label="Accent colour"></div>
+            <p class="named" aria-live="polite">Burgundy</p>
+          </div>
+          <div class="phone">
+            <div class="screen">
+              <img class="on" data-accent="burgundy" src="/site/colour-burgundy.webp" width="600" height="1333" loading="lazy" alt="Today in the chosen accent" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="column yours" id="yours">
+        <h2>Yours</h2>
+        <ul class="group">
+          <li>Works without an account, and offline</li>
+          <li>No ads, no analytics, no trackers</li>
+          <li>Sign in with Google to back up and sync, if you want to</li>
+          <li>Import your history from a CSV file, and export it any time</li>
+          <li>Free</li>
+        </ul>
+      </section>
+
+      <footer class="column">
+        <a href="/privacy">Privacy Policy</a><a href="/terms">Terms</a>
+      </footer>
+    </main>
+  </body>
+</html>

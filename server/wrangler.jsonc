@@ -4,7 +4,8 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-11-09",
   "observability": { "enabled": true },
-  // The Privacy Policy and Terms, at /privacy and /terms. A path that names no file goes to the Worker.
+  // The website at /, with its styles, script and images in site/, and the Privacy Policy and Terms at /privacy and /terms.
+  // A path that names no file goes to the Worker.
   "assets": { "directory": "./public" },
   // Accounts and sessions only; each user's data lives in their own UserData object.
   "d1_databases": [
