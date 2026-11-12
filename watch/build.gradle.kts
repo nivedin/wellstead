@@ -18,7 +18,9 @@ android {
     applicationId = "com.nivedin.dailygoals"
     minSdk = 30
     targetSdk = 36
-    versionCode = 1
+    // Play counts the watch's builds and the phone's as one app's, and no two may share a number:
+    // the phone's count up from 1, the watch's from a million and one.
+    versionCode = 1_000_001
     versionName = "1.0.0"
   }
 
