@@ -13,6 +13,8 @@ import { formatDuration } from '@/lib/units';
 import { useNow } from '@/lib/use-now';
 
 const HEIGHT = 56;
+/** The most its text grows with the system's text size: as big as still fits in the pill. */
+const MAX_SCALE = 2;
 // The rest controls, which are taller than the pill.
 const ROOM = 80 + spacing.md;
 
@@ -50,10 +52,12 @@ export function WorkoutBar({ tabBarHeight }: { tabBarHeight?: number }) {
           router.push('/workout');
         }}
         style={[styles.pill, { backgroundColor: c.accentFill }]}>
-        <Text style={[styles.name, { color: c.onAccent }]} numberOfLines={1}>
+        <Text style={[styles.name, { color: c.onAccent }]} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>
           {active.name}
         </Text>
-        <Text style={[styles.clock, { color: c.onAccent }]}>{formatDuration((now - active.started_at) / 1000)}</Text>
+        <Text style={[styles.clock, { color: c.onAccent }]} maxFontSizeMultiplier={MAX_SCALE}>
+          {formatDuration((now - active.started_at) / 1000)}
+        </Text>
       </PressScale>
     </Animated.View>
   );

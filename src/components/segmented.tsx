@@ -78,8 +78,9 @@ const styles = StyleSheet.create({
     borderRadius: radius.input,
     borderCurve: 'continuous',
   },
-  target: { flex: 1, height: HEIGHT + REACH * 2, justifyContent: 'center' },
-  segment: { height: HEIGHT, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  // At least this tall, and taller with large text, so a big title isn't cut off.
+  target: { flex: 1, paddingVertical: REACH, justifyContent: 'center' },
+  segment: { minHeight: HEIGHT, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   chosen: { borderRadius: radius.input, borderCurve: 'continuous' },
   title: { fontSize: 15 },
 });

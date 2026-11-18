@@ -23,10 +23,13 @@ import { AccentProvider, hex, radius, useColors } from '@/constants/theme';
 import { migrate } from '@/db/migrations';
 import { useSettings } from '@/db/use-query';
 import { setRestCountdownColor } from '@/lib/rest-countdown';
+import { opensAsSheet } from '@/lib/sheet-route';
 import { liftSplash, splash } from '@/lib/splash';
 import { scheduleWaterReminders } from '@/lib/water-reminders';
 
 SplashScreen.preventAutoHideAsync();
+// iOS cuts from the splash screen without it; Android's already fades.
+SplashScreen.setOptions({ fade: true });
 
 // A widget opens the workout straight away: this puts the tabs beneath it to close back to.
 export const unstable_settings = { anchor: '(tabs)' };
@@ -34,8 +37,8 @@ export const unstable_settings = { anchor: '(tabs)' };
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      {/* The finish screen sets light content; this restores the default when it closes. */}
-      <StatusBar style="auto" />
+      {/* On the splash's colour, through the migrations and the settings' load it's held for. */}
+      <StatusBar style="light" />
       <SQLiteProvider
         databaseName="dailygoals.db"
         options={{ enableChangeListener: true }}
@@ -69,6 +72,8 @@ function Accented() {
   if (!settings) return null;
   return (
     <AccentProvider value={settings.accent}>
+      {/* The app's own default, under any screen's that comes later: onboarding's, the finish screen's. */}
+      <StatusBar style="auto" />
       <Home onboarded={settings.onboarded} />
       <RestEnd />
       <WidgetSync />
@@ -170,19 +175,31 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
         <Stack.Protected guard={!onboarded}>
           <Stack.Screen
             name="onboarding"
-            options={{ headerShown: false, presentation: 'card', animation: 'default', gestureEnabled: false }}
+            options={{
+              headerShown: false,
+              presentation: 'card',
+              animation: 'default',
+              gestureEnabled: false,
+              // On the gradient throughout, and over the splash it holds. iOS takes the style from the screen.
+              statusBarStyle: process.env.EXPO_OS === 'ios' ? 'light' : undefined,
+            }}
           />
         </Stack.Protected>
         {/* Everything else waits, or the router would land on the first screen it could find. */}
         <Stack.Protected guard={onboarded}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false, presentation: 'card', animation: 'default' }} />
+          {/* Pages, or sheets when opened over the workout's sheet on iOS: see `src/lib/sheet-route.ts`. */}
           <Stack.Screen
             name="exercise/[id]"
-            options={{ presentation: 'card', animation: 'ios_from_right', headerBackButtonDisplayMode: 'minimal' }}
+            options={({ route }) => ({
+              ...(opensAsSheet(route) ? { presentation: 'modal' } : page),
+              // Back from anywhere on the page, as iOS 26 has it, would take the chart's and the body's drags.
+              fullScreenGestureEnabled: false,
+            })}
           />
           <Stack.Screen
             name="history/[id]"
-            options={{ presentation: 'card', animation: 'ios_from_right', headerBackButtonDisplayMode: 'minimal' }}
+            options={({ route }) => (opensAsSheet(route) ? { presentation: 'modal' } : page)}
           />
           <Stack.Screen name="interval" options={{ title: 'Interval Timer' }} />
           <Stack.Screen
@@ -192,6 +209,8 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
               presentation: 'fullScreenModal',
               animation: 'fade',
               gestureEnabled: false,
+              // On the accent in either theme. iOS takes the style from the screen, not from its StatusBar.
+              statusBarStyle: process.env.EXPO_OS === 'ios' ? 'light' : undefined,
             }}
           />
           <Stack.Screen
@@ -225,6 +244,13 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
     </ThemeProvider>
   );
 }
+
+/** A page pushed over the tabs. */
+const page = {
+  presentation: 'card',
+  animation: 'ios_from_right',
+  headerBackButtonDisplayMode: 'minimal',
+} as const;
 
 const styles = StyleSheet.create({
   cover: { alignItems: 'center', justifyContent: 'center' },

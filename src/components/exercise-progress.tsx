@@ -11,6 +11,7 @@ import { radius, spacing, useColors } from '@/constants/theme';
 import type { ExerciseSession } from '@/db/exercises';
 import type { ExerciseKind, Unit, WorkoutSet } from '@/db/types';
 import { fadeIn } from '@/lib/motion';
+import { useSheetParams } from '@/lib/sheet-route';
 import {
   metricsFor,
   metricTitles,
@@ -57,6 +58,7 @@ const shortDate = (ms: number, year = false) =>
 /** The Progress tab: one measure over time, and the best sets ever. */
 export function ExerciseProgress({ kind, history, unit }: Props) {
   const c = useColors();
+  const sheet = useSheetParams();
   const [metric, setMetric] = useState<Metric>(metricsFor[kind][0]);
   const [range, setRange] = useState<Range>('month');
   const [offset, setOffset] = useState(0);
@@ -146,7 +148,7 @@ export function ExerciseProgress({ kind, history, unit }: Props) {
           bounds={bounds}
           formatAxis={(v) => formatAxis(v, metric, unit)}
           onSelect={setScrubbed}
-          onOpen={(p) => router.push({ pathname: '/history/[id]', params: { id: p.workout_id } })}
+          onOpen={(p) => router.push({ pathname: '/history/[id]', params: { id: p.workout_id, ...sheet } })}
         />
         {current.length === 0 && (
           <Text
@@ -220,6 +222,7 @@ function RecordRow({
   unit: Unit;
 }) {
   const c = useColors();
+  const sheet = useSheetParams();
   const [open, setOpen] = useState(false);
   const { set } = record;
   const weight = set.weight_kg != null ? toDisplayWeight(set.weight_kg, unit) : null;
@@ -260,7 +263,7 @@ function RecordRow({
         <Animated.View entering={fadeIn(180)}>
           <Pressable
             accessibilityRole="button"
-            onPress={() => router.push({ pathname: '/history/[id]', params: { id: record.workout_id } })}
+            onPress={() => router.push({ pathname: '/history/[id]', params: { id: record.workout_id, ...sheet } })}
             style={[styles.recordWorkout, { borderTopColor: c.separator }]}>
             <Text style={[styles.recordWorkoutName, { color: c.accent }]} numberOfLines={1}>
               {record.workout_name}

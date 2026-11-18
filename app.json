@@ -9,7 +9,14 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
-      "bundleIdentifier": "com.nivedin.dailygoals"
+      "bundleIdentifier": "com.nivedin.dailygoals",
+      "deploymentTarget": "17.0",
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "UIStatusBarStyle": "UIStatusBarStyleLightContent"
+      }
     },
     "android": {
       "backgroundColor": "#8C1D40",
@@ -76,6 +83,22 @@
           "android": {
             "minSdkVersion": 26,
             "extraProguardRules": "-keep class expo.modules.gl.** { *; }"
+          },
+          "ios": {
+            "extraPods": [
+              {
+                "name": "AppCheckCore",
+                "modular_headers": true
+              },
+              {
+                "name": "GoogleUtilities",
+                "modular_headers": true
+              },
+              {
+                "name": "RecaptchaInterop",
+                "modular_headers": true
+              }
+            ]
           }
         }
       ],
@@ -91,7 +114,18 @@
         }
       ],
       "expo-asset",
-      "expo-secure-store"
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "enableRemoteNotifications": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

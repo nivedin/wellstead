@@ -23,11 +23,14 @@ import { equipmentLabel, kindLabel, muscleLabel } from '@/lib/labels';
 import { fadeIn } from '@/lib/motion';
 import { exerciseMuscles } from '@/lib/muscle-progress';
 import { formatSet, setLabels } from '@/lib/set-format';
+import { useSheetParams } from '@/lib/sheet-route';
 
 export default function ExerciseDetail() {
   const db = useSQLiteContext();
   const c = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
+  // Opened over the workout on iOS: what it opens comes up over it too, and so does the kept exercise on merging.
+  const sheet = useSheetParams();
   const exercise = useQuery((db) => getExercise(db, id), [id]);
   const history = useQuery((db) => getExerciseHistory(db, id), [id]);
   const settings = useSettings();
@@ -83,7 +86,7 @@ export default function ExerciseDetail() {
                           if (!keptId) return;
                           await mergeExercise(db, exercise.id, keptId);
                           // Back from the kept exercise mustn't land on the one that's gone.
-                          router.replace({ pathname: '/exercise/[id]', params: { id: keptId } });
+                          router.replace({ pathname: '/exercise/[id]', params: { id: keptId, ...sheet } });
                         },
                         { merging: exercise },
                       ),
@@ -137,7 +140,7 @@ export default function ExerciseDetail() {
                   <Text
                     style={[styles.session, { color: c.text }]}
                     onPress={() =>
-                      router.push({ pathname: '/history/[id]', params: { id: session.workout_id } })
+                      router.push({ pathname: '/history/[id]', params: { id: session.workout_id, ...sheet } })
                     }>
                     {session.workout_name}
                     <Text style={{ color: c.textSecondary }}>

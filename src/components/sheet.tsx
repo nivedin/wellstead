@@ -36,7 +36,7 @@ type SheetProps = {
 
 /**
  * A bottom sheet used for every menu, picker and confirmation.
- * Closes on swipe down, tapping outside, or Android back.
+ * Closes on swipe down, tapping outside, Android back, or VoiceOver's escape.
  */
 export function Sheet({ visible, onClose, onClosed, title, onBack, fixed, footer, children }: SheetProps) {
   const c = useColors();
@@ -110,6 +110,8 @@ export function Sheet({ visible, onClose, onClosed, title, onBack, fixed, footer
         </Animated.View>
         <GestureDetector gesture={pan}>
           <Animated.View
+            // VoiceOver's scrub, two fingers in a Z, does what Android back does.
+            onAccessibilityEscape={onBack ?? onClose}
             onLayout={(e) => {
               panelHeight.set(e.nativeEvent.layout.height);
             }}

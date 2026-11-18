@@ -51,6 +51,7 @@ import { exerciseMuscles } from '@/lib/muscle-progress';
 import { recordSetId } from '@/lib/progress';
 import { setsToFill, type Suggestion } from '@/lib/progression';
 import { scheduleRestAlert } from '@/lib/rest-alert';
+import { sheetParams } from '@/lib/sheet-route';
 import {
   formatSet,
   formatSetWithUnit,
@@ -161,7 +162,8 @@ export function WorkoutExercise({
     {
       title: 'Progress',
       icon: { ios: 'chart.bar', android: 'bar_chart' },
-      onPress: () => router.push({ pathname: '/exercise/[id]', params: { id: entry.exercise_id } }),
+      // On iOS the workout is a sheet, and a page pushed as a card would open behind it: it comes up as one too.
+      onPress: () => router.push({ pathname: '/exercise/[id]', params: { id: entry.exercise_id, ...sheetParams } }),
     },
     warmups.length > 0 && {
       title: 'Add Warm-up Sets',

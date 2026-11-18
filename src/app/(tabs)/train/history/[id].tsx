@@ -13,6 +13,7 @@ import { useActiveWorkout, useQuery, useSettings } from '@/db/use-query';
 import { getFinishSummary, getWorkoutDetail } from '@/db/workouts';
 import { muscleLabel } from '@/lib/labels';
 import { muscleSplit } from '@/lib/muscle-split';
+import { useSheetParams } from '@/lib/sheet-route';
 import { supersetLabels } from '@/lib/set-format';
 import { formatHoursMinutes, toDisplayWeight } from '@/lib/units';
 
@@ -23,6 +24,8 @@ export default function WorkoutDetailScreen() {
   const c = useColors();
   const barPadding = useWorkoutBarPadding();
   const { id } = useLocalSearchParams<{ id: string }>();
+  // Opened over the workout on iOS, by way of an exercise's page: what it opens comes up over it too.
+  const sheet = useSheetParams();
   const workout = useQuery((db) => getWorkoutDetail(db, id), [id]);
   const summary = useQuery((db) => getFinishSummary(db, id), [id]);
   const settings = useSettings();
@@ -115,7 +118,7 @@ export default function WorkoutDetailScreen() {
           return (
             <View key={entry.id} style={[styles.card, { backgroundColor: c.surface }]}>
               <Pressable
-                onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: entry.exercise_id } })}
+                onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: entry.exercise_id, ...sheet } })}
                 style={({ pressed }) => [styles.exerciseHeader, { opacity: pressed ? 0.6 : 1 }]}>
                 {labels.get(entry.id) && (
                   <Text style={[styles.badge, { color: c.accent, backgroundColor: c.accentTint }]}>

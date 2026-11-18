@@ -155,6 +155,7 @@ export function Ruler({ label, value, width, from, to, start, live, onChange, co
         ref={scroll}
         horizontal
         importantForAccessibility="no-hide-descendants"
+        accessibilityElementsHidden
         showsHorizontalScrollIndicator={false}
         contentOffset={{ x: opened * GAP, y: 0 }}
         snapToInterval={GAP}

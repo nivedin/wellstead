@@ -7,17 +7,34 @@ export type AndroidSymbol = NonNullable<Names['android']>;
 /** The same icon named for both platforms. */
 export type IconName = { ios: IosSymbol; android: AndroidSymbol };
 
-/** SF Symbol on iOS, Material Symbol on Android. */
+/**
+ * SF Symbol on iOS, Material Symbol on Android. Screen readers pass over it, as what it stands for is
+ * said by the control or text beside it, unless it's given an `accessibilityLabel` of its own.
+ */
 export function Icon({
   ios,
   android,
   size = 22,
   color,
+  accessibilityLabel,
 }: {
   ios: IosSymbol;
   android: AndroidSymbol;
   size?: number;
   color: ColorValue;
+  accessibilityLabel?: string;
 }) {
-  return <SymbolView name={{ ios, android }} size={size} tintColor={color} />;
+  const hidden = accessibilityLabel === undefined;
+  return (
+    <SymbolView
+      name={{ ios, android }}
+      size={size}
+      tintColor={color}
+      accessible={!hidden}
+      accessibilityRole={hidden ? undefined : 'image'}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityElementsHidden={hidden}
+      importantForAccessibility={hidden ? 'no-hide-descendants' : 'yes'}
+    />
+  );
 }
