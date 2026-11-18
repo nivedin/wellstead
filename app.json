@@ -73,7 +73,7 @@
         "@kingstinct/react-native-healthkit",
         {
           "NSHealthShareUsageDescription": "Your daily steps are shown against your step goal.",
-          "NSHealthUpdateUsageDescription": false,
+          "NSHealthUpdateUsageDescription": "Your finished workouts and body weight are saved to Apple Health.",
           "background": false
         }
       ],

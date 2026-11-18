@@ -7,7 +7,7 @@ import { useQuery, useSettings } from '@/db/use-query';
 import { writeHealth } from '@/lib/health-write';
 
 /**
- * Saves finished workouts and body weights to Health Connect while the app is open and saving is
+ * Saves finished workouts and body weights to Health Connect (Apple Health on iOS) while the app is open and saving is
  * on: whatever is waiting when it opens or comes back, and each change as it's made.
  */
 export function HealthSync() {

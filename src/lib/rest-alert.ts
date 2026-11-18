@@ -42,11 +42,18 @@ export async function ringRestOver(): Promise<void> {
   }
 }
 
+/**
+ * Android's countdown is a notification, so it waits for notifications to be allowed. iOS's is a
+ * Live Activity, which has its own permission.
+ */
+const countdownIsNotification = process.env.EXPO_OS !== 'ios';
+
 /** Schedules the "rest over" notification for when the app is in the background, in place of any before it. */
 export function scheduleRestAlert(endsAt: number): Promise<void> {
   return inTurn(async () => {
+    if (!countdownIsNotification) showRestCountdown(endsAt);
     if (!(await timerAlertsAllowed())) return;
-    showRestCountdown(endsAt);
+    if (countdownIsNotification) showRestCountdown(endsAt);
     await Notifications.scheduleNotificationAsync({
       identifier: REST_OVER,
       content: { title: 'Rest over', sound: true },

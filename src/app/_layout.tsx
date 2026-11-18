@@ -79,7 +79,7 @@ function Accented() {
       <WidgetSync />
       <AccountSync />
       <Reminders />
-      {process.env.EXPO_OS === 'android' && <HealthSync />}
+      {process.env.EXPO_OS !== 'web' && <HealthSync />}
       {process.env.EXPO_OS === 'android' && <WatchSync />}
     </AccentProvider>
   );

@@ -38,7 +38,7 @@ export default function SettingsScreen() {
   const [exporting, setExporting] = useState(false);
   const [exportFailed, setExportFailed] = useState(false);
   const [restOpen, setRestOpen] = useState(false);
-  const [healthFailed, setHealthFailed] = useState(false);
+  const [healthFailed, setHealthFailed] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
   if (!settings) return null;
 
@@ -63,14 +63,15 @@ export default function SettingsScreen() {
     }
   };
 
-  // Turning it on asks Health Connect for what it needs, and it stays off if that's refused.
+  // Turning it on asks Health Connect or Apple Health for what it needs, and it stays off if that's refused.
   const saveToHealth = async (on: boolean) => {
-    setHealthFailed(false);
+    setHealthFailed(null);
     try {
-      if (on) await turnOnHealthWrite(db);
-      else await updateSetting(db, 'health_write', false);
+      if (!on) return await updateSetting(db, 'health_write', false);
+      // Refused once, Apple Health never asks again: it can only be allowed in the Health app.
+      if ((await turnOnHealthWrite(db)) === 'denied') setHealthFailed('Allow Wellstead in Health › Profile › Apps.');
     } catch {
-      setHealthFailed(true);
+      setHealthFailed('Couldn’t turn on. Try again.');
     }
   };
 
@@ -158,8 +159,8 @@ export default function SettingsScreen() {
             value={steps.access === 'connected' || (steps.access === undefined && settings.health_connected)}
             onChange={(on) => (on ? steps.connect() : steps.disconnect())}
           />
-          {/* Health Connect takes what's written to it; Apple Health isn't written to. */}
-          {Platform.OS === 'android' && (
+          {/* Health Connect on Android, Apple Health on iOS: the steps source above names which. */}
+          {process.env.EXPO_OS !== 'web' && (
             <FormSwitch
               label="Save Workouts and Weight"
               value={settings.health_write}
@@ -167,7 +168,7 @@ export default function SettingsScreen() {
               onChange={saveToHealth}
             />
           )}
-          {healthFailed && <FormError text="Couldn’t turn on. Try again." />}
+          {healthFailed && <FormError text={healthFailed} />}
         </FormGroup>
       )}
 

@@ -128,7 +128,7 @@ Decided before phase 1b, to make 1a's UI best in class. Phase 1b waits until thi
 
 ### Look and controls
 
-- **Fully custom UI on both platforms.** Menus, pickers and confirmations are our own. `@expo/ui` and `Alert` go. System font (SF / Roboto).
+- **Fully custom UI on both platforms.** Menus, pickers and confirmations are our own. `@expo/ui` and `Alert` go, except that the iPhone's Live Activity layout is built from `@expo/ui`'s SwiftUI components, which the widget extension's runtime draws. System font (SF / Roboto).
 - **One bottom sheet for every menu, picker and confirmation**, built on Reanimated + Gesture Handler (no sheet library).
   - Grabber at the top. A title only when it helps (an exercise's name, "Muscle").
   - Rows: icon, then label. Pickers show a burgundy check on the selected item.
@@ -292,7 +292,7 @@ On by default; the notification permission is asked the first time water is ever
 - Each day's total comes from Health Connect's aggregate, which merges counts reported by more than one source (a phone and a watch). A range is one grouped read, shared by the screens showing it. Only read access to steps is requested.
 - **Connect** asks the system; once Android has stopped asking, the same tap opens Health Connect's settings.
 - Until permission is granted the card shows **Connect Health Connect**. Once Android stops showing the request (after two refusals), the button opens Health Connect's settings instead.
-- On iOS, HealthKit's statistics merge an iPhone's and an Apple Watch's counts the same way. HealthKit never says whether reading was refused, only whether it was asked, and asks only once: after the prompt the card shows steps, and a refusal reads as 0 until it's allowed under Settings › Health › Data Access. iPads, which have no Apple Health, show no Steps card. No write access and no background delivery.
+- On iOS, HealthKit's statistics merge an iPhone's and an Apple Watch's counts the same way. HealthKit never says whether reading was refused, only whether it was asked, and asks only once: after the prompt the card shows steps, and a refusal reads as 0 until it's allowed under Settings › Health › Data Access. A device without Apple Health (an iPad before iPadOS 17) shows no Steps card. Steps are only read, and there's no background delivery.
 
 ### Build order
 
@@ -380,7 +380,9 @@ While it runs, the screen shows the phase, a ring counting down, the time and th
 
 ### Lock-screen timer
 
-On Android, rest shows as a silent notification counting down, on the lock screen too (`modules/rest-countdown`, a local Expo module). It goes when rest ends or is skipped, and "Rest over" still sounds. iOS needs a Live Activity, so it comes later.
+On Android, rest shows as a silent notification counting down, on the lock screen too (`modules/rest-countdown`, a local Expo module). It goes when rest ends or is skipped, and "Rest over" still sounds.
+
+On iPhone, rest is a Live Activity (`expo-widgets`; the layout is `src/widgets/rest-activity.tsx`, driven by `src/lib/rest-countdown.ios.ts`). The Lock Screen shows a dark card, as the Dynamic Island is, with a timer symbol, **Rest**, the time left large in the accent's dark shade and a thin bar running down; the Dynamic Island shows the symbol and the time, with the bar when expanded. iOS counts it down itself, so it runs on with the app suspended. ±15 moves its end and keeps its bar's start, a new rest starts it over, and Skip, finishing or discarding the workout end it. It has its own permission, which iOS asks for itself, so it shows even with notifications refused; Android's waits for them, as it's a notification. There's no push, so the app can't end it from the background: at its end it goes stale and reads **Rest over**, and it's gone when the app next comes to the front, or a few minutes later if the app was still running. One swiped away comes back with the next change to rest. One left from an earlier run is kept if its rest is still counting and ended if not. `expo-widgets` is linked on iOS only (`expo.autolinking.android.exclude` in `package.json`), and its config plugin, which adds the widget extension, is applied only to a build made with `LIVE_ACTIVITY=1` (`app.config.ts`). The extension gets the layout through an App Group (`group.com.nivedin.dailygoals`), which a free Apple team can't provision, and signing for a device then fails for the whole app. Without it the iPhone shows no Live Activity; the rest bar, haptics and "Rest over" notification work as before.
 
 **Exact alarms.** "Rest over", a stopwatch's time reached and the Interval Timer's changes are alarms set to the second, which needs Android's `SCHEDULE_EXACT_ALARM` (`USE_EXACT_ALARM` is kept by Google Play for alarm clocks and calendars). Android 12 and 13 allow it from the start; from Android 14 it starts off, behind the **Alarms & reminders** switch in system settings. The first time a rest or the Interval Timer asks to show notifications and is allowed, that switch's page opens next, that once (`src/lib/exact-alarms.ts`). While it's off, Settings has an **Alarms & Reminders** switch under Default Rest Timer that opens the same page, and the alerts are set as closely as the system allows, so they can come late. The watch app does the same: the page opens once, after notifications are allowed on first opening it, and a rest's end buzzes as closely as the system allows without it.
 
@@ -410,7 +412,7 @@ It's one mesh in `assets/body/body.bin`, built by `scripts/build-body-model.mjs`
 
 ### Accent colour
 
-Settings has one row of swatches: Burgundy (the default), Ember, Amber, Forest, Teal, Ocean, Indigo and Plum, listed in `src/constants/accents.ts`. The choice is the `accent` setting and applies at once, to everything that was burgundy: buttons, tabs, charts, gradients, template cards and the rest notification. The splash screen and app icon stay burgundy, because they're fixed at build time.
+Settings has one row of swatches: Burgundy (the default), Ember, Amber, Forest, Teal, Ocean, Indigo and Plum, listed in `src/constants/accents.ts`. The choice is the `accent` setting and applies at once, to everything that was burgundy: buttons, tabs, charts, gradients, template cards, the rest notification and the iPhone's Live Activity. The splash screen and app icon stay burgundy, because they're fixed at build time.
 
 ### Connecting health
 
@@ -418,7 +420,9 @@ Settings has a switch named after the steps source: Apple Health on iPhone, Sams
 
 Turning it off sets `health_connected` to false and the app stops reading steps, so Today shows the Connect button again. The system's permission stays as it is: Health Connect's revoke only takes effect after an app restart, and HealthKit has no revoke. Turning it back on, or tapping Connect, asks the system only if it needs to.
 
-On Android a second switch, **Save Workouts and Weight**, writes to Health Connect: each finished workout as a strength training session with its name and times, and each day's body weight. It's off until turned on, which asks Health Connect for those two write permissions and stays off if they're refused. It writes what was logged in the 30 days before it was turned on and everything after, when the app is open. An edit replaces what was written and a delete removes it, since each record carries the row's id. Nothing more is read. The switch belongs to the phone and doesn't sync.
+A second switch, **Save Workouts and Weight**, writes to the same source: Health Connect on Android, Apple Health on iPhone. Each finished workout goes as a strength training session with its times (and its name, in Health Connect, which has a title), and each day's body weight in kg, marked as entered by hand. No energy or distance is written. It's off until turned on, which asks for those two write permissions and stays off if they're refused. It writes what was logged in the 30 days before it was turned on and everything after, when the app is open. An edit replaces what was written and a delete removes it, since each record carries the row's id and its `updated_at` as the version (Health Connect's client record id and version; HealthKit's sync identifier and sync version). Nothing more is read. The switch belongs to the phone and doesn't sync.
+
+Taking either permission away later, in Health Connect or the Health app, turns the switch off the next time the app saves. HealthKit asks about each permission only once and, unlike reading, says when writing was refused: turned on after a refusal, the switch stays off and says **Allow Wellstead in Health › Profile › Apps.** On Android, a refusal Android answers itself opens Health Connect's settings instead.
 
 ### Body weight
 

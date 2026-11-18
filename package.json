@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "main": "expo-router/entry",
   "dependencies": {
-    "@expo/ui": "~58.0.27",
+    "@expo/ui": "~58.0.29",
     "@kingstinct/react-native-healthkit": "^16.2.0",
     "@shopify/flash-list": "2.3.2",
     "@shopify/react-native-skia": "2.14.0",
@@ -31,6 +31,7 @@
     "expo-status-bar": "~58.0.4",
     "expo-symbols": "~58.0.4",
     "expo-system-ui": "~58.0.7",
+    "expo-widgets": "~58.0.29",
     "react": "19.3.0",
     "react-native": "0.88.1",
     "react-native-gesture-handler": "~3.3.0",
@@ -60,5 +61,14 @@
     "test": "tsx --experimental-test-module-mocks --test 'src/**/*.test.ts'",
     "typecheck": "tsc --noEmit"
   },
-  "private": true
+  "private": true,
+  "expo": {
+    "autolinking": {
+      "android": {
+        "exclude": [
+          "expo-widgets"
+        ]
+      }
+    }
+  }
 }
