@@ -353,6 +353,10 @@ export const migrations: ((db: Db) => Promise<void>)[] = [
     const local = ['onboarded', 'health_connected', 'background_steps_asked', 'health_write', 'health_write_since'];
     await recordChanges(db, 'setting', 'key', `NEW.key NOT IN (${local.map((key) => `'${key}'`).join(', ')})`);
   },
+  // The ways into the signed-in account, Apple's and Google's, as a JSON list: Settings shows them.
+  async (db) => {
+    await db.execAsync(`ALTER TABLE account ADD COLUMN identities TEXT NOT NULL DEFAULT '[]'`);
+  },
 ];
 
 export async function migrate(db: Db): Promise<void> {

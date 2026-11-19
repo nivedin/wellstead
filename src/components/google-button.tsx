@@ -1,5 +1,14 @@
 import { Canvas, Group, Path, Skia } from '@shopify/react-native-skia';
-import { ActivityIndicator, StyleSheet, Text, useColorScheme, View, type StyleProp, type ViewStyle } from 'react-native';
+import {
+  ActivityIndicator,
+  StyleSheet,
+  Text,
+  useColorScheme,
+  View,
+  type LayoutChangeEvent,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 
 import { PressScale } from '@/components/press-scale';
 import { radius, spacing } from '@/constants/theme';
@@ -51,11 +60,14 @@ export function GoogleButton({
   busy = false,
   dark = false,
   style,
+  onLayout,
 }: {
   onPress: () => void;
   busy?: boolean;
   dark?: boolean;
   style?: StyleProp<ViewStyle>;
+  /** Its size as laid out, which grows with the text size: Apple's button beside it matches its height. */
+  onLayout?: (event: LayoutChangeEvent) => void;
 }) {
   const scheme = useColorScheme();
   const theme = themes[dark || scheme === 'dark' ? 'dark' : 'light'];
@@ -65,6 +77,7 @@ export function GoogleButton({
       accessibilityState={{ busy }}
       disabled={busy}
       onPress={onPress}
+      onLayout={onLayout}
       scale={0.96}
       style={[styles.button, { backgroundColor: theme.background, borderColor: theme.border }, style]}>
       <View style={styles.mark}>{busy ? <ActivityIndicator color={theme.text} /> : <GoogleMark size={20} />}</View>

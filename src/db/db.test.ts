@@ -173,6 +173,22 @@ describe('migrations', () => {
     );
   });
 
+  it('lists no ways into an account signed in before they were kept', async () => {
+    const db = await openTestDb();
+    await db.execAsync('ALTER TABLE account DROP COLUMN identities');
+    await db.runAsync(
+      "INSERT INTO account (id, email, name, photo, cursor) VALUES (1, 'sam@example.com', 'Sam', NULL, 4)",
+    );
+    await migrations[migrations.length - 1](db);
+    assert.deepEqual(await db.getFirstAsync('SELECT email, name, photo, cursor, identities FROM account'), {
+      email: 'sam@example.com',
+      name: 'Sam',
+      photo: null,
+      cursor: 4,
+      identities: '[]',
+    });
+  });
+
   it('gives every library exercise a unique id', () => {
     assert.equal(new Set(exerciseLibrary.map((e) => e.id)).size, exerciseLibrary.length);
   });

@@ -10,6 +10,7 @@ import {
   PUSH_LIMIT,
   ROW_CHARS,
   SYNC_BYTES,
+  type Identity,
   type Profile,
   type SyncRequest,
 } from '../lib/sync-protocol';
@@ -26,6 +27,7 @@ import {
   localSummary,
   replaceWithAccount,
   restoreFromAccount,
+  setAccountDetails,
   startAccount,
   sync,
   type Send,
@@ -34,7 +36,15 @@ import { newTemplateDraft, saveTemplate } from './templates';
 import { openTestDb } from './test-db';
 import { settled, transaction, writing } from './transaction';
 import { listWater, logWater } from './water';
-import { addExercisesToWorkout, completeSet, deleteWorkout, finishWorkout, getWorkoutDetail, startWorkout, updateSet } from './workouts';
+import {
+  addExercisesToWorkout,
+  completeSet,
+  deleteWorkout,
+  finishWorkout,
+  getWorkoutDetail,
+  startWorkout,
+  updateSet,
+} from './workouts';
 
 const profile: Profile = { email: 'sam@example.com', name: 'Sam Lee', given_name: 'Sam', photo: null };
 
@@ -277,6 +287,66 @@ describe('sync', () => {
   });
 });
 
+describe('the ways into an account', () => {
+  const both: Identity[] = [
+    { provider: 'apple', email: 'x9k@privaterelay.appleid.com' },
+    { provider: 'google', email: 'sam@example.com' },
+  ];
+
+  it('keeps the ways in from the sign-in, and takes the server’s word for them after', async () => {
+    const a = await openTestDb();
+    await startAccount(a, { ...profile, identities: both.slice(0, 1) }, { sendAll: false });
+    assert.deepEqual((await getAccount(a))?.identities, both.slice(0, 1));
+
+    await a.runAsync('UPDATE account SET cursor = 7, epoch = 2, synced_at = 99');
+    await setAccountDetails(a, { profile: { ...profile, name: 'Sam L', photo: 'p.png' }, identities: both });
+    const account = await getAccount(a);
+    assert.deepEqual(account, {
+      email: profile.email,
+      name: 'Sam L',
+      photo: 'p.png',
+      cursor: 7,
+      epoch: 2,
+      synced_at: 99,
+      identities: both,
+    });
+  });
+
+  it('starts with none listed when the sign-in didn’t say', async () => {
+    const a = await openTestDb();
+    await startAccount(a, profile, { sendAll: false });
+    assert.deepEqual((await getAccount(a))?.identities, []);
+  });
+
+  it('keeps them when the account’s data is restored or replaced', async () => {
+    const a = await openTestDb();
+    await restoreFromAccount(a, { ...profile, identities: both });
+    assert.deepEqual((await getAccount(a))?.identities, both);
+    // As `sync` does when another phone replaced the account: with the account as this phone has it.
+    await replaceWithAccount(a, (await getAccount(a))!, { rows: [], cursor: 0 });
+    assert.deepEqual((await getAccount(a))?.identities, both);
+  });
+
+  it('forgets them on signing out', async () => {
+    const a = await openTestDb();
+    await startAccount(a, { ...profile, identities: both }, { sendAll: false });
+    await endAccount(a, { keepData: true });
+    await startAccount(a, profile, { sendAll: false });
+    assert.deepEqual((await getAccount(a))?.identities, []);
+  });
+
+  it('reads a list it can’t make sense of as none, and leaves out what isn’t a way in', async () => {
+    const a = await openTestDb();
+    await startAccount(a, profile, { sendAll: false });
+    await a.runAsync(`UPDATE account SET identities = 'not json'`);
+    assert.deepEqual((await getAccount(a))?.identities, []);
+    await a.runAsync(
+      `UPDATE account SET identities = '[{"provider":"apple","email":"a@b.c"},{"provider":"facebook","email":""},7]'`,
+    );
+    assert.deepEqual((await getAccount(a))?.identities, [{ provider: 'apple', email: 'a@b.c' }]);
+  });
+});
+
 describe('sync, when things go wrong', () => {
   it('brings a phone into line after another replaces the account, keeping what it logged since', async () => {
     const server = testServer();
@@ -341,7 +411,8 @@ describe('sync, when things go wrong', () => {
     const a = await openTestDb();
     const { setId } = await workoutWithSet(a);
     const at = async () =>
-      (await a.getFirstAsync<{ updated_at: number }>('SELECT updated_at FROM workout_set WHERE id = ?', setId))!.updated_at;
+      (await a.getFirstAsync<{ updated_at: number }>('SELECT updated_at FROM workout_set WHERE id = ?', setId))!
+        .updated_at;
     const before = await at();
     await a.runAsync('UPDATE workout_set SET reps = 3 WHERE id = ?', setId);
     assert.equal(await at(), before + 1);
@@ -354,14 +425,22 @@ describe('sync, when things go wrong', () => {
     await startAccount(a, profile, { sendAll: true });
     await sync(a, server.send);
     const detail = (await getWorkoutDetail(a, id))!;
-    const set = await a.getFirstAsync<Record<string, unknown>>('SELECT * FROM workout_set WHERE id = ?', detail.exercises[0].sets[0].id);
+    const set = await a.getFirstAsync<Record<string, unknown>>(
+      'SELECT * FROM workout_set WHERE id = ?',
+      detail.exercises[0].sets[0].id,
+    );
 
     // A set from a newer version, with a tag this one has no name for, then a drink.
     await server.send({
       cursor: 0,
       changes: [
         { tbl: 'workout_set', id: 'newer', updated_at: 9, data: { ...set, id: 'newer', tag: 'amrap', updated_at: 9 } },
-        { tbl: 'water', id: 'w1', updated_at: 9, data: { id: 'w1', ml: 250, logged_at: Date.now(), created_at: 9, updated_at: 9 } },
+        {
+          tbl: 'water',
+          id: 'w1',
+          updated_at: 9,
+          data: { id: 'w1', ml: 250, logged_at: Date.now(), created_at: 9, updated_at: 9 },
+        },
       ],
       epoch: null,
     });
@@ -459,7 +538,10 @@ describe('sync, when things go wrong', () => {
       }
       return response;
     });
-    assert.deepEqual(all.rows.map((row) => row.id), ['w1']);
+    assert.deepEqual(
+      all.rows.map((row) => row.id),
+      ['w1'],
+    );
     assert.equal(all.epoch, 1);
   });
 
@@ -533,8 +615,16 @@ describe('sync, when things go wrong', () => {
 
     // Columns of a newer version stay only while the row is within its limit with them.
     const half = 'x'.repeat(ROW_CHARS * 0.6);
-    await server.send({ cursor: 0, changes: [water('w2', { cup: half, updated_at: 10 })].map((r) => ({ ...r, updated_at: 10 })), epoch: null });
-    await server.send({ cursor: 0, changes: [water('w2', { note: half, updated_at: 11 })].map((r) => ({ ...r, updated_at: 11 })), epoch: null });
+    await server.send({
+      cursor: 0,
+      changes: [water('w2', { cup: half, updated_at: 10 })].map((r) => ({ ...r, updated_at: 10 })),
+      epoch: null,
+    });
+    await server.send({
+      cursor: 0,
+      changes: [water('w2', { note: half, updated_at: 11 })].map((r) => ({ ...r, updated_at: 11 })),
+      epoch: null,
+    });
     assert.equal(server.data('water', 'w2').cup, undefined);
     assert.equal(server.data('water', 'w2').note, half);
   });
@@ -543,7 +633,8 @@ describe('sync, when things go wrong', () => {
     const server = testServer();
     const notes = 'x'.repeat(90_000);
     const rows = Array.from({ length: 30 }, (_, i) => water(`w${i}`, { notes }));
-    for (let i = 0; i < rows.length; i += 10) await server.send({ cursor: 0, changes: rows.slice(i, i + 10), epoch: null });
+    for (let i = 0; i < rows.length; i += 10)
+      await server.send({ cursor: 0, changes: rows.slice(i, i + 10), epoch: null });
 
     const first = await server.send({ cursor: 0, changes: [], epoch: null });
     assert.equal(first.more, true);
@@ -553,8 +644,16 @@ describe('sync, when things go wrong', () => {
 
   it('keeps columns a phone on an older version doesn’t send', async () => {
     const server = testServer();
-    await server.send({ cursor: 0, changes: [{ tbl: 'water', id: 'w1', updated_at: 5, data: { id: 'w1', ml: 250, cup: 'mug' } }], epoch: null });
-    await server.send({ cursor: 0, changes: [{ tbl: 'water', id: 'w1', updated_at: 6, data: { id: 'w1', ml: 300, deleted_at: null } }], epoch: null });
+    await server.send({
+      cursor: 0,
+      changes: [{ tbl: 'water', id: 'w1', updated_at: 5, data: { id: 'w1', ml: 250, cup: 'mug' } }],
+      epoch: null,
+    });
+    await server.send({
+      cursor: 0,
+      changes: [{ tbl: 'water', id: 'w1', updated_at: 6, data: { id: 'w1', ml: 300, deleted_at: null } }],
+      epoch: null,
+    });
     assert.deepEqual(server.data('water', 'w1'), { id: 'w1', ml: 300, cup: 'mug', deleted_at: null });
   });
 
@@ -624,7 +723,10 @@ describe('sync, when things go wrong', () => {
     const server = testServer();
     const a = await openTestDb();
     await startAccount(a, profile, { sendAll: true });
-    const [first, second] = [{ ...newTemplateDraft(), name: 'Push' }, { ...newTemplateDraft(), name: 'Pull' }];
+    const [first, second] = [
+      { ...newTemplateDraft(), name: 'Push' },
+      { ...newTemplateDraft(), name: 'Pull' },
+    ];
     for (const draft of [first, second]) await saveTemplate(a, draft);
     await sync(a, server.send);
     const b = await openTestDb();
@@ -641,11 +743,20 @@ describe('sync, when things go wrong', () => {
     await sync(a, server.send);
 
     for (const phone of [a, b]) {
-      assert.deepEqual((await listBodyWeight(phone)).map((w) => w.kg), [80]);
+      assert.deepEqual(
+        (await listBodyWeight(phone)).map((w) => w.kg),
+        [80],
+      );
       assert.equal((await getSchedule(phone)).get(1), second.id);
     }
     await logBodyWeight(a, 81, morning + 7_200_000);
-    assert.deepEqual((await listBodyWeight(a)).map((w) => w.kg), [81]);
-    assert.equal((await a.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM body_weight WHERE deleted_at IS NULL'))!.n, 1);
+    assert.deepEqual(
+      (await listBodyWeight(a)).map((w) => w.kg),
+      [81],
+    );
+    assert.equal(
+      (await a.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM body_weight WHERE deleted_at IS NULL'))!.n,
+      1,
+    );
   });
 });

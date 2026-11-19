@@ -14,7 +14,7 @@ import { useColors } from '@/constants/theme';
 import { legal } from '@/lib/account';
 
 /**
- * What signing in agrees to, under a Continue with Google button. Each name opens its page.
+ * What signing in agrees to, under the sign-in buttons. Each name opens its page.
  * `colors` are the notice's and its links', where the page's own wouldn't show.
  */
 export function LegalNotice({

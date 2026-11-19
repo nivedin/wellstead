@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 
 import type { DataSummary, SyncRequest, SyncResponse } from '../../src/lib/sync-protocol';
 
-import { clear, schema, summary, sync, type Sql } from './store';
+import { clear, close, closeIfEmpty, isClosed, reopen, schema, summary, sync, type Sql } from './store';
 
 /** Years of daily logging come to a few tens of megabytes; past this an account isn't someone's training. */
 const MAX_BYTES = 200 * 1024 * 1024;
@@ -26,22 +26,37 @@ export class UserData extends DurableObject<Env> {
     });
   }
 
-  /** Null when the account is full and the phone sent more. */
-  sync(request: SyncRequest): SyncResponse | null {
-    if (request.changes.length > 0 && this.ctx.storage.sql.databaseSize > MAX_BYTES) return null;
-    return this.ctx.storage.transactionSync(() => sync(this.sql, request));
+  /** 'full' when the account is full and the phone sent more; 'closed' while it's going. */
+  sync(request: SyncRequest): SyncResponse | 'full' | 'closed' {
+    if (request.changes.length > 0 && this.ctx.storage.sql.databaseSize > MAX_BYTES) return 'full';
+    return this.ctx.storage.transactionSync(() => (isClosed(this.sql) ? 'closed' : sync(this.sql, request)));
   }
 
   summary(): DataSummary {
     return summary(this.sql);
   }
 
-  clear(): number {
-    return this.ctx.storage.transactionSync(() => clear(this.sql));
+  /** Closes the account for another to take its sign-in, unless it holds content (see store.ts). */
+  closeIfEmpty(): boolean {
+    return this.ctx.storage.transactionSync(() => closeIfEmpty(this.sql, Date.now()));
   }
 
-  /** Removes everything, for an account being deleted. */
+  reopen(): void {
+    reopen(this.sql);
+  }
+
+  /** The new epoch; null while the account's going. */
+  clear(): number | null {
+    return this.ctx.storage.transactionSync(() => (isClosed(this.sql) ? null : clear(this.sql)));
+  }
+
+  /**
+   * Removes everything, for an account being deleted. What's left is empty and closed, so a sync that
+   * was already on its way can't fill it again.
+   */
   async destroy(): Promise<void> {
     await this.ctx.storage.deleteAll();
+    this.ctx.storage.sql.exec(schema);
+    close(this.sql, Date.now());
   }
 }

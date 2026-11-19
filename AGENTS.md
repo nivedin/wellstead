@@ -22,7 +22,7 @@ npx expo-doctor             # diagnose dependency and config issues
 npx expo install --fix      # fix incompatible package versions
 npm test                    # data-layer tests (real SQL on node:sqlite)
 cd watch && ./gradlew testDebugUnitTest assembleRelease  # the watch app's tests and APK
-cd server && npm run typecheck   # the sync server; npm run dev serves it locally
+cd server && npm test && npm run typecheck   # the sync server's tests (node:sqlite) and types; npm run dev serves it locally
 ```
 
 Run tests, lint and typecheck before declaring any task done.

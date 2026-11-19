@@ -5,6 +5,7 @@ import {
   ROW_CHARS,
   summaryTables,
   type DataSummary,
+  type Identity,
   type Profile,
   type SyncRequest,
   type SyncResponse,
@@ -32,13 +33,7 @@ const syncedTables = new Map([
 ]);
 
 /** Settings that stay on this phone. Changing these needs a migration that remakes the setting triggers. */
-const localSettings = [
-  'onboarded',
-  'health_connected',
-  'background_steps_asked',
-  'health_write',
-  'health_write_since',
-];
+const localSettings = ['onboarded', 'health_connected', 'background_steps_asked', 'health_write', 'health_write_since'];
 const notLocal = `key NOT IN (${localSettings.map((k) => `'${k}'`).join(', ')})`;
 
 /** Hands the server a request and resolves with its answer. Throws when it can't be reached. */
@@ -54,10 +49,46 @@ export type Account = {
   epoch: number | null;
   /** When a sync last finished, or null before the first. */
   synced_at: number | null;
+  /** The ways into the account, as the server last said. Empty until it has, after an update. */
+  identities: Identity[];
 };
 
 export async function getAccount(db: Db): Promise<Account | null> {
-  return db.getFirstAsync<Account>('SELECT email, name, photo, cursor, epoch, synced_at FROM account');
+  const row = await db.getFirstAsync<Omit<Account, 'identities'> & { identities: string }>(
+    'SELECT email, name, photo, cursor, epoch, synced_at, identities FROM account',
+  );
+  return row && { ...row, identities: readIdentities(row.identities) };
+}
+
+function readIdentities(json: string): Identity[] {
+  try {
+    const list: unknown = JSON.parse(json);
+    return Array.isArray(list)
+      ? list.filter(
+          (i): i is Identity =>
+            typeof i === 'object' &&
+            i !== null &&
+            (i.provider === 'google' || i.provider === 'apple') &&
+            typeof i.email === 'string',
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/** What the server says the account is now: its profile, and the ways into it. One statement. */
+export async function setAccountDetails(
+  db: Db,
+  { profile, identities }: { profile: Pick<Profile, 'email' | 'name' | 'photo'>; identities: Identity[] },
+): Promise<void> {
+  await db.runAsync(
+    'UPDATE account SET email = ?, name = ?, photo = ?, identities = ? WHERE id = 1',
+    profile.email,
+    profile.name,
+    profile.photo,
+    JSON.stringify(identities),
+  );
 }
 
 /** Rows changed here that the server hasn't got yet. */
@@ -88,23 +119,28 @@ export async function localSummary(db: Db): Promise<DataSummary> {
  * Signs this phone in with `profile`. With `sendAll`, everything here goes to the account at the
  * next sync, joining whatever it already has.
  */
-export async function startAccount(db: Db, profile: Profile, { sendAll }: { sendAll: boolean }): Promise<void> {
+export async function startAccount(db: Db, profile: Who, { sendAll }: { sendAll: boolean }): Promise<void> {
   await transaction(db, () => insertAccount(db, profile, sendAll));
 }
 
-type Who = Pick<Profile, 'email' | 'name' | 'photo'>;
+/** Who is signing in, and the ways into their account when the server has said. */
+type Who = Pick<Profile, 'email' | 'name' | 'photo'> & { identities?: Identity[] };
 
 async function insertAccount(db: Db, profile: Who, sendAll: boolean) {
   await clearAccount(db);
   await db.runAsync(
-    'INSERT INTO account (id, email, name, photo) VALUES (1, ?, ?, ?)',
+    'INSERT INTO account (id, email, name, photo, identities) VALUES (1, ?, ?, ?, ?)',
     profile.email,
     profile.name,
     profile.photo,
+    JSON.stringify(profile.identities ?? []),
   );
   if (!sendAll) return;
   for (const [table, key] of syncedTables) {
-    await db.runAsync(`INSERT INTO sync_change (tbl, row_id) SELECT ?, ${key} FROM ${table} ${only[table] ?? ''}`, table);
+    await db.runAsync(
+      `INSERT INTO sync_change (tbl, row_id) SELECT ?, ${key} FROM ${table} ${only[table] ?? ''}`,
+      table,
+    );
   }
 }
 

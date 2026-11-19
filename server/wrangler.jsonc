@@ -28,6 +28,12 @@
   "vars": {
     // The Web client from Google Cloud Console; Google's ID tokens name it as their audience.
     "GOOGLE_CLIENT_ID": "639667856054-uh6qr8f8ofmsgspnu1104mk5lt01ml7k.apps.googleusercontent.com",
-    "GOOGLE_JWKS_URL": "https://www.googleapis.com/oauth2/v3/certs"
+    "GOOGLE_JWKS_URL": "https://www.googleapis.com/oauth2/v3/certs",
+    // The iPhone app's bundle id; Apple's identity tokens name it as their audience.
+    "APPLE_CLIENT_ID": "com.nivedin.dailygoals",
+    "APPLE_JWKS_URL": "https://appleid.apple.com/auth/keys"
   }
+  // Secrets, set with `npx wrangler secret put <name>` (locally in .dev.vars), from the Sign in with Apple key:
+  // APPLE_TEAM_ID, APPLE_KEY_ID and APPLE_PRIVATE_KEY (the .p8 file's text). Without them Apple sign-in still
+  // works, and deleting an account skips withdrawing Apple's access and logs that it did.
 }

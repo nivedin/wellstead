@@ -1,6 +1,18 @@
-import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { createRemoteJWKSet } from 'jose';
 
-import { SYNC_BYTES, type SignInResponse } from '../../src/lib/sync-protocol';
+import {
+  isAppleProof,
+  SIGN_IN_BYTES,
+  SYNC_BYTES,
+  type AppleProof,
+  type ErrorBody,
+  type ErrorCode,
+  type Provider,
+  type SignInResponse,
+} from '../../src/lib/sync-protocol';
+import { accountView, appleIdentity, deleteAccount, link, signInWith, unlink, useNonce, type Store } from './accounts';
+import { appleConfig, codeForDeletion, revokeAtDeletion, storeAppleToken, type AppleSecrets } from './apple';
+import { sha256Hex, verifyApple, verifyGoogle, type Proven } from './proof';
 import { parseSync } from './store';
 
 export { UserData } from './user-data';
@@ -9,12 +21,18 @@ type Account = { id: string; email: string; name: string; given_name: string; ph
 
 /**
  * The app's API:
- * - POST /auth/google with Google's ID token: signs in, making the account the first time.
+ * - POST /auth/google with Google's ID token, or POST /auth/apple with Apple's proof: signs in, making
+ *   the account the first time.
  * - POST /sync: swaps changes with the phone (see `sync` in store.ts).
  * - DELETE /data: empties the account, for a phone whose data replaces it, and answers with the new epoch.
  * - POST /auth/sign-out: ends this phone's session.
  * - POST /auth/sign-out/all: ends the account's session on every phone.
- * - DELETE /account: removes the account and everything in it.
+ * - GET /account: the profile and the ways to sign in to it.
+ * - POST /account/identities/google | apple, with that provider's proof: adds it as a way in (see `link`).
+ * - DELETE /account/identities/google | apple, with a fresh proof (`UnlinkRequest`): removes it, while
+ *   another way in remains (see `unlink`).
+ * - DELETE /account, optionally with a fresh Apple proof: removes the account and everything in it, and
+ *   withdraws the app's access to the person's Apple Account.
  * Everything but signing in needs `Authorization: Bearer <token>`.
  */
 const DAY = 24 * 60 * 60 * 1000;
@@ -22,47 +40,54 @@ const DAY = 24 * 60 * 60 * 1000;
 const SESSION_IDLE = 90 * DAY;
 /** Phones signed in to one account at a time; the longest unused go first. */
 const SESSION_LIMIT = 20;
-/** A sign-in is one token. */
-const SIGN_IN_BYTES = 16 * 1024;
 
 export default {
   async fetch(request, env, ctx): Promise<Response> {
     const route = `${request.method} ${new URL(request.url).pathname}`;
     try {
-      if (route === 'POST /auth/google') {
+      if (route === 'POST /auth/google' || route === 'POST /auth/apple') {
         // Nothing but the address says who this is yet.
         const from = request.headers.get('CF-Connecting-IP') ?? 'unknown';
         if (!(await env.SIGN_IN_LIMIT.limit({ key: from })).success) return error(429, 'Too many requests');
-        return await signIn(request, env);
+        return await signIn(request, env, ctx, route === 'POST /auth/apple' ? 'apple' : 'google');
       }
 
       const session = await authenticate(request, env, ctx);
       if (!session) return error(401, 'Not signed in');
-      if (!(await env.ACCOUNT_LIMIT.limit({ key: session.account.id })).success) return error(429, 'Too many requests');
-      const data = env.USER_DATA.getByName(session.account.id);
+      const accountId = session.account.id;
+      if (!(await env.ACCOUNT_LIMIT.limit({ key: accountId })).success) return error(429, 'Too many requests');
+      const data = env.USER_DATA.getByName(accountId);
 
       switch (route) {
         case 'POST /sync': {
           const body = parseSync(await readJson(request, SYNC_BYTES));
           if (!body) return error(400, 'Malformed sync');
           const answer = await data.sync(body);
-          return answer ? Response.json(answer) : error(507, 'Account is full');
+          if (answer === 'full') return error(507, 'Account is full');
+          // The account is going, or was about to: the phone tries again, and then hears which.
+          if (answer === 'closed') return error(503, 'Try again');
+          return Response.json(answer);
         }
-        case 'DELETE /data':
-          return Response.json({ epoch: await data.clear() });
+        case 'DELETE /data': {
+          const epoch = await data.clear();
+          return epoch === null ? error(503, 'Try again') : Response.json({ epoch });
+        }
         case 'POST /auth/sign-out':
           await env.DB.prepare('DELETE FROM session WHERE token_hash = ?').bind(session.tokenHash).run();
           return new Response(null, { status: 204 });
         case 'POST /auth/sign-out/all':
-          await env.DB.prepare('DELETE FROM session WHERE account_id = ?').bind(session.account.id).run();
+          await env.DB.prepare('DELETE FROM session WHERE account_id = ?').bind(accountId).run();
           return new Response(null, { status: 204 });
+        case 'GET /account':
+          return await view(env, accountId);
+        case 'POST /account/identities/google':
+        case 'POST /account/identities/apple':
+          return await addIdentity(request, env, ctx, accountId, route.endsWith('apple') ? 'apple' : 'google');
+        case 'DELETE /account/identities/google':
+        case 'DELETE /account/identities/apple':
+          return await removeIdentity(request, env, ctx, accountId, route.endsWith('apple') ? 'apple' : 'google');
         case 'DELETE /account':
-          await data.destroy();
-          await env.DB.batch([
-            env.DB.prepare('DELETE FROM session WHERE account_id = ?').bind(session.account.id),
-            env.DB.prepare('DELETE FROM account WHERE id = ?').bind(session.account.id),
-          ]);
-          return new Response(null, { status: 204 });
+          return await closeAccount(request, env, ctx, accountId);
         default:
           return error(404, 'Not found');
       }
@@ -76,11 +101,11 @@ export default {
 
 class TooLarge extends Error {}
 
-/** The body as JSON, or null when it isn't. Stops reading at `limit` bytes, whatever the header says. */
-async function readJson(request: Request, limit: number): Promise<unknown> {
+/** The body as text. Stops reading at `limit` bytes, whatever the header says. */
+async function readText(request: Request, limit: number): Promise<string> {
   if (Number(request.headers.get('Content-Length') ?? 0) > limit) throw new TooLarge();
   const reader = request.body?.getReader();
-  if (!reader) return null;
+  if (!reader) return '';
   const chunks: Uint8Array[] = [];
   let size = 0;
   for (;;) {
@@ -93,57 +118,176 @@ async function readJson(request: Request, limit: number): Promise<unknown> {
     }
     chunks.push(value);
   }
+  return await new Blob(chunks).text();
+}
+
+/** The body as JSON, or null when it isn't. */
+async function readJson(request: Request, limit: number): Promise<unknown> {
+  const text = await readText(request, limit);
   try {
-    return JSON.parse(await new Blob(chunks).text());
+    return JSON.parse(text);
   } catch {
     return null;
   }
 }
 
-const error = (status: number, message: string) => Response.json({ error: message }, { status });
+const error = (status: number, message: string, code?: ErrorCode) =>
+  Response.json((code ? { error: message, code } : { error: message }) satisfies ErrorBody, { status });
 
-// Kept between requests, so Google's keys are fetched once per isolate, not per sign-in.
-let jwks: ReturnType<typeof createRemoteJWKSet> | undefined;
+// Kept between requests, so each provider's keys are fetched once per isolate, not per sign-in.
+let googleJwks: ReturnType<typeof createRemoteJWKSet> | undefined;
+let appleJwks: ReturnType<typeof createRemoteJWKSet> | undefined;
 
-async function signIn(request: Request, env: Env): Promise<Response> {
-  const body = (await readJson(request, SIGN_IN_BYTES)) as { idToken?: unknown } | null;
-  if (typeof body?.idToken !== 'string') return error(400, 'Missing idToken');
-  // An empty audience would skip the audience check and admit tokens meant for any app.
-  if (!env.GOOGLE_CLIENT_ID) throw new Error('GOOGLE_CLIENT_ID is not set');
+/** Account ids' synced rows, in their Durable Objects. */
+const store = (env: Env): Store => ({
+  closeIfEmpty: (id) => env.USER_DATA.getByName(id).closeIfEmpty(),
+  reopen: (id) => env.USER_DATA.getByName(id).reopen(),
+  destroy: (id) => env.USER_DATA.getByName(id).destroy(),
+});
 
-  jwks ??= createRemoteJWKSet(new URL(env.GOOGLE_JWKS_URL));
-  let claims;
-  try {
-    ({ payload: claims } = await jwtVerify(body.idToken, jwks, {
-      issuer: ['https://accounts.google.com', 'accounts.google.com'],
-      audience: env.GOOGLE_CLIENT_ID,
-    }));
-  } catch {
-    return error(401, 'Invalid Google sign-in');
+const apple = (env: Env) => appleConfig(env as Env & AppleSecrets);
+
+/**
+ * Who the provider's proof in `body` says this is, or the answer refusing it. An Apple proof's nonce is
+ * used up here, whatever happens next.
+ */
+async function prove(body: unknown, provider: Provider, env: Env, now: number): Promise<Proven | Response> {
+  if (provider === 'google') {
+    const idToken = (body as { idToken?: unknown } | null)?.idToken;
+    if (typeof idToken !== 'string') return error(400, 'Missing idToken');
+    googleJwks ??= createRemoteJWKSet(new URL(env.GOOGLE_JWKS_URL));
+    return (await verifyGoogle(idToken, googleJwks, env.GOOGLE_CLIENT_ID, now)) ?? error(401, 'Invalid Google sign-in');
   }
-  const sub = claims.sub;
-  if (!sub) return error(401, 'Invalid Google sign-in');
-  const text = (key: string) => (typeof claims[key] === 'string' ? (claims[key] as string) : '');
+  if (!isAppleProof(body)) return error(400, 'Malformed sign-in');
+  appleJwks ??= createRemoteJWKSet(new URL(env.APPLE_JWKS_URL));
+  const proven = await verifyApple(body, appleJwks, env.APPLE_CLIENT_ID, now);
+  if (!proven || !(await useNonce(env.DB, proven.nonceHash, proven.usableUntil, now))) {
+    return error(401, 'Invalid Apple sign-in');
+  }
+  return proven;
+}
+
+/** Keeps Apple's refresh token for later withdrawal, after answering. */
+function keepAppleToken(env: Env, ctx: ExecutionContext, proven: Proven) {
+  if (proven.provider === 'apple' && proven.authorizationCode) {
+    ctx.waitUntil(storeAppleToken(env.DB, apple(env), proven.subject, proven.authorizationCode));
+  }
+}
+
+async function signIn(request: Request, env: Env, ctx: ExecutionContext, provider: Provider): Promise<Response> {
+  const now = Date.now();
+  const proven = await prove(await readJson(request, SIGN_IN_BYTES), provider, env, now);
+  if (proven instanceof Response) return proven;
+
+  const accountId = await signInWith(env.DB, proven, now);
+  keepAppleToken(env, ctx, proven);
+  const token = await createSession(env, accountId, now);
+  const [account, data] = await Promise.all([
+    accountView(env.DB, accountId),
+    env.USER_DATA.getByName(accountId).summary(),
+  ]);
+  if (!account) throw new Error('Account gone after signing in');
+  const response: SignInResponse = { token, profile: account.profile, data, identities: account.identities };
+  return Response.json(response);
+}
+
+async function view(env: Env, accountId: string): Promise<Response> {
+  const account = await accountView(env.DB, accountId);
+  return account ? Response.json(account) : error(401, 'Not signed in');
+}
+
+async function addIdentity(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  accountId: string,
+  provider: Provider,
+): Promise<Response> {
+  const now = Date.now();
+  const proven = await prove(await readJson(request, SIGN_IN_BYTES), provider, env, now);
+  if (proven instanceof Response) return proven;
+  const result = await link(env.DB, store(env), accountId, proven, now);
+  if (!result.ok) {
+    return result.code === 'in_use'
+      ? error(409, 'In use by another account', 'in_use')
+      : error(409, 'Account already has this provider', 'has_provider');
+  }
+  keepAppleToken(env, ctx, proven);
+  return await view(env, accountId);
+}
+
+/** Which provider an `UnlinkRequest` proves with, and its proof, unchecked; null when it's neither. */
+function unlinkProof(body: unknown): { provider: Provider; proof: unknown } | null {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return null;
+  const { google, apple } = body as Record<string, unknown>;
+  if ((google == null) === (apple == null)) return null;
+  return google != null ? { provider: 'google', proof: google } : { provider: 'apple', proof: apple };
+}
+
+async function removeIdentity(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  accountId: string,
+  provider: Provider,
+): Promise<Response> {
+  const sent = unlinkProof(await readJson(request, SIGN_IN_BYTES));
+  if (!sent) return error(400, 'Missing proof');
+  const now = Date.now();
+  const proven = await prove(sent.proof, sent.provider, env, now);
+  if (proven instanceof Response) return proven;
+
+  const result = await unlink(env.DB, accountId, provider, proven, now);
+  if (!result.ok) {
+    if (result.code === 'last') return error(409, 'Last sign-in method', 'last');
+    if (result.code === 'not_allowed') return error(403, 'Prove this one or one added before it', 'not_allowed');
+    return error(404, 'Not linked');
+  }
+  if (provider === 'apple') {
+    // The code Apple's sheet gave just now, too: the stored token may be missing or Apple's grant renewed.
+    const code = proven.provider === 'apple' ? (proven.authorizationCode ?? null) : null;
+    if (result.refreshToken || code) ctx.waitUntil(revokeAtDeletion(apple(env), accountId, result.refreshToken, code));
+  } else {
+    keepAppleToken(env, ctx, proven);
+  }
+  return await view(env, accountId);
+}
+
+/** Deletes the account. Old apps send no body; an iPhone may send a fresh Apple proof (`DeleteAccountRequest`). */
+async function closeAccount(request: Request, env: Env, ctx: ExecutionContext, accountId: string): Promise<Response> {
+  const text = await readText(request, SIGN_IN_BYTES);
+  let proof: AppleProof | undefined;
+  if (text.trim()) {
+    let body: unknown;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      return error(400, 'Malformed sign-in');
+    }
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) return error(400, 'Malformed sign-in');
+    const sent = (body as { apple?: unknown }).apple;
+    if (sent != null && !isAppleProof(sent)) return error(400, 'Malformed sign-in');
+    proof = sent ?? undefined;
+  }
 
   const now = Date.now();
-  // Google's name and photo can change; the account follows them.
-  const account = await env.DB.prepare(
-    `INSERT INTO account (id, google_sub, email, name, given_name, photo, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT (google_sub) DO UPDATE SET
-       email = excluded.email, name = excluded.name, given_name = excluded.given_name,
-       photo = excluded.photo, updated_at = excluded.updated_at
-     RETURNING id, email, name, given_name, photo`,
-  )
-    .bind(crypto.randomUUID(), sub, text('email'), text('name'), text('given_name'), text('picture') || null, now, now)
-    .first<Account>();
-  if (!account) throw new Error('Account upsert returned nothing');
+  const identity = await appleIdentity(env.DB, accountId);
+  let code: string | null = null;
+  if (proof) {
+    appleJwks ??= createRemoteJWKSet(new URL(env.APPLE_JWKS_URL));
+    code = await codeForDeletion(env.DB, accountId, proof, appleJwks, env.APPLE_CLIENT_ID, now);
+  }
+  await deleteAccount(env.DB, store(env), accountId);
+  if (identity || code) ctx.waitUntil(revokeAtDeletion(apple(env), accountId, identity?.refreshToken ?? null, code));
+  return new Response(null, { status: 204 });
+}
 
+async function createSession(env: Env, accountId: string, now: number): Promise<string> {
   const token = randomToken();
   await env.DB.batch([
     env.DB.prepare('INSERT INTO session (token_hash, account_id, created_at, used_at) VALUES (?, ?, ?, ?)').bind(
-      await sha256(token),
-      account.id,
+      await sha256Hex(token),
+      accountId,
       now,
       now,
     ),
@@ -151,21 +295,15 @@ async function signIn(request: Request, env: Env): Promise<Response> {
     env.DB.prepare(
       `DELETE FROM session WHERE account_id = ?1 AND (used_at < ?2 OR token_hash NOT IN (
          SELECT token_hash FROM session WHERE account_id = ?1 ORDER BY used_at DESC LIMIT ?3))`,
-    ).bind(account.id, now - SESSION_IDLE, SESSION_LIMIT),
+    ).bind(accountId, now - SESSION_IDLE, SESSION_LIMIT),
   ]);
-
-  const response: SignInResponse = {
-    token,
-    profile: { email: account.email, name: account.name, given_name: account.given_name, photo: account.photo },
-    data: await env.USER_DATA.getByName(account.id).summary(),
-  };
-  return Response.json(response);
+  return token;
 }
 
 async function authenticate(request: Request, env: Env, ctx: ExecutionContext) {
   const token = request.headers.get('Authorization')?.match(/^Bearer (.+)$/)?.[1];
   if (!token) return null;
-  const tokenHash = await sha256(token);
+  const tokenHash = await sha256Hex(token);
   const found = await env.DB.prepare(
     `SELECT account.id, account.email, account.name, account.given_name, account.photo, session.used_at
      FROM session JOIN account ON account.id = session.account_id WHERE session.token_hash = ?`,
@@ -193,9 +331,4 @@ function randomToken(): string {
     .replace(/\+/g, '-')
     .replace(/\//g, '_')
     .replace(/=+$/, '');
-}
-
-async function sha256(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }

@@ -11,6 +11,7 @@
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.nivedin.dailygoals",
       "deploymentTarget": "17.0",
+      "usesAppleSignIn": true,
       "config": {
         "usesNonExemptEncryption": false
       },
@@ -68,6 +69,7 @@
       ],
       "expo-sqlite",
       "expo-sharing",
+      "expo-apple-authentication",
       "react-native-health-connect",
       [
         "@kingstinct/react-native-healthkit",
@@ -83,23 +85,13 @@
           "android": {
             "minSdkVersion": 26,
             "extraProguardRules": "-keep class expo.modules.gl.** { *; }"
-          },
-          "ios": {
-            "extraPods": [
-              {
-                "name": "AppCheckCore",
-                "modular_headers": true
-              },
-              {
-                "name": "GoogleUtilities",
-                "modular_headers": true
-              },
-              {
-                "name": "RecaptchaInterop",
-                "modular_headers": true
-              }
-            ]
           }
+        }
+      ],
+      [
+        "react-native-nitro-google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.639667856054-an8k1qo986b8ffvvu0j6n75adg3h5q6a"
         }
       ],
       "./plugins/gradle-heap",

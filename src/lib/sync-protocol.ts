@@ -67,10 +67,65 @@ export function isSyncRow(r: unknown): r is SyncRow {
 
 export type Profile = { email: string; name: string; given_name: string; photo: string | null };
 
+/** A service a person signs in with. An account has one of each at most. */
+export type Provider = 'google' | 'apple';
+
+/** One way into an account: which service, and the email it gave, if any. */
+export type Identity = { provider: Provider; email: string };
+
+/** What Google's sheet proves. */
+export type GoogleProof = { idToken: string };
+
+/**
+ * What Apple's sheet proves. `nonce` is the raw value whose SHA-256, in lowercase hex, went to Apple.
+ * Apple gives the name the first time only, so the phone keeps it until the server has it.
+ */
+export type AppleProof = {
+  identityToken: string;
+  authorizationCode: string | null;
+  nonce: string;
+  givenName?: string | null;
+  familyName?: string | null;
+};
+
+/** Deleting an account from an iPhone proves Apple again, so Apple's grant can be withdrawn. */
+export type DeleteAccountRequest = { apple?: AppleProof };
+
+/**
+ * Removing a way in proves one again, with the sheet: the one going, or one the account had before it.
+ * Exactly one of the two.
+ */
+export type UnlinkRequest = { google: GoogleProof; apple?: undefined } | { apple: AppleProof; google?: undefined };
+
+/** Why the server refused, where the app does something particular. */
+export type ErrorCode = 'in_use' | 'has_provider' | 'last' | 'not_allowed';
+export type ErrorBody = { error: string; code?: ErrorCode };
+
+/** The account as Settings shows it. */
+export type AccountResponse = { profile: Profile; identities: Identity[] };
+
 /** Counts of the things a person would miss, to tell two sets of data apart. */
 export type DataSummary = { workouts: number; templates: number; weigh_ins: number; drinks: number };
 
-export type SignInResponse = { token: string; profile: Profile; data: DataSummary };
+export type SignInResponse = { token: string; profile: Profile; data: DataSummary; identities: Identity[] };
+
+/** The most the server reads of a sign-in, link or delete request. */
+export const SIGN_IN_BYTES = 16 * 1024;
+
+/** Whether `body` is an AppleProof the server takes. The phone sends nothing else. */
+export function isAppleProof(body: unknown): body is AppleProof {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return false;
+  const { identityToken, authorizationCode, nonce, givenName, familyName } = body as Record<string, unknown>;
+  const text = (v: unknown, min: number, max: number) => typeof v === 'string' && v.length >= min && v.length <= max;
+  const optional = (v: unknown, max: number) => v == null || text(v, 0, max);
+  return (
+    text(identityToken, 1, 8192) &&
+    (authorizationCode === null || text(authorizationCode, 1, 1024)) &&
+    text(nonce, 16, 128) &&
+    optional(givenName, 100) &&
+    optional(familyName, 100)
+  );
+}
 
 /** Tables whose live rows count towards a `DataSummary`. */
 export const summaryTables = {

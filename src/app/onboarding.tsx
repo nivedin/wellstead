@@ -28,6 +28,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AppleButton } from '@/components/apple-button';
 import { BrandMark, Dumbbell } from '@/components/brand-mark';
 import { Button } from '@/components/button';
 import { useConfirm } from '@/components/confirm';
@@ -52,12 +53,13 @@ import {
   abandonSignIn,
   canSignIn,
   finishSignIn,
+  signIn,
   signInError,
-  signInWithGoogle,
+  signInProviders,
   type PendingSignIn,
 } from '@/lib/account';
 import { liftSplash, splash, splashUp } from '@/lib/splash';
-import { hasData, type DataSummary } from '@/lib/sync-protocol';
+import { hasData, type DataSummary, type Provider } from '@/lib/sync-protocol';
 import { trainingGoalLabel } from '@/lib/labels';
 import { fadeIn, riseIn } from '@/lib/motion';
 import { weeklySets } from '@/lib/recommend';
@@ -146,6 +148,10 @@ export default function OnboardingScreen() {
   /** How far down the page the middle of the mark is. */
   const markAt = useSharedValue(0);
   const [signingIn, setSigningIn] = useState(false);
+  // Which sign-in button was pressed last: it shows the wait, and the account it made is that one's.
+  const [via, setVia] = useState<Provider>();
+  // Google's button grows with the text size, and Apple's beside it keeps to its height.
+  const [googleHeight, setGoogleHeight] = useState(0);
   const [signInFailed, setSignInFailed] = useState<string>();
   // A sign-in the server has accepted for an account with data, until they say what becomes of it.
   const [returning, setReturning] = useState<PendingSignIn>();
@@ -153,6 +159,7 @@ export default function OnboardingScreen() {
   // Someone back at Welcome from Name, or who left before the last step, may be signed in already.
   const signedIn = useQuery(async (db) => (await getAccount(db)) !== null, [], { tables: accountTables });
   const offersSignIn = canSignIn && (signedIn === false || signingIn);
+  const offersApple = offersSignIn && signInProviders.includes('apple');
 
   const goBack = () => {
     if (!returning) return setIndex(index - 1);
@@ -276,24 +283,34 @@ export default function OnboardingScreen() {
     await updateSetting(db, 'onboarded', true);
   };
 
-  /** Signs in keeping what `keep` says, and carries on at Name as someone new. */
-  const startNew = async (pending: PendingSignIn, keep?: 'phone') => {
+  /**
+   * Signs in keeping what `keep` says, and carries on at Name as someone new. A name Apple gave is
+   * taken as it is, and Name passed over: Apple asked for it already.
+   */
+  const startNew = async (pending: PendingSignIn, provider: Provider | undefined, keep?: 'phone') => {
     await finishSignIn(db, pending, keep);
-    if (!settings.name) setName(pending.profile.given_name);
     setReturning(undefined);
+    const given = pending.profile.given_name;
+    if (provider === 'apple' && given && !settings.name) {
+      await updateSetting(db, 'name', given);
+      return setIndex(2);
+    }
+    if (!settings.name) setName(given);
     setIndex(1);
   };
 
-  const continueWithGoogle = async () => {
+  const continueWith = async (provider: Provider) => {
+    if (signingIn) return;
     setSignInFailed(undefined);
+    setVia(provider);
     setSigningIn(true);
     try {
-      const pending = await signInWithGoogle(db);
+      const pending = await signIn(db, provider);
       if (!pending) return;
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       // Coming back: they see what the account holds, and say whether to carry on with it.
       if (hasData(pending.data)) return setReturning(pending);
-      await startNew(pending);
+      await startNew(pending, provider);
     } catch (error) {
       setSignInFailed(signInError(error));
     } finally {
@@ -326,7 +343,7 @@ export default function OnboardingScreen() {
 
   const startFresh = async () => {
     if (!(await confirm({ title: 'Delete your account’s data?', action: 'Delete' }))) return;
-    await finishReturning((pending) => startNew(pending, 'phone'));
+    await finishReturning((pending) => startNew(pending, via, 'phone'));
   };
 
   const changeUnit = async (unit: Unit) => {
@@ -610,13 +627,36 @@ export default function OnboardingScreen() {
             </Animated.View>
           ) : (
             // It glides down into the room sign-in leaves after Welcome.
+            // On iPhone it's white text alone at Welcome, where Apple's white button is the one beside it.
             <Animated.View layout={glides}>
-              <Button title="Continue" variant="white" onPress={next} disabled={signingIn} style={styles.action} />
+              <Button
+                title="Continue"
+                variant={step === 'welcome' && offersApple ? 'ghost' : 'white'}
+                onPress={next}
+                disabled={signingIn}
+                style={styles.action}
+              />
             </Animated.View>
           )}
           {step === 'welcome' && offersSignIn && (
             <>
-              <GoogleButton dark onPress={continueWithGoogle} busy={signingIn} style={styles.action} />
+              {offersApple && (
+                <AppleButton
+                  dark
+                  height={Math.max(styles.action.minHeight, googleHeight)}
+                  onPress={() => continueWith('apple')}
+                  busy={signingIn && via === 'apple'}
+                />
+              )}
+              {signInProviders.includes('google') && (
+                <GoogleButton
+                  dark
+                  onPress={() => continueWith('google')}
+                  onLayout={(event) => setGoogleHeight(event.nativeEvent.layout.height)}
+                  busy={signingIn && via === 'google'}
+                  style={styles.action}
+                />
+              )}
               <LegalNotice colors={{ text: onGradient.secondary, link: white }} />
             </>
           )}

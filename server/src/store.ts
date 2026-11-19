@@ -1,5 +1,6 @@
 import {
   BATCH_CHARS,
+  hasData,
   isSyncRow,
   PULL_LIMIT,
   PUSH_LIMIT,
@@ -38,6 +39,8 @@ CREATE TABLE IF NOT EXISTS row (
 CREATE INDEX IF NOT EXISTS row_seq ON row (seq);
 CREATE TABLE IF NOT EXISTS epoch (n INTEGER NOT NULL);
 INSERT INTO epoch (n) SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM epoch);
+-- A row while the account's going: syncs are refused (see closeIfEmpty).
+CREATE TABLE IF NOT EXISTS closed (at INTEGER NOT NULL);
 `;
 
 /** The request if it's well formed, else null. Rows are otherwise stored as they come. */
@@ -132,6 +135,40 @@ export function summary(sql: Sql): DataSummary {
     weigh_ins: count(summaryTables.weigh_ins),
     drinks: count(summaryTables.drinks),
   };
+}
+
+/**
+ * Whether the account holds something a person would miss, so another account mustn't take its sign-in:
+ * what the summary counts, or a custom exercise, a folder or a schedule. Settings and edited library
+ * exercises alone don't count.
+ */
+export function hasContent(sql: Sql): boolean {
+  if (hasData(summary(sql))) return true;
+  return (
+    sql.all<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM row
+       WHERE json_extract(data, '$.deleted_at') IS NULL
+         AND (tbl IN ('template_folder', 'schedule') OR (tbl = 'exercise' AND json_extract(data, '$.is_custom') = 1))`,
+    )[0].n > 0
+  );
+}
+
+export const isClosed = (sql: Sql): boolean => sql.all('SELECT 1 FROM closed LIMIT 1').length > 0;
+
+/** Closes the account unless it holds content (`hasContent`); whether it did. Run in one transaction. */
+export function closeIfEmpty(sql: Sql, now: number): boolean {
+  if (hasContent(sql)) return false;
+  close(sql, now);
+  return true;
+}
+
+export function close(sql: Sql, now: number): void {
+  sql.run('DELETE FROM closed');
+  sql.run('INSERT INTO closed (at) VALUES (?)', now);
+}
+
+export function reopen(sql: Sql): void {
+  sql.run('DELETE FROM closed');
 }
 
 /**
