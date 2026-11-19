@@ -21,6 +21,8 @@ const light = {
   /** A change for the better, as text: a lift that went up. */
   positive: '#1A7F37',
   onAccent: '#FFFFFF',
+  /** Icons on `accent`: white on the deep light-page accent, black on the bright dark-page one. */
+  onPageAccent: '#FFFFFF',
 } satisfies Record<string, ColorValue>;
 
 const dark: typeof light = {
@@ -35,6 +37,7 @@ const dark: typeof light = {
   destructive: ios ? Color.ios.systemRed : '#FF6961',
   positive: '#3DD68C',
   onAccent: '#FFFFFF',
+  onPageAccent: '#000000',
 };
 
 /** Plain hex values for places that need strings, such as navigation themes and animated styles. */

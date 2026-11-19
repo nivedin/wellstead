@@ -257,6 +257,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
     marginHorizontal: spacing.md,
   },
-  chipsScroll: { marginHorizontal: -spacing.md },
+  // 12 from the title, like the rail below it.
+  chipsScroll: { marginHorizontal: -spacing.md, marginTop: spacing.xs },
   chips: { paddingHorizontal: spacing.md, gap: spacing.sm },
 });

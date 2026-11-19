@@ -1,4 +1,4 @@
-import { SymbolView, type SymbolViewProps } from 'expo-symbols';
+import { SymbolView, type SymbolViewProps, type SymbolWeight } from 'expo-symbols';
 import type { ColorValue } from 'react-native';
 
 type Names = Exclude<SymbolViewProps['name'], string>;
@@ -9,18 +9,21 @@ export type IconName = { ios: IosSymbol; android: AndroidSymbol };
 
 /**
  * SF Symbol on iOS, Material Symbol on Android. Screen readers pass over it, as what it stands for is
- * said by the control or text beside it, unless it's given an `accessibilityLabel` of its own.
+ * said by the control or text beside it, unless it's given an `accessibilityLabel` of its own. `weight`
+ * applies to the SF Symbol; Android draws its regular weight.
  */
 export function Icon({
   ios,
   android,
   size = 22,
+  weight,
   color,
   accessibilityLabel,
 }: {
   ios: IosSymbol;
   android: AndroidSymbol;
   size?: number;
+  weight?: SymbolWeight;
   color: ColorValue;
   accessibilityLabel?: string;
 }) {
@@ -29,6 +32,7 @@ export function Icon({
     <SymbolView
       name={{ ios, android }}
       size={size}
+      weight={weight}
       tintColor={color}
       accessible={!hidden}
       accessibilityRole={hidden ? undefined : 'image'}

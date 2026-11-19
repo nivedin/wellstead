@@ -35,7 +35,7 @@ export function AccentPicker({ value, onChange }: { value: AccentId; onChange: (
             <View style={[styles.swatch, { backgroundColor: accents[id][scheme] }]}>
               {selected && (
                 <Animated.View entering={fadeIn(150)}>
-                  <Icon ios="checkmark" android="check" size={16} color={scheme === 'dark' ? '#000000' : c.onAccent} />
+                  <Icon ios="checkmark" android="check" size={16} color={c.onPageAccent} />
                 </Animated.View>
               )}
             </View>
