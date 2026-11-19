@@ -34,7 +34,8 @@ export function AppleButton({
   const pill = { height, borderRadius: height / 2 };
   return (
     <View style={[{ height }, style]}>
-      <LayoutAnimationConfig skipEntering>
+      {/* The spinner and the button fade into each other; the button as a whole comes and goes at once. */}
+      <LayoutAnimationConfig skipEntering skipExiting>
         {busy ? (
           <Animated.View
             key="busy"

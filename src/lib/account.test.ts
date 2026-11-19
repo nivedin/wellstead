@@ -121,6 +121,7 @@ const signedIn = (token: string, identities: Identity[] = appleOnly): SignInResp
 
 describe('account', async () => {
   const {
+    addable,
     ApiError,
     deleteAccount,
     endLeftSessions,
@@ -370,6 +371,20 @@ describe('account', async () => {
     assert.equal(server.bodies.at(-1), undefined);
   });
 
+  it('offers to add a way in the account hasn’t got, but not Google to an account with Apple', () => {
+    const google: Identity = { provider: 'google', email: 'sam@gmail.com' };
+    // Signed in with Apple on iPhone: Google isn't offered.
+    assert.deepEqual(addable(appleOnly, ['apple', 'google']), []);
+    // Signed in with Google on iPhone: Apple is.
+    assert.deepEqual(addable([google], ['apple', 'google']), ['apple']);
+    assert.deepEqual(addable([...appleOnly, google], ['apple', 'google']), []);
+    // Android signs in with Google alone, and an account with Apple isn't offered it there either.
+    assert.deepEqual(addable(appleOnly, ['google']), []);
+    assert.deepEqual(addable([google], ['google']), []);
+    // Before the server has listed them, after an update, there's nothing to go on.
+    assert.deepEqual(addable([], ['apple', 'google']), []);
+  });
+
   it('offers to remove a way in only while another stays that this phone can sign in with', () => {
     const google: Identity = { provider: 'google', email: 'sam@gmail.com' };
     const both = [...appleOnly, google];
@@ -378,10 +393,11 @@ describe('account', async () => {
     // And Google, added after Apple, can't take Apple away; added before, it can.
     assert.equal(removable(both, appleOnly[0], ['google']), false);
     assert.equal(removable([google, ...appleOnly], appleOnly[0], ['google']), true);
-    // An iPhone without Google's client keeps Apple, and can let Google go.
+    // Google stays while Apple is there: it's never offered to an account with Apple again.
     assert.equal(removable(both, appleOnly[0], ['apple']), false);
-    assert.equal(removable(both, google, ['apple']), true);
-    assert.equal(removable(both, google, ['apple', 'google']), true);
+    assert.equal(removable(both, google, ['apple']), false);
+    assert.equal(removable(both, google, ['apple', 'google']), false);
+    assert.equal(removable([google, ...appleOnly], google, ['apple', 'google']), false);
     assert.equal(removable(appleOnly, appleOnly[0], ['apple', 'google']), false);
   });
 

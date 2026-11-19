@@ -239,6 +239,7 @@ export default function OnboardingScreen() {
     : steps[index];
   const last = index === steps.length - 1;
   const typed = (name ?? settings.name).trim();
+  const atSignIn = step === 'welcome' && offersSignIn;
 
   const save = async () => {
     if (name !== undefined) await updateSetting(db, 'name', name.trim());
@@ -626,38 +627,39 @@ export default function OnboardingScreen() {
               <SlideToStart width={width - spacing.lg * 2} onStart={start} progress={slid} />
             </Animated.View>
           ) : (
-            // It glides down into the room sign-in leaves after Welcome.
-            // On iPhone it's white text alone at Welcome, where Apple's white button is the one beside it.
-            <Animated.View layout={glides}>
-              <Button
-                title="Continue"
-                variant={step === 'welcome' && offersApple ? 'ghost' : 'white'}
-                onPress={next}
-                disabled={signingIn}
-                style={styles.action}
-              />
-            </Animated.View>
-          )}
-          {step === 'welcome' && offersSignIn && (
             <>
-              {offersApple && (
-                <AppleButton
-                  dark
-                  height={Math.max(styles.action.minHeight, googleHeight)}
-                  onPress={() => continueWith('apple')}
-                  busy={signingIn && via === 'apple'}
-                />
+              {atSignIn && (
+                <Animated.View entering={fadeIn(200)} style={styles.signIn}>
+                  {offersApple && (
+                    <AppleButton
+                      dark
+                      height={Math.max(styles.action.minHeight, googleHeight)}
+                      onPress={() => continueWith('apple')}
+                      busy={signingIn && via === 'apple'}
+                    />
+                  )}
+                  {signInProviders.includes('google') && (
+                    <GoogleButton
+                      dark
+                      onPress={() => continueWith('google')}
+                      onLayout={(event) => setGoogleHeight(event.nativeEvent.layout.height)}
+                      busy={signingIn && via === 'google'}
+                      style={styles.action}
+                    />
+                  )}
+                  <LegalNotice colors={{ text: onGradient.secondary, link: white }} />
+                </Animated.View>
               )}
-              {signInProviders.includes('google') && (
-                <GoogleButton
-                  dark
-                  onPress={() => continueWith('google')}
-                  onLayout={(event) => setGoogleHeight(event.nativeEvent.layout.height)}
-                  busy={signingIn && via === 'google'}
+              {/* Not Now goes on without an account; from Name it's Continue, in the same place. */}
+              <Animated.View key={atSignIn ? 'not-now' : 'continue'} entering={fadeIn(200)}>
+                <Button
+                  title={atSignIn ? 'Not Now' : 'Continue'}
+                  variant={atSignIn ? 'ghost' : 'white'}
+                  onPress={next}
+                  disabled={signingIn}
                   style={styles.action}
                 />
-              )}
-              <LegalNotice colors={{ text: onGradient.secondary, link: white }} />
+              </Animated.View>
             </>
           )}
         </View>
@@ -722,6 +724,7 @@ const styles = StyleSheet.create({
   accentName: { fontSize: 17, fontWeight: '600', textAlign: 'center' },
   footer: { paddingHorizontal: spacing.lg, gap: spacing.sm + spacing.xs },
   action: { minHeight: 56 },
+  signIn: { gap: spacing.sm + spacing.xs },
   failed: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   failedText: { fontSize: 15, fontWeight: '600' },
 });

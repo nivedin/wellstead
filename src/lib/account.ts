@@ -224,10 +224,22 @@ export function proverFor(identities: Identity[], identity: Identity, providers:
 }
 
 /**
+ * The ways in this phone offers to add to an account with `identities`: those it signs in with that the
+ * account hasn't got, but never Google for an account with Apple. None before the server has listed them.
+ */
+export function addable(identities: Identity[], providers: Provider[]): Provider[] {
+  const linked = new Set(identities.map((identity) => identity.provider));
+  if (linked.size === 0) return [];
+  return providers.filter((provider) => !linked.has(provider) && !(provider === 'google' && linked.has('apple')));
+}
+
+/**
  * Whether `identity` can be taken off this phone: it can prove what the server asks (`proverFor`), and
  * one of the others is one this phone signs in with, so it's never left unable to sign back in.
  */
 export function removable(identities: Identity[], identity: Identity, providers: Provider[]): boolean {
+  // Google isn't offered again to an account with Apple (`addable`), so it can't go either.
+  if (identity.provider === 'google' && identities.some((other) => other.provider === 'apple')) return false;
   return (
     identities.some((other) => other.provider !== identity.provider && providers.includes(other.provider)) &&
     proverFor(identities, identity, providers) !== null

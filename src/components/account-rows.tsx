@@ -17,6 +17,7 @@ import { countUnsent, getAccount, type Account } from '@/db/sync';
 import { accountTables, useQuery } from '@/db/use-query';
 import {
   abandonSignIn,
+  addable,
   ApiError,
   canSignIn,
   deleteAccount,
@@ -315,9 +316,8 @@ function IdentityRows({
   const [confirm, confirmSheet] = useConfirm();
   const { identities } = account;
   const linked = new Set(identities.map((identity) => identity.provider));
-  // Before the server has listed them, after an update, there's nothing to go on.
-  const addable = identities.length === 0 ? [] : signInProviders.filter((provider) => !linked.has(provider));
-  if (!linked.has('apple') && identities.length < 2 && addable.length === 0) return null;
+  const toAdd = addable(identities, signInProviders);
+  if (!linked.has('apple') && identities.length < 2 && toAdd.length === 0) return null;
 
   const add = async (provider: Provider) => {
     if (disabled || changing) return;
@@ -388,7 +388,7 @@ function IdentityRows({
         </FormGroup>
       )}
       <SignInButtons
-        only={addable}
+        only={toAdd}
         busy={changing && !changing.removing ? changing.provider : undefined}
         onPress={add}
       />
