@@ -125,6 +125,13 @@
         {
           "enableRemoteNotifications": false
         }
+      ],
+      [
+        "expo-widgets",
+        {
+          "bundleIdentifier": "com.nivedin.dailygoals.ExpoWidgetsTarget",
+          "groupIdentifier": "group.com.nivedin.dailygoals"
+        }
       ]
     ],
     "experiments": {
