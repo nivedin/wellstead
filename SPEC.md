@@ -128,7 +128,7 @@ Decided before phase 1b, to make 1a's UI best in class. Phase 1b waits until thi
 
 ### Look and controls
 
-- **Fully custom UI on both platforms.** Menus, pickers and confirmations are our own. `@expo/ui` and `Alert` go, except that the iPhone's Live Activity layout is built from `@expo/ui`'s SwiftUI components, which the widget extension's runtime draws. System font (SF / Roboto).
+- **Fully custom UI on both platforms.** Menus, pickers and confirmations are our own. `@expo/ui` and `Alert` go, except that the iPhone's Live Activity and home screen widgets are built from `@expo/ui`'s SwiftUI components, which the widget extension's runtime draws. System font (SF / Roboto).
 - **One bottom sheet for every menu, picker and confirmation**, built on Reanimated + Gesture Handler (no sheet library).
   - Grabber at the top. A title only when it helps (an exercise's name, "Muscle").
   - Rows: icon, then label. Pickers show a burgundy check on the selected item.
@@ -264,7 +264,7 @@ First in the tab bar. The grainy gradient header greets by time of day (Good mor
 
 - **Water:** a ring toward the goal ("1,250 / 2,500 ml") and the last 7 days as bars. Tapping it opens the Water page.
 - **Steps:** a ring toward the goal ("6,420 / 10,000") and the last 7 days as bars. Tapping it opens the Steps page. Until steps are connected the card holds one button, **Connect Health Connect** (**Connect Apple Health** on iOS); with Health Connect missing, it opens its Play Store page.
-- **Workout:** whether you trained today and how many workouts this week (tapping these opens the Workout tab), then **Up Next** in the accent gradient with a Start button. Up Next is the template you're due for: of the templates done or created in the last four weeks, the one that scores best on recovery, what's behind this week and time since it was done (see Recommendations); otherwise the first template; with none, an empty workout. A template counts as done by a workout started from it or sharing its name. While a workout is in progress Up Next steps aside and the floating bar takes over.
+- **Workout:** whether you trained today and how many workouts this week (tapping these opens the Workout tab), then **Up Next** in the accent gradient with a Start button: its name, then its exercises without their equipment, as on the template cards. Up Next is the template you're due for: of the templates done or created in the last four weeks, the one that scores best on recovery, what's behind this week and time since it was done (see Recommendations); otherwise the first template; with none, an empty workout. A template counts as done by a workout started from it or sharing its name. While a workout is in progress Up Next steps aside and the floating bar takes over.
 
 Today draws at once: each card keeps its place and shows "–" until its numbers arrive, so nothing jumps. The Steps card stays, ring at "–", while access can't be checked or a read fails; Connect shows only when steps are off or were never connected.
 
@@ -338,14 +338,18 @@ Weekly sets and rep ranges for Build Muscle follow the research; the Get Stronge
 
 ### Home screen widgets
 
-Two Android widgets, in the local module `modules/home-widgets`, which is plain Kotlin and RemoteViews. `expo-widgets` can't open the app from a tap on Android, so it doesn't fit.
+Two widgets on both platforms. On Android they're in the local module `modules/home-widgets`, which is plain Kotlin and RemoteViews: `expo-widgets` can't open the app from a tap on Android, so it doesn't fit there. On iPhone they come from `expo-widgets` (`src/widgets/up-next.tsx` and `this-week.tsx`, written by `src/lib/home-widgets.ios.ts`).
 
-- **Up Next** (4×2) shows what the Today tab shows, on the accent gradient. Tapping anywhere opens `/start`, which starts the template and lands on the workout. With a workout running it reads **In Progress**, shows the next exercise and set, like `Set 2 of 3 · 70 kg × 5`, and **Resume** opens it. A superset takes turns. Rest stays on the lock-screen notification.
-- **This Week** (2×2) shows this week's workouts, the week streak, today's steps and a Monday-first row of days, with each day's steps as a bar above its letter. Tapping it opens Profile.
+- **Up Next** (4×2 on Android, medium on iPhone) shows what the Today tab shows, on the accent gradient. Tapping anywhere opens `/start`, which starts the template and lands on the workout. With a workout running it reads **In Progress**, shows the next exercise and set, like `Set 2 of 3 · 70 kg × 5`, and **Resume** opens it. A superset takes turns. Rest stays on the lock-screen notification, or the Live Activity on iPhone.
+- **This Week** (2×2 on Android, small on iPhone) shows this week's workouts, the week streak, today's steps and a Monday-first row of days in the phone's language, with each day's steps as a bar above its letter. Tapping it opens Profile.
 
-Widgets can't read the database, so `WidgetSync` at the root writes `WidgetData` whenever it changes, and they draw from that with or without the app running. `StepsWorker` also reads steps from Health Connect about every 30 minutes with the app closed, which needs the background read permission. It's asked for when steps are connected, or once if This Week is placed after that. Android redraws the widgets every three hours: a new week clears the count and days, and a new day drops the Up Next reason and any planned label, since those only held for the day they were written. A workout in progress keeps its next set. Today's steps read "–" until they've been read today, and a widget that can't read what was written falls back to a plain one rather than failing.
+Widgets can't read the database, so `WidgetSync` at the root writes `WidgetData` whenever it changes, and they draw from that with or without the app running. A new week clears the count and days, and the week streak ends once a week passes without a workout. A new day drops the Up Next reason and any planned label, since those only held for the day they were written. A workout in progress keeps its next set. Today's steps read "–" until they've been read today, and a widget that can't read what was written falls back to a plain one rather than failing.
 
-`/start` only starts a workout for the app's own widget, which adds a key kept in the module's private storage. Any other `dailygoals://start` link, or one for a template that has gone, just opens the app.
+On Android, `StepsWorker` also reads steps from Health Connect about every 30 minutes with the app closed, which needs the background read permission. It's asked for when steps are connected, or once if This Week is placed after that. Android redraws the widgets every three hours to apply the rules above.
+
+iOS draws a widget only at the times it's given, so on iPhone each write carries the next two weeks, one entry per midnight, with those rules already applied (`src/lib/widget-timeline.ts`). Steps are read only while the app runs. In tinted and clear modes the gradient goes and the content keeps to one tint. Both widgets' layouts and empty states are built into the app, so the widget gallery shows them before the app first opens.
+
+`/start` only starts a workout for the app's own widget, which adds a key no other app can read: on Android it's in the module's private storage, on iPhone in the Keychain, reaching the widget through the App Group that only this app and its extension share. Any other `dailygoals://start` link, or one for a template that has gone, just opens the app.
 
 ### Watch app
 

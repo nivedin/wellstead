@@ -4,6 +4,7 @@ import { GrainyGradient } from '@/components/grainy-gradient';
 import { PressScale } from '@/components/press-scale';
 import { radius, spacing, useColors } from '@/constants/theme';
 import type { TemplateSummary } from '@/db/templates';
+import { namesWithoutEquipment } from '@/lib/labels';
 
 type Props = {
   /** The template or planned workout due next. */
@@ -19,6 +20,7 @@ type Props = {
 export function UpNext({ next, when = 'Up Next', reason, onPress }: Props) {
   const c = useColors();
   const name = next?.name ?? 'Empty Workout';
+  const exercises = namesWithoutEquipment(next?.exercise_names);
 
   return (
     <PressScale onPress={onPress} accessibilityLabel={reason ? `Start ${name}. ${reason}` : `Start ${name}`} style={styles.card}>
@@ -28,9 +30,9 @@ export function UpNext({ next, when = 'Up Next', reason, onPress }: Props) {
         <Text style={styles.name} numberOfLines={1}>
           {name}
         </Text>
-        {next?.exercise_names && (
+        {exercises && (
           <Text style={styles.exercises} numberOfLines={1}>
-            {next.exercise_names}
+            {exercises}
           </Text>
         )}
       </View>

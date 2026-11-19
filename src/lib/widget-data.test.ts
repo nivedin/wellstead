@@ -42,6 +42,17 @@ describe('widgetData', () => {
     });
   });
 
+  it('leaves the equipment out of the exercises, as the template cards do', () => {
+    const template = { ...push, exercise_names: 'Bench Press (Barbell), Overhead Press (Barbell), Dips' };
+    assert.equal(data({ next: { template } }).upNext.exercises, 'Bench Press, Overhead Press, Dips');
+    const plan = { name: 'Chest', exercise_ids: ['bench'], exercise_names: 'Bench Press (Dumbbell)', muscles: ['chest' as const] };
+    assert.equal(data({ next: { plan } }).upNext.exercises, 'Bench Press');
+  });
+
+  it('shows no exercises for a template without any', () => {
+    assert.equal(data({ next: { template: { ...push, exercise_names: null } } }).upNext.exercises, null);
+  });
+
   it('names the planned day', () => {
     assert.equal(data({ next: { template: push, daysAway: 0 } }).upNext.label, 'Today');
     assert.equal(data({ next: { template: push, daysAway: 1 } }).upNext.label, 'Tomorrow');
@@ -82,6 +93,10 @@ describe('widgetData', () => {
     );
     assert.equal(upNext.name, 'Bench Press');
     assert.equal(upNext.reason, 'Set 2 of 3 · 70 kg × 5');
+  });
+
+  it('names the exercise in progress in full, as the workout does', () => {
+    assert.equal(during(entry('Bench Press (Barbell)', [set(70, 5)])).name, 'Bench Press (Barbell)');
   });
 
   it('names a warm-up', () => {

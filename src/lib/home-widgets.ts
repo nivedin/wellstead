@@ -1,6 +1,6 @@
 import type { WidgetData } from './widget-data';
 
-/** Home screen widgets are Android only for now. */
+/** No home screen widgets on this platform. */
 export function updateHomeWidgets(_data: WidgetData): void {}
 
 export function isWeekWidgetPlaced(): boolean {

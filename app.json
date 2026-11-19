@@ -122,7 +122,27 @@
         "expo-widgets",
         {
           "bundleIdentifier": "com.nivedin.dailygoals.ExpoWidgetsTarget",
-          "groupIdentifier": "group.com.nivedin.dailygoals"
+          "groupIdentifier": "group.com.nivedin.dailygoals",
+          "widgets": [
+            {
+              "name": "UpNext",
+              "displayName": "Up Next",
+              "description": "Your next workout.",
+              "ios": {
+                "supportedFamilies": ["systemMedium"],
+                "contentMarginsDisabled": true,
+                "initialLayout": "src/widgets/up-next.tsx"
+              },
+              "android": null
+            },
+            {
+              "name": "ThisWeek",
+              "displayName": "This Week",
+              "description": "Workouts, streak and steps.",
+              "ios": { "supportedFamilies": ["systemSmall"], "initialLayout": "src/widgets/this-week.tsx" },
+              "android": null
+            }
+          ]
         }
       ]
     ],

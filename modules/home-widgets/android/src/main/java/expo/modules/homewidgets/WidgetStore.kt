@@ -7,7 +7,10 @@ import android.graphics.Color
 import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.DayOfWeek
+import java.time.format.TextStyle
 import java.util.Calendar
+import java.util.Locale
 import java.util.UUID
 
 /** Steps as last read: each day's from the Monday at `start`, and `at` when they were read. */
@@ -84,6 +87,24 @@ internal fun startOfWeek(today: Calendar): Calendar =
 
 /** Today's place in a week that starts on Monday. */
 internal fun dayOfWeek(today: Calendar): Int = (today.get(Calendar.DAY_OF_WEEK) + 5) % 7
+
+/**
+ * The week streak written for the week from `start`, as it stands in the week from `monday`. It
+ * holds through that week, which is still under way as `weekStreak` counts it, and through the next
+ * if that one had a workout. Once a week passes with nothing in it, the streak has ended.
+ */
+internal fun streakOn(monday: Calendar, start: Long, count: Int, streak: Int): Int {
+  if (start == monday.timeInMillis) return streak
+  val next = Calendar.getInstance(monday.timeZone).apply {
+    timeInMillis = start
+    add(Calendar.DAY_OF_YEAR, 7)
+  }
+  return if (next.timeInMillis == monday.timeInMillis && count > 0) streak else 0
+}
+
+/** The week's days as the locale shortens them to a letter, Monday first: "M", "T", "W" in English. */
+internal fun dayLetters(locale: Locale = Locale.getDefault()): List<String> =
+  DayOfWeek.entries.map { it.getDisplayName(TextStyle.NARROW, locale) }
 
 /** Opens a link inside the app, the same way a deep link would. One that starts a workout takes the key. */
 internal fun openLink(context: Context, url: String, requestCode: Int): PendingIntent {

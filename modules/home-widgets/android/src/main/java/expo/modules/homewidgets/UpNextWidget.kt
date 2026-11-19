@@ -119,7 +119,8 @@ class UpNextWidget : AppWidgetProvider() {
       val canvas = Canvas(square)
       canvas.drawColor(base)
       glow(canvas, 0f, height * 0.7f, width * 0.75f, colors.color("left") ?: base, 1f)
-      glow(canvas, width.toFloat(), height * 0.4f, width * 0.65f, colors.color("right") ?: base, 1f)
+      // Held back from full: the light accents' right glow is pale enough to wash out the text over it.
+      glow(canvas, width.toFloat(), height * 0.4f, width * 0.65f, colors.color("right") ?: base, 0.7f)
       glow(canvas, width * 0.55f, height * 1.35f, width * 0.5f, colors.color("low") ?: base, 0.35f)
       val bitmap = if (shape == null) square else rounded(square, CORNER_DP * scale)
       drawn = key to bitmap

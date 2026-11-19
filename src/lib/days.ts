@@ -50,10 +50,10 @@ export function recentDay(at: number, today: number): string {
   return formatDay(at, today);
 }
 
-/** The week's days as the locale shortens them, Monday first. */
-export function weekdayNames(): string[] {
+/** The week's days as the locale names them, Monday first: "Mon", "M" or "Monday". */
+export function weekdayNames(style: 'short' | 'narrow' | 'long' = 'short'): string[] {
   // 1 January 2024 was a Monday.
   return Array.from({ length: 7 }, (_, i) =>
-    new Date(2024, 0, 1 + i).toLocaleDateString(undefined, { weekday: 'short' }),
+    new Date(2024, 0, 1 + i).toLocaleDateString(undefined, { weekday: style }),
   );
 }

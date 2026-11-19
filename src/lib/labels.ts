@@ -1,5 +1,12 @@
 import type { Equipment, ExerciseKind, Muscle, TrainingGoal } from '@/db/types';
 
+/** An exercise's name without its equipment: "Bench Press (Barbell)" is "Bench Press". */
+export const withoutEquipment = (name: string) => name.replace(/ \(.*\)$/, '');
+
+/** A list of names joined by ", ", each without its equipment, or null when there are none. */
+export const namesWithoutEquipment = (names: string | null | undefined) =>
+  names?.split(', ').map(withoutEquipment).join(', ') || null;
+
 export const trainingGoalLabel: Record<TrainingGoal, string> = {
   muscle: 'Build Muscle',
   strength: 'Get Stronger',

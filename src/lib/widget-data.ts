@@ -2,6 +2,7 @@ import type { Accent } from '@/constants/accents';
 import type { ExerciseKind, SetTag, Unit } from '@/db/types';
 
 import { addDays, startOfDay, startOfWeek } from './days';
+import { namesWithoutEquipment } from './labels';
 import { plannedDay } from './next-template';
 import type { UpNextPick } from './recommend';
 import { formatSetWithUnit } from './set-format';
@@ -102,7 +103,7 @@ export function widgetData({
       : {
           label: !next ? '' : next.daysAway == null ? 'Up Next' : plannedDay(next.daysAway, today),
           name: next?.template?.name ?? next?.plan?.name ?? 'Empty Workout',
-          exercises: next?.template?.exercise_names ?? next?.plan?.exercise_names ?? null,
+          exercises: namesWithoutEquipment(next?.template?.exercise_names ?? next?.plan?.exercise_names),
           reason: next?.reason ?? null,
           action: 'Start',
           url: next?.plan

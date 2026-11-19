@@ -53,5 +53,5 @@ export async function readStepsByDay(lastDay: number, days = 7): Promise<{ day: 
   });
 }
 
-/** There's no widget on iOS to ask for. */
+/** Steps are read only while the app runs on iPhone: there's nothing to ask for. */
 export async function askBackgroundSteps(): Promise<void> {}

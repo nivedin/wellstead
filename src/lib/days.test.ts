@@ -43,5 +43,7 @@ describe('days', () => {
     assert.equal(names[0], new Date(2026, 10, 2).toLocaleDateString(undefined, { weekday: 'short' }));
     assert.equal(names[6], new Date(2026, 10, 8).toLocaleDateString(undefined, { weekday: 'short' }));
     assert.equal(new Set(names).size, 7);
+    assert.equal(weekdayNames('narrow')[0], new Date(2026, 10, 2).toLocaleDateString(undefined, { weekday: 'narrow' }));
+    assert.equal(weekdayNames('long')[6], new Date(2026, 10, 8).toLocaleDateString(undefined, { weekday: 'long' }));
   });
 });

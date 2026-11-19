@@ -17,7 +17,6 @@ import org.json.JSONObject
 import java.text.DateFormatSymbols
 import java.text.NumberFormat
 
-private const val DAYS = "MTWTFSS"
 private val MUTED = Color.parseColor("#8E8E93")
 private val PAST_STEPS = Color.argb(140, 142, 142, 147)
 
@@ -65,7 +64,8 @@ class WeekWidget : AppWidgetProvider() {
       val trained = current?.optJSONArray("days")
 
       views.setTextViewText(R.id.home_widget_count, (current?.optInt("count") ?: 0).toString())
-      views.setTextViewText(R.id.home_widget_streak, (week?.optInt("streak") ?: 0).toString())
+      val streak = week?.let { streakOn(monday, it.optLong("start"), it.optInt("count"), it.optInt("streak")) } ?: 0
+      views.setTextViewText(R.id.home_widget_streak, streak.toString())
       val fill = data?.optJSONObject("colors")?.color("fill") ?: MUTED
       val read = WidgetStore.steps(context)
       val steps = read?.takeIf { it.start == monday.timeInMillis }?.days
@@ -131,6 +131,7 @@ class WeekWidget : AppWidgetProvider() {
       val most = (0 until 7).maxOf { steps?.optLong(it) ?: 0 }.coerceAtLeast(goal).coerceAtLeast(1)
       val barWidth = 10 * scale
       val barSpace = bars - 4 * scale
+      val letters = dayLetters()
 
       for (day in 0 until 7) {
         val x = size / 2 + day * (size + gap)
@@ -155,7 +156,7 @@ class WeekWidget : AppWidgetProvider() {
           canvas.drawCircle(x, y, radius, mark)
         }
         text.color = if (done) Color.WHITE else MUTED
-        canvas.drawText(DAYS[day].toString(), x, y - (text.ascent() + text.descent()) / 2, text)
+        canvas.drawText(letters[day], x, y - (text.ascent() + text.descent()) / 2, text)
       }
       return bitmap
     }

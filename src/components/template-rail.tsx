@@ -10,6 +10,7 @@ import { Icon } from '@/components/icon';
 import { PressScale } from '@/components/press-scale';
 import { hex, radius, spacing, useColors } from '@/constants/theme';
 import type { TemplateSummary } from '@/db/templates';
+import { withoutEquipment } from '@/lib/labels';
 
 const SHOWN = 3;
 /** The narrowest the edge shade gets, where the next card peeks out less than this. */
@@ -20,8 +21,7 @@ const SHADE_FADE = 48;
 const TEXT_SCALE = 1.5;
 
 /** Exercise names without their equipment: "Bench Press (Barbell)" is "Bench Press" here. */
-const exerciseNames = (template: TemplateSummary) =>
-  template.exercise_names?.split(', ').map((name) => name.replace(/ \(.*\)$/, '')) ?? [];
+const exerciseNames = (template: TemplateSummary) => template.exercise_names?.split(', ').map(withoutEquipment) ?? [];
 
 type Props = {
   templates: TemplateSummary[];
