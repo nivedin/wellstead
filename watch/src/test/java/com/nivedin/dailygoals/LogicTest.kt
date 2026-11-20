@@ -30,6 +30,32 @@ class LogicTest {
     assertEquals(500, started.exercises[0].sets[0].updatedAt)
   }
 
+  @Test fun startAndCopyGiveSupersetsIdsOfTheirOwn() {
+    var next = 0
+    val newId = { "id-${next++}" }
+    val template = Template(
+      "t", "Push",
+      listOf(
+        exercise("a", listOf(set("1")), "s1"), exercise("b", listOf(set("2")), "s1"),
+        exercise("c", listOf(set("3")), "s2"), exercise("d", listOf(set("4")), "s2"), exercise("e", listOf(set("5"))),
+      ),
+    )
+    val started = template.start(500, newId = newId)
+    val copied = workout(exercise("a", listOf(set("1", 5, done = true)), "s1"), exercise("b", listOf(set("2", 5, done = true)), "s1"))
+      .copy(endedAt = 900).toHistory().copyWorkout(2000, newId = newId)
+
+    val groups = started.exercises.map { it.supersetId }
+    assertEquals(groups[0], groups[1])
+    assertEquals(groups[2], groups[3])
+    assertNotEquals(groups[0], groups[2])
+    assertNull(groups[4])
+    assertTrue(groups.filterNotNull().none { it == "s1" || it == "s2" })
+    assertEquals(template.exercises.size, started.exercises.size)
+    assertEquals(copied.exercises[0].supersetId, copied.exercises[1].supersetId)
+    assertTrue(copied.exercises[0].supersetId != null)
+    assertFalse(copied.exercises[0].supersetId in listOf(groups[0], groups[2], "s1"))
+  }
+
   @Test fun setsRunStraightThrough() {
     val w = workout(exercise("a", listOf(set("1"), set("2"))), exercise("b", listOf(set("3"))))
     assertEquals(listOf(SetAt(0, 0), SetAt(0, 1), SetAt(1, 0)), w.order())
@@ -243,6 +269,12 @@ class LogicTest {
     )
     assertEquals(2, w.pageOf(1))
     assertEquals(3, w.pageOf(2))
+  }
+
+  @Test fun anExerciseWithNoSetsHasNoPage() {
+    // The phone keeps an exercise whose last set was deleted.
+    val w = workout(exercise("a", listOf(set("1"))), exercise("b", emptyList()))
+    assertNull(w.pageOf(1))
   }
 
   @Test fun valuesReadLikeTheyDoOnThePhone() {
