@@ -62,6 +62,22 @@ export function formatReminderTime({ hour, minute }: ReminderTime, hour12: boole
   return hour12 ? `${hour % 12 || 12}:${minutes} ${hour < 12 ? 'AM' : 'PM'}` : `${hour}:${minutes}`;
 }
 
+/**
+ * From `start` to `end`, as two times of day: "7:30" and "8:28 PM", with AM or PM on both when the
+ * stretch crosses noon or midnight, or "19:30" and "20:28" where the clock runs to 24. `bare` leaves
+ * AM and PM off, for times read under a date line that already has them, unless the stretch runs
+ * 12 hours or more and the line can't tell them apart.
+ */
+export function formatTimeSpan(start: number, end: number, hour12: boolean, bare = false): [string, string] {
+  const [from, to] = [new Date(start), new Date(end)].map((d) => ({ hour: d.getHours(), minute: d.getMinutes() }));
+  const long = end - start >= 12 * 3_600_000;
+  const crosses = long || from.hour < 12 !== to.hour < 12;
+  const withoutPeriod = ({ hour, minute }: ReminderTime) => `${hour % 12 || 12}:${String(minute).padStart(2, '0')}`;
+  if (hour12 && bare && !long) return [withoutPeriod(from), withoutPeriod(to)];
+  if (!hour12 || crosses) return [formatReminderTime(from, hour12), formatReminderTime(to, hour12)];
+  return [withoutPeriod(from), formatReminderTime(to, true)];
+}
+
 export type WorkoutReminder = {
   /** As `Date.getDay` numbers it. */
   weekday: number;
