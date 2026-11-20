@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { describe, it } from 'node:test';
+import { deflateRawSync } from 'node:zlib';
 
 import { startOfDay } from '../lib/days';
-import { WATCH_VERSION, watchWorkout, type WatchWorkout } from '../lib/watch-sync';
+import { readWatchWorkout, WATCH_VERSION, watchWorkout, type WatchWorkout } from '../lib/watch-sync';
 import { listExercises, updateExercise } from './exercises';
 import { newId } from './id';
 import { newTemplateDraft, saveTemplate } from './templates';
@@ -527,8 +528,9 @@ describe('what the two apps agree on', () => {
   });
 
   /**
-   * The watch app's `LogicTest` reads this file, so a change to what the phone sends that the watch
-   * can't read fails there. Ids are random, so each is swapped for its place in the file.
+   * Both watch apps' tests read this file, `LogicTest.kt` and `LogicTests.swift`, so a change to what
+   * the phone sends that a watch can't read fails there. Ids are random, so each is swapped for its
+   * place in the file.
    */
   it('writes what the phone sends for the watch app to be tested against', async () => {
     const zone = process.env.TZ;
@@ -551,7 +553,7 @@ describe('what the two apps agree on', () => {
         /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g,
         (id) => ids.get(id) ?? ids.set(id, `id-${ids.size + 1}`).get(id)!,
       );
-      const file = 'watch/src/test/resources/phone.json';
+      const file = 'fixtures/watch-sync/phone.json';
       if (!existsSync(file) || readFileSync(file, 'utf8') !== `${text}\n`) {
         mkdirSync(dirname(file), { recursive: true });
         writeFileSync(file, `${text}\n`);
@@ -560,5 +562,91 @@ describe('what the two apps agree on', () => {
       if (zone === undefined) delete process.env.TZ;
       else process.env.TZ = zone;
     }
+  });
+
+  /**
+   * What a watch writes, by hand: both watch apps write this file back key for key, and here the phone
+   * takes it in. It has every kind of set, help from a machine, nulls, and the keys only a watch sends.
+   */
+  it("takes in the watches' own workout", async () => {
+    const db = await openTestDb();
+    const doc = readWatchWorkout(readFileSync('fixtures/watch-sync/watch-workout.json', 'utf8'));
+    assert.ok(doc);
+
+    assert.equal(await applyWatchWorkout(db, doc), false);
+
+    const active = await getActiveWorkout(db);
+    assert.equal(active?.id, doc.id);
+    const detail = await getWorkoutDetail(db, doc.id);
+    assert.deepEqual(
+      detail?.exercises.map((e) => [e.exercise_id, e.sets.map((s) => s.tag)]),
+      [
+        ['bench-press-barbell', ['warmup', 'normal', 'drop', 'failure']],
+        ['pull-up-assisted', ['normal', 'normal']],
+        ['plank', ['normal', 'normal']],
+      ],
+    );
+    assert.equal(detail?.exercises[1].sets[0].weight_kg, -22.6796185);
+    assert.equal(detail?.exercises[0].sets[2].weight_kg, null);
+    assert.equal(detail?.exercises[0].superset_id, detail?.exercises[1].superset_id);
+    assert.equal(detail?.rest_ends_at, doc.rest_ends_at);
+
+    assert.equal(await applyWatchWorkout(db, { ...doc, ended_at: doc.updated_at + 1000 }), true);
+    assert.equal(await getActiveWorkout(db), null);
+    // Only what was done is kept.
+    const saved = await getWorkoutDetail(db, doc.id);
+    assert.deepEqual(
+      saved?.exercises.map((e) => e.sets.length),
+      [2, 1],
+    );
+  });
+
+  /**
+   * An Apple Watch gets the plan in an application context, which has no documented size limit;
+   * messages fail past about 64 KB. A heavy user's plan, compressed as the phone sends it, has to
+   * stay well under that.
+   */
+  it('keeps a heavy plan small enough to send to an Apple Watch', async () => {
+    const db = await openTestDb();
+    const lifts = (await listExercises(db)).filter((e) => e.kind === 'weight_reps').slice(0, 40);
+    const sets = (weight: number) =>
+      Array.from({ length: 5 }, (_, i) => ({ id: newId(), tag: 'normal' as const, weight_kg: weight + i * 2.5, reps: 8, seconds: null }));
+    for (let t = 0; t < 30; t++) {
+      const draft = newTemplateDraft();
+      draft.name = `Template ${t + 1}`;
+      draft.exercises = Array.from({ length: 8 }, (_, e) => ({
+        id: newId(),
+        exercise_id: lifts[(t + e * 5) % lifts.length].id,
+        superset_id: null,
+        rest_seconds: 120,
+        notes: '',
+        sets: sets(40 + e),
+      }));
+      await saveTemplate(db, draft);
+    }
+    const day = 24 * 60 * 60 * 1000;
+    const now = Date.UTC(2026, 10, 6, 12);
+    for (let w = 0; w < 20; w++) {
+      const started = now - (w + 1) * day;
+      const doc = await fromWatch(db, { name: `Workout ${w + 1}`, started_at: started, ended_at: started + 3_600_000, updated_at: started + 3_600_000 });
+      doc.exercises = Array.from({ length: 8 }, (_, e) => ({
+        ...doc.exercises[0],
+        id: newId(),
+        exercise_id: lifts[(w * 3 + e) % lifts.length].id,
+        sets: sets(50 + e).map((set, i) => ({ ...set, completed_at: started + i * 60_000, updated_at: started + i * 60_000, previous: null })),
+      }));
+      await applyWatchWorkout(db, doc);
+    }
+    const planned = { name: 'Chest', exercise_ids: lifts.slice(0, 8).map((e) => e.id), exercise_names: '', muscles: [] };
+
+    const plan = await getWatchPlan(db, { ...colors, up_next: { template_id: null, reason: 'Chest recovered', planned } }, now);
+    assert.equal(plan.templates.length, 30);
+    assert.equal(plan.history.length, 20);
+    assert.equal(plan.up_next?.planned?.exercises.length, 8);
+
+    const text = JSON.stringify(plan);
+    // Raw deflate, as `NSData.compressed(using: .zlib)` writes it.
+    const sent = deflateRawSync(text).length;
+    assert.ok(sent < 48 * 1024, `${text.length} bytes of plan compress to ${sent}, past the 48 KB budget`);
   });
 });

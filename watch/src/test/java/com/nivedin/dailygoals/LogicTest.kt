@@ -78,6 +78,15 @@ class LogicTest {
     assertEquals(8, w.exercises[0].sets[0].reps)
   }
 
+  @Test fun aSetThatIsGoneChangesNothing() {
+    val w = workout(exercise("a", listOf(set("1"))))
+    assertEquals(w, w.withSet(SetAt(0, 1), 1000) { it.copy(reps = 1) })
+    assertEquals(w, w.withSet(SetAt(1, 0), 1000) { it.copy(reps = 1) })
+    val completed = w.complete(SetAt(0, 1), 1000)
+    assertEquals(w.exercises, completed.exercises)
+    assertEquals(91_000L, completed.restEndsAt)
+  }
+
   @Test fun aTargetMatchesASetHoldingIt() {
     val target = Target(60.0, 8, null, "Same again")
     assertTrue(target.matches(set("1")))
@@ -580,7 +589,7 @@ class LogicTest {
     assertEquals("1/1 · Timing", w.startStopwatch(SetAt(1, 0), 3000).glance(SetAt(1, 0), 4000))
   }
 
-  /** `src/db/watch.test.ts` writes this file from what the phone really sends. */
+  /** `src/db/watch.test.ts` writes this file, in `fixtures/watch-sync/`, from what the phone really sends. */
   @Test fun whatThePhoneSendsReads() {
     val sent = org.json.JSONObject(javaClass.getResource("/phone.json")!!.readText())
     val plan = parsePlan(sent.getJSONObject("plan").toString())

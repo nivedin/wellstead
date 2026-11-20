@@ -374,7 +374,7 @@ How the two sides stay together, in `src/lib/watch-sync.ts`, `src/db/watch.ts` a
 - A workout the phone doesn't have yet becomes its active one, unless another is running. Then it waits until it's finished and saves as its own workout: two workouts are never merged. The same goes the other way.
 - The phone only takes things in while the app runs, so a workout finished on the watch appears the next time the app opens.
 - A workout ended on the watch is kept there until the Data Layer has it, and is never taken up again as running, however late the phone's old copy arrives. One the phone ended while the watch was out of reach goes from the watch when the phone lists it as taken in.
-- Documents carry a version, `v`. A key added as optional needs no new version; a change an older app can't read does, and then the older side leaves the document alone and the watch says **Update the watch app**. `src/db/watch.test.ts` writes what the phone sends to `watch/src/test/resources/phone.json`, and the watch's tests read it, so the two can't drift apart unnoticed.
+- Documents carry a version, `v`. A key added as optional needs no new version; a change an older app can't read does, and then the older side leaves the document alone and the watch says **Update the watch app**. `src/db/watch.test.ts` writes what the phone sends to `fixtures/watch-sync/phone.json`, and the watch's tests read it, so the two can't drift apart unnoticed.
 - The unit comes with the workout as well as the plan. Up Next carries the day it was picked for: on a later day the watch drops its reason, and it drops the pick once that workout is finished on the watch.
 
 

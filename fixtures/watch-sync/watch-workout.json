@@ -1,0 +1,158 @@
+{
+  "v": 1,
+  "id": "00000000-0000-4000-8000-000000000001",
+  "template_id": null,
+  "name": "Watch Push",
+  "started_at": 1793966400000,
+  "ended_at": null,
+  "discarded": false,
+  "rest_ends_at": 1793966520000,
+  "rest_seconds": 90,
+  "updated_at": 1793966430000,
+  "on_phone": true,
+  "unit": "kg",
+  "stopwatch": {
+    "set_id": "00000000-0000-4000-8000-000000000031",
+    "started_at": 1793966425000
+  },
+  "exercises": [
+    {
+      "id": "00000000-0000-4000-8000-000000000010",
+      "exercise_id": "bench-press-barbell",
+      "name": "Bench Press (Barbell)",
+      "kind": "weight_reps",
+      "superset_id": "00000000-0000-4000-8000-0000000000aa",
+      "rest_seconds": 90,
+      "step": 2.5,
+      "target": {
+        "weight_kg": 62.5,
+        "reps": 8,
+        "seconds": null,
+        "why": "Add 2.5 kg"
+      },
+      "sets": [
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "tag": "warmup",
+          "weight_kg": 20,
+          "reps": 10,
+          "seconds": null,
+          "completed_at": 1793966410000,
+          "updated_at": 1793966410000,
+          "previous": null
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "tag": "normal",
+          "weight_kg": 62.5,
+          "reps": 8,
+          "seconds": null,
+          "completed_at": 1793966430000,
+          "updated_at": 1793966430000,
+          "previous": {
+            "weight_kg": 60,
+            "reps": 8,
+            "seconds": null
+          }
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000013",
+          "tag": "drop",
+          "weight_kg": null,
+          "reps": null,
+          "seconds": null,
+          "completed_at": null,
+          "updated_at": 1793966400000,
+          "previous": null
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000014",
+          "tag": "failure",
+          "weight_kg": 50,
+          "reps": null,
+          "seconds": null,
+          "completed_at": null,
+          "updated_at": 1793966400000,
+          "previous": {
+            "weight_kg": 50,
+            "reps": 11,
+            "seconds": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000020",
+      "exercise_id": "pull-up-assisted",
+      "name": "Pull-Up (Assisted)",
+      "kind": "bodyweight_reps",
+      "superset_id": "00000000-0000-4000-8000-0000000000aa",
+      "rest_seconds": 120,
+      "step": 5,
+      "unit": "lb",
+      "target": null,
+      "sets": [
+        {
+          "id": "00000000-0000-4000-8000-000000000021",
+          "tag": "normal",
+          "weight_kg": -22.6796185,
+          "reps": 8,
+          "seconds": null,
+          "completed_at": 1793966420000,
+          "updated_at": 1793966420000,
+          "previous": {
+            "weight_kg": -24.94758035,
+            "reps": 8,
+            "seconds": null
+          }
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000022",
+          "tag": "normal",
+          "weight_kg": -22.6796185,
+          "reps": null,
+          "seconds": null,
+          "completed_at": null,
+          "updated_at": 1793966400000,
+          "previous": null
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000030",
+      "exercise_id": "plank",
+      "name": "Plank",
+      "kind": "duration",
+      "superset_id": null,
+      "rest_seconds": 60,
+      "step": 2.5,
+      "target": null,
+      "sets": [
+        {
+          "id": "00000000-0000-4000-8000-000000000031",
+          "tag": "normal",
+          "weight_kg": null,
+          "reps": null,
+          "seconds": 60,
+          "completed_at": null,
+          "updated_at": 1793966400000,
+          "previous": null
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000032",
+          "tag": "normal",
+          "weight_kg": null,
+          "reps": null,
+          "seconds": null,
+          "completed_at": null,
+          "updated_at": 1793966400000,
+          "previous": {
+            "weight_kg": null,
+            "reps": null,
+            "seconds": 45
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,118 @@
+{
+  "about": "What the two watch apps answer for the same input: Wear's ContractTest.kt and the Apple Watch's ContractTests.swift both run every case. Each is the function's arguments, in order, and what it gives. Days are worked out in `zone` and written in `locale`.",
+  "zone": "America/New_York",
+  "locale": "en-US",
+  "formatNumber": [
+    { "in": [60], "out": "60" },
+    { "in": [62.5], "out": "62.5" },
+    { "in": [0], "out": "0" },
+    { "in": [100.1], "out": "100.1" },
+    { "in": [-2.5], "out": "-2.5" }
+  ],
+  "formatWeight": [
+    { "in": [-30], "out": "−30" },
+    { "in": [-2.5], "out": "−2.5" },
+    { "in": [62.5], "out": "62.5" },
+    { "in": [0], "out": "0" }
+  ],
+  "displayWeight": [
+    { "in": [60, "kg"], "out": 60 },
+    { "in": [0.125, "kg"], "out": 0.12 },
+    { "in": [1.005, "kg"], "out": 1 },
+    { "in": [45.359237, "lb"], "out": 100 },
+    { "in": [61.235, "lb"], "out": 135 },
+    { "in": [1000, "lb"], "out": 2204.6 },
+    { "in": [-13.6077711, "lb"], "out": -30 }
+  ],
+  "stepWeight": [
+    { "in": [60, 2.5, true, "kg"], "out": 62.5 },
+    { "in": [1, 2.5, false, "kg"], "out": 0 },
+    { "in": [null, 2.5, true, "kg"], "out": 2.5 },
+    { "in": [-30, 2.5, true, "kg"], "out": -32.5 },
+    { "in": [-30, 2.5, false, "kg"], "out": -27.5 },
+    { "in": [-1, 2.5, false, "kg"], "out": 0 },
+    { "in": [61.235, 5, true, "lb"], "out": 63.5029318 },
+    { "in": [-13.6077711, 5, true, "lb"], "out": -15.87573295 }
+  ],
+  "formatValues": [
+    { "in": [70, 5, null, "kg"], "out": "70 × 5" },
+    { "in": [62.5, 8, null, "kg"], "out": "62.5 × 8" },
+    { "in": [-30, 8, null, "kg"], "out": "−30 × 8" },
+    { "in": [null, 12, null, "kg"], "out": "12" },
+    { "in": [null, null, 60, "kg"], "out": "60s" },
+    { "in": [60, 8, 0, "kg"], "out": "0s" },
+    { "in": [null, null, null, "kg"], "out": "–" },
+    { "in": [45.359237, 8, null, "lb"], "out": "100 × 8" }
+  ],
+  "formatClock": [
+    { "in": [-3], "out": "0:00" },
+    { "in": [0], "out": "0:00" },
+    { "in": [65], "out": "1:05" },
+    { "in": [3599], "out": "59:59" },
+    { "in": [3600], "out": "1:00:00" },
+    { "in": [3725], "out": "1:02:05" },
+    { "in": [36000], "out": "10:00:00" }
+  ],
+  "formatMinutes": [
+    { "in": [0], "out": "0 min" },
+    { "in": [3120000], "out": "52 min" },
+    { "in": [3599999], "out": "59 min" },
+    { "in": [3600000], "out": "1 h 0 min" },
+    { "in": [3900000], "out": "1 h 5 min" }
+  ],
+  "setsLabel": [
+    { "in": [0], "out": "0 sets" },
+    { "in": [1], "out": "1 set" },
+    { "in": [4], "out": "4 sets" }
+  ],
+  "formatVolume": [
+    { "in": [480, "kg"], "out": "480 kg" },
+    { "in": [1234.5, "kg"], "out": "1,234 kg" },
+    { "in": [1235.5, "kg"], "out": "1,236 kg" },
+    { "in": [1000, "lb"], "out": "2,205 lb" }
+  ],
+  "elapsed": [
+    { "in": [10000, 10999], "out": 0 },
+    { "in": [10000, 11000], "out": 1 },
+    { "in": [10000, 105400], "out": 95 },
+    { "in": [10000, 4000], "out": 0 },
+    { "in": [1793984400000, 1793988000000], "out": 3600 }
+  ],
+  "justReached": [
+    { "in": [60, 58, 59], "out": false },
+    { "in": [60, 59, 60], "out": true },
+    { "in": [60, 60, 61], "out": false },
+    { "in": [60, 10, 75], "out": true },
+    { "in": [null, 59, 60], "out": false }
+  ],
+  "timeToReach": [
+    { "in": [60, null], "out": 60 },
+    { "in": [null, 45], "out": 45 },
+    { "in": [0, 45], "out": null },
+    { "in": [60, 45], "out": 60 },
+    { "in": [null, null], "out": null },
+    { "in": [null, 0], "out": null }
+  ],
+  "setLabel": [
+    { "in": [["warmup", "normal", "drop", "failure", "normal"], 0], "out": "Warm-up" },
+    { "in": [["warmup", "normal", "drop", "failure", "normal"], 1], "out": "1/4" },
+    { "in": [["warmup", "normal", "drop", "failure", "normal"], 2], "out": "Drop Set" },
+    { "in": [["warmup", "normal", "drop", "failure", "normal"], 3], "out": "To Failure" },
+    { "in": [["warmup", "normal", "drop", "failure", "normal"], 4], "out": "4/4" },
+    { "in": [["normal"], 0], "out": "1/1" }
+  ],
+  "startOfDay": [
+    { "in": [1793984400000], "out": 1793941200000 },
+    { "in": [1793941200000], "out": 1793941200000 },
+    { "in": [1793552400000], "out": 1793505600000 },
+    { "in": [1772985600000], "out": 1772946000000 }
+  ],
+  "dayLabel": [
+    { "in": [1793984399000, 1793984400000], "out": "Today" },
+    { "in": [1793941199999, 1793984400000], "out": "Yesterday" },
+    { "in": [1793638800000, 1793984400000], "out": "Mon 2 Nov" },
+    { "in": [1793507400000, 1793597400000], "out": "Yesterday" },
+    { "in": [1798776000000, 1798815600000], "out": "Yesterday" },
+    { "in": [1798650000000, 1798815600000], "out": "Wed 30 Dec" }
+  ]
+}

@@ -10,6 +10,8 @@
     "ios": {
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.nivedin.dailygoals",
+      "buildNumber": "1",
+      "appleTeamId": "8G53AM9AZG",
       "deploymentTarget": "17.0",
       "usesAppleSignIn": true,
       "config": {
@@ -144,7 +146,8 @@
             }
           ]
         }
-      ]
+      ],
+      "@bacons/apple-targets"
     ],
     "experiments": {
       "typedRoutes": true,

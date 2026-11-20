@@ -46,3 +46,8 @@ modules/*/android/build/
 
 # the release signing key's passwords: see plugins/release-signing.js
 keystore.properties
+
+# the watch app: SwiftPM output, and the icon set apple-targets generates at prebuild
+targets/.build/
+targets/.swiftpm/
+targets/watch/Assets.xcassets/AppIcon.appiconset/

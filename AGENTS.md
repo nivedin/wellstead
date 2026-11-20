@@ -21,7 +21,9 @@ npx tsc --noEmit            # typecheck
 npx expo-doctor             # diagnose dependency and config issues
 npx expo install --fix      # fix incompatible package versions
 npm test                    # data-layer tests (real SQL on node:sqlite)
-cd watch && ./gradlew testDebugUnitTest assembleRelease  # the watch app's tests and APK
+cd watch && ./gradlew testDebugUnitTest assembleRelease  # the Wear OS app's tests and APK
+cd targets && swift test                                  # the Apple Watch app's model and logic tests, on the Mac
+cd targets && xcodebuild test -scheme WellsteadWatchCore -destination 'platform=watchOS Simulator,name=Apple Watch Series 9 (41mm)'  # the same tests on a watch Simulator
 cd server && npm test && npm run typecheck   # the sync server's tests (node:sqlite) and types; npm run dev serves it locally
 ```
 
@@ -38,6 +40,8 @@ Run tests, lint and typecheck before declaring any task done.
 - Screens read with `useQuery` (`src/db/use-query.ts`), which re-runs when the database changes, once any open transaction is done: pass `tables` for a query that's costly, and use `useSettings()` and `useActiveWorkout()` for those two. There is no other state store.
 - A write of more than one statement goes through `transaction` (`src/db/transaction.ts`), never `db.withTransactionAsync`: it queues them, as two at once on the one connection undo each other. It isn't re-entrant, so nothing called inside one may open another.
 - `watch/` is the Wear OS app, a separate Gradle project in Kotlin, signed with the phone app's key so it can reach the phone. `src/lib/watch-sync.ts` defines what the two exchange, and `watch/.../Model.kt` must match it. Debug builds add `FakePhone`, which stands in for the phone on an emulator.
+- `targets/watch/` is the Apple Watch app, in Swift, a target `@bacons/apple-targets` adds to the iPhone app at prebuild and ships inside it. It speaks the same documents: `targets/watch/Core/Model.swift` must match `src/lib/watch-sync.ts` too. `Core/` is Foundation only, a port of the Wear app's `Model.kt` and `Logic.kt`, and a change to one is made to the other. Every time there is `Millis` (`Int64`), never `Int`, which is 32 bits on older watches. `targets/Package.swift` builds `Core/` alone for its tests, in `targets/WatchCoreTests/`; it sits outside `targets/watch/` because everything in that folder is built into the app.
+- `fixtures/watch-sync/` is what the phone and both watch apps are tested against: `phone.json`, which `src/db/watch.test.ts` writes; `watch-workout.json`, a watch's workout written by hand, which both watch apps write back key for key and the phone takes in; and `logic-cases.json`, answers both watch apps' `Logic` must give. A change to what the apps exchange changes these files and all three test suites.
 - Release builds of both apps are signed with the key `keystore.properties` names (`plugins/release-signing.js`, `watch/build.gradle.kts`). That file and the key stay out of git; without it a release falls back to the debug key, which Google sign-in rejects. Debug builds always use the debug key.
 - Colors come from `useColors()` in `src/constants/theme.ts`. One accent at a time: the user picks it in Settings from `src/constants/accents.ts`, and burgundy is the default. Never hard-code an accent colour.
 - A view that enters or exits does it with `fadeIn`, `fadeOut` or `riseIn` from `src/lib/motion.ts`, never Reanimated's `FadeIn` and the like bare: with Android's animations off those can leave the view invisible. Anything that moves instead needs a `useReducedMotion()` branch that fades.
