@@ -7,15 +7,36 @@ struct WellsteadWatchApp: App {
 
   var body: some Scene {
     WindowGroup {
-      Text("Wellstead")
-        .font(.title3.weight(.semibold))
+      Root(store: .shared)
     }
   }
 }
 
+extension Store {
+  static let shared = Store(files: Files(folder: .applicationSupportDirectory), phone: Link.shared)
+}
+
 final class AppDelegate: NSObject, WKApplicationDelegate {
   func applicationDidFinishLaunching() {
-    Link.shared.start()
+    let store = Store.shared
+    Link.shared.start { context in
+      store.receive(context)
+      #if DEBUG
+      FakePhone.play(store)
+      #endif
+    }
+    #if DEBUG
+    // A watch Simulator paired with no phone never activates.
+    Task { @MainActor in
+      try? await Task.sleep(for: .seconds(3))
+      FakePhone.play(store)
+    }
+    #endif
+  }
+
+  func applicationWillResignActive() {
+    // A crown turn still waiting on its delay is kept before the app may be suspended.
+    Store.shared.flush()
   }
 
   func handle(_ backgroundTasks: Set<WKRefreshBackgroundTask>) {

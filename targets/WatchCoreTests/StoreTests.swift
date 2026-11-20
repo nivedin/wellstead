@@ -1,0 +1,364 @@
+import Foundation
+import XCTest
+
+@testable import WellsteadWatchCore
+
+/**
+ * The watch's store against real files in a folder of its own, and a stand-in for WatchConnectivity:
+ * what it keeps, what it publishes, and when it lets an ended workout go.
+ */
+@MainActor
+final class StoreTests: XCTestCase {
+  private var folder: URL!
+  private var files: Files!
+  private var link: FakeLink!
+  private var clock: Millis = 1_800_000_000_000
+  private var ids = 0
+
+  private func makeStore(delay: Duration = .milliseconds(400)) -> Store {
+    if folder == nil {
+      folder = FileManager.default.temporaryDirectory.appending(path: "store-\(UUID().uuidString)")
+      addTeardownBlock { [folder] in try? FileManager.default.removeItem(at: folder!) }
+    }
+    link = FakeLink()
+    files = Files(folder: folder)
+    return Store(
+      files: files,
+      phone: link,
+      publishDelay: delay,
+      now: { [unowned self] in clock },
+      newId: { [unowned self] in
+        ids += 1
+        return "n\(ids)"
+      }
+    )
+  }
+
+  /** A new store over the same files, as when the app is opened again. */
+  private func relaunch(_ store: Store, delay: Duration = .milliseconds(400)) -> Store {
+    flushed(store)
+    return makeStore(delay: delay)
+  }
+
+  /** Waits for the store's writes. */
+  private func flushed(_ store: Store) { files.flush() }
+
+  private func file(_ name: String) -> Data? { try? Data(contentsOf: folder.appending(path: name)) }
+
+  private func phone(_ key: String, _ change: (inout [String: Any]) -> Void = { _ in }) throws -> Data {
+    let documents = try JSONSerialization.jsonObject(with: fixture("phone.json")) as! [String: Any]
+    var document = documents[key] as! [String: Any]
+    change(&document)
+    return try JSONSerialization.data(withJSONObject: document)
+  }
+
+  /** A store that has the phone's plan, and has settled with WatchConnectivity. */
+  private func readyStore(delay: Duration = .milliseconds(400)) throws -> Store {
+    let store = makeStore(delay: delay)
+    store.receive(PhoneContext(plan: try phone("plan")))
+    return store
+  }
+
+  private func checkFirstSet(_ store: Store) {
+    store.edit { current in
+      guard let workout = current else { return nil }
+      return workout.complete(workout.order()[workout.nextPage()], now: clock)
+    }
+  }
+
+  // MARK: - Running
+
+  func testStartingPublishesAtOnceAndKeepsTheWorkout() throws {
+    let store = try readyStore()
+    store.start(store.plan!.templates[0])
+    let workout = try XCTUnwrap(store.workout)
+
+    XCTAssertEqual("n1", workout.id)
+    XCTAssertEqual("kg", workout.unit)
+    XCTAssertEqual([workout.id: try encodeWorkout(workout)], link.published)
+
+    let again = relaunch(store)
+    XCTAssertEqual(workout, again.workout)
+  }
+
+  func testStartingWhileOneRunsDoesNothing() throws {
+    let store = try readyStore()
+    store.start(store.plan!.templates[0])
+    let first = store.workout
+    store.start(store.plan!.templates[0])
+    store.copy(store.plan!.history[0])
+    XCTAssertEqual(first, store.workout)
+    XCTAssertEqual(1, link.publishes.count)
+  }
+
+  func testCopyStartsTheSameWorkoutAgain() throws {
+    let store = try readyStore()
+    let entry = store.plan!.history[0]
+    store.copy(entry)
+    let workout = try XCTUnwrap(store.workout)
+    XCTAssertEqual(entry.name, workout.name)
+    XCTAssertEqual(entry.templateId, workout.templateId)
+    XCTAssertNotEqual(entry.id, workout.id)
+    XCTAssertTrue(workout.exercises.flatMap(\.sets).allSatisfy { !$0.done })
+  }
+
+  func testCrownTurnsPublishOnlyTheLastAfterTheDelay() async throws {
+    let store = try readyStore(delay: .milliseconds(50))
+    store.start(store.plan!.templates[0])
+    XCTAssertEqual(1, link.publishes.count)
+
+    for reps in 1...3 {
+      store.edit(atOnce: false) { $0?.withSet(SetAt(exercise: 0, set: 0), now: self.clock) { $0.with { $0.reps = reps } } }
+    }
+    XCTAssertEqual(3, store.workout?.exercises[0].sets[0].reps)
+    XCTAssertEqual(1, link.publishes.count)
+
+    try await Task.sleep(for: .milliseconds(300))
+    XCTAssertEqual(2, link.publishes.count)
+    XCTAssertEqual(try encodeWorkout(store.workout!), link.published[store.workout!.id])
+    XCTAssertEqual(store.workout, relaunch(store).workout)
+  }
+
+  func testLeavingTheScreenPublishesATurnStillWaiting() throws {
+    let store = try readyStore()
+    store.start(store.plan!.templates[0])
+    store.edit(atOnce: false) { $0?.withSet(SetAt(exercise: 0, set: 0), now: self.clock) { $0.with { $0.reps = 9 } } }
+    XCTAssertEqual(1, link.publishes.count)
+
+    store.flush()
+    XCTAssertEqual(2, link.publishes.count)
+    XCTAssertEqual(9, relaunch(store).workout?.exercises[0].sets[0].reps)
+  }
+
+  // MARK: - Ending, and letting go
+
+  func testAFinishedWorkoutIsKeptAsThePublishedBytesUntilThePhoneHasThem() throws {
+    var store = try readyStore()
+    store.start(store.plan!.templates[0])
+    checkFirstSet(store)
+    clock += 60_000
+    store.finish()
+
+    XCTAssertNil(store.workout)
+    let done = try XCTUnwrap(store.finished.first)
+    XCTAssertEqual(clock, done.endedAt)
+    XCTAssertNil(done.restEndsAt)
+    let bytes = try XCTUnwrap(link.published[done.id])
+    XCTAssertEqual([done.id], Array(link.published.keys))
+    flushed(store)
+    XCTAssertEqual(bytes, file("ended/\(done.id).json"))
+    XCTAssertNil(file("workout.json"))
+    XCTAssertEqual(done.id, file("ended.txt").map { String(decoding: $0, as: UTF8.self) })
+
+    // Opened again, it publishes the very same bytes, never written anew.
+    store = relaunch(store)
+    XCTAssertEqual([done], store.finished)
+    store.receive(PhoneContext())
+    XCTAssertEqual([done.id: bytes], link.published)
+
+    store.receive(PhoneContext(received: [done.id: sha256(bytes)]))
+    XCTAssertEqual([], store.finished)
+    XCTAssertEqual([:], link.published)
+    flushed(store)
+    XCTAssertNil(file("ended/\(done.id).json"))
+    // Still ended: the phone hasn't listed it as taken in, so a stale copy of it isn't taken up.
+    XCTAssertEqual(done.id, file("ended.txt").map { String(decoding: $0, as: UTF8.self) })
+  }
+
+  func testAnAcknowledgementOfOtherBytesLetsNothingGo() throws {
+    let store = try readyStore()
+    store.start(store.plan!.templates[0])
+    store.finish()
+    let id = try XCTUnwrap(store.finished.first?.id)
+
+    store.receive(PhoneContext(received: [id: sha256(Data("{}".utf8))]))
+    XCTAssertEqual([id], store.finished.map(\.id))
+    XCTAssertNotNil(link.published[id])
+  }
+
+  func testTakenInLetsGoAndIsForgotten() throws {
+    let store = try readyStore()
+    store.start(store.plan!.templates[0])
+    store.finish()
+    let id = try XCTUnwrap(store.finished.first?.id)
+    let publishes = link.publishes.count
+
+    store.receive(PhoneContext(plan: try phone("plan") { $0["taken_in"] = [id] }))
+    XCTAssertEqual([], store.finished)
+    XCTAssertEqual([:], link.published)
+    XCTAssertEqual(publishes + 1, link.publishes.count)
+    flushed(store)
+    XCTAssertEqual("", file("ended.txt").map { String(decoding: $0, as: UTF8.self) })
+  }
+
+  func testADiscardedWorkoutIsPublishedAndLetGoButNeverFinished() throws {
+    let store = try readyStore()
+    store.start(store.plan!.templates[0])
+    let id = try XCTUnwrap(store.workout?.id)
+    store.discard()
+
+    XCTAssertNil(store.workout)
+    XCTAssertEqual([], store.finished)
+    let bytes = try XCTUnwrap(link.published[id])
+    XCTAssertEqual(true, try parseWorkout(String(decoding: bytes, as: UTF8.self))?.discarded)
+
+    // The phone never had it, so it's never in `taken_in`; `received` is what lets it go.
+    store.receive(PhoneContext(received: [id: sha256(bytes)]))
+    XCTAssertEqual([:], link.published)
+  }
+
+  func testARefusedPublishIsSentAgainAtTheNextOne() throws {
+    let store = try readyStore()
+    link.refuses = true
+    store.start(store.plan!.templates[0])
+    store.finish()
+    let id = try XCTUnwrap(store.finished.first?.id)
+    XCTAssertEqual([:], link.published)
+    flushed(store)
+    XCTAssertNotNil(file("ended/\(id).json"))
+
+    link.refuses = false
+    store.receive(PhoneContext())
+    XCTAssertEqual([id], Array(link.published.keys))
+  }
+
+  func testNothingNewIsNotPublishedAgain() throws {
+    let store = try readyStore()
+    store.start(store.plan!.templates[0])
+    let publishes = link.publishes.count
+    store.receive(PhoneContext(plan: try phone("plan")))
+    store.receive(PhoneContext(received: [:]))
+    XCTAssertEqual(publishes, link.publishes.count)
+  }
+
+  func testWhatTheSystemAlreadyHoldsIsNotSentAgainAtLaunch() throws {
+    var store = try readyStore()
+    store.start(store.plan!.templates[0])
+    store.finish()
+    let held = link.published
+
+    store = relaunch(store)
+    link.published = held
+    store.receive(PhoneContext())
+    XCTAssertEqual(0, link.publishes.count)
+  }
+
+  // MARK: - The phone's workout
+
+  func testThePhonesWorkoutIsTakenUpWithoutSendingItBack() throws {
+    let store = try readyStore()
+    store.receive(PhoneContext(workout: try phone("workout")))
+
+    let workout = try XCTUnwrap(store.workout)
+    XCTAssertEqual("id-3", workout.id)
+    XCTAssertTrue(workout.onPhone)
+    XCTAssertEqual(0, link.publishes.count)
+    XCTAssertEqual(workout, relaunch(store).workout)
+  }
+
+  func testAWorkoutThePhoneEndedGoesHereAndFromWhatsPublished() throws {
+    let store = try readyStore()
+    store.receive(PhoneContext(workout: try phone("workout")))
+    checkFirstSet(store)
+    XCTAssertEqual(["id-3"], Array(link.published.keys))
+
+    store.receive(PhoneContext(workout: Data("null".utf8)))
+    XCTAssertNil(store.workout)
+    XCTAssertEqual([:], link.published)
+    flushed(store)
+    XCTAssertNil(file("workout.json"))
+  }
+
+  func testAWorkoutEndedHereIsntTakenUpAgainFromAPhoneThatHasntHeard() throws {
+    let store = try readyStore()
+    let running = try phone("workout")
+    store.receive(PhoneContext(workout: running))
+    store.finish()
+
+    store.receive(PhoneContext(workout: running))
+    XCTAssertNil(store.workout)
+    XCTAssertEqual(["id-3"], store.finished.map(\.id))
+  }
+
+  func testAContextWithoutAKeyLeavesThatPartAsItWas() throws {
+    let store = try readyStore()
+    store.receive(PhoneContext(workout: try phone("workout")))
+    store.receive(PhoneContext(received: [:]))
+    XCTAssertEqual("Push", store.plan?.templates.first?.name)
+    XCTAssertEqual("id-3", store.workout?.id)
+  }
+
+  // MARK: - Opening the app
+
+  func testAWorkoutThatEndedIsntTakenUpAgainAtLaunch() throws {
+    var store = try readyStore()
+    store.start(store.plan!.templates[0])
+    flushed(store)
+    let saved = try XCTUnwrap(file("workout.json"))
+    store.finish()
+    flushed(store)
+    // As if closed between the workout ending and its own file going.
+    try saved.write(to: folder.appending(path: "workout.json"))
+
+    store = relaunch(store)
+    XCTAssertNil(store.workout)
+    flushed(store)
+    XCTAssertNil(file("workout.json"))
+  }
+
+  func testFilesThatWontReadAreDeleted() throws {
+    let store = try readyStore()
+    flushed(store)
+    for name in ["workout.json", "plan.json", "ended/broken.json"] {
+      try Data("{not json".utf8).write(to: folder.appending(path: name))
+    }
+
+    let opened = relaunch(store)
+    XCTAssertNil(opened.workout)
+    XCTAssertNil(opened.plan)
+    XCTAssertFalse(opened.loaded)
+    XCTAssertEqual([], opened.finished)
+    flushed(opened)
+    XCTAssertNil(file("workout.json"))
+    XCTAssertNil(file("plan.json"))
+    XCTAssertNil(file("ended/broken.json"))
+  }
+
+  func testThePlanIsKeptForTheNextLaunch() throws {
+    let store = makeStore()
+    XCTAssertFalse(store.loaded)
+    store.receive(PhoneContext())
+    XCTAssertTrue(store.loaded)
+
+    store.receive(PhoneContext(plan: try phone("plan")))
+    let opened = relaunch(store)
+    XCTAssertTrue(opened.loaded)
+    XCTAssertEqual(store.plan, opened.plan)
+  }
+
+  func testAPlanFromANewerPhoneAppSaysSoUntilOneThatReads() throws {
+    let store = try readyStore()
+    let plan = store.plan
+    store.receive(PhoneContext(plan: try phone("plan") { $0["v"] = 99 }))
+    XCTAssertTrue(store.outdated)
+    XCTAssertEqual(plan, store.plan)
+
+    store.receive(PhoneContext(plan: try phone("plan")))
+    XCTAssertFalse(store.outdated)
+  }
+}
+
+@MainActor
+private final class FakeLink: Publisher {
+  var published: [String: Data] = [:]
+  var publishes: [[String: Data]] = []
+  var refuses = false
+
+  struct Refused: Error {}
+
+  func publish(_ workouts: [String: Data]) throws {
+    if refuses { throw Refused() }
+    published = workouts
+    publishes.append(workouts)
+  }
+}

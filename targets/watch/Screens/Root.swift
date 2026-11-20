@@ -1,0 +1,39 @@
+import SwiftUI
+
+/**
+ * The whole app, in the phone's accent: the running workout while there is one, as on Wear, else
+ * Home. The workout has no way back to Home but Finish and Discard.
+ */
+struct Root: View {
+  let store: Store
+
+  var body: some View {
+    let theme = Theme(store.plan)
+    Group {
+      if let workout = store.workout {
+        WorkoutPager(store: store, workout: workout, unit: workout.unit ?? store.plan?.unit ?? "kg")
+          .id(workout.id)
+          .transition(.opacity)
+      } else if store.outdated {
+        Outdated()
+      } else if store.loaded {
+        Home(store: store)
+          .transition(.opacity)
+      }
+      // Otherwise nothing, until the phone's first context: there's nothing yet to show.
+    }
+    .animation(.easeOut(duration: 0.2), value: store.workout?.id)
+    .environment(\.theme, theme)
+    .tint(theme.text)
+  }
+}
+
+/** The phone's app sends a newer plan than this app reads, so there's nothing here it can show. */
+private struct Outdated: View {
+  var body: some View {
+    Text("Update the watch app")
+      .foregroundStyle(.secondary)
+      .multilineTextAlignment(.center)
+      .padding(.horizontal)
+  }
+}

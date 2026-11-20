@@ -1,16 +1,27 @@
 // swift-tools-version:5.9
-// The watch app's model and logic as a package of their own, so they're tested without the app:
-// `swift test` here on the Mac, or `xcodebuild test -scheme WellsteadWatchCore` on a watch
-// Simulator. The sources are the app's own, in `watch/Core`. They sit inside the watch target's
-// folder, so the package can't: everything there is built into the app.
+// The watch app's model, logic and store as a package of their own, so they're tested without the
+// app: `swift test` here on the Mac, or `xcodebuild test -scheme WellsteadWatchCore` on a watch
+// Simulator. The sources are the app's own: all of `watch/Core`, and the two files of `watch/App`
+// that need no WatchKit. They sit inside the watch target's folder, so the package can't:
+// everything there is built into the app.
 import PackageDescription
 
 let package = Package(
   name: "WellsteadWatchCore",
-  platforms: [.watchOS(.v10), .macOS(.v13)],
+  // macOS 14 for Observation, which the store's `@Observable` needs.
+  platforms: [.watchOS(.v10), .macOS(.v14)],
   products: [.library(name: "WellsteadWatchCore", targets: ["WellsteadWatchCore"])],
   targets: [
-    .target(name: "WellsteadWatchCore", path: "watch/Core"),
+    .target(
+      name: "WellsteadWatchCore",
+      path: "watch",
+      // The rest of the app, which needs WatchKit or SwiftUI. A file added there is listed here too.
+      exclude: [
+        "Info.plist", "expo-target.config.js", "Assets.xcassets", "Debug", "Screens",
+        "App/Link.swift", "App/WellsteadWatchApp.swift", "App/Haptics.swift",
+      ],
+      sources: ["Core", "App/Store.swift", "App/Files.swift"]
+    ),
     .testTarget(name: "WatchCoreTests", dependencies: ["WellsteadWatchCore"], path: "WatchCoreTests"),
   ]
 )

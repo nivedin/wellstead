@@ -226,6 +226,12 @@ scripts/fake-phone.sh, scripts/check-archive-versions.sh
   - Otherwise wait up to 8 s for a phone context with a newer `at`: "Synced" if it comes, "Open Wellstead on your phone" if not.
   - The result shows for 3 s.
 - **Offline:** contexts queue in the system. The phone takes them in at its next launch or return to the foreground.
+- *As built (Phase 3, store):*
+  - `Link` is transport only: it inflates each phone context into a `PhoneContext` (raw JSON per key, nil for a missing key) and hands it to `Store.receive`, at activation (even an empty context) and on each new one. `plan.json` moved from `Link` to `Files`, written by the store when a plan reads.
+  - The store publishes after an edit (crown edits after 400 ms, or at once on `flush()`, called from `applicationWillResignActive`), at an end, and after a context only when that released a file, cleared the running workout, or an earlier publish is still owed. A phone workout taken up is not sent back, as on Wear.
+  - A publish is skipped when it equals what the system holds: `Link.published`, seeded at activation from `WCSession.applicationContext`. Before activation `Link.publish` throws, and the publish is owed until the activation context arrives.
+  - `finished` is the unreleased `ended/` files, so a finished workout released through `received` leaves the watch's History until a plan lists it (as on Wear when the phone deletes the item). While the phone runs its own workout it sends no plan, so that gap lasts until it ends.
+- *Settled at the Phase 3 gate (paired Simulators, signed out):* a watch-started set reached the phone's running workout; a finished workout reached History and its file went by `received`; a discarded workout the phone never had was let go by `received`, with no row on the phone; a phone-started workout continued on the watch, crown edit and check included, and the phone's discard cleared it there; a workout finished while the phone app was closed arrived at its next launch and was let go. A fresh install of both apps sent the plan on first launch in either order. Once, the Simulator's `wcd` briefly reported the watch app as not installed (`WCErrorCodeWatchAppNotInstalled`) after a UI-test runner was installed on the watch; the phone kept the unsent keys and sent them once the state came back, here after the watch app was installed again.
 
 ### 5. Screens
 
@@ -235,6 +241,12 @@ Unchanged from the earlier plan:
 - Compact layout at 215 pt tall or less, a capped dynamic type size, and touch targets of at least 44 pt.
 - Always On through `isLuminanceReduced` and `TimelineView(.everyMinute)`, and the marquee only while active.
 - The haptic table as before; the mockups stand.
+- *As built (Phase 3, screens):*
+  - `Root` shows the running workout whenever there is one, as Wear's `App()` does, with no back button: Finish and Discard are the only ways out. Otherwise Home once the phone's first context or a saved plan has read, or "Update the watch app". The two cross-fade. Home is a `NavigationStack` and `List`: Up Next (in the accent fill), then the templates.
+  - The workout is a horizontal `.page` `TabView`. The set's page is centred between the clock and the page dots: the exercise (scaled down to 0.8 before it truncates; the marquee is Phase 5), its set label and the rest left (a countdown, until the rest page in Phase 4), a wheel per field, the Last/Try line, and ‹ ✓ › with 44 pt touch areas. The wheels are 62 pt tall on every watch, where Wear's are 54dp; on 41 mm and smaller (`Screen.compact`, ≤ 215 pt) the buttons are smaller. Dynamic type stops at `.xLarge`, `.large` when compact.
+  - Unlike Wear, a wheel's value stays white and the accent goes on its label and a 2 pt outline, as watchOS's crown-focused controls do; the neighbours fill the rest of the wheel exactly and fade toward its edges instead of being cut.
+  - Each wheel is focusable with its own `digitalCrownRotation(detent:)`; focus follows the chosen wheel while the set's page shows and leaves it on the second page. A tap chooses a wheel. There is no drag, unlike Wear: a drag gesture on the wheels kept a sideways swipe there from turning the page, and every Apple Watch has a crown.
+  - The second page has, for now, the workout's name and clock, then Finish (after a set is checked, in the fill) and Discard as 44 pt capsules, each asked on the button; Discard turns red once asked. Its exercises come in Phase 4. Checking the last set moves there, as on Wear. ✓ is the double-tap primary action on watchOS 11 and later, while the set's page shows and only to check: undo takes a tap.
 
 ### 6. Session, heart rate, alarms and notifications
 
