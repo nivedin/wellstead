@@ -15,8 +15,8 @@ enum Field: Hashable {
 private let SECONDS_STEP = 5
 
 /**
- * One set: its exercise, where it falls, a wheel for each value the crown turns, last time's result
- * or the target to try, and ‹ ✓ › to move and check.
+ * One set: its exercise, where it falls and the rest left, a wheel for each value the crown turns
+ * (or a stopwatch on a timed set), last time's result or the target to try, and ‹ ✓ › to move and check.
  */
 struct SetPage: View {
   let store: Store
@@ -26,8 +26,12 @@ struct SetPage: View {
   let unit: String
   /** Whether this page is the one showing, so the crown is its to turn. */
   let active: Bool
+  /** Whether a rest runs, which this set was opened over. */
+  let resting: Bool
   @Binding var chosen: Choice?
   let onMove: (Int) -> Void
+  /** Back to the rest. */
+  let onRest: () -> Void
 
   @Environment(\.theme) private var theme
   @FocusState private var focus: Field?
@@ -38,7 +42,10 @@ struct SetPage: View {
     let set = workout.setAt(at)
     let shownIn = exercise.unitIn(unit)
     let fields = Field.of(exercise)
-    let field = chosen.flatMap { $0.setId == set.id && fields.contains($0.field) ? $0.field : nil } ?? fields[0]
+    let timed = exercise.kind == "duration" && !set.done
+    let stopwatch = timed ? workout.stopwatch.flatMap { $0.setId == set.id ? $0 : nil } : nil
+    // While the stopwatch counts, there's no wheel for the crown.
+    let field = stopwatch != nil ? nil : (chosen.flatMap { $0.setId == set.id && fields.contains($0.field) ? $0.field : nil } ?? fields[0])
     let compact = Screen.compact
 
     VStack(spacing: 0) {
@@ -52,29 +59,43 @@ struct SetPage: View {
       HStack(spacing: 6) {
         Text(exercise.setLabel(at.set))
           .foregroundStyle(.secondary)
-        RestLeft(endsAt: workout.restEndsAt)
+        if resting, let endsAt = workout.restEndsAt {
+          RestLeft(endsAt: endsAt, action: onRest)
+        }
       }
       .font(.footnote)
       .padding(.bottom, 2)
       HStack(alignment: .bottom, spacing: 8) {
-        ForEach(fields, id: \.self) { each in
-          Wheel(
-            label: label(each, shownIn),
-            dial: Dial(each, set: set, exercise: exercise, unit: shownIn),
-            selected: each == field,
-            width: fields.count == 1 ? 96 : 76,
-            height: 62,
-            focus: $focus,
-            field: each,
-            onSelect: { chosen = Choice(setId: set.id, field: each) },
-            onStep: { up in adjust(each, up: up, at: at, exercise: exercise, unit: shownIn) }
-          )
+        if let stopwatch {
+          Counting(stopwatch: stopwatch, target: set.timeToReach(), height: 62)
+        } else {
+          ForEach(fields, id: \.self) { each in
+            Wheel(
+              label: label(each, shownIn),
+              dial: Dial(each, set: set, exercise: exercise, unit: shownIn),
+              selected: each == field,
+              width: fields.count == 1 && !timed ? 96 : 76,
+              height: 62,
+              focus: $focus,
+              field: each,
+              onSelect: { chosen = Choice(setId: set.id, field: each) },
+              onStep: { up in adjust(each, up: up, at: at, exercise: exercise, unit: shownIn) }
+            )
+          }
+          if timed {
+            PlayButton(height: 62) {
+              Haptics.tap()
+              store.edit { $0?.startStopwatch(at, now: millis(Date())) }
+            }
+          }
         }
       }
       Hint(set: set, exercise: exercise, unit: shownIn, at: at, store: store)
       HStack(spacing: compact ? 4 : 6) {
         RoundButton(symbol: "chevron.backward", label: "Previous Set", enabled: index > 0) { move(index - 1) }
-        CheckButton(done: set.done, active: active, wide: compact ? 56 : 66) { check(set, at: at) }
+        CheckButton(state: stopwatch != nil ? .stop : set.done ? .undo : .check, active: active, wide: compact ? 56 : 66) {
+          check(set, at: at, stopwatch: stopwatch)
+        }
         RoundButton(symbol: "chevron.forward", label: "Next Set", enabled: index < order.count - 1) { move(index + 1) }
       }
     }
@@ -122,10 +143,15 @@ struct SetPage: View {
     onMove(to)
   }
 
-  private func check(_ set: SetRow, at: SetAt) {
+  private func check(_ set: SetRow, at: SetAt, stopwatch: Stopwatch?) {
     let now = millis(Date())
-    if set.done { Haptics.tap() } else { Haptics.success() }
-    store.edit { current in set.done ? current?.uncomplete(at, now: now) : current?.complete(at, now: now) }
+    // Stopped before its first second, the stopwatch goes and the set isn't checked.
+    let checks = !set.done && stopwatch?.elapsed(now) != 0
+    if checks { Haptics.success() } else { Haptics.tap() }
+    store.edit { current in
+      if stopwatch != nil { return current?.stopStopwatch(now: now) }
+      return set.done ? current?.uncomplete(at, now: now) : current?.complete(at, now: now)
+    }
   }
 }
 
@@ -162,24 +188,81 @@ struct Dial: Equatable {
   }
 }
 
-/** The rest left, while one runs. The rest's own page comes with the full workout. */
+/** The rest left, while one runs, which a tap goes back to. The name above and the labels below take no touches. */
 private struct RestLeft: View {
-  let endsAt: Millis?
+  let endsAt: Millis
+  let action: () -> Void
   @Environment(\.theme) private var theme
 
   var body: some View {
-    if let endsAt {
-      let end = date(endsAt)
-      // Drawn now, and again when the rest is over, to go.
-      TimelineView(.explicit([Date(), end])) { context in
-        if context.date < end {
-          Text(timerInterval: context.date...end, countsDown: true)
-            .fontWeight(.semibold)
-            .monospacedDigit()
-            .foregroundStyle(theme.text)
-        }
+    Button(action: action) {
+      Countdown(endsAt: endsAt)
+        .fontWeight(.semibold)
+        .monospacedDigit()
+        .foregroundStyle(theme.text)
+        .padding(.horizontal, 7)
+        .background(Capsule().fill(.quaternary))
+        .fixedSize()
+        // Touched beyond what's drawn, up into the name, which takes no touches.
+        .padding(.vertical, 10)
+        .padding(.horizontal, 6)
+        .contentShape(Rectangle())
+        .padding(.vertical, -10)
+        .padding(.horizontal, -6)
+    }
+    .buttonStyle(Pressable())
+    .accessibilityLabel("Rest")
+  }
+}
+
+/** Starts the stopwatch. As big as the wheel beside it, for a hand about to be busy. */
+private struct PlayButton: View {
+  let height: CGFloat
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      Image(systemName: "play.fill")
+        .font(.system(size: 24))
+        .foregroundStyle(.white)
+        .frame(width: 76, height: height)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.quaternary))
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(Pressable())
+    .accessibilityLabel("Start Stopwatch")
+  }
+}
+
+/**
+ * The stopwatch, counting up where the set's time was, and in the accent once it's reached that time.
+ * A readout, not a wheel: no outline, as the crown has nothing to turn.
+ */
+private struct Counting: View {
+  let stopwatch: Stopwatch
+  let target: Int?
+  let height: CGFloat
+  @Environment(\.theme) private var theme
+
+  var body: some View {
+    let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+    TimelineView(.periodic(from: date(stopwatch.startedAt), by: 1)) { context in
+      let seconds = stopwatch.elapsed(millis(context.date))
+      VStack(spacing: 1) {
+        // The wheel's label line, kept empty so nothing moves when the count starts.
+        Text("Sec")
+          .font(.footnote.weight(.semibold))
+          .hidden()
+        Text(formatClock(Int64(seconds)))
+          .font(.system(size: 34, weight: .bold, design: .rounded))
+          .monospacedDigit()
+          .foregroundStyle(target.map { seconds >= $0 } == true ? theme.text : .white)
+          .frame(width: 160, height: height)
+          .background(shape.fill(.quaternary))
       }
-      .fixedSize()
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel("Stopwatch")
+      .accessibilityValue("\(seconds) seconds")
     }
   }
 }
@@ -253,11 +336,14 @@ private struct RoundButton: View {
 }
 
 /**
- * ✓, or undo on a set that's done. The way on, so it's the one in the accent, and the double tap's
- * while its page shows. Undo is never the double tap's: it takes a deliberate tap.
+ * ✓, undo on a set that's done, or stop while the stopwatch counts, which checks the set. The way
+ * on, so it's the one in the accent, and the double tap's while its page shows. Undo is never the
+ * double tap's: it takes a deliberate tap.
  */
 private struct CheckButton: View {
-  let done: Bool
+  enum State { case check, undo, stop }
+
+  let state: State
   let active: Bool
   let wide: CGFloat
   let action: () -> Void
@@ -266,7 +352,7 @@ private struct CheckButton: View {
   var body: some View {
     let tall: CGFloat = Screen.compact ? 32 : 38
     Button(action: action) {
-      Image(systemName: done ? "arrow.uturn.backward" : "checkmark")
+      Image(systemName: state == .stop ? "stop.fill" : state == .undo ? "arrow.uturn.backward" : "checkmark")
         .font(.system(size: 17, weight: .bold))
         .foregroundStyle(.white)
         .frame(width: wide, height: tall)
@@ -275,8 +361,8 @@ private struct CheckButton: View {
         .contentShape(Rectangle())
     }
     .buttonStyle(Pressable())
-    .accessibilityLabel(done ? "Undo" : "Done")
-    .modifier(PrimaryAction(enabled: active && !done))
+    .accessibilityLabel(state == .stop ? "Stop" : state == .undo ? "Undo" : "Done")
+    .modifier(PrimaryAction(enabled: active && state != .undo))
   }
 }
 

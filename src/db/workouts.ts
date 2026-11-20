@@ -317,20 +317,26 @@ export async function createSuperset(db: Db, workoutExerciseIds: string[]): Prom
   const now = Date.now();
   const ids = JSON.stringify(workoutExerciseIds);
   await transaction(db, async () => {
+    // Only this workout's rows: another workout can hold the same superset ids, as one started on
+    // a watch from the same template does.
+    const workoutId = await workoutIdOf(db, workoutExerciseIds[0]);
     const groups = await db.getAllAsync<{ superset_id: string }>(
       `SELECT DISTINCT superset_id FROM workout_exercise
-       WHERE id IN (SELECT value FROM json_each(?)) AND superset_id IS NOT NULL`,
+       WHERE workout_id = ? AND id IN (SELECT value FROM json_each(?)) AND superset_id IS NOT NULL`,
+      workoutId,
       ids,
     );
     await db.runAsync(
       `UPDATE workout_exercise SET superset_id = ?, updated_at = ?
-       WHERE ${live} AND (id IN (SELECT value FROM json_each(?)) OR superset_id IN (SELECT value FROM json_each(?)))`,
+       WHERE workout_id = ? AND ${live}
+         AND (id IN (SELECT value FROM json_each(?)) OR superset_id IN (SELECT value FROM json_each(?)))`,
       supersetId,
       now,
+      workoutId,
       ids,
       JSON.stringify(groups.map((group) => group.superset_id)),
     );
-    await dissolveLoneSupersets(db, await workoutIdOf(db, workoutExerciseIds[0]), now);
+    await dissolveLoneSupersets(db, workoutId, now);
   });
 }
 

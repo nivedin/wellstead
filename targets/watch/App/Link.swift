@@ -17,9 +17,6 @@ private let log = Logger(subsystem: "com.nivedin.dailygoals.watch", category: "l
 final class Link: NSObject, Publisher {
   static let shared = Link()
 
-  /** When the phone sent its context, to tell a fresh one after a sync. */
-  private(set) var phoneAt: Millis?
-
   /** Each workout this watch last published, as the bytes it sent. */
   private(set) var published: [String: Data] = [:]
 
@@ -71,14 +68,39 @@ final class Link: NSObject, Publisher {
     log.info("Published \(workouts.keys.sorted().joined(separator: ","), privacy: .public): \(workouts.values.map(\.count).reduce(0, +)) bytes, \(packed.values.map(\.count).reduce(0, +)) deflated")
   }
 
+  /** On the watch, true while the phone is in range and this app is frontmost (or in a workout session). */
+  var reachable: Bool {
+    let session = WCSession.default
+    return session.activationState == .activated && session.isReachable
+  }
+
+  /**
+   * Sends `sync`, which wakes the phone's app if it must. The phone answers at once, then sends its
+   * context again, which is what tells the store its app is running.
+   */
+  func askToSync() async throws {
+    let session = WCSession.default
+    guard session.activationState == .activated else { throw NotActive() }
+    log.info("Asking the phone to sync")
+    try await withCheckedThrowingContinuation { (answer: CheckedContinuation<Void, Error>) in
+      session.sendMessage(
+        [ContextKey.sync: true],
+        replyHandler: { _ in answer.resume() },
+        errorHandler: { answer.resume(throwing: $0) }
+      )
+    }
+    log.info("The phone took the sync")
+  }
+
   private func take(_ context: [String: Any]) {
-    if let at = (context[ContextKey.at] as? NSNumber)?.int64Value { phoneAt = at }
     let news = PhoneContext(
       plan: unpack(context[ContextKey.plan], "plan"),
       workout: unpack(context[ContextKey.workout], "workout"),
-      received: context[ContextKey.received] as? [String: String]
+      received: context[ContextKey.received] as? [String: String],
+      at: (context[ContextKey.at] as? NSNumber)?.int64Value
     )
     if context.isEmpty { log.info("No context from the phone yet") }
+    if let at = news.at { log.debug("The phone's context of \(at)") }
     if let received = news.received { log.info("Received: \(received.keys.sorted().joined(separator: ","), privacy: .public)") }
     onContext(news)
   }

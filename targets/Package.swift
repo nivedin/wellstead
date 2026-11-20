@@ -1,7 +1,7 @@
 // swift-tools-version:5.9
 // The watch app's model, logic and store as a package of their own, so they're tested without the
 // app: `swift test` here on the Mac, or `xcodebuild test -scheme WellsteadWatchCore` on a watch
-// Simulator. The sources are the app's own: all of `watch/Core`, and the two files of `watch/App`
+// Simulator. The sources are the app's own: all of `watch/Core`, and the files of `watch/App`
 // that need no WatchKit. They sit inside the watch target's folder, so the package can't:
 // everything there is built into the app.
 import PackageDescription
@@ -20,7 +20,7 @@ let package = Package(
         "Info.plist", "expo-target.config.js", "Assets.xcassets", "Debug", "Screens",
         "App/Link.swift", "App/WellsteadWatchApp.swift", "App/Haptics.swift",
       ],
-      sources: ["Core", "App/Store.swift", "App/Files.swift"]
+      sources: ["Core", "App/Store.swift", "App/Files.swift", "App/Time.swift"]
     ),
     .testTarget(name: "WatchCoreTests", dependencies: ["WellsteadWatchCore"], path: "WatchCoreTests"),
   ]

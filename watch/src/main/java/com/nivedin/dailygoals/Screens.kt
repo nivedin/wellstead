@@ -469,7 +469,8 @@ private fun WorkoutScreen(workout: Workout, unit: String, accent: Color, fill: C
       }
     } else {
       Overview(workout, list, accent) { exercise ->
-        page = workout.pageOf(exercise)
+        // An exercise the phone left with no sets has no page to open.
+        page = workout.pageOf(exercise) ?: return@Overview
         // Asked for by name, so a rest in progress doesn't cover it.
         editing = (workout.restEndsAt ?: 0L) > System.currentTimeMillis()
         scope.launch { pager.animateScrollToPage(SET_PAGE) }

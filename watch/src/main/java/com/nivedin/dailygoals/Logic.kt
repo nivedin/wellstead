@@ -22,25 +22,34 @@ fun Workout.setAt(at: SetAt) = exercises[at.exercise].sets[at.set]
 /** The unit one exercise's weights are shown, typed and stepped in: its own, else the workout's. */
 fun ExerciseRow.unitIn(workout: String) = unit ?: workout
 
-/** Starts a workout from a template, giving every row an id the phone will keep. */
-fun Template.start(now: Long, unit: String? = null, newId: () -> String) = Workout(
-  id = newId(),
-  templateId = id.ifEmpty { null },
-  name = name,
-  startedAt = now,
-  endedAt = null,
-  discarded = false,
-  restEndsAt = null,
-  restSeconds = null,
-  updatedAt = now,
-  exercises = exercises.map { exercise ->
-    exercise.copy(
-      id = newId(),
-      sets = exercise.sets.map { it.copy(id = newId(), completedAt = null, updatedAt = now) },
-    )
-  },
-  unit = unit,
-)
+/**
+ * Starts a workout from a template, giving every row an id the phone will keep. Supersets get
+ * fresh ids too, as on the phone, so the new workout's groups are its own.
+ */
+fun Template.start(now: Long, unit: String? = null, newId: () -> String): Workout {
+  val workoutId = newId()
+  val supersets = mutableMapOf<String, String>()
+  return Workout(
+    id = workoutId,
+    templateId = id.ifEmpty { null },
+    name = name,
+    startedAt = now,
+    endedAt = null,
+    discarded = false,
+    restEndsAt = null,
+    restSeconds = null,
+    updatedAt = now,
+    exercises = exercises.map { exercise ->
+      val exerciseId = newId()
+      exercise.copy(
+        id = exerciseId,
+        supersetId = exercise.supersetId?.let { group -> supersets.getOrPut(group, newId) },
+        sets = exercise.sets.map { it.copy(id = newId(), completedAt = null, updatedAt = now) },
+      )
+    },
+    unit = unit,
+  )
+}
 
 /** The order sets are done in: straight through, except that a superset takes turns. */
 fun Workout.order(): List<SetAt> {
@@ -71,11 +80,11 @@ fun Workout.nextPage(page: Int = -1): Int {
   return later ?: order.indices.firstOrNull { !setAt(order[it]).done } ?: order.size
 }
 
-/** The first set left to do in this exercise, or its first set. */
-fun Workout.pageOf(exercise: Int): Int {
+/** The first set left to do in this exercise, or its first set. Null when the phone left it no sets. */
+fun Workout.pageOf(exercise: Int): Int? {
   val order = order()
   val next = order.indexOfFirst { it.exercise == exercise && !setAt(it).done }
-  return if (next == -1) order.indexOfFirst { it.exercise == exercise } else next
+  return (if (next == -1) order.indexOfFirst { it.exercise == exercise } else next).takeIf { it >= 0 }
 }
 
 val Workout.doneCount get() = exercises.sumOf { exercise -> exercise.sets.count { it.done } }

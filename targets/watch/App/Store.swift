@@ -13,6 +13,17 @@ struct PhoneContext {
   var workout: Data? = nil
   /** `[id: hash]` of this watch's workouts the phone has taken in, each as the bytes it took in. */
   var received: [String: String]? = nil
+  /** When the phone sent it, to tell one sent after a sync was asked for. */
+  var at: Millis? = nil
+}
+
+/** The Sync button on Home, as on Wear: asking, then what came of it for a few seconds. */
+enum SyncState {
+  case idle, syncing, synced
+  /** The phone is out of reach, or the message couldn't get to it. */
+  case noPhone
+  /** The phone's app sent nothing new in time: it can only send while it runs. */
+  case appClosed
 }
 
 /** Where the watch's workouts go: WatchConnectivity in the app (`Link`), a stand-in in tests. */
@@ -22,6 +33,10 @@ protocol Publisher: AnyObject {
   var published: [String: Data] { get }
   /** Publishes `[id: json]`, the watch's whole state. Throws, and changes nothing, when the system won't take it. */
   func publish(_ workouts: [String: Data]) throws
+  /** Whether a message would reach the phone now. */
+  var reachable: Bool { get }
+  /** Asks the phone to send everything again. Returns once it has answered; throws if it can't be asked. */
+  func askToSync() async throws
 }
 
 /**
@@ -48,9 +63,13 @@ final class Store {
   /** Whether the phone's app has moved on to a plan this app can't read. */
   private(set) var outdated = false
 
+  private(set) var sync = SyncState.idle
+
   private let files: Files
   private let phone: Publisher
   private let publishDelay: Duration
+  private let syncWait: Duration
+  private let syncShown: Duration
   private let now: () -> Millis
   private let newId: () -> String
 
@@ -68,16 +87,28 @@ final class Store {
   /** True while what's here hasn't reached the system: at launch, or after a publish it refused. */
   @ObservationIgnored private var owed = true
 
+  /** When the phone sent its last context. */
+  @ObservationIgnored private var phoneAt: Millis?
+  /** While a sync waits: the context it must beat, how it came out, and what's waiting to hear. */
+  @ObservationIgnored private var syncSince: Millis?
+  @ObservationIgnored private var syncResult: SyncState?
+  @ObservationIgnored private var syncWaiter: CheckedContinuation<SyncState, Never>?
+  @ObservationIgnored private var syncTimeout: Task<Void, Never>?
+
   init(
     files: Files,
     phone: Publisher,
     publishDelay: Duration = .milliseconds(400),
+    syncWait: Duration = .seconds(8),
+    syncShown: Duration = .seconds(3),
     now: @escaping () -> Millis = { millis(Date()) },
     newId: @escaping () -> String = { UUID().uuidString.lowercased() }
   ) {
     self.files = files
     self.phone = phone
     self.publishDelay = publishDelay
+    self.syncWait = syncWait
+    self.syncShown = syncShown
     self.now = now
     self.newId = newId
     let ended = files.readEnded()
@@ -103,6 +134,12 @@ final class Store {
     if let received = context.received { self.received = received }
     let released = settleEnded()
     loaded = true
+    if let at = context.at {
+      // Any context but the one held at the ask, which activation reads again. Not a later one:
+      // `at` is the phone's clock, which can be set back.
+      if sync == .syncing, at != syncSince { answerSync(.synced) }
+      phoneAt = at
+    }
     // One the phone sent isn't sent back: the phone has it.
     if owed || cleared || released { publish() }
   }
@@ -157,6 +194,67 @@ final class Store {
     }
     remember(stillEnded(ended, takenIn: takenIn, phoneId: phoneId))
     return !gone.isEmpty
+  }
+
+  /**
+   * Asks the phone to send everything again, which it can only do while its app is running. The
+   * answer is a context sent after the ask; the result shows for a few seconds, then the button is
+   * itself again.
+   */
+  func requestSync() {
+    guard sync == .idle else { return }
+    sync = .syncing
+    syncSince = phoneAt
+    syncResult = nil
+    Task {
+      let result = await askPhone()
+      log.info("Sync: \(String(describing: result), privacy: .public)")
+      sync = result
+      try? await Task.sleep(for: syncShown)
+      sync = .idle
+    }
+  }
+
+  /**
+   * Whichever comes first: a newer context, the message failing, or the wait running out. The phone
+   * has twice the wait to answer, as it may have to launch its app first, then the wait to send, as on Wear.
+   */
+  private func askPhone() async -> SyncState {
+    guard phone.reachable else { return .noPhone }
+    if let syncResult { return syncResult }
+    return await withCheckedContinuation { waiter in
+      syncWaiter = waiter
+      waitForSync(syncWait * 2)
+      Task { [weak self, phone, syncWait] in
+        do {
+          try await phone.askToSync()
+          self?.waitForSync(syncWait)
+        } catch {
+          log.info("The phone didn't take the sync: \(error.localizedDescription, privacy: .public)")
+          self?.answerSync(.noPhone)
+        }
+      }
+    }
+  }
+
+  /** Gives up on the phone's context after `wait`, in place of any earlier deadline. */
+  private func waitForSync(_ wait: Duration) {
+    guard syncWaiter != nil else { return }
+    syncTimeout?.cancel()
+    syncTimeout = Task { [weak self] in
+      try? await Task.sleep(for: wait)
+      if !Task.isCancelled { self?.answerSync(.appClosed) }
+    }
+  }
+
+  private func answerSync(_ result: SyncState) {
+    guard sync == .syncing, syncResult == nil else { return }
+    syncResult = result
+    syncSince = nil
+    syncTimeout?.cancel()
+    syncTimeout = nil
+    syncWaiter?.resume(returning: result)
+    syncWaiter = nil
   }
 
   // MARK: - On the watch

@@ -10,4 +10,10 @@ enum Haptics {
 
   /** Confirming what can't be undone. */
   static func warning() { WKInterfaceDevice.current().play(.failure) }
+
+  /** A rest is over, with the app on screen. Away from it, saying so is the alarms' job, still to come. */
+  static func restOver() { WKInterfaceDevice.current().play(.notification) }
+
+  /** A stopwatch reached its set's time, with the app on screen. */
+  static func reached() { WKInterfaceDevice.current().play(.directionUp) }
 }

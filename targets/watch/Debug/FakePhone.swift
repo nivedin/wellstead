@@ -72,15 +72,25 @@ enum FakePhone {
 
 /**
  * Where the screens open, for screenshots on a Simulator. Launch arguments, each optional:
- * `-FakePage 1` opens a workout on its second page, and `-FakeAsk finish|discard` opens that page
- * asking. Debug builds only; a release build always opens as a person would see it.
+ * - `-FakePage 1` opens a workout on its second page, and `-FakeBottom YES` scrolled to its end;
+ * - `-FakeAsk finish|discard` opens that page asking;
+ * - `-FakeEdit YES` opens the set's page over a rest;
+ * - `-FakeHistory <index>` opens that History entry on Home.
+ *
+ * Debug builds only; a release build always opens as a person would see it.
  */
 enum FakeScreen {
   #if DEBUG
   static let page = UserDefaults.standard.integer(forKey: "FakePage")
+  static let bottom = UserDefaults.standard.bool(forKey: "FakeBottom")
   static let asking = UserDefaults.standard.string(forKey: "FakeAsk")
+  static let editing = UserDefaults.standard.bool(forKey: "FakeEdit")
+  static let history = UserDefaults.standard.string(forKey: "FakeHistory").flatMap(Int.init)
   #else
   static let page = 0
+  static let bottom = false
   static let asking: String? = nil
+  static let editing = false
+  static let history: Int? = nil
   #endif
 }

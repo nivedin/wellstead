@@ -22,9 +22,13 @@ extension ExerciseRow {
 }
 
 extension Template {
-  /** Starts a workout from a template, giving every row an id the phone will keep. */
+  /**
+   * Starts a workout from a template, giving every row an id the phone will keep. Supersets get
+   * fresh ids too, as on the phone, so the new workout's groups are its own.
+   */
   func start(now: Millis, unit: String? = nil, newId: () -> String) -> Workout {
     let workoutId = newId()
+    var supersets: [String: String] = [:]
     return Workout(
       id: workoutId,
       templateId: id.isEmpty ? nil : id,
@@ -38,6 +42,12 @@ extension Template {
       exercises: exercises.map { exercise in
         var started = exercise
         started.id = newId()
+        started.supersetId = exercise.supersetId.map { group in
+          if let fresh = supersets[group] { return fresh }
+          let fresh = newId()
+          supersets[group] = fresh
+          return fresh
+        }
         started.sets = exercise.sets.map { set in
           var fresh = set
           fresh.id = newId()
@@ -82,11 +92,10 @@ extension Workout {
     return later ?? order.indices.first { !setAt(order[$0]).done } ?? order.count
   }
 
-  /** The first set left to do in this exercise, or its first set. */
-  func pageOf(_ exercise: Int) -> Int {
+  /** The first set left to do in this exercise, or its first set. Nil when the phone left it no sets. */
+  func pageOf(_ exercise: Int) -> Int? {
     let order = self.order()
-    if let next = order.firstIndex(where: { $0.exercise == exercise && !setAt($0).done }) { return next }
-    return order.firstIndex { $0.exercise == exercise } ?? -1
+    return order.firstIndex { $0.exercise == exercise && !setAt($0).done } ?? order.firstIndex { $0.exercise == exercise }
   }
 
   var doneCount: Int { exercises.reduce(0) { $0 + $1.sets.filter(\.done).count } }

@@ -15,7 +15,7 @@ final class StoreTests: XCTestCase {
   private var clock: Millis = 1_800_000_000_000
   private var ids = 0
 
-  private func makeStore(delay: Duration = .milliseconds(400)) -> Store {
+  private func makeStore(delay: Duration = .milliseconds(400), syncTimes: Duration = .seconds(8)) -> Store {
     if folder == nil {
       folder = FileManager.default.temporaryDirectory.appending(path: "store-\(UUID().uuidString)")
       addTeardownBlock { [folder] in try? FileManager.default.removeItem(at: folder!) }
@@ -26,6 +26,8 @@ final class StoreTests: XCTestCase {
       files: files,
       phone: link,
       publishDelay: delay,
+      syncWait: syncTimes,
+      syncShown: syncTimes,
       now: { [unowned self] in clock },
       newId: { [unowned self] in
         ids += 1
@@ -348,13 +350,144 @@ final class StoreTests: XCTestCase {
   }
 }
 
+// MARK: - Sync
+
+extension StoreTests {
+  /** A store that has had a context, and waits a fifth of a second for the phone's answer. */
+  private func syncStore() throws -> Store {
+    let store = makeStore(syncTimes: .milliseconds(200))
+    store.receive(PhoneContext(plan: try phone("plan"), at: 100))
+    return store
+  }
+
+  /** Waits until the sync has a result, or gives up. */
+  private func settled(_ store: Store, from state: SyncState = .syncing) async {
+    for _ in 0..<150 where store.sync == state { try? await Task.sleep(for: .milliseconds(10)) }
+  }
+
+  func testSyncWithNoPhoneInReachSaysSoWithoutAsking() async throws {
+    let store = try syncStore()
+    link.reachable = false
+    store.requestSync()
+    XCTAssertEqual(.syncing, store.sync)
+    await settled(store)
+    XCTAssertEqual(.noPhone, store.sync)
+    XCTAssertEqual(0, link.syncsAsked)
+  }
+
+  func testSyncThatTheMessageCantReachSaysNoPhone() async throws {
+    let store = try syncStore()
+    link.syncFails = true
+    store.requestSync()
+    await settled(store)
+    XCTAssertEqual(.noPhone, store.sync)
+  }
+
+  func testSyncAnsweredByANewerContextIsSynced() async throws {
+    let store = try syncStore()
+    store.requestSync()
+    // The phone's app sends again a moment after it answers.
+    Task { @MainActor in
+      try? await Task.sleep(for: .milliseconds(50))
+      store.receive(PhoneContext(at: 101))
+    }
+    await settled(store)
+    XCTAssertEqual(.synced, store.sync)
+  }
+
+  func testAContextThatCameWithTheAnswerCounts() async throws {
+    let store = try syncStore()
+    link.onSync = { store.receive(PhoneContext(at: 101)) }
+    store.requestSync()
+    await settled(store)
+    XCTAssertEqual(.synced, store.sync)
+  }
+
+  func testAContextFromAPhoneWhoseClockWentBackIsAnAnswer() async throws {
+    let store = try syncStore()
+    link.onSync = { store.receive(PhoneContext(at: 40)) }
+    store.requestSync()
+    await settled(store)
+    XCTAssertEqual(.synced, store.sync)
+  }
+
+  func testTheSameContextAgainIsNoAnswer() async throws {
+    let store = try syncStore()
+    // As at activation, the context the phone sent before the ask.
+    link.onSync = { store.receive(PhoneContext(at: 100)) }
+    store.requestSync()
+    await settled(store)
+    XCTAssertEqual(.appClosed, store.sync)
+  }
+
+  func testAPhoneLaunchingItsAppHasLongerToAnswerThenTheWaitToSend() async throws {
+    let store = try syncStore()
+    // Longer than the wait to answer, as when the phone launches its app first.
+    link.syncTakes = .milliseconds(300)
+    link.onSync = {
+      Task { @MainActor in
+        try? await Task.sleep(for: .milliseconds(150))
+        store.receive(PhoneContext(at: 101))
+      }
+    }
+    store.requestSync()
+    await settled(store)
+    XCTAssertEqual(.synced, store.sync)
+  }
+
+  func testAPhoneThatDoesntAnswerInTwiceTheWaitIsTakenAsItsAppClosed() async throws {
+    let store = try syncStore()
+    link.syncTakes = .milliseconds(700)
+    link.onSync = { store.receive(PhoneContext(at: 101)) }
+    store.requestSync()
+    await settled(store)
+    XCTAssertEqual(.appClosed, store.sync)
+  }
+
+  func testAContextAfterTheWaitChangesNothing() async throws {
+    let store = try syncStore()
+    store.requestSync()
+    await settled(store)
+    XCTAssertEqual(.appClosed, store.sync)
+    store.receive(PhoneContext(at: 101))
+    XCTAssertEqual(.appClosed, store.sync)
+  }
+
+  func testTheResultShowsForAWhileThenTheButtonIsBack() async throws {
+    let store = try syncStore()
+    link.reachable = false
+    store.requestSync()
+    await settled(store)
+    XCTAssertEqual(.noPhone, store.sync)
+    // Another tap while the result shows does nothing.
+    store.requestSync()
+    XCTAssertEqual(.noPhone, store.sync)
+    await settled(store, from: .noPhone)
+    XCTAssertEqual(.idle, store.sync)
+  }
+}
+
 @MainActor
 private final class FakeLink: Publisher {
   var published: [String: Data] = [:]
   var publishes: [[String: Data]] = []
   var refuses = false
+  var reachable = true
+  var syncFails = false
+  /** How long the phone takes to answer. */
+  var syncTakes: Duration = .zero
+  var syncsAsked = 0
+  /** Runs as the phone answers the sync, as a context that arrives with the answer. */
+  var onSync: () -> Void = {}
 
   struct Refused: Error {}
+
+  func askToSync() async throws {
+    syncsAsked += 1
+    try? await Task.sleep(for: syncTakes)
+    if syncFails { throw Refused() }
+    onSync()
+  }
 
   func publish(_ workouts: [String: Data]) throws {
     if refuses { throw Refused() }

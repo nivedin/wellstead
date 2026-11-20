@@ -49,6 +49,29 @@ final class LogicTests: XCTestCase {
     XCTAssertEqual(500, started.exercises[0].sets[0].updatedAt)
   }
 
+  func testStartAndCopyGiveSupersetsIdsOfTheirOwn() {
+    var next = 0
+    let newId = { () -> String in defer { next += 1 }; return "id-\(next)" }
+    let template = Template(id: "t", name: "Push", exercises: [
+      exercise("a", [aSet("1")], "s1"), exercise("b", [aSet("2")], "s1"),
+      exercise("c", [aSet("3")], "s2"), exercise("d", [aSet("4")], "s2"), exercise("e", [aSet("5")]),
+    ])
+    let started = template.start(now: 500, newId: newId)
+    let copied = workout(exercise("a", [aSet("1", 5, done: true)], "s1"), exercise("b", [aSet("2", 5, done: true)], "s1"))
+      .with { $0.endedAt = 900 }.toHistory().copyWorkout(now: 2000, newId: newId)
+
+    let groups = started.exercises.map(\.supersetId)
+    XCTAssertEqual(groups[0], groups[1])
+    XCTAssertEqual(groups[2], groups[3])
+    XCTAssertNotEqual(groups[0], groups[2])
+    XCTAssertNil(groups[4])
+    XCTAssertTrue(Set(groups.compactMap { $0 }).isDisjoint(with: ["s1", "s2"]))
+    XCTAssertEqual(template.exercises.count, started.exercises.count)
+    XCTAssertEqual(copied.exercises[0].supersetId, copied.exercises[1].supersetId)
+    XCTAssertNotNil(copied.exercises[0].supersetId)
+    XCTAssertFalse([groups[0], groups[2], "s1"].contains(copied.exercises[0].supersetId))
+  }
+
   func testSetsRunStraightThrough() {
     let w = workout(exercise("a", [aSet("1"), aSet("2")]), exercise("b", [aSet("3")]))
     XCTAssertEqual([at(0, 0), at(0, 1), at(1, 0)], w.order())
@@ -275,6 +298,13 @@ final class LogicTests: XCTestCase {
     )
     XCTAssertEqual(2, w.pageOf(1))
     XCTAssertEqual(3, w.pageOf(2))
+  }
+
+  func testAnExerciseWithNoSetsHasNoPage() {
+    // The phone keeps an exercise whose last set was deleted.
+    let w = workout(exercise("a", [aSet("1")]), exercise("b", []))
+
+    XCTAssertNil(w.pageOf(1))
   }
 
   func testValuesReadLikeTheyDoOnThePhone() {

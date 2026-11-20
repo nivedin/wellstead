@@ -18,6 +18,8 @@ enum ContextKey {
   static let at = "at"
   /** Watch: `[id: deflated workout]`, its running workout and each ended one it hasn't let go. */
   static let workouts = "workouts"
+  /** Watch, as a message rather than in its context: send everything again. The phone answers at once. */
+  static let sync = "sync"
 }
 
 /** Raw DEFLATE, which is what Apple's `.zlib` writes and node's `deflateRawSync` makes. */

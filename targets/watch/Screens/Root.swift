@@ -16,6 +16,7 @@ struct Root: View {
           .transition(.opacity)
       } else if store.outdated {
         Outdated()
+          .transition(.opacity)
       } else if store.loaded {
         Home(store: store)
           .transition(.opacity)
@@ -23,6 +24,7 @@ struct Root: View {
       // Otherwise nothing, until the phone's first context: there's nothing yet to show.
     }
     .animation(.easeOut(duration: 0.2), value: store.workout?.id)
+    .animation(.easeOut(duration: 0.2), value: store.outdated)
     .environment(\.theme, theme)
     .tint(theme.text)
   }

@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import UIKit
 import WatchConnectivity
 import os
 
@@ -46,6 +47,15 @@ final class WatchLinkSession: NSObject, WCSessionDelegate, @unchecked Sendable {
   private weak var module: WatchLinkModule?
 
   private static let receivedKey = "watchLink.received"
+
+  /**
+   * Keeps the app running after the watch asks to sync, so JS can start, take in and send. Without
+   * it, an app the system launched in the background for the message is suspended about 2 s after
+   * replying, long before JS sends anything. Main thread only.
+   */
+  private var syncTask: UIBackgroundTaskIdentifier = .invalid
+  /** Bumped by each context sent and each task's end, so only the newest timer ends the task. */
+  private var syncSends = 0
 
   /** From `didFinishLaunching`. */
   func start() {
@@ -145,10 +155,44 @@ final class WatchLinkSession: NSObject, WCSessionDelegate, @unchecked Sendable {
       sent = context
       unsent = [:]
       writeSent()
+      releaseAfterSending()
     } catch {
       // Not paired, or the watch app isn't installed: it goes when the watch's state changes.
       log.info("The watch's context waits: \(error.localizedDescription, privacy: .public)")
     }
+  }
+
+  // MARK: - Staying awake for a sync, on the main thread
+
+  /** Up to `limit` seconds, or until a context has gone and nothing more followed it for a moment. */
+  private func stayAwakeForSync(limit: TimeInterval = 25) {
+    DispatchQueue.main.async {
+      guard self.syncTask == .invalid else { return }
+      self.syncTask = UIApplication.shared.beginBackgroundTask(withName: "watch-sync") { self.endSyncTask() }
+      log.info("Staying awake for the watch's sync")
+      let sends = self.syncSends
+      // Unless sends have started their own grace periods, or this task is long gone.
+      DispatchQueue.main.asyncAfter(deadline: .now() + limit) { if sends == self.syncSends { self.endSyncTask() } }
+    }
+  }
+
+  /** JS takes in, then sends the plan: the task ends 2 s after the last context, not the first. */
+  private func releaseAfterSending() {
+    DispatchQueue.main.async {
+      guard self.syncTask != .invalid else { return }
+      self.syncSends += 1
+      let sends = self.syncSends
+      DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+        if sends == self.syncSends { self.endSyncTask() }
+      }
+    }
+  }
+
+  private func endSyncTask() {
+    guard syncTask != .invalid else { return }
+    syncSends += 1
+    UIApplication.shared.endBackgroundTask(syncTask)
+    syncTask = .invalid
   }
 
   private func emitState() {
@@ -232,11 +276,15 @@ final class WatchLinkSession: NSObject, WCSessionDelegate, @unchecked Sendable {
   func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
     // At once: the watch is waiting on it to know the phone is there.
     replyHandler(["ok": true])
-    if message["sync"] != nil { queue.async { self.emit("onWatchSync") } }
+    guard message[ContextKey.sync] != nil else { return }
+    stayAwakeForSync()
+    queue.async { self.emit("onWatchSync") }
   }
 
   func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
-    if message["sync"] != nil { queue.async { self.emit("onWatchSync") } }
+    guard message[ContextKey.sync] != nil else { return }
+    stayAwakeForSync()
+    queue.async { self.emit("onWatchSync") }
   }
 }
 

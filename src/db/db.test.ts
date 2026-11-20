@@ -786,6 +786,36 @@ describe('workouts', () => {
     assert.equal(new Set((await getWorkoutDetail(db, id))!.exercises.map((e) => e.superset_id)).size, 1);
   });
 
+  it('a superset leaves alone another workout that holds the same superset ids', async () => {
+    const db = await openTestDb();
+    const exercises = ['bench-press-barbell', 'pull-up', 'squat-barbell', 'leg-press-machine'];
+    const pastId = await startWorkout(db);
+    await addExercisesToWorkout(db, pastId, exercises);
+    const [a, b, c, d] = (await getWorkoutDetail(db, pastId))!.exercises;
+    await createSuperset(db, [a.id, b.id]);
+    await createSuperset(db, [c.id, d.id]);
+    for (const e of [a, b, c, d]) await completeSet(db, await addSet(db, e.id));
+    await finishWorkout(db, pastId);
+    const before = await db.getAllAsync<{ id: string; superset_id: string; updated_at: number }>(
+      'SELECT id, superset_id, updated_at FROM workout_exercise WHERE workout_id = ? ORDER BY position',
+      pastId,
+    );
+    // As a workout started from the same template on a watch, which keeps its superset ids.
+    const id = await startWorkout(db);
+    await addExercisesToWorkout(db, id, exercises);
+    const now = (await getWorkoutDetail(db, id))!.exercises;
+    for (const [i, row] of before.entries()) {
+      await db.runAsync('UPDATE workout_exercise SET superset_id = ? WHERE id = ?', row.superset_id, now[i].id);
+    }
+    await createSuperset(db, [now[1].id, now[2].id]);
+    assert.equal(new Set(before.map((row) => row.superset_id)).size, 2);
+    assert.equal(new Set((await getWorkoutDetail(db, id))!.exercises.map((e) => e.superset_id)).size, 1);
+    assert.deepEqual(
+      await db.getAllAsync('SELECT id, superset_id, updated_at FROM workout_exercise WHERE workout_id = ? ORDER BY position', pastId),
+      before,
+    );
+  });
+
   it('replacing an exercise keeps its sets and tags, and starts them from the new one', async () => {
     const db = await openTestDb();
     await logWorkout(db, 'squat-barbell', [
