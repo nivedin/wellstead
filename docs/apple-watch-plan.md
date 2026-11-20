@@ -33,7 +33,7 @@ This is a plan only, and I changed nothing in the repo. I checked the claims aga
 
 8. **A relaunched phone would send a context without the plan.**
    - `updateApplicationContext` replaces the whole dictionary. After a relaunch the module's memory is empty, and while a workout runs `WatchSync` publishes the workout but not the plan (`plan` is null while one is active).
-   - Fix: always merge new keys into `WCSession.default.applicationContext`, which the system keeps across launches.
+   - Fix: always merge new keys into the last context sent. *As built (Phase 2):* the phone keeps its own copy in `Application Support/watch-link-context.plist` and merges into that, because Apple doesn't document that `WCSession.applicationContext` survives a relaunch, and it is per watch ("the paired and active device"), so it can't seed a newly switched-to watch.
    - The watch must also read a missing key as "unchanged". A present `workout` holding the JSON `null` means "ended".
 9. **Calling `updateApplicationContext` or `sendMessage` before activation finishes is a programmer error** (Apple docs). JS can call `publishPlan` before `activationDidCompleteWith` arrives.
    - Fix: keep calls pending until activation completes.
@@ -53,7 +53,7 @@ This is a plan only, and I changed nothing in the repo. I checked the claims aga
 14. **The phone-side disk inbox isn't needed.**
     - The watch's context is its whole state, and `receivedApplicationContext` persists, so `pendingWorkouts()` = that context's `workouts` minus those in `received` with a matching hash.
     - This also drops stale running-workout documents once the watch stops listing them. A disk inbox could keep an old running copy forever, because `applyWatchWorkout` returns false for running workouts.
-    - Prove that it persists across a relaunch at the Phase 2 gate. If it doesn't, fall back to the inbox files.
+    - *Settled at the Phase 2 gate:* `receivedApplicationContext` survived relaunches of the phone alone, the watch alone, and both, so there is no inbox.
 15. **The phone's `isReachable` is the wrong check.** On iOS it is true only while the watch app is running (Apple docs). On the watch it is true when the phone is in range and the watch app is frontmost or in a workout session. The Sync button logic must test `isReachable` on the watch only.
 16. **The payload size is undocumented.**
     - `WCErrorCodePayloadTooLarge` (7009) exists, and community reports put the message limit around 64 KB. There is no official figure for the application context.
@@ -169,17 +169,20 @@ scripts/fake-phone.sh, scripts/check-archive-versions.sh
   - Keep calls pending until `activationDidCompleteWith`.
   - In `sessionDidDeactivate`, call `activate()` again.
 - **`publishPlan` / `publishWorkout`:**
-  - Merge into `session.applicationContext` (the last one sent, kept by the system): `plan: Data`, `workout: Data` (the JSON `null` when none), `received: [id: sha256]`, `at: now`.
-  - Each document is zlib-compressed with `NSData.compressed(using: .zlib)`.
+  - Merge into the last context sent, which the module keeps itself in `Application Support/watch-link-context.plist` (see §A.8): `plan: Data`, `workout: Data` (the JSON `null` when none), `received: [id: sha256]`, `at: now`.
+  - Each document is compressed with `NSData.compressed(using: .zlib)`, which is raw DEFLATE (node's `deflateRawSync`).
   - Log raw and compressed sizes in DEBUG.
-  - If `updateApplicationContext` throws (not paired, or app not installed), keep the data and retry on `sessionWatchStateDidChange`.
+  - If `updateApplicationContext` throws (not paired, or app not installed), keep the unsent keys in memory and retry on activation and on `sessionWatchStateDidChange`.
+  - After a watch switch (`sessionDidDeactivate`), the whole last context goes to the new watch once the session is active again: the system keeps a context per watch.
 - **`pendingWorkouts()`:**
   - Wait for activation.
-  - Decode `receivedApplicationContext["workouts"]`, a dictionary of id to compressed JSON.
-  - Leave out ids whose `received[id]` equals the SHA-256 of the bytes.
+  - Inflate `receivedApplicationContext["workouts"]`, a dictionary of id to deflated JSON.
+  - Leave out ids whose `received[id]` equals the SHA-256 of the inflated JSON.
+  - Remember the hash of each workout handed to JS.
 - **`forgetWorkout(id)`:**
-  - Set `received[id] = sha256(bytes)` (persisted in UserDefaults) and republish the context.
-  - Drop `received` entries the latest watch context no longer lists.
+  - Set `received[id]` to the hash remembered when that workout was handed to JS, not the hash of what the watch lists now: a newer version the watch sent while JS was taking in the older one must not be marked received. Persisted in UserDefaults; republish the context.
+  - Drop `received` entries the latest watch context no longer lists (only while the session is activated).
+- **The hash, which both ends must compute the same way:** SHA-256, lowercase hex, of the inflated workout JSON exactly as the watch published it, that is the bytes `encodeWorkout` returned (`.sortedKeys`, `.withoutEscapingSlashes`) before deflating. Never of the deflated bytes. `Core/Envelope.swift` holds this logic once (`listedWorkouts`, `unreceived`, `stillListed`, `isReleased`) and the phone's pod builds it through a symlink.
 - **`didReceiveApplicationContext`:** emit `onWatchWorkout`.
 - **`didReceiveMessage(_:replyHandler:)` with `sync`:** reply `["ok": true]` at once, then emit `onWatchSync`.
   - Events emitted before JS listens are dropped harmlessly, because `WatchSync` takes in and publishes on mount.
@@ -214,7 +217,8 @@ scripts/fake-phone.sh, scripts/check-archive-versions.sh
   - Edits from the crown or a drag publish after 400 ms; everything else publishes at once.
 - **Startup:** after activation, read `receivedApplicationContext`. A missing key leaves that part as it was.
 - **What the watch publishes:** the running workout plus every `ended/<id>.json` that hasn't been released.
-  - A file is released when the phone's `received[id]` matches its hash, or `taken_in` lists the id.
+  - A file is released when `isReleased` says so: the phone's `received[id]` equals the SHA-256 hex of the file's bytes, or `taken_in` lists the id.
+  - So `ended/<id>.json` must hold exactly the bytes the watch published for that workout: write the `encodeWorkout` output once and publish the file's bytes as they are, never re-encode after a merge or with other formatting. Bytes that differ from what was published never match, and the §A.13 leak returns.
   - An `updateApplicationContext` error leaves everything on disk, and the next publish retries.
 - **Background task:** keep each `WKWatchConnectivityRefreshBackgroundTask`, and complete it once `hasContentPending` is false.
 - **Sync button:**

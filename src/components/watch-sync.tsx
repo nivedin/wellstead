@@ -1,5 +1,5 @@
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useReducer } from 'react';
+import { useEffect, useReducer, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { accents } from '@/constants/accents';
@@ -11,18 +11,78 @@ import { useNow } from '@/lib/use-now';
 import { useUpNext } from '@/lib/use-up-next';
 import {
   forgetWatchWorkout,
+  onWatchState,
   onWatchSync,
   onWatchWorkout,
   pendingWatchWorkouts,
   publishWatchPlan,
   publishWatchWorkout,
+  watchReady,
 } from '@/lib/watch-link';
+
+/** Whether there's a watch to send to, kept up as one is paired, or the app put on it or taken off. */
+function useWatchReady() {
+  return useSyncExternalStore(subscribeToWatch, watchReady);
+}
+
+function subscribeToWatch(changed: () => void) {
+  const watch = onWatchState(changed);
+  return () => watch.remove();
+}
 
 /** Keeps the watch up to date, and takes in what it has done, while the app runs. */
 export function WatchSync() {
   const db = useSQLiteContext();
+  // Most iPhones have no watch: nothing is worked out for one until there is one.
+  const ready = useWatchReady();
   // Each sync the watch asks for sends what it has again.
   const [syncs, resend] = useReducer((count: number) => count + 1, 0);
+
+  useEffect(() => {
+    const takeInPending = async () => {
+      for (const doc of await pendingWatchWorkouts()) {
+        try {
+          if (!(await applyWatchWorkout(db, doc))) continue;
+        } catch (error) {
+          // One that can't be taken in waits for the next try, and doesn't hold up those behind it.
+          console.warn('Could not take in a workout from the watch', error);
+          continue;
+        }
+        forgetWatchWorkout(doc.id);
+        cancelRestAlert();
+      }
+    };
+    // One at a time, so a second pass can't start on a workout the first is still taking in.
+    let queue: Promise<void> = Promise.resolve();
+    const takeIn = () => {
+      queue = queue.then(takeInPending, takeInPending);
+    };
+    takeIn();
+    const change = onWatchWorkout(takeIn);
+    const sync = onWatchSync(() => {
+      takeIn();
+      resend();
+    });
+    // A watch that has just come along may have workouts waiting.
+    const watch = onWatchState((ready) => {
+      if (ready) takeIn();
+    });
+    const foreground = AppState.addEventListener('change', (state) => {
+      if (state === 'active') takeIn();
+    });
+    return () => {
+      change.remove();
+      sync.remove();
+      watch.remove();
+      foreground.remove();
+    };
+  }, [db]);
+
+  return ready ? <WatchPublish syncs={syncs} /> : null;
+}
+
+/** Sends the watch the plan, or the workout under way, and again on each of the watch's syncs. */
+function WatchPublish({ syncs }: { syncs: number }) {
   const now = useNow(true, 60_000);
   const today = startOfDay(now);
   const active = useActiveWorkout();
@@ -60,41 +120,6 @@ export function WatchSync() {
   useEffect(() => {
     if (workout) publishWatchWorkout(JSON.parse(workout));
   }, [workout, syncs]);
-
-  useEffect(() => {
-    const takeInPending = async () => {
-      for (const doc of await pendingWatchWorkouts()) {
-        try {
-          if (!(await applyWatchWorkout(db, doc))) continue;
-        } catch (error) {
-          // One that can't be taken in waits for the next try, and doesn't hold up those behind it.
-          console.warn('Could not take in a workout from the watch', error);
-          continue;
-        }
-        forgetWatchWorkout(doc.id);
-        cancelRestAlert();
-      }
-    };
-    // One at a time, so a second pass can't start on a workout the first is still taking in.
-    let queue: Promise<void> = Promise.resolve();
-    const takeIn = () => {
-      queue = queue.then(takeInPending, takeInPending);
-    };
-    takeIn();
-    const change = onWatchWorkout(takeIn);
-    const sync = onWatchSync(() => {
-      takeIn();
-      resend();
-    });
-    const foreground = AppState.addEventListener('change', (state) => {
-      if (state === 'active') takeIn();
-    });
-    return () => {
-      change.remove();
-      sync.remove();
-      foreground.remove();
-    };
-  }, [db]);
 
   return null;
 }
