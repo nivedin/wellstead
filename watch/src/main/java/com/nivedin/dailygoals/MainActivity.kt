@@ -48,5 +48,13 @@ class MainActivity : ComponentActivity() {
   override fun onResume() {
     super.onResume()
     Store.refresh()
+    // The one time measuring the heart may start: a workout begun on the phone starts it when the app opens.
+    Heart.resumed = true
+    Heart.start()
+  }
+
+  override fun onPause() {
+    Heart.resumed = false
+    super.onPause()
   }
 }

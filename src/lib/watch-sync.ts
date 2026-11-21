@@ -159,3 +159,39 @@ export function readWatchWorkout(json: string): WatchWorkout | null {
     return null;
   }
 }
+
+/**
+ * Heart rate a watch measured through one workout, as `[at, bpm]` pairs, oldest first. `at` is ms
+ * since the epoch on the watch's clock. Its own document, not a key on the workout: a workout the
+ * phone finishes is never published again by the watch, and this needs no merge.
+ *
+ * It travels twice. While the phone shows the workout it sends `/phone/heart`, a lease the watch
+ * answers for `HEART_LEASE` with `/watch/heart/live` messages holding the pairs in `HEART_WINDOW`.
+ * When the workout leaves the watch, every pair kept goes as the item `/watch/heart/<workout_id>`.
+ */
+export type WatchHeart = { v?: number; workout_id: string; samples: [number, number][] };
+
+/** A reading is kept at most this often, unless it's higher than every one kept before it. */
+export const HEART_EVERY = 5_000;
+/** The live line: the readings in the 2 minutes up to the newest. */
+export const HEART_WINDOW = 120_000;
+/** How long the watch answers one `/phone/heart`. The phone sends one every `HEART_ASK`. */
+export const HEART_LEASE = 45_000;
+export const HEART_ASK = 30_000;
+/** With no message for this long the phone stops showing the live heart rate: three missed sends. */
+export const HEART_STALE = 15_000;
+/** The watch stops measuring this long after a workout started, so a forgotten one can't run the sensor for days. */
+export const HEART_LONGEST = 6 * 3_600_000;
+/** More pairs than this are cut. 6 hours at one every 5 s is 4,320, so it's a guard, never expected. */
+export const HEART_MOST = 5_000;
+
+/** Heart rate from the watch, or null for a document this app can't read, which waits for an update. */
+export function readWatchHeart(json: string): WatchHeart | null {
+  try {
+    const doc: WatchHeart | null = JSON.parse(json);
+    if (typeof doc?.workout_id !== 'string' || !Array.isArray(doc.samples)) return null;
+    return (doc.v ?? WATCH_VERSION) > WATCH_VERSION ? null : doc;
+  } catch {
+    return null;
+  }
+}

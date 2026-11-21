@@ -5,7 +5,14 @@ import { describe, it } from 'node:test';
 import { addDays, startOfDay } from '../lib/days';
 import type { Profile } from '../lib/sync-protocol';
 import { deleteBodyWeight, logBodyWeight } from './body-weight';
-import { clearHealthChanges, countHealthChanges, getHealthChanges, startHealthWrite } from './health-write';
+import { applyWatchHeart } from './heart';
+import {
+  clearHealthChanges,
+  countHealthChanges,
+  getHealthChanges,
+  noteHeartAccess,
+  startHealthWrite,
+} from './health-write';
 import { getSettings, updateSetting } from './settings';
 import { countUnsent, fetchAll, replaceWithAccount, startAccount, sync, type Send } from './sync';
 import { openTestDb } from './test-db';
@@ -155,5 +162,54 @@ describe('saving to Health Connect', () => {
     await sync(a, send);
     assert.equal((await getSettings(a)).workout_reminder, '18:30');
     assert.equal((await getSettings(a)).health_write, false);
+  });
+
+  it('carries each workout’s heart rate, and lines it up again when saving is turned on again', async () => {
+    const db = await openTestDb();
+    const started = now - 3_600_000;
+    const workout = await finished(db, started);
+    const plain = await finished(db, started - 7_200_000);
+    const samples = Array.from({ length: 5 }, (_, i): [number, number] => [started + i * 5000, 120]);
+    await applyWatchHeart(db, { workout_id: workout, samples });
+    await startHealthWrite(db, now);
+    const changes = (await getHealthChanges(db))!;
+    const heartOf = (id: string) => changes.workouts.find((w) => w.id === id)?.heart;
+    assert.deepEqual(heartOf(workout), samples);
+    assert.equal(heartOf(plain), null);
+    await clearHealthChanges(db, changes.last);
+
+    // Turned off and on, as giving the heart rate permission later is, it's all lined up again.
+    await updateSetting(db, 'health_write', false);
+    await startHealthWrite(db, now);
+    assert.deepEqual((await taken(db))?.workouts, [workout, plain].sort());
+  });
+
+  it('saves the heart rate that waited once Health Connect allows it, and only then', async () => {
+    const db = await openTestDb();
+    const started = now - 3_600_000;
+    const workout = await finished(db, started);
+    await finished(db, started - 7_200_000);
+    const old = await finished(db, daysAgo(40));
+    const samples = Array.from({ length: 5 }, (_, i): [number, number] => [started + i * 5000, 120]);
+    await startHealthWrite(db, now);
+    await noteHeartAccess(db, false);
+    await applyWatchHeart(db, { workout_id: workout, samples });
+    await applyWatchHeart(db, { workout_id: old, samples: samples.map(([at, bpm]) => [daysAgo(40) + at - started, bpm]) });
+    // Saved without heart rate: what waited is cleared.
+    await taken(db);
+
+    await noteHeartAccess(db, false);
+    assert.equal(await taken(db), null);
+    // Given in Health Connect's settings: the workouts with heart rate, as far back as saving reaches.
+    await noteHeartAccess(db, true);
+    assert.deepEqual((await taken(db))?.workouts, [workout]);
+    assert.equal((await getSettings(db)).health_heart, true);
+    // Lined up once, not at every save.
+    await noteHeartAccess(db, true);
+    assert.equal(await taken(db), null);
+    // Taken away and given again, once more.
+    await noteHeartAccess(db, false);
+    await noteHeartAccess(db, true);
+    assert.deepEqual((await taken(db))?.workouts, [workout]);
   });
 });

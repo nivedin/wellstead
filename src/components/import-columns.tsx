@@ -124,9 +124,7 @@ export function ImportColumns({ header, rows, initial, onContinue }: Props) {
               </Pressable>
             )}
             {askUnit && (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setChosenUnit(chosenUnit === 'kg' ? 'lb' : 'kg')}>
+              <Pressable accessibilityRole="button" onPress={() => setChosenUnit(chosenUnit === 'kg' ? 'lb' : 'kg')}>
                 <FormRow label="Weights In" value={chosenUnit} separator={provenOrder == null} />
               </Pressable>
             )}
@@ -143,7 +141,13 @@ export function ImportColumns({ header, rows, initial, onContinue }: Props) {
           </Text>
         )}
         <Button
-          title={count === 1 ? 'Review 1 Workout' : count > 0 ? `Review ${count.toLocaleString()} Workouts` : 'No Workouts Found'}
+          title={
+            count === 1
+              ? 'Review 1 Workout'
+              : count > 0
+                ? `Review ${count.toLocaleString()} Workouts`
+                : 'No Workouts Found'
+          }
           disabled={count === 0}
           onPress={() => onContinue({ map, unit, dateOrder })}
         />

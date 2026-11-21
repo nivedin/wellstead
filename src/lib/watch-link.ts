@@ -1,4 +1,4 @@
-import type { WatchPlan, WatchWorkout } from './watch-sync';
+import type { WatchHeart, WatchPlan, WatchWorkout } from './watch-sync';
 
 // Web has no watch. `watch-link.native.ts` is the real one, and is held to these types.
 
@@ -27,3 +27,15 @@ export function onWatchWorkout(_listener: () => void) {
 export function onWatchSync(_listener: () => void) {
   return { remove() {} };
 }
+
+export function listenWatchHeart() {}
+
+export function onWatchHeart(_listener: (heart: WatchHeart, node: string) => void) {
+  return { remove() {} };
+}
+
+export async function pendingWatchHearts(): Promise<WatchHeart[]> {
+  return [];
+}
+
+export function forgetWatchHeart(_workoutId: string) {}

@@ -15,6 +15,7 @@ import {
   type SyncRequest,
 } from '../lib/sync-protocol';
 import { getExercise, updateExercise } from './exercises';
+import { applyWatchHeart } from './heart';
 import { getSettings, updateSetting } from './settings';
 import { listBodyWeight, logBodyWeight } from './body-weight';
 import { getSchedule, setScheduleDay } from './schedule';
@@ -758,5 +759,101 @@ describe('sync, when things go wrong', () => {
       (await a.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM body_weight WHERE deleted_at IS NULL'))!.n,
       1,
     );
+  });
+});
+
+describe('heart rate, which stays on the phone', () => {
+  /** Heart rate for workout `id`, as a watch hands it over. */
+  async function withHeart(db: Awaited<ReturnType<typeof openTestDb>>, id: string) {
+    const { started_at } = (await db.getFirstAsync<{ started_at: number }>('SELECT started_at FROM workout WHERE id = ?', id))!;
+    const samples = Array.from({ length: 10 }, (_, i): [number, number] => [started_at + i * 5000, 120 + i]);
+    assert.equal(await applyWatchHeart(db, { workout_id: id, samples }), true);
+  }
+  const hearts = async (db: Awaited<ReturnType<typeof openTestDb>>) =>
+    (await db.getAllAsync<{ workout_id: string }>('SELECT workout_id FROM workout_heart ORDER BY workout_id')).map(
+      (r) => r.workout_id,
+    );
+
+  it('keeps it through signing in with the account’s data, for the workouts the account brings back', async () => {
+    const server = testServer();
+    const a = await openTestDb();
+    const { id } = await workoutWithSet(a);
+    const { id: mine } = await workoutWithSet(a);
+    await startAccount(a, profile, { sendAll: true });
+    await sync(a, server.send);
+    await withHeart(a, id);
+    await withHeart(a, mine);
+    // Deleted from another phone while this one was signed out.
+    await endAccount(a, { keepData: true });
+    const b = await openTestDb();
+    await replaceWithAccount(b, profile, await fetchAll(server.send));
+    await deleteWorkout(b, mine);
+    await startAccount(b, profile, { sendAll: true });
+    await sync(b, server.send);
+
+    // Signing in deletes every workout and the restore brings them back over the syncs after.
+    await restoreFromAccount(a, profile);
+    assert.deepEqual(await hearts(a), [id, mine].sort());
+    await sync(a, server.send);
+    assert.deepEqual(await hearts(a), [id]);
+    // Nothing the account holds carries it. What keeps it from being sent is checked in heart.test.ts.
+    const { rows } = await fetchAll(server.send);
+    assert.ok(rows.length > 0);
+    assert.ok(rows.every((row) => row.tbl !== 'workout_heart' && !('samples' in row.data)));
+  });
+
+  it('keeps it when the phone’s data is replaced with the account’s, and drops it for what the account hasn’t got', async () => {
+    const server = testServer();
+    const a = await openTestDb();
+    const { id } = await workoutWithSet(a);
+    await startAccount(a, profile, { sendAll: true });
+    await sync(a, server.send);
+    const { id: unsent } = await workoutWithSet(a);
+    await withHeart(a, id);
+    await withHeart(a, unsent);
+    await endAccount(a, { keepData: true });
+
+    await replaceWithAccount(a, profile, await fetchAll(server.send));
+    assert.deepEqual(await hearts(a), [id]);
+  });
+
+  it('goes on signing out without keeping the data', async () => {
+    const a = await openTestDb();
+    const { id } = await workoutWithSet(a);
+    await withHeart(a, id);
+    await startAccount(a, profile, { sendAll: true });
+    await endAccount(a, { keepData: false });
+    assert.deepEqual(await hearts(a), []);
+  });
+
+  it('stays on signing out keeping the data', async () => {
+    const a = await openTestDb();
+    const { id } = await workoutWithSet(a);
+    await withHeart(a, id);
+    await startAccount(a, profile, { sendAll: true });
+    await endAccount(a, { keepData: true });
+    assert.deepEqual(await hearts(a), [id]);
+  });
+
+  it('moves to the account’s copy of a workout both phones hold', async () => {
+    const server = testServer();
+    const a = await openTestDb();
+    const b = await openTestDb();
+    const at = new Date(2026, 10, 2, 18, 30).getTime();
+    const ids: string[] = [];
+    for (const phone of [a, b]) {
+      const { id } = await workoutWithSet(phone);
+      await phone.runAsync("UPDATE workout SET name = 'Push Day', started_at = ? WHERE id = ?", at, id);
+      ids.push(id);
+    }
+    await withHeart(b, ids[1]);
+    await startAccount(a, profile, { sendAll: true });
+    await sync(a, server.send);
+
+    await dropCopies(b, (await fetchAll(server.send)).rows);
+    assert.deepEqual(await hearts(b), [ids[0]]);
+    await startAccount(b, profile, { sendAll: true });
+    await sync(b, server.send);
+    assert.deepEqual(await hearts(b), [ids[0]]);
   });
 });

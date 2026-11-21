@@ -4,16 +4,19 @@ import { AppState } from 'react-native';
 
 import { accents } from '@/constants/accents';
 import { templateTables, useActiveWorkout, useQuery, useSettings, workoutTables } from '@/db/use-query';
+import { applyWatchHeart } from '@/db/heart';
 import { applyWatchWorkout, getWatchPlan, getWatchWorkout } from '@/db/watch';
 import { startOfDay } from '@/lib/days';
 import { cancelRestAlert } from '@/lib/rest-alert';
 import { useNow } from '@/lib/use-now';
 import { useUpNext } from '@/lib/use-up-next';
 import {
+  forgetWatchHeart,
   forgetWatchWorkout,
   onWatchState,
   onWatchSync,
   onWatchWorkout,
+  pendingWatchHearts,
   pendingWatchWorkouts,
   publishWatchPlan,
   publishWatchWorkout,
@@ -50,6 +53,16 @@ export function WatchSync() {
         }
         forgetWatchWorkout(doc.id);
         cancelRestAlert();
+      }
+      // After the workouts, so heart rate that comes with its finished workout lands in the same pass.
+      for (const heart of await pendingWatchHearts()) {
+        try {
+          if (!(await applyWatchHeart(db, heart))) continue;
+        } catch (error) {
+          console.warn('Could not take in heart rate from the watch', error);
+          continue;
+        }
+        forgetWatchHeart(heart.workout_id);
       }
     };
     // One at a time, so a second pass can't start on a workout the first is still taking in.
@@ -89,7 +102,11 @@ function WatchPublish({ syncs }: { syncs: number }) {
   const settings = useSettings();
   const next = useUpNext(now, today, !!active);
   const id = active?.id;
-  const upNext = next && { template_id: next.template?.id ?? null, reason: next.reason ?? null, planned: next.plan ?? null };
+  const upNext = next && {
+    template_id: next.template?.id ?? null,
+    reason: next.reason ?? null,
+    planned: next.plan ?? null,
+  };
 
   // Takes a query per exercise, and the watch has no use for a new plan during a workout.
   const plan = useQuery(

@@ -4,6 +4,7 @@ import { describe, it } from 'node:test';
 
 import {
   formatReminderTime,
+  formatTimeSpan,
   glassTap,
   parseReminderTime,
   reminderSetting,
@@ -79,6 +80,39 @@ describe('reminder time', () => {
     assert.equal(formatReminderTime({ hour: 12, minute: 0 }, true), '12:00 PM');
     assert.equal(formatReminderTime({ hour: 18, minute: 30 }, false), '18:30');
     assert.equal(formatReminderTime({ hour: 6, minute: 5 }, false), '6:05');
+  });
+});
+
+describe('formatTimeSpan', () => {
+  const at = (hour: number, minute: number, day = 20) => new Date(2026, 10, day, hour, minute).getTime();
+
+  it('writes AM or PM once, after the end, within one half of the day', () => {
+    assert.deepEqual(formatTimeSpan(at(19, 30), at(20, 28), true), ['7:30', '8:28 PM']);
+    assert.deepEqual(formatTimeSpan(at(7, 5), at(7, 50), true), ['7:05', '7:50 AM']);
+  });
+
+  it('leaves AM and PM off when bare', () => {
+    assert.deepEqual(formatTimeSpan(at(19, 44), at(19, 56), true, true), ['7:44', '7:56']);
+    assert.deepEqual(formatTimeSpan(at(12, 0), at(12, 40), true, true), ['12:00', '12:40']);
+  });
+
+  it('writes both across noon or midnight', () => {
+    assert.deepEqual(formatTimeSpan(at(11, 40), at(12, 35), true), ['11:40 AM', '12:35 PM']);
+    assert.deepEqual(formatTimeSpan(at(23, 30), at(0, 20, 21), true), ['11:30 PM', '12:20 AM']);
+  });
+
+  it('leaves them off across noon or midnight when bare, as the date line has them', () => {
+    assert.deepEqual(formatTimeSpan(at(11, 40), at(12, 5), true, true), ['11:40', '12:05']);
+    assert.deepEqual(formatTimeSpan(at(23, 30), at(0, 20, 21), true, true), ['11:30', '12:20']);
+  });
+
+  it('writes both, bare or not, across 12 hours or more', () => {
+    assert.deepEqual(formatTimeSpan(at(19, 0), at(19, 30, 21), true, true), ['7:00 PM', '7:30 PM']);
+  });
+
+  it('writes neither on a 24-hour clock', () => {
+    assert.deepEqual(formatTimeSpan(at(19, 30), at(20, 28), false), ['19:30', '20:28']);
+    assert.deepEqual(formatTimeSpan(at(11, 40), at(12, 35), false, true), ['11:40', '12:35']);
   });
 });
 

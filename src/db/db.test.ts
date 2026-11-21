@@ -102,6 +102,7 @@ describe('migrations', () => {
       background_steps_asked: false,
       health_write: false,
       health_write_since: 0,
+      health_heart: false,
       name: '',
       onboarded: false,
     });
@@ -179,7 +180,7 @@ describe('migrations', () => {
     await db.runAsync(
       "INSERT INTO account (id, email, name, photo, cursor) VALUES (1, 'sam@example.com', 'Sam', NULL, 4)",
     );
-    await migrations[migrations.length - 1](db);
+    await migrations[10](db);
     assert.deepEqual(await db.getFirstAsync('SELECT email, name, photo, cursor, identities FROM account'), {
       email: 'sam@example.com',
       name: 'Sam',
@@ -187,6 +188,28 @@ describe('migrations', () => {
       cursor: 4,
       identities: '[]',
     });
+  });
+
+  it('adds heart rate to a phone that has workouts already, keeping them', async () => {
+    const db = await openTestDb();
+    await db.execAsync(`
+      DROP TRIGGER workout_soft_delete_heart;
+      DROP TRIGGER workout_heart_insert_health;
+      DROP TABLE workout_heart;
+    `);
+    await db.runAsync(
+      "INSERT INTO workout (id, name, started_at, ended_at, created_at, updated_at) VALUES ('w', 'Push', 1, 2, 1, 1)",
+    );
+    await migrations[11](db);
+    const triggers = await db.getAllAsync<{ name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE '%heart%' ORDER BY name",
+    );
+    assert.deepEqual(
+      triggers.map((t) => t.name),
+      ['workout_heart_insert_health', 'workout_soft_delete_heart'],
+    );
+    await db.runAsync("INSERT INTO workout_heart (workout_id, samples, created_at) VALUES ('w', '[]', 1)");
+    assert.equal((await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM workout'))!.n, 1);
   });
 
   it('gives every library exercise a unique id', () => {
@@ -237,6 +260,7 @@ describe('settings', () => {
       background_steps_asked: false,
       health_write: false,
       health_write_since: 0,
+      health_heart: false,
       name: '',
       onboarded: false,
     });

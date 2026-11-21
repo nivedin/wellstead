@@ -27,11 +27,15 @@ import java.util.UUID
 private const val PLAN = "/phone/plan"
 private const val PHONE_WORKOUT = "/phone/workout"
 private const val MY_WORKOUT = "/watch/workout/"
+private const val MINE = "/watch/"
 private const val JSON = "json"
 private const val PUBLISH_DELAY = 400L
 private const val SYNC = "/watch/sync"
 private const val SYNC_WAIT = 8_000L
 private const val SYNC_SHOWN = 3_000L
+
+/** Files are written off the main thread, one at a time in the order asked for: the workout's and the heart's. */
+internal val disk = Dispatchers.IO.limitedParallelism(1)
 
 enum class SyncState { IDLE, SYNCING, SYNCED, NO_PHONE, APP_CLOSED }
 
@@ -44,8 +48,6 @@ enum class SyncState { IDLE, SYNCING, SYNCED, NO_PHONE, APP_CLOSED }
 object Store {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-  // Files are written off the main thread, one at a time in the order asked for.
-  private val disk = Dispatchers.IO.limitedParallelism(1)
   private val _plan = MutableStateFlow<Plan?>(null)
   private val _workout = MutableStateFlow<Workout?>(null)
   private val _finished = MutableStateFlow<List<Workout>>(emptyList())
@@ -94,6 +96,7 @@ object Store {
 
   fun init(app: Context) {
     context = app
+    Heart.init(app)
     data = Wearable.getDataClient(app)
     file = File(app.filesDir, "workout.json")
     endedFile = File(app.filesDir, "ended.txt")
@@ -109,8 +112,13 @@ object Store {
       if (events.any { it.dataItem.uri.path == PLAN || it.dataItem.uri.path == PHONE_WORKOUT }) {
         syncAnswer?.complete(Unit)
       }
-      // The watch's own publish comes back here too, with nothing new in it.
-      if (events.any { it.type == DataEvent.TYPE_DELETED || it.dataItem.uri.path?.startsWith(MY_WORKOUT) != true }) {
+      // The watch's own publishes come back here too, with nothing new in them. A workout of its own
+      // going is the phone having taken it in.
+      if (events.any {
+          val path = it.dataItem.uri.path.orEmpty()
+          !path.startsWith(MINE) || (it.type == DataEvent.TYPE_DELETED && path.startsWith(MY_WORKOUT))
+        }
+      ) {
         refresh()
       }
     }
@@ -126,6 +134,7 @@ object Store {
       runCatching { readPhoneWorkout() }
       runCatching { settleEnded() }
       _loaded.value = true
+      runCatching { Heart.settle(_workout.value?.id) }
     }
   }
 
@@ -233,7 +242,8 @@ object Store {
     scope.launch(disk) { runCatching { File(waitingFiles, "${last.id}.json").replaceWith(text) } }
     remember(ended + last.id)
     if (last.endedAt != null) _finished.value += last
-    clear()
+    // A discarded workout's heart rate goes with it.
+    clear(keepHeart = !last.discarded)
     handOver(last)
   }
 
@@ -262,13 +272,18 @@ object Store {
     scope.launch(disk) { runCatching { file.replaceWith(text) } }
   }
 
-  private fun clear() {
+  /** The workout leaves the watch. Its heart rate goes to the phone, which drops it with a discarded workout. */
+  private fun clear(keepHeart: Boolean = true) {
+    val id = _workout.value?.id
     _workout.value = null
     scope.launch(disk) { file.delete() }
     following(null)
+    if (id != null) if (keepHeart) Heart.handOver(id) else Heart.forget(id)
   }
 
   private fun following(workout: Workout?) {
+    // First, so measuring has stopped before the notice it runs under goes.
+    Heart.follow(workout)
     val reaches = workout?.stopwatchReachesAt()
     if (reaches != timedUntil) {
       timedUntil = reaches

@@ -3,6 +3,7 @@ package com.nivedin.dailygoals
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
@@ -11,11 +12,12 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,9 +37,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -51,14 +54,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -69,7 +82,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -77,6 +95,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.wear.compose.foundation.AmbientMode
 import androidx.wear.compose.foundation.AmbientModeManager
 import androidx.wear.compose.foundation.AmbientTickEffect
@@ -99,15 +121,11 @@ import androidx.wear.compose.material3.LocalTextStyle
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.currentStateAsState
-import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.sign
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val Muted = Color(0xFFA0A2AA)
 private val Surface = Color(0xFF1F1F22)
@@ -117,6 +135,11 @@ private const val SECONDS_STEP = 5
 
 // Below this, as on a 40mm watch, the round edge cuts into a full-size layout.
 private const val COMPACT_HEIGHT_DP = 210
+
+// The rest page with the heart's card is taller: full size, it needs this much, or the −15 and +15
+// reach into the ring. A 40mm Galaxy Watch7 may report 210 or more, so the rest page and its card
+// go by this instead.
+private val REST_ROOM = 230.dp
 private const val SET_PAGE = 0
 
 // What the page dots took at the top of the set's page, where the clock is now.
@@ -407,7 +430,6 @@ private fun WorkoutScreen(workout: Workout, unit: String, accent: Color, fill: C
   var page by remember(workout.id) {
     mutableIntStateOf((workout.stopwatchAt()?.let(order::indexOf) ?: workout.nextPage()).coerceAtMost(last))
   }
-  val heartRate = rememberHeartRate(lit)
   // Rest covers the set until it's asked for, and the next rest covers it again.
   var editing by remember(workout.id) { mutableStateOf(false) }
   // The wheel the bezel turns, and the set it was picked on. Kept here so it's still the one after the always-on display.
@@ -436,6 +458,9 @@ private fun WorkoutScreen(workout: Workout, unit: String, accent: Color, fill: C
   }
 
   StopwatchSignal(workout)
+  val heart = rememberLiveHeart()
+  // While it's measured, the heart's room is kept whether or not there's a reading to show.
+  val measured = Heart.state.collectAsState().value.workoutId == workout.id
 
   HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { index ->
     if (index == SET_PAGE) {
@@ -448,7 +473,9 @@ private fun WorkoutScreen(workout: Workout, unit: String, accent: Color, fill: C
         SteadyType {
           when {
             order.isEmpty() -> EmptyPage(workout)
-            resting && !editing -> RestPage(workout, page, restEndsAt, now, unit, accent, heartRate) { editing = true }
+            resting && !editing -> RestPage(workout, page, restEndsAt, now, unit, accent, fill, heart, measured) {
+              editing = true
+            }
             else -> SetPage(
               workout,
               order,
@@ -457,7 +484,8 @@ private fun WorkoutScreen(workout: Workout, unit: String, accent: Color, fill: C
               unit,
               accent,
               fill,
-              heartRate,
+              heart,
+              measured,
               rest = if (resting) secondsLeft(restEndsAt, now.value) else null,
               onRest = { editing = false },
               active = pager.currentPage == SET_PAGE,
@@ -490,28 +518,47 @@ private fun AmbientPage(workout: Workout, at: SetAt?, unit: String, ambient: Amb
   ambient.AmbientTickEffect { minutes++ }
   val alarms by Store.alarms.collectAsState()
   val now = remember(minutes, alarms, workout) { System.currentTimeMillis() }
+  // Taken as the minute turns, not as each reading comes: the screen is redrawn only then.
+  val beats = remember(minutes, alarms, workout) {
+    Heart.state.value.takeIf { it.workoutId == workout.id }?.beats.orEmpty().filter { it.at > now - HEART_WINDOW }
+  }
 
   ScreenScaffold {
     Column(
-      modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
+      modifier = Modifier.fillMaxSize(),
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.Center,
     ) {
-      if (at == null) {
-        Text(workout.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(formatMinutes(now - workout.startedAt), fontSize = 12.sp, color = Muted)
-      } else {
-        val exercise = workout.exercises[at.exercise]
-        val set = workout.setAt(at)
-        Text(exercise.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(workout.glance(at, now), fontSize = 12.sp, color = Muted, maxLines = 1)
-        Text(
-          formatValues(set.weightKg, set.reps, set.seconds, exercise.unitIn(unit)),
-          fontSize = 26.sp,
-          fontWeight = FontWeight.Medium,
-          maxLines = 1,
-        )
+      AmbientValues(workout, at, unit, now)
+      if (beats.size >= 2) {
+        Spacer(Modifier.height(8.dp))
+        HeartCard(beats, until = now, compact = LocalConfiguration.current.screenHeightDp.dp < REST_ROOM, dim = true)
       }
+    }
+  }
+}
+
+/** The set it's at, or with none the workout's name and how long it's run. */
+@Composable
+private fun AmbientValues(workout: Workout, at: SetAt?, unit: String, now: Long) {
+  Column(
+    modifier = Modifier.padding(horizontal = 24.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
+    if (at == null) {
+      Text(workout.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Text(formatMinutes(now - workout.startedAt), fontSize = 12.sp, color = Muted)
+    } else {
+      val exercise = workout.exercises[at.exercise]
+      val set = workout.setAt(at)
+      Text(exercise.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Text(workout.glance(at, now), fontSize = 12.sp, color = Muted, maxLines = 1)
+      Text(
+        formatValues(set.weightKg, set.reps, set.seconds, exercise.unitIn(unit)),
+        fontSize = 26.sp,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1,
+      )
     }
   }
 }
@@ -630,7 +677,8 @@ private fun SetPage(
   unit: String,
   accent: Color,
   fill: Color,
-  heartRate: HeartRate,
+  heart: LiveHeart?,
+  measured: Boolean,
   rest: Long?,
   onRest: () -> Unit,
   active: Boolean,
@@ -705,7 +753,16 @@ private fun SetPage(
     )
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
       Text(exercise.setLabel(at.set), fontSize = 12.sp, color = Muted)
-      Pulse(heartRate, accent)
+      FadingHeart(heart, keep = measured) {
+        // Taller than the row's text, and given no more room than it: it reaches into the space around the lines above and below.
+        Box(Modifier.layout { measurable, constraints ->
+          val pill = measurable.measure(constraints)
+          val room = minOf(pill.height, (if (compact) 15.dp else 17.dp).roundToPx())
+          layout(pill.width, room) { pill.place(0, (room - pill.height) / 2) }
+        }) {
+          HeartPill(it, compact, line = !(compact && rest != null))
+        }
+      }
       if (rest != null) {
         // Back to the rest this set was opened over. The name above and the labels below take no touches.
         Text(
@@ -828,21 +885,6 @@ private fun Counting(stopwatch: Stopwatch, target: Int?, accent: Color, height: 
         style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
       )
     }
-  }
-}
-
-/** The heart rate, where the watch can read one. */
-@Composable
-private fun Pulse(heartRate: HeartRate, accent: Color) {
-  if (!heartRate.on) return
-  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-    Icon(
-      painterResource(R.drawable.ic_heart),
-      contentDescription = "Heart rate",
-      tint = accent,
-      modifier = Modifier.size(12.dp),
-    )
-    Text(heartRate.beats?.toString() ?: "–", fontSize = 12.sp, color = Muted)
   }
 }
 
@@ -1003,7 +1045,9 @@ private fun RestPage(
   now: State<Long>,
   unit: String,
   accent: Color,
-  heartRate: HeartRate,
+  fill: Color,
+  heart: LiveHeart?,
+  measured: Boolean,
   onEdit: () -> Unit,
 ) {
   val view = LocalView.current
@@ -1014,15 +1058,32 @@ private fun RestPage(
     Store.edit { it?.adjustRest(seconds, System.currentTimeMillis()) }
   }
 
-  Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+  BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    // From the room it has, not the screen's size class.
+    val compact = maxHeight < REST_ROOM
     CircularProgressIndicator(
       progress = { ((endsAt - now.value) / total).coerceIn(0f, 1f) },
       modifier = Modifier.fillMaxSize(),
     )
-    // Each control takes touches up to where the next one's begin, so they add up to no more room than before.
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-      Pulse(heartRate, accent)
-      Text(formatClock(secondsLeft(endsAt, now.value)), fontSize = 38.sp, fontWeight = FontWeight.Bold, color = accent)
+    // Each control takes touches up to where the next one's begin. The heart's card takes none.
+    Column(
+      modifier = Modifier.fillMaxSize(),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.Center,
+    ) {
+      // The countdown between its two changes, as a round screen is widest across its middle.
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)) {
+        RestButton("−15", compact, outward = Side.Left) { adjust(-15) }
+        Text(
+          formatClock(secondsLeft(endsAt, now.value)),
+          fontSize = if (compact) 28.sp else 32.sp,
+          fontWeight = FontWeight.Bold,
+          color = accent,
+          maxLines = 1,
+          style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+        )
+        RestButton("+15", compact, outward = Side.Right) { adjust(15) }
+      }
       if (next != null) {
         val set = workout.setAt(next)
         val exercise = workout.exercises[next.exercise]
@@ -1033,43 +1094,56 @@ private fun RestPage(
           color = Muted,
           maxLines = 1,
           modifier = Modifier
-            .tap(top = 20.dp, bottom = 4.dp, shape = RectangleShape, onClick = onEdit)
-            .width(136.dp)
+            .tap(top = 4.dp, bottom = 4.dp, shape = RectangleShape, onClick = onEdit)
+            .width(140.dp)
             .scrollingName(),
           textAlign = TextAlign.Center,
         )
       }
-      Spacer(Modifier.height(11.dp))
-      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        RestButton("−15") { adjust(-15) }
-        RestButton("+15") { adjust(15) }
+      Spacer(Modifier.height(if (compact) 4.dp else 6.dp))
+      FadingHeart(heart, keep = measured) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+          HeartCard(it.window, until = it.window.last().at, compact = compact)
+          Spacer(Modifier.height(if (compact) 6.dp else 8.dp))
+        }
       }
-      Spacer(Modifier.height(7.dp))
-      Text(
-        "Skip",
-        fontSize = 14.sp,
-        fontWeight = FontWeight.SemiBold,
+      Box(
         modifier = Modifier
-          .tap(bottom = 9.dp) {
+          .tap(top = 6.dp, bottom = 9.dp) {
             view.performHapticFeedback(LIGHT_TAP)
             Store.edit { it?.withRest(null, null, System.currentTimeMillis()) }
           }
-          .padding(horizontal = 18.dp, vertical = 6.dp),
-      )
+          .size(width = if (compact) 62.dp else 70.dp, height = if (compact) 30.dp else 34.dp)
+          .background(fill),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text("Skip", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+      }
     }
   }
 }
 
+private enum class Side { Left, Right }
+
+/** −15 or +15, round beside the countdown, taking touches out to a finger's size on the side away from it. */
 @Composable
-private fun RestButton(title: String, onClick: () -> Unit) {
+private fun RestButton(title: String, compact: Boolean, outward: Side, onClick: () -> Unit) {
+  val size = if (compact) 32.dp else 36.dp
+  val reach = (Touch - size) / 2
   Box(
     modifier = Modifier
-      .tap(top = 7.dp, bottom = 7.dp, onClick = onClick)
-      .size(width = 58.dp, height = 34.dp)
+      .tap(
+        left = if (outward == Side.Left) reach * 2 else 0.dp,
+        right = if (outward == Side.Right) reach * 2 else 0.dp,
+        top = reach,
+        bottom = reach,
+        onClick = onClick,
+      )
+      .size(size)
       .background(Surface),
     contentAlignment = Alignment.Center,
   ) {
-    Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    Text(title, fontSize = if (compact) 12.sp else 13.sp, fontWeight = FontWeight.SemiBold)
   }
 }
 
@@ -1214,6 +1288,312 @@ private fun Ring(done: Int, total: Int, accent: Color) {
     }
     if (total > 0 && done == total) {
       Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+    }
+  }
+}
+
+// Heart rate's own red, kept apart from every accent so it never reads as one. The phone's dark `heart`,
+// `heartHot` and `heartDeep` are the same.
+private val HeartRed = Color(0xFFFF453A)
+private val HeartHot = Color(0xFFFF6B6B)
+private val HeartDeep = Color(0xFFE3172E)
+
+private fun heartDescription(bpm: Int) = "Heart rate, $bpm beats per minute"
+
+/**
+ * Fades the heart rate in as it arrives and out as it goes, keeping the last one on screen while it
+ * fades. With `keep`, as while the workout is measured, its room stays when there's no reading, so
+ * nothing beside it moves as readings come and go: as when the screen lights on a watch that only
+ * measures while it's lit. The room is the widest it takes, three digits.
+ */
+@Composable
+private fun FadingHeart(heart: LiveHeart?, keep: Boolean, content: @Composable (LiveHeart) -> Unit) {
+  var last by remember { mutableStateOf(heart) }
+  SideEffect { if (heart != null) last = heart }
+  val alpha by animateFloatAsState(
+    if (heart != null) 1f else 0f,
+    tween(150),
+    finishedListener = { if (it == 0f) last = null },
+  )
+  val shown = heart ?: last
+  if (shown == null && !keep) return
+  Box(contentAlignment = Alignment.Center) {
+    if (keep) {
+      Box(Modifier.graphicsLayer { this.alpha = 0f }.clearAndSetSemantics {}) { content(HeldRoom) }
+    }
+    if (shown != null) Box(Modifier.graphicsLayer { this.alpha = alpha }) { content(shown) }
+  }
+}
+
+/** What the heart's room is measured with: never drawn. */
+private val HeldRoom = LiveHeart(188, listOf(Beat(0, 188)))
+
+/** The heart, in heart rate's gradient over a soft glow, or as a dim outline on the always-on display. */
+@Composable
+private fun HeartGlyph(size: Dp, glow: Float, outline: Boolean = false) {
+  if (outline) {
+    Icon(painterResource(R.drawable.ic_heart_outline), null, tint = HeartRed.copy(alpha = 0.55f), modifier = Modifier.size(size))
+    return
+  }
+  Icon(
+    painterResource(R.drawable.ic_heart),
+    contentDescription = null,
+    tint = Color.White,
+    modifier = Modifier
+      .size(size)
+      .drawBehind {
+        val radius = this.size.minDimension
+        drawCircle(Brush.radialGradient(listOf(HeartRed.copy(alpha = glow), Color.Transparent), radius = radius), radius)
+      }
+      .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+      .drawWithContent {
+        drawContent()
+        drawRect(Brush.verticalGradient(listOf(HeartHot, HeartRed, HeartDeep)), blendMode = BlendMode.SrcIn)
+      },
+  )
+}
+
+/** W1: the BPM and the last two minutes, in the set page's row. On a small screen beside a rest, without the line. */
+@Composable
+private fun HeartPill(heart: LiveHeart, compact: Boolean, line: Boolean) {
+  val inset = if (compact) 6.dp else 7.dp
+  Row(
+    modifier = Modifier
+      .clearAndSetSemantics { contentDescription = heartDescription(heart.bpm) }
+      .height(if (compact) 20.dp else 23.dp)
+      .clip(CircleShape)
+      .background(Brush.horizontalGradient(listOf(Color(0xFF4A1018), Color(0xFF22070A))))
+      .border(0.5.dp, HeartRed.copy(alpha = 0.2f), CircleShape)
+      // The line has room of its own on its right.
+      .padding(start = inset, end = if (line) inset - 2.dp else inset),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(if (compact) 3.5.dp else 4.dp),
+  ) {
+    HeartGlyph(if (compact) 9.5.dp else 10.5.dp, glow = 0.55f)
+    Text(
+      heart.bpm.toString(),
+      fontSize = if (compact) 13.5.sp else 15.sp,
+      fontWeight = FontWeight.SemiBold,
+      color = Color.White,
+      maxLines = 1,
+      style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+    )
+    if (line) {
+      HeartLine(
+        heart.window,
+        until = heart.window.last().at,
+        modifier = Modifier.size(width = if (compact) 27.dp else 34.dp, height = if (compact) 13.dp else 15.dp),
+        width = 1.6.dp,
+        fill = 0.75f,
+        fade = 0.8f,
+        dot = 2.dp,
+        halo = 4.5.dp,
+        top = 3.dp,
+        bottom = 1.5.dp,
+        end = 3.dp,
+      )
+    }
+  }
+}
+
+/**
+ * W2: the rest page's card, the BPM over the last two minutes with the lowest and highest marked.
+ * On the always-on display (W3) the same card is an outline: no number, no fill, no range, so
+ * nothing on it reads as live.
+ */
+@Composable
+private fun HeartCard(beats: List<Beat>, until: Long, compact: Boolean, dim: Boolean = false) {
+  val shape = RoundedCornerShape(if (compact) 14.dp else 16.dp)
+  val bpm = beats.last().bpm
+  Column(
+    modifier = Modifier
+      .fillMaxWidth(0.85f)
+      .clearAndSetSemantics { if (!dim) contentDescription = heartDescription(bpm) }
+      .clip(shape)
+      .drawBehind {
+        if (dim) return@drawBehind
+        drawRect(Brush.verticalGradient(listOf(Color(0xFF45101A), Color(0xFF1E0609), Color(0xFF120406))))
+        drawRect(
+          Brush.radialGradient(
+            listOf(HeartRed.copy(alpha = 0.42f), Color.Transparent),
+            center = Offset(size.width * 0.1f, size.height * 0.18f),
+            radius = (if (compact) 58.dp else 68.dp).toPx(),
+          ),
+        )
+      }
+      .border(0.75.dp, if (dim) Color.White.copy(alpha = 0.12f) else HeartRed.copy(alpha = 0.16f), shape)
+      .padding(start = if (compact) 9.dp else 11.dp, end = if (compact) 9.dp else 11.dp, top = if (compact) 4.dp else 5.dp, bottom = 6.dp),
+  ) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+      HeartGlyph(if (compact) 13.dp else 16.dp, glow = 0.85f, outline = dim)
+      if (!dim) {
+        val size = if (compact) 21.sp else 25.sp
+        Text(
+          bpm.toString(),
+          fontSize = size,
+          lineHeight = size,
+          fontWeight = FontWeight.SemiBold,
+          color = Color.White,
+          maxLines = 1,
+          style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+          modifier = Modifier.alignByBaseline(),
+        )
+        Text(
+          "BPM",
+          fontSize = if (compact) 10.5.sp else 11.5.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = Color.White.copy(alpha = 0.6f),
+          modifier = Modifier.alignByBaseline(),
+        )
+      }
+    }
+    HeartLine(
+      beats,
+      until = until,
+      modifier = Modifier.fillMaxWidth().height(if (compact) 24.dp else 26.dp),
+      color = if (dim) HeartRed.copy(alpha = 0.5f) else HeartRed,
+      width = if (dim) 1.2.dp else 2.dp,
+      fill = if (dim) 0f else 0.75f,
+      fade = if (dim) 0.5f else 0.6f,
+      dot = if (dim) 0.dp else 2.7.dp,
+      halo = 8.dp,
+      guides = Color.White.copy(alpha = if (dim) 0.14f else 0.32f),
+      labels = if (dim) null else Color.White.copy(alpha = 0.6f),
+      paper = if (dim) null else if (compact) 5.dp else 6.dp,
+      top = 3.dp,
+      bottom = 3.dp,
+      end = 4.dp,
+    )
+  }
+}
+
+/**
+ * Real readings as straight lines over a red-to-clear area, the older ones fading out, the newest a
+ * dot. A gap of more than `LIVE_GAP` is left a gap, and a reading alone is a dot: nothing is drawn
+ * that wasn't measured. `until` is the right edge, two minutes after the left. The paper behind is
+ * only a grid, never a waveform.
+ */
+@Composable
+private fun HeartLine(
+  beats: List<Beat>,
+  until: Long,
+  modifier: Modifier,
+  width: Dp,
+  fade: Float,
+  top: Dp,
+  bottom: Dp,
+  end: Dp,
+  color: Color = HeartRed,
+  fill: Float = 0f,
+  dot: Dp = 0.dp,
+  halo: Dp = 0.dp,
+  guides: Color? = null,
+  labels: Color? = null,
+  paper: Dp? = null,
+) {
+  val measurer = rememberTextMeasurer()
+  Canvas(modifier.clearAndSetSemantics {}) {
+    if (beats.isEmpty()) return@Canvas
+    val (lo, hi) = heartScale(beats)
+    val low = beats.minOf { it.bpm }
+    val high = beats.maxOf { it.bpm }
+    val style = TextStyle(color = labels ?: Color.Transparent, fontSize = 10.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")
+    val texts = if (labels == null) emptyList() else listOf(high, low).distinct().map { it to measurer.measure("$it", style) }
+    val plot = size.width - (texts.maxOfOrNull { it.second.size.width + 5.dp.toPx() } ?: 0f)
+    val right = plot - end.toPx()
+    val topY = top.toPx()
+    val bottomY = size.height - bottom.toPx()
+    fun x(at: Long) = right * (1 - (until - at).toFloat() / HEART_WINDOW)
+    fun y(bpm: Int) = bottomY - (bottomY - topY) * ((bpm - lo) / (hi - lo)).toFloat()
+
+    if (paper != null) {
+      // Fine squares, every fifth stronger, from the right edge, so the newest reading sits on a line.
+      val pitch = paper.toPx()
+      val stroke = 0.5.dp.toPx()
+      var line = 0
+      var at = plot
+      while (at >= 0) {
+        drawLine(HeartRed.copy(alpha = if (line % 5 == 0) 0.22f else 0.1f), Offset(at, 0f), Offset(at, size.height), stroke)
+        at -= pitch
+        line++
+      }
+      line = 0
+      at = size.height
+      while (at >= 0) {
+        drawLine(HeartRed.copy(alpha = if (line % 5 == 0) 0.22f else 0.1f), Offset(0f, at), Offset(plot, at), stroke)
+        at -= pitch
+        line++
+      }
+    }
+    if (guides != null) {
+      val dotted = PathEffect.dashPathEffect(floatArrayOf(0.1.dp.toPx(), 3.2.dp.toPx()))
+      listOf(high, low).distinct().forEach {
+        drawLine(guides, Offset(0f, y(it)), Offset(plot, y(it)), 0.8.dp.toPx(), StrokeCap.Round, dotted)
+      }
+    }
+    texts.forEach { (bpm, text) ->
+      val place = (y(bpm) - text.size.height / 2f).coerceIn(0f, size.height - text.size.height)
+      drawText(text, topLeft = Offset(size.width - text.size.width, place))
+    }
+
+    // The line and its area on a layer of their own, which the fade then clears from the left.
+    drawContext.canvas.saveLayer(Rect(Offset.Zero, size), Paint())
+    heartRuns(beats, LIVE_GAP).forEach { run ->
+      val points = run.map { Offset(x(it.at), y(it.bpm)) }
+      if (points.size == 1) {
+        drawCircle(color, width.toPx(), points[0])
+        return@forEach
+      }
+      val path = Path().apply {
+        moveTo(points[0].x, points[0].y)
+        points.drop(1).forEach { lineTo(it.x, it.y) }
+      }
+      if (fill > 0) {
+        val area = Path().apply {
+          moveTo(points[0].x, size.height)
+          points.forEach { lineTo(it.x, it.y) }
+          lineTo(points.last().x, size.height)
+          close()
+        }
+        val alpha = color.alpha * fill
+        drawPath(
+          area,
+          Brush.verticalGradient(
+            listOf(color.copy(alpha = alpha), color.copy(alpha = alpha * 0.35f), color.copy(alpha = 0f)),
+            startY = points.minOf { it.y },
+            endY = size.height,
+          ),
+        )
+      }
+      drawPath(path, color, style = Stroke(width.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+    if (fade > 0) {
+      drawRect(
+        Brush.horizontalGradient(0f to Color.Black.copy(alpha = fade), 0.6f to Color.Transparent, endX = size.width),
+        blendMode = BlendMode.DstOut,
+      )
+    }
+    drawContext.canvas.restore()
+
+    if (dot > 0.dp) {
+      // A solid dot with a thin bright rim, not a ring: a ring reads as a target at wrist size.
+      val newest = beats.last()
+      val center = Offset(x(newest.at), y(newest.bpm))
+      val haloPx = halo.toPx()
+      if (haloPx > 0) {
+        drawCircle(
+          Brush.radialGradient(
+            (dot.toPx() * 0.6f / haloPx) to color.copy(alpha = 0.6f),
+            1f to color.copy(alpha = 0f),
+            center = center,
+            radius = haloPx,
+          ),
+          haloPx,
+          center,
+        )
+      }
+      drawCircle(Color.White, dot.toPx(), center)
+      drawCircle(color, dot.toPx() * 0.7f, center)
     }
   }
 }

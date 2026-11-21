@@ -357,6 +357,44 @@ export const migrations: ((db: Db) => Promise<void>)[] = [
   async (db) => {
     await db.execAsync(`ALTER TABLE account ADD COLUMN identities TEXT NOT NULL DEFAULT '[]'`);
   },
+  // Heart rate a watch measured through a workout. It's health data, so it never syncs: no
+  // recordChanges, no syncedTables entry. Like health_change it's local bookkeeping outside the row
+  // rules: keyed by its workout, written once, never edited, gone with its workout.
+  //
+  // No trigger on a hard delete, on purpose: signing in with the account's data deletes every workout
+  // and brings the same ids back. sync.ts deletes it where workouts are deleted outright.
+  async (db) => {
+    await db.execAsync(`
+      CREATE TABLE workout_heart (
+        workout_id TEXT PRIMARY KEY NOT NULL,
+        samples TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TRIGGER workout_soft_delete_heart AFTER UPDATE OF deleted_at ON workout
+      WHEN NEW.deleted_at IS NOT NULL
+      BEGIN
+        DELETE FROM workout_heart WHERE workout_id = NEW.id;
+      END;
+      CREATE TRIGGER workout_heart_insert_health AFTER INSERT ON workout_heart
+      WHEN EXISTS (SELECT 1 FROM setting WHERE key = 'health_write' AND value = 'true')
+      BEGIN
+        INSERT INTO health_change (tbl, row_id) VALUES ('workout', NEW.workout_id);
+      END;
+
+      DROP TRIGGER setting_insert_sync;
+      DROP TRIGGER setting_update_sync;
+    `);
+    // Whether Health Connect let this phone write heart rate at its last save: its own business too.
+    const local = [
+      'onboarded',
+      'health_connected',
+      'background_steps_asked',
+      'health_write',
+      'health_write_since',
+      'health_heart',
+    ];
+    await recordChanges(db, 'setting', 'key', `NEW.key NOT IN (${local.map((key) => `'${key}'`).join(', ')})`);
+  },
 ];
 
 export async function migrate(db: Db): Promise<void> {

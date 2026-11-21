@@ -375,3 +375,85 @@ fun stepWeight(kg: Double?, step: Double, up: Boolean, unit: String): Double {
   val next = if (shown < 0 && size > 0) -size else size
   return if (unit == "lb") next * KG_PER_LB else next
 }
+
+// Heart rate. The numbers are `src/lib/watch-sync.ts`'s, which the phone holds to.
+
+/** A reading is kept at most this often, unless it's higher than every one kept before it. */
+const val HEART_EVERY = 5_000L
+
+/** The live line: the readings in the 2 minutes up to the newest. */
+const val HEART_WINDOW = 120_000L
+
+/** How long the watch answers one `/phone/heart`. */
+const val HEART_LEASE = 45_000L
+
+/** Measuring stops this long after a workout started, so a forgotten one can't run the sensor for days. */
+const val HEART_LONGEST = 6 * 3_600_000L
+
+/** A reading older than this isn't live: nothing shows it and nothing sends it. */
+const val QUIET = 10_000L
+
+/** Readings further apart than this are two stretches of the live line, never joined. */
+const val LIVE_GAP = 30_000L
+
+/** Heart rate the phone never took in is let go this long after its newest reading. */
+const val HEART_FORGOTTEN = 30 * 86_400_000L
+
+/**
+ * Whether to keep `beat` after `kept`, oldest first: a real reading, later than the last kept, and
+ * at least `HEART_EVERY` after it or higher than every one kept, so the highest is never lost.
+ */
+fun keepBeat(kept: List<Beat>, beat: Beat): Boolean {
+  if (beat.bpm !in 1..300) return false
+  val last = kept.lastOrNull() ?: return true
+  if (beat.at <= last.at) return false
+  return beat.at - last.at >= HEART_EVERY || beat.bpm > kept.maxOf { it.bpm }
+}
+
+/** The readings in the live line's window, which ends at the newest. */
+fun List<Beat>.window(): List<Beat> {
+  val newest = lastOrNull() ?: return emptyList()
+  return filter { it.at >= newest.at - HEART_WINDOW }
+}
+
+/** The newest reading, kept or not, while it's live. */
+fun liveHeart(latest: Beat?, now: Long): Beat? = latest?.takeIf { now - it.at <= QUIET }
+
+/** The line the watch shows: the kept readings in the two minutes up to the newest reading, and that one. */
+fun liveLine(kept: List<Beat>, latest: Beat): List<Beat> {
+  val window = kept.takeLastWhile { it.at >= latest.at - HEART_WINDOW }
+  return if (window.lastOrNull()?.let { it.at < latest.at } != false) window + latest else window
+}
+
+/**
+ * Whether to send the phone the kept readings' live line now: it asked within the lease, the
+ * newest reading is live, and the newest kept is `HEART_EVERY` newer than the last one sent.
+ */
+fun sendsLive(kept: List<Beat>, latest: Beat?, now: Long, leaseUntil: Long, lastSent: Long?): Boolean {
+  if (now >= leaseUntil || liveHeart(latest, now) == null) return false
+  val newest = kept.lastOrNull() ?: return false
+  return lastSent == null || newest.at - lastSent >= HEART_EVERY
+}
+
+/** Whether the workout is still within the time it's measured for. */
+fun Workout.measuredAt(now: Long) = now < startedAt + HEART_LONGEST
+
+/** The readings in unbroken stretches: a new one starts wherever two are more than `gap` apart. */
+fun heartRuns(beats: List<Beat>, gap: Long): List<List<Beat>> {
+  val runs = mutableListOf<MutableList<Beat>>()
+  for (beat in beats) {
+    val run = runs.lastOrNull()
+    if (run != null && beat.at - run.last().at <= gap) run += beat else runs += mutableListOf(beat)
+  }
+  return runs
+}
+
+/** The range a line is drawn on: the readings' own, widened about its middle to at least `least` BPM. */
+fun heartScale(beats: List<Beat>, least: Int = 10): Pair<Double, Double> {
+  if (beats.isEmpty()) return 0.0 to least.toDouble()
+  val lo = beats.minOf { it.bpm }.toDouble()
+  val hi = beats.maxOf { it.bpm }.toDouble()
+  if (hi - lo >= least) return lo to hi
+  val middle = (lo + hi) / 2
+  return middle - least / 2.0 to middle + least / 2.0
+}

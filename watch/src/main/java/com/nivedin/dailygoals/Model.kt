@@ -259,3 +259,24 @@ private fun ExerciseRow.toJson() = JSONObject()
       },
     ),
   )
+
+/** One heart-rate reading: when, in ms since the epoch on the watch's clock, and beats per minute. */
+data class Beat(val at: Long, val bpm: Int)
+
+/**
+ * A `WatchHeart`: the workout's id and its readings, as written. It only reads, and never cleans:
+ * the phone decides what to keep.
+ */
+fun parseHeart(text: String): Pair<String, List<Beat>> {
+  val json = document(text)
+  val samples = json.getJSONArray("samples")
+  return json.getString("workout_id") to List(samples.length()) {
+    samples.getJSONArray(it).let { pair -> Beat(pair.getLong(0), pair.getInt(1)) }
+  }
+}
+
+fun heartJson(workoutId: String, beats: List<Beat>): String = JSONObject()
+  .put("v", VERSION)
+  .put("workout_id", workoutId)
+  .put("samples", JSONArray(beats.map { JSONArray().put(it.at).put(it.bpm) }))
+  .toString()

@@ -1,4 +1,6 @@
-import type { ExerciseSessionRecord, WeightRecord } from 'react-native-health-connect';
+import type { DeviceType, ExerciseSessionRecord, HeartRateRecord, WeightRecord } from 'react-native-health-connect';
+
+import { clipHeart, type HeartSample } from './heart';
 
 /** A finished workout, as much of it as Health Connect is told. */
 export type HealthWorkout = {
@@ -8,6 +10,8 @@ export type HealthWorkout = {
   ended_at: number | null;
   updated_at: number;
   deleted_at: number | null;
+  /** What a watch measured through it, stored whole: the record holds what's inside its times. */
+  heart?: HeartSample[] | null;
 };
 
 /** A day's body weight. */
@@ -24,6 +28,8 @@ export type HealthWeight = {
 const STRENGTH_TRAINING = 70;
 const ACTIVELY_RECORDED = 1;
 const MANUAL_ENTRY = 3;
+// `Device.TYPE_WATCH`. The library's `DeviceType` leaves it out, but passes the number through.
+const WATCH = 1 as DeviceType;
 
 /** The heaviest weight Health Connect takes. */
 const MAX_KG = 1000;
@@ -54,6 +60,31 @@ export function sessionRecord(workout: HealthWorkout): ExerciseSessionRecord | n
     // A session must end after it starts, which one corrected to no time at all doesn't.
     endTime: iso(Math.max(ended_at, started_at + 1000)),
     metadata: metadata(workout, ACTIVELY_RECORDED),
+  };
+}
+
+/** The client id of a workout's heart rate, beside its session's. */
+export const heartId = (workoutId: string) => `${workoutId}/heart`;
+
+/**
+ * A workout's heart rate within its times, as one series, or null with no reading there. It follows
+ * the workout's version, so correcting the times rewrites it with the session.
+ */
+export function heartRecord(workout: HealthWorkout): HeartRateRecord | null {
+  const { started_at, ended_at, heart } = workout;
+  if (!heart || ended_at === null || !isTime(started_at) || !isTime(ended_at)) return null;
+  const samples = clipHeart(heart, started_at, ended_at).filter(([at]) => isTime(at));
+  if (samples.length === 0) return null;
+  return {
+    recordType: 'HeartRate',
+    startTime: iso(samples[0][0]),
+    // The end is after the last reading, as Health Connect counts it out.
+    endTime: iso(samples[samples.length - 1][0] + 1000),
+    samples: samples.map(([at, bpm]) => ({ time: iso(at), beatsPerMinute: Math.round(bpm) })),
+    metadata: {
+      ...metadata({ id: heartId(workout.id), updated_at: workout.updated_at }, ACTIVELY_RECORDED),
+      device: { type: WATCH },
+    },
   };
 }
 

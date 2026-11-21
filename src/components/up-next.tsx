@@ -23,7 +23,10 @@ export function UpNext({ next, when = 'Up Next', reason, onPress }: Props) {
   const exercises = namesWithoutEquipment(next?.exercise_names);
 
   return (
-    <PressScale onPress={onPress} accessibilityLabel={reason ? `Start ${name}. ${reason}` : `Start ${name}`} style={styles.card}>
+    <PressScale
+      onPress={onPress}
+      accessibilityLabel={reason ? `Start ${name}. ${reason}` : `Start ${name}`}
+      style={styles.card}>
       <GrainyGradient still />
       <View style={styles.text}>
         {next && <Text style={styles.label}>{when}</Text>}

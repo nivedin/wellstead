@@ -653,4 +653,97 @@ class LogicTest {
     val started = push.start(500, plan.unit) { "id" }
     assertEquals(started.exercises.single().exerciseId, workout.exercises.single().exerciseId)
   }
+
+  @Test fun keepBeatKeepsOneEvery5sAndEveryNewHigh() {
+    val kept = mutableListOf<Beat>()
+    fun offer(at: Long, bpm: Int) = keepBeat(kept, Beat(at, bpm)).also { if (it) kept += Beat(at, bpm) }
+
+    assertTrue(offer(0, 100))
+    assertFalse(offer(1_000, 99))
+    assertTrue(offer(2_000, 120)) // higher than every one kept
+    assertFalse(offer(3_000, 120)) // as high, not higher
+    assertTrue(offer(7_000, 90)) // 5 s after the last kept
+    assertFalse(offer(7_000, 150)) // not after the last kept
+    assertFalse(offer(6_000, 150))
+    assertFalse(offer(20_000, 0))
+    assertFalse(offer(20_000, -1))
+    assertFalse(offer(20_000, 301))
+    assertTrue(offer(20_000, 300))
+    assertEquals(listOf(0L, 2_000L, 7_000L, 20_000L), kept.map { it.at })
+  }
+
+  @Test fun theLiveLineIsTheTwoMinutesUpToTheNewest() {
+    val beats = listOf(Beat(0, 90), Beat(9_999, 91), Beat(10_000, 92), Beat(70_000, 93), Beat(130_000, 94))
+    assertEquals(listOf(10_000L, 70_000L, 130_000L), beats.window().map { it.at })
+    assertEquals(emptyList<Beat>(), emptyList<Beat>().window())
+  }
+
+  @Test fun aReadingIsLiveForQuiet() {
+    assertEquals(120, liveHeart(Beat(1_000, 120), 1_000 + QUIET)?.bpm)
+    assertNull(liveHeart(Beat(1_000, 120), 1_001 + QUIET))
+    assertNull(liveHeart(null, 0))
+  }
+
+  @Test fun theWatchShowsTheNewestReadingAfterWhatsKept() {
+    val kept = listOf(Beat(0, 90), Beat(5_000, 91), Beat(125_000, 92))
+    assertEquals(listOf(125_000L, 127_000L), liveLine(kept, Beat(127_000, 93)).map { it.at })
+    assertEquals(listOf(5_000L, 125_000L), liveLine(kept, Beat(125_000, 92)).map { it.at })
+    assertEquals(listOf(Beat(1, 60)), liveLine(emptyList(), Beat(1, 60)))
+  }
+
+  @Test fun theWatchSendsWhileTheLeaseLastsAndOnlyWhatsNew() {
+    val asked = 100_000L
+    val until = asked + HEART_LEASE
+    val kept = listOf(Beat(asked - 2_000, 120))
+    val latest = kept.last()
+
+    assertTrue(sendsLive(kept, latest, asked, until, lastSent = null))
+    assertFalse(sendsLive(kept, latest, asked + 1_000, until, lastSent = asked - 2_000)) // already sent
+    val later = Beat(asked + 3_000, 121)
+    assertTrue(sendsLive(kept + later, later, asked + 3_000, until, lastSent = asked - 2_000))
+    val high = Beat(asked + 1_000, 140)
+    assertFalse(sendsLive(kept + high, high, asked + 1_000, until, lastSent = asked - 2_000)) // under 5 s
+    assertFalse(sendsLive(kept, latest, until, until, lastSent = null)) // the lease has run out
+    assertTrue(sendsLive(kept, Beat(until - 1, 120), until - 1, until, lastSent = null))
+    assertFalse(sendsLive(kept, latest, asked - 2_000 + QUIET + 1, until, lastSent = null)) // no live reading
+    assertFalse(sendsLive(emptyList(), Beat(asked, 120), asked, until, lastSent = null)) // nothing kept yet
+  }
+
+  @Test fun measuringStopsSixHoursAfterTheStart() {
+    val started = workout().copy(startedAt = 1_000)
+    assertTrue(started.measuredAt(1_000 + HEART_LONGEST - 1))
+    assertFalse(started.measuredAt(1_000 + HEART_LONGEST))
+  }
+
+  @Test fun heartRunsBreakAtGapsAndKeepLoneReadings() {
+    val beats = listOf(Beat(0, 90), Beat(30_000, 91), Beat(60_001, 92), Beat(200_000, 93), Beat(205_000, 94))
+    assertEquals(listOf(2, 1, 2), heartRuns(beats, LIVE_GAP).map { it.size })
+    assertEquals(emptyList<List<Beat>>(), heartRuns(emptyList(), LIVE_GAP))
+  }
+
+  @Test fun heartScaleIsAtLeastTenWide() {
+    assertEquals(110.0 to 140.0, heartScale(listOf(Beat(0, 110), Beat(1, 140))))
+    assertEquals(115.0 to 125.0, heartScale(listOf(Beat(0, 118), Beat(1, 122))))
+    assertEquals(115.0 to 125.0, heartScale(listOf(Beat(0, 120))))
+  }
+
+  @Test fun whatTheWatchSendsOfTheHeartReads() {
+    val text = javaClass.getResource("/watch-heart.json")!!.readText()
+    val (id, beats) = parseHeart(text)
+
+    // Read as written, nothing cleaned: the phone decides what to keep.
+    assertEquals("id-heart-workout", id)
+    assertEquals(7, beats.size)
+    assertEquals(Beat(1_794_938_410_000L, 0), beats[3])
+    // Written back key for key. Each side's own toString, so spacing and order don't count.
+    val written = org.json.JSONObject(heartJson(id, beats))
+    val fixture = org.json.JSONObject(text)
+    assertEquals(fixture.keys().asSequence().toSet(), written.keys().asSequence().toSet())
+    fixture.keys().forEach { assertEquals(fixture.get(it).toString(), written.get(it).toString()) }
+  }
+
+  @Test fun heartFromANewerPhoneAppWaits() {
+    assertThrows(NewerVersion::class.java) { parseHeart("""{"v":${VERSION + 1},"workout_id":"w","samples":[]}""") }
+    assertEquals("w" to listOf(Beat(1, 60)), parseHeart("""{"workout_id":"w","samples":[[1,60]]}"""))
+  }
 }

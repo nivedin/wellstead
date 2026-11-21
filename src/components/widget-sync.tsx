@@ -31,7 +31,8 @@ export function WidgetSync() {
   const steps = useSteps(today);
   const connected = steps.access === 'connected';
   // Off once known to be, and unknown until read.
-  const stepsByDay = steps.access === undefined || (connected && !steps.days) ? undefined : connected ? steps.days : null;
+  const stepsByDay =
+    steps.access === undefined || (connected && !steps.days) ? undefined : connected ? steps.days : null;
   // Never over a workout in progress.
   const askForBackground = connected && settings?.background_steps_asked === false && active === null;
 

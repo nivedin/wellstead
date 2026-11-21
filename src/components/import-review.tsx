@@ -37,11 +37,10 @@ type Props = {
 };
 
 type Item =
-  | { type: 'title' }
-  | { type: 'month'; title: string }
-  | { type: 'workout'; workout: ImportedWorkout; logged: boolean };
+  { type: 'title' } | { type: 'month'; title: string } | { type: 'workout'; workout: ImportedWorkout; logged: boolean };
 
-type SheetState = { type: 'workout'; workout: ImportedWorkout } | { type: 'exercises' } | { type: 'exercise'; name: string };
+type SheetState =
+  { type: 'workout'; workout: ImportedWorkout } | { type: 'exercises' } | { type: 'exercise'; name: string };
 
 const monthRange = (first: number, last: number) => {
   const format = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
@@ -86,7 +85,10 @@ export function ImportReview({
       ...plan.logged.map((workout) => ({ workout, logged: true })),
     ].sort((a, b) => b.workout.started_at - a.workout.started_at);
     for (const entry of all) {
-      const title = new Date(entry.workout.started_at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+      const title = new Date(entry.workout.started_at).toLocaleDateString(undefined, {
+        month: 'long',
+        year: 'numeric',
+      });
       if (title !== month) list.push({ type: 'month', title: (month = title) });
       list.push({ type: 'workout', ...entry });
     }
@@ -128,9 +130,7 @@ export function ImportReview({
       <GrainyGradient colors={{ ...c.gradient, low: dimmed(c.gradient.right, 0.5) }} still />
       <Text style={styles.heroSource}>{file.source}</Text>
       <Text style={styles.heroTitle}>{nothingNew ? 'Nothing New' : plural(kept.length, 'Workout')}</Text>
-      {summary.first != null && (
-        <Text style={styles.heroRange}>{monthRange(summary.first, summary.last!)}</Text>
-      )}
+      {summary.first != null && <Text style={styles.heroRange}>{monthRange(summary.first, summary.last!)}</Text>}
       {!nothingNew && (
         <View style={styles.heroStats}>
           <HeroStat label="Sets" value={summary.sets.toLocaleString()} />
@@ -171,7 +171,10 @@ export function ImportReview({
                   <View
                     style={[
                       styles.infoRow,
-                      plan.logged.length > 0 && { borderTopColor: c.separator, borderTopWidth: StyleSheet.hairlineWidth },
+                      plan.logged.length > 0 && {
+                        borderTopColor: c.separator,
+                        borderTopWidth: StyleSheet.hairlineWidth,
+                      },
                     ]}>
                     <Text style={[styles.infoLabel, { color: c.text }]}>Rows Skipped</Text>
                     <Text style={[styles.infoValue, { color: c.textSecondary }]}>
@@ -222,9 +225,7 @@ export function ImportReview({
                     title={allKept ? 'Deselect All' : 'Select All'}
                     variant="plain"
                     size="small"
-                    onPress={() =>
-                      onExcluded(allKept ? new Set(plan.workouts.map(importKey)) : new Set())
-                    }
+                    onPress={() => onExcluded(allKept ? new Set(plan.workouts.map(importKey)) : new Set())}
                   />
                 )}
               </View>
@@ -395,7 +396,12 @@ function WorkoutDetail({ workout, unit }: { workout: ImportedWorkout; unit: Unit
     <>
       <View style={styles.detailTop}>
         <Text style={[styles.detailDate, { color: c.textSecondary }]}>
-          {new Date(workout.started_at).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })}
+          {new Date(workout.started_at).toLocaleDateString(undefined, {
+            weekday: 'long',
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric',
+          })}
         </Text>
         {workout.notes !== '' && <Text style={[styles.detailDate, { color: c.text }]}>{workout.notes}</Text>}
         <View style={styles.detailStats}>
