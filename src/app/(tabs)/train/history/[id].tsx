@@ -1,7 +1,9 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useReducer, useState } from 'react';
+import { AppState, type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
+import { HeartRateCard } from '@/components/heart-rate-card';
 import { Icon } from '@/components/icon';
 import { SetRows } from '@/components/set-rows';
 import { Stat } from '@/components/stat';
@@ -10,16 +12,20 @@ import { hour12 } from '@/components/time-sheet';
 import { useWorkoutBarPadding } from '@/components/workout-bar';
 import { WorkoutMenu } from '@/components/workout-menu';
 import { radius, spacing, useColors } from '@/constants/theme';
+import type { Settings } from '@/db/settings';
 import { useActiveWorkout, useQuery, useSettings } from '@/db/use-query';
 import { getFinishSummary, getWorkoutDetail } from '@/db/workouts';
 import { type ExerciseTime, exerciseTimes } from '@/lib/exercise-time';
+import { CARD_GAP, hasHeartLine } from '@/lib/heart';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
 import { muscleLabel } from '@/lib/labels';
+import { fadeIn, fadeOut } from '@/lib/motion';
 import { muscleSplit } from '@/lib/muscle-split';
 import { formatReminderTime, formatTimeSpan } from '@/lib/reminder-times';
 import { useSheetParams } from '@/lib/sheet-route';
 import { supersetLabels } from '@/lib/set-format';
 import { formatHoursMinutes, toDisplayWeight } from '@/lib/units';
+import { askHeartAccess, fromHealth, readWorkoutHeart } from '@/lib/workout-heart';
 
 /** Muscles shown before "Show more". */
 const SPLIT_SHOWN = 3;
@@ -35,6 +41,7 @@ export default function WorkoutDetailScreen() {
   const settings = useSettings();
   const active = useActiveWorkout();
   const [allMuscles, setAllMuscles] = useState(false);
+  const heart = useWorkoutHeart(workout ?? undefined, settings);
 
   // Deleted, here or from its menu, or not finished: there's nothing to show, so back to the list.
   const gone = workout === null || summary === null;
@@ -107,8 +114,19 @@ export default function WorkoutDetailScreen() {
         )}
       </View>
 
+      {heart && workout.ended_at != null && (
+        // Read after the rest, and on iPhone again as an Apple Watch's readings arrive: it fades in.
+        <Animated.View
+          entering={fadeIn(200)}
+          exiting={fadeOut(200)}
+          style={[styles.section, styles.rule, { borderTopColor: c.separator }]}>
+          <Text style={[styles.sectionTitle, { color: c.text }]}>Heart Rate</Text>
+          <HeartRateCard samples={heart} startedAt={workout.started_at} endedAt={workout.ended_at} />
+        </Animated.View>
+      )}
+
       {split.length > 0 && (
-        <View style={[styles.section, styles.rule, { borderTopColor: c.separator }]}>
+        <View style={[styles.section, !heart && styles.rule, { borderTopColor: c.separator }]}>
           <Text style={[styles.sectionTitle, { color: c.text }]}>Muscle Split</Text>
           {(allMuscles ? split : split.slice(0, SPLIT_SHOWN)).map(({ muscle, share }) => (
             <View key={muscle} style={styles.muscle}>
@@ -173,6 +191,37 @@ export default function WorkoutDetailScreen() {
       </View>
     </ScrollView>
   );
+}
+
+/**
+ * A finished workout's heart rate within its times, when there's a line to draw: two readings in a
+ * row close enough to join. Apple Health's arrive late from an Apple Watch and change nothing here,
+ * so it's read again each time the screen or the app comes back. The first time, it asks to read.
+ * With Apple Health disconnected in Settings it's neither asked nor read.
+ */
+function useWorkoutHeart(
+  workout: { id: string; started_at: number; ended_at: number | null } | undefined,
+  settings: Settings | undefined,
+) {
+  const [reads, readAgain] = useReducer((n: number) => n + 1, 0);
+  const finished = workout?.ended_at != null;
+  // Until the settings are read, whether it may be isn't known.
+  const allowed = settings !== undefined && (!fromHealth || settings.health_connected);
+  useFocusEffect(
+    useCallback(() => {
+      if (!finished || !allowed) return;
+      askHeartAccess().then((asked) => asked && readAgain());
+      readAgain();
+      const change = AppState.addEventListener('change', (state) => state === 'active' && readAgain());
+      return () => change.remove();
+    }, [finished, allowed]),
+  );
+  const samples = useQuery(
+    async (db) => (allowed && workout?.ended_at != null ? readWorkoutHeart(db, workout) : null),
+    [workout?.id, workout?.started_at, workout?.ended_at, allowed, reads],
+    { tables: ['workout_heart'], keep: true },
+  );
+  return allowed && samples && hasHeartLine(samples, CARD_GAP) ? samples : null;
 }
 
 /** When an exercise ran, then the whole workout as a hairline with the exercise's stretch of it in the accent. */

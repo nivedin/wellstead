@@ -6,6 +6,17 @@ import { accents, type AccentId } from './accents';
 
 const ios = process.env.EXPO_OS === 'ios';
 
+/**
+ * Heart rate's own red, the same whatever the accent and kept apart from every accent, so it never
+ * reads as one (`colors.test.ts` measures it). Never `destructive`. Plain hex, as Skia draws it:
+ * `heart` for the line, its area and the glyph, `heartText` for red text, `heartHot` and `heartDeep`
+ * the top and foot of a line's gradient, which stays within red rather than reaching Ember's orange.
+ */
+export const heartColors = {
+  light: { heart: '#F2382C', heartText: '#D3261C', heartHot: '#FF6B6B', heartDeep: '#E3172E' },
+  dark: { heart: '#FF453A', heartText: '#FF6150', heartHot: '#FF6B6B', heartDeep: '#E3172E' },
+};
+
 const light = {
   text: ios ? Color.ios.label : '#111114',
   textSecondary: ios ? Color.ios.secondaryLabel : '#5F6168',
@@ -25,6 +36,7 @@ const light = {
   onAccent: '#FFFFFF',
   /** Icons on `accent`: white on the deep light-page accent, black on the bright dark-page one. */
   onPageAccent: '#FFFFFF',
+  ...heartColors.light,
 } satisfies Record<string, ColorValue>;
 
 const dark: typeof light = {
@@ -41,12 +53,32 @@ const dark: typeof light = {
   positive: '#3DD68C',
   onAccent: '#FFFFFF',
   onPageAccent: '#000000',
+  ...heartColors.dark,
 };
 
-/** Plain hex values for places that need strings, such as navigation themes and animated styles. */
+/**
+ * Plain hex values for places that need strings, such as navigation themes, animated styles and Skia,
+ * which can't draw iOS's system colours. `grid` is a chart's lines.
+ */
 export const hex = {
-  light: { background: '#F2F2F7', surface: '#FFFFFF', sheet: '#F2F2F7', text: '#000000', separator: '#C6C6C8' },
-  dark: { background: '#000000', surface: '#1C1C1E', sheet: '#1C1C1E', text: '#FFFFFF', separator: '#38383A' },
+  light: {
+    background: '#F2F2F7',
+    surface: '#FFFFFF',
+    sheet: '#F2F2F7',
+    text: '#000000',
+    textSecondary: '#3C3C4399',
+    separator: '#C6C6C8',
+    grid: '#E5E5EA',
+  },
+  dark: {
+    background: '#000000',
+    surface: '#1C1C1E',
+    sheet: '#1C1C1E',
+    text: '#FFFFFF',
+    textSecondary: '#EBEBF599',
+    separator: '#38383A',
+    grid: '#38383A',
+  },
 };
 
 const tint = (color: string, alpha: number) => {

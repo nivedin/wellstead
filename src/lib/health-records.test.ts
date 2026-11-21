@@ -2,7 +2,15 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { chunks, planHealthWrites, sessionRecord, weightRecord, type HealthWorkout } from './health-records';
+import {
+  chunks,
+  heartId,
+  heartRecord,
+  planHealthWrites,
+  sessionRecord,
+  weightRecord,
+  type HealthWorkout,
+} from './health-records';
 
 const start = Date.UTC(2026, 10, 5, 17, 0);
 const workout: HealthWorkout = {
@@ -86,5 +94,42 @@ describe('chunks', () => {
   it('cuts a list into pieces, and nothing into none', () => {
     assert.deepEqual(chunks([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
     assert.deepEqual(chunks([], 2), []);
+  });
+});
+
+describe('heartRecord', () => {
+  const heart: [number, number][] = [
+    [start - 5000, 99],
+    [start, 110],
+    [start + 5000, 121.4],
+    [start + 3_600_000, 130],
+    [start + 3_600_005, 140],
+  ];
+
+  it('is the heart rate within the workout’s times, as one series a watch measured, under its own id', () => {
+    assert.deepEqual(heartRecord({ ...workout, heart }), {
+      recordType: 'HeartRate',
+      startTime: '2026-11-05T17:00:00.000Z',
+      endTime: '2026-11-05T18:00:01.000Z',
+      samples: [
+        { time: '2026-11-05T17:00:00.000Z', beatsPerMinute: 110 },
+        { time: '2026-11-05T17:00:05.000Z', beatsPerMinute: 121 },
+        { time: '2026-11-05T18:00:00.000Z', beatsPerMinute: 130 },
+      ],
+      metadata: {
+        clientRecordId: 'w1/heart',
+        clientRecordVersion: start + 3_600_500,
+        recordingMethod: 1,
+        device: { type: 1 },
+      },
+    });
+    assert.equal(heartId('w1'), 'w1/heart');
+  });
+
+  it('is nothing without a reading within the workout’s times, or without heart rate', () => {
+    assert.equal(heartRecord({ ...workout, heart: [[start - 5000, 99]] }), null);
+    assert.equal(heartRecord({ ...workout, heart: null }), null);
+    assert.equal(heartRecord(workout), null);
+    assert.equal(heartRecord({ ...workout, ended_at: null, heart }), null);
   });
 });

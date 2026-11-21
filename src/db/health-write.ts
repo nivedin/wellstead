@@ -1,6 +1,7 @@
 import { addDays, startOfDay } from '../lib/days';
 import type { HealthWeight, HealthWorkout } from '../lib/health-records';
 
+import { readSamples } from './heart';
 import { getSettings, writeSetting } from './settings';
 import { exclusive, transaction } from './transaction';
 import type { Db } from './types';
@@ -34,6 +35,26 @@ export async function startHealthWrite(db: Db, now = Date.now()): Promise<void> 
   });
 }
 
+/**
+ * Keeps up with Health Connect's heart rate permission, which can be given or taken away there at any
+ * time. The first save after it's given lines up the heart rate that waited without it, as far back
+ * as saving reaches.
+ */
+export async function noteHeartAccess(db: Db, granted: boolean): Promise<void> {
+  await transaction(db, async () => {
+    const { health_heart, health_write_since } = await getSettings(db);
+    if (granted === health_heart) return;
+    await writeSetting(db, 'health_heart', granted);
+    if (!granted) return;
+    await db.runAsync(
+      `INSERT INTO health_change (tbl, row_id)
+       SELECT 'workout', h.workout_id FROM workout_heart h JOIN workout w ON w.id = h.workout_id
+       WHERE w.ended_at IS NOT NULL AND w.started_at >= ?`,
+      health_write_since,
+    );
+  });
+}
+
 /** How many changes are waiting to be saved. */
 export async function countHealthChanges(db: Db): Promise<number> {
   return (await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM health_change'))?.n ?? 0;
@@ -57,12 +78,14 @@ export async function getHealthChanges(db: Db): Promise<HealthChanges | null> {
     if (last == null) return null;
     const { health_write_since: since } = await getSettings(db);
     const waiting = (table: string) => `SELECT row_id FROM health_change WHERE tbl = '${table}' AND id <= ?`;
-    const workouts = await db.getAllAsync<HealthWorkout>(
-      `SELECT id, name, started_at, ended_at, updated_at, deleted_at FROM workout
-       WHERE ended_at IS NOT NULL AND started_at >= ? AND id IN (${waiting('workout')})`,
+    const rows = await db.getAllAsync<Omit<HealthWorkout, 'heart'> & { heart: string | null }>(
+      `SELECT w.id, w.name, w.started_at, w.ended_at, w.updated_at, w.deleted_at, h.samples AS heart
+       FROM workout w LEFT JOIN workout_heart h ON h.workout_id = w.id
+       WHERE w.ended_at IS NOT NULL AND w.started_at >= ? AND w.id IN (${waiting('workout')})`,
       since,
       last,
     );
+    const workouts = rows.map(({ heart, ...workout }) => ({ ...workout, heart: heart === null ? null : readSamples(heart) }));
     const weights = await db.getAllAsync<HealthWeight>(
       `SELECT id, kg, logged_at, updated_at, deleted_at FROM body_weight
        WHERE logged_at >= ? AND id IN (${waiting('body_weight')})`,

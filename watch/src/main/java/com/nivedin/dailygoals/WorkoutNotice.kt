@@ -1,5 +1,6 @@
 package com.nivedin.dailygoals
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -11,11 +12,17 @@ import androidx.wear.ongoing.OngoingActivity
 import androidx.wear.ongoing.Status
 
 private const val CHANNEL = "workout"
-private const val ID = 1
 
 /** Marks the workout as ongoing, so the watch offers it back after the screen sleeps. */
 object WorkoutNotice {
+  /** Also the heart's foreground service's, so the workout has one notice however it's kept going. */
+  const val ID = 1
+
   fun show(context: Context, workout: Workout) {
+    context.getSystemService(NotificationManager::class.java).notify(ID, build(context, workout))
+  }
+
+  fun build(context: Context, workout: Workout): Notification {
     val manager = context.getSystemService(NotificationManager::class.java)
     manager.createNotificationChannel(
       NotificationChannel(CHANNEL, context.getString(R.string.channel_workout), NotificationManager.IMPORTANCE_LOW),
@@ -46,7 +53,7 @@ object WorkoutNotice {
       .setStatus(Status.Builder().addTemplate("#time#").addPart("time", time).build())
       .build()
       .apply(context)
-    manager.notify(ID, notification.build())
+    return notification.build()
   }
 
   fun hide(context: Context) {

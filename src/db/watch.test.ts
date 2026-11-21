@@ -5,7 +5,8 @@ import { dirname } from 'node:path';
 import { describe, it } from 'node:test';
 
 import { startOfDay } from '../lib/days';
-import { WATCH_VERSION, watchWorkout, type WatchWorkout } from '../lib/watch-sync';
+import { readWatchHeart, WATCH_VERSION, watchWorkout, type WatchWorkout } from '../lib/watch-sync';
+import { applyWatchHeart, getWorkoutHeart } from './heart';
 import { listExercises, updateExercise } from './exercises';
 import { newId } from './id';
 import { newTemplateDraft, saveTemplate } from './templates';
@@ -560,5 +561,34 @@ describe('what the two apps agree on', () => {
       if (zone === undefined) delete process.env.TZ;
       else process.env.TZ = zone;
     }
+  });
+
+  /**
+   * Written by hand: heart rate as a watch hands it over, with a reading before the workout began and
+   * one out of range. The watch app's `LogicTest` reads it and writes it back key for key.
+   */
+  it('takes in the heart rate a watch hands over, as the watch app writes it', async () => {
+    const doc = readWatchHeart(readFileSync('watch/src/test/resources/watch-heart.json', 'utf8'));
+    assert.ok(doc);
+    assert.equal(doc.v, WATCH_VERSION);
+    const db = await openTestDb();
+    const started = Date.UTC(2026, 10, 17, 18);
+    const workout = { id: doc.workout_id, started_at: started, ended_at: started + 60_000 };
+    await db.runAsync(
+      "INSERT INTO workout (id, name, started_at, ended_at, created_at, updated_at) VALUES (?, 'Push', ?, ?, 1, 1)",
+      workout.id,
+      workout.started_at,
+      workout.ended_at,
+    );
+    assert.equal(await applyWatchHeart(db, doc), true);
+    const kept = await db.getFirstAsync<{ samples: string }>('SELECT samples FROM workout_heart');
+    assert.equal(JSON.parse(kept!.samples).length, doc.samples.length - 1);
+    assert.deepEqual(await getWorkoutHeart(db, workout), [
+      [started, 96],
+      [started + 5000, 101],
+      [started + 12_000, 128],
+      [started + 15_000, 117],
+      [started + 20_000, 112],
+    ]);
   });
 });

@@ -24,6 +24,8 @@ export type Settings = {
   health_write: boolean;
   /** Nothing logged before this is saved to Health Connect: 30 days before saving was first turned on. */
   health_write_since: number;
+  /** Whether Health Connect let heart rate be written at the last save: given since, what waited is saved. */
+  health_heart: boolean;
   /** Empty until it's given. */
   name: string;
   onboarded: boolean;
@@ -48,6 +50,7 @@ export async function getSettings(db: Db): Promise<Settings> {
     background_steps_asked: map.background_steps_asked === 'true',
     health_write: map.health_write === 'true',
     health_write_since: Number(map.health_write_since ?? 0),
+    health_heart: map.health_heart === 'true',
     name: map.name ?? '',
     onboarded: map.onboarded === 'true',
   };

@@ -11,13 +11,14 @@ import {
   type SyncResponse,
   type SyncRow,
 } from '../lib/sync-protocol';
+import { dropOrphanHearts } from './heart';
 import { addLibraryExercises } from './migrations';
 import { exclusive, transaction } from './transaction';
 import { workoutKey } from './transfer';
 import type { Db } from './types';
 
 /** Every table that syncs, by its key. The migration that records their changes lists the same. */
-const syncedTables = new Map([
+export const syncedTables = new Map([
   ['exercise', 'id'],
   ['template_folder', 'id'],
   ['template', 'id'],
@@ -33,7 +34,14 @@ const syncedTables = new Map([
 ]);
 
 /** Settings that stay on this phone. Changing these needs a migration that remakes the setting triggers. */
-const localSettings = ['onboarded', 'health_connected', 'background_steps_asked', 'health_write', 'health_write_since'];
+const localSettings = [
+  'onboarded',
+  'health_connected',
+  'background_steps_asked',
+  'health_write',
+  'health_write_since',
+  'health_heart',
+];
 const notLocal = `key NOT IN (${localSettings.map((k) => `'${k}'`).join(', ')})`;
 
 /** Hands the server a request and resolves with its answer. Throws when it can't be reached. */
@@ -187,6 +195,8 @@ export async function replaceWithAccount(db: Db, profile: Who, account: Fetched,
     );
     // Exercises the library gained since the account's phones last updated; sent at the next sync.
     await addLibraryExercises(db);
+    // Every workout is here now, so heart rate without one has none to come back to.
+    await dropOrphanHearts(db);
   });
 }
 
@@ -211,19 +221,22 @@ export async function dropCopies(db: Db, rows: SyncRow[]): Promise<void> {
   const mine = await db.getAllAsync<{ id: string; name: string; started_at: number }>(
     'SELECT id, name, started_at FROM workout WHERE deleted_at IS NULL AND ended_at IS NOT NULL',
   );
-  const copies = mine.filter((w) => {
-    const id = theirs.get(workoutKey(w.name, w.started_at));
-    return id !== undefined && id !== w.id;
+  const copies = mine.flatMap((w) => {
+    const theirId = theirs.get(workoutKey(w.name, w.started_at));
+    return theirId !== undefined && theirId !== w.id ? [{ id: w.id, theirId }] : [];
   });
   if (copies.length === 0) return;
   await transaction(db, async () => {
-    for (const { id } of copies) {
+    for (const { id, theirId } of copies) {
       await db.runAsync(
         'DELETE FROM workout_set WHERE workout_exercise_id IN (SELECT id FROM workout_exercise WHERE workout_id = ?)',
         id,
       );
       await db.runAsync('DELETE FROM workout_exercise WHERE workout_id = ?', id);
       await db.runAsync('DELETE FROM workout WHERE id = ?', id);
+      // Heart rate never syncs, so the account's copy can't bring it: it moves to that copy here.
+      await db.runAsync('UPDATE OR IGNORE workout_heart SET workout_id = ? WHERE workout_id = ?', theirId, id);
+      await db.runAsync('DELETE FROM workout_heart WHERE workout_id = ?', id);
     }
   });
 }
@@ -234,6 +247,7 @@ export async function endAccount(db: Db, { keepData }: { keepData: boolean }): P
     await clearAccount(db);
     if (keepData) return;
     await removeSyncedData(db);
+    await db.runAsync('DELETE FROM workout_heart WHERE workout_id IS NOT NULL');
     await db.runAsync("DELETE FROM setting WHERE key = 'onboarded'");
     await addLibraryExercises(db);
   });
@@ -321,7 +335,12 @@ export async function sync(db: Db, send: Send): Promise<void> {
         Date.now(),
       );
     });
-    if (!response.more && out.queued.length < PUSH_LIMIT && unsent.length === out.queued.length) return;
+    if (!response.more && out.queued.length < PUSH_LIMIT && unsent.length === out.queued.length) {
+      // Caught up: a restore after signing in has brought back every workout it will, so heart rate
+      // still without one belongs to none. Never before, as the rows arrive over many syncs.
+      await dropOrphanHearts(db);
+      return;
+    }
   }
 }
 
