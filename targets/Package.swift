@@ -18,7 +18,8 @@ let package = Package(
       // The rest of the app, which needs WatchKit or SwiftUI. A file added there is listed here too.
       exclude: [
         "Info.plist", "expo-target.config.js", "Assets.xcassets", "Debug", "Screens",
-        "App/Link.swift", "App/WellsteadWatchApp.swift", "App/Haptics.swift",
+        "App/Link.swift", "App/WellsteadWatchApp.swift", "App/Haptics.swift", "App/Session.swift",
+        "App/Alarms.swift",
       ],
       sources: ["Core", "App/Store.swift", "App/Files.swift", "App/Time.swift"]
     ),

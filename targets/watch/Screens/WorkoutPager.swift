@@ -111,6 +111,9 @@ struct WorkoutPager: View {
     .task(id: workout.stopwatch) { await followStopwatch() }
   }
 
+  /** Whether a buzz now is felt: the app on screen, or kept running by its workout session. */
+  private var awake: Bool { scenePhase == .active || Session.shared.heart.measured }
+
   private func isResting(at now: Date) -> Bool {
     guard let endsAt = workout.restEndsAt else { return false }
     return date(endsAt) > now
@@ -128,8 +131,9 @@ struct WorkoutPager: View {
       if Task.isCancelled { return }
     }
     clock = Date()
-    // Only on time and in sight. Asleep or late, a rest's end is the alarms' to say, still to come.
-    if scenePhase == .active && -date(endsAt).timeIntervalSinceNow < 2 { Haptics.restOver() }
+    // Only on time, and in sight or in a workout session, which keeps the app awake with the wrist
+    // down. Otherwise a notification says it (`Alarms`).
+    if awake && -date(endsAt).timeIntervalSinceNow < 2 { Haptics.restOver() }
   }
 
   /** Says when the stopwatch reaches its set's time, on whichever page shows, once for each run. */
@@ -142,7 +146,7 @@ struct WorkoutPager: View {
     guard wait > 0 else { return }
     try? await Task.sleep(for: .seconds(wait + 0.01))
     if Task.isCancelled { return }
-    if scenePhase == .active && justReached(target, before: before, now: stopwatch.elapsed(millis(Date()))) {
+    if awake && justReached(target, before: before, now: stopwatch.elapsed(millis(Date()))) {
       Haptics.reached()
     }
   }
@@ -160,9 +164,8 @@ private struct EmptyPage: View {
 
   var body: some View {
     VStack(spacing: 4) {
-      Text(workout.name)
+      Marquee(text: workout.name, alignment: .center)
         .font(.headline)
-        .lineLimit(1)
       Clock(startedAt: workout.startedAt)
       Text("Add exercises on your phone")
         .font(.footnote)

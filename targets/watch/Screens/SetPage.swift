@@ -34,6 +34,7 @@ struct SetPage: View {
   let onRest: () -> Void
 
   @Environment(\.theme) private var theme
+  @Environment(\.isLuminanceReduced) private var dim
   @FocusState private var focus: Field?
 
   var body: some View {
@@ -49,18 +50,19 @@ struct SetPage: View {
     let compact = Screen.compact
 
     VStack(spacing: 0) {
-      // Comes down a little before it's cut, so "Bench Press (Barbell)" still says which press.
-      Text(exercise.name)
+      // Slides when it doesn't fit, so "Bench Press (Barbell)" still says which press.
+      Marquee(text: exercise.name, alignment: .center)
         .font(.headline)
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
-        .allowsTightening(true)
         .padding(.horizontal, 12)
       HStack(spacing: 6) {
         Text(exercise.setLabel(at.set))
           .foregroundStyle(.secondary)
         if resting, let endsAt = workout.restEndsAt {
           RestLeft(endsAt: endsAt, action: onRest)
+        }
+        HeartReading(heart: Session.shared.heart) { live in
+          // On a small watch beside a rest, the BPM alone.
+          HeartPill(heart: live, compact: compact, line: !(compact && resting), dim: dim)
         }
       }
       .font(.footnote)
@@ -243,18 +245,21 @@ private struct Counting: View {
   let target: Int?
   let height: CGFloat
   @Environment(\.theme) private var theme
+  @Environment(\.isLuminanceReduced) private var dim
 
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
     TimelineView(.periodic(from: date(stopwatch.startedAt), by: 1)) { context in
       let seconds = stopwatch.elapsed(millis(context.date))
+      // The dimmed screen is redrawn about once a minute, so nothing there counts seconds.
+      let counting = dim ? "Timing" : formatClock(Int64(seconds))
       VStack(spacing: 1) {
         // The wheel's label line, kept empty so nothing moves when the count starts.
         Text("Sec")
           .font(.footnote.weight(.semibold))
           .hidden()
-        Text(formatClock(Int64(seconds)))
-          .font(.system(size: 34, weight: .bold, design: .rounded))
+        Text(counting)
+          .font(.system(size: dim ? 22 : 34, weight: .bold, design: .rounded))
           .monospacedDigit()
           .foregroundStyle(target.map { seconds >= $0 } == true ? theme.text : .white)
           .frame(width: 160, height: height)

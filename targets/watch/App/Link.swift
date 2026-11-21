@@ -21,6 +21,8 @@ final class Link: NSObject, Publisher {
   private(set) var published: [String: Data] = [:]
 
   private var onContext: (PhoneContext) -> Void = { _ in }
+  /** The phone shows the workout and wants its live heart rate (`ContextKey.heart`). */
+  var onHeartAsk: () -> Void = {}
   private var refreshTasks: [WKWatchConnectivityRefreshBackgroundTask] = []
   private var pending: NSKeyValueObservation?
   /** True from `activate()` until the system answers, so a failed activation doesn't hold a woken app forever. */
@@ -92,6 +94,18 @@ final class Link: NSObject, Publisher {
     log.info("The phone took the sync")
   }
 
+  /**
+   * The live heart rate, while the phone's app can hear it. One the phone misses isn't kept: the
+   * next reading sends the line again.
+   */
+  func sendHeart(_ json: String) {
+    let session = WCSession.default
+    guard session.activationState == .activated, session.isReachable else { return }
+    session.sendMessage([ContextKey.heartLive: json], replyHandler: nil) { error in
+      log.debug("The phone didn't hear the heart rate: \(error.localizedDescription, privacy: .public)")
+    }
+  }
+
   private func take(_ context: [String: Any]) {
     let news = PhoneContext(
       plan: unpack(context[ContextKey.plan], "plan"),
@@ -144,5 +158,10 @@ extension Link: WCSessionDelegate {
         self.completeRefreshTasks()
       }
     }
+  }
+
+  nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+    guard message[ContextKey.heart] != nil else { return }
+    DispatchQueue.main.async { MainActor.assumeIsolated { self.onHeartAsk() } }
   }
 }

@@ -40,6 +40,20 @@ protocol Publisher: AnyObject {
 }
 
 /**
+ * What keeps the running workout measured: HealthKit's workout session in the app (`Session`), with
+ * its heart rate and the rest alarms; none in tests. The twin of Wear's `Heart.follow`.
+ */
+@MainActor
+protocol Recorder: AnyObject {
+  /** The running workout, or none, after every change to it. */
+  func follow(_ workout: Workout?)
+  /** Whether finishing `workout` here now saves it to Apple Health. Asked once, as it finishes. */
+  func willSave(_ workout: Workout) -> Bool
+  /** `workout` ended here: saved to Apple Health if it says so (`healthSaved`), else let go. */
+  func end(_ workout: Workout)
+}
+
+/**
  * The running workout and what can be started, the twin of the Wear app's `Store.kt`. The workout is
  * kept in a file, so it survives the app being closed, and published whole; see `src/lib/watch-sync.ts`
  * for how the two sides settle. A stopwatch running on one of its sets is part of it.
@@ -67,6 +81,7 @@ final class Store {
 
   private let files: Files
   private let phone: Publisher
+  private let recorder: Recorder?
   private let publishDelay: Duration
   private let syncWait: Duration
   private let syncShown: Duration
@@ -98,6 +113,7 @@ final class Store {
   init(
     files: Files,
     phone: Publisher,
+    recorder: Recorder? = nil,
     publishDelay: Duration = .milliseconds(400),
     syncWait: Duration = .seconds(8),
     syncShown: Duration = .seconds(3),
@@ -106,6 +122,7 @@ final class Store {
   ) {
     self.files = files
     self.phone = phone
+    self.recorder = recorder
     self.publishDelay = publishDelay
     self.syncWait = syncWait
     self.syncShown = syncShown
@@ -122,6 +139,7 @@ final class Store {
     workout = files.readWorkout().flatMap { gone.contains($0.id) ? nil : $0 }
     if workout == nil { files.deleteWorkout() }
     finished = finishedHere()
+    recorder?.follow(workout)
   }
 
   // MARK: - From the phone
@@ -273,6 +291,7 @@ final class Store {
   func edit(atOnce: Bool = true, _ change: (Workout?) -> Workout?) {
     guard let next = change(workout) else { return }
     workout = next
+    recorder?.follow(next)
     publishing?.cancel()
     publishing = nil
     if atOnce { return saveAndPublish() }
@@ -296,6 +315,8 @@ final class Store {
         $0.endedAt = now()
         $0.restEndsAt = nil
         $0.restSeconds = nil
+        // Said in the document itself, so the phone never writes it to Apple Health a second time.
+        $0.healthSaved = recorder?.willSave(workout) ?? false
       }
     }
   }
@@ -323,6 +344,7 @@ final class Store {
     files.writeWaiting(ended)
     remember(self.ended + [last.id])
     finished = finishedHere()
+    recorder?.end(last)
     clear()
     publish()
   }
@@ -338,6 +360,7 @@ final class Store {
 
   private func set(_ workout: Workout) {
     self.workout = workout
+    recorder?.follow(workout)
     save(workout)
   }
 
@@ -353,6 +376,7 @@ final class Store {
     publishing?.cancel()
     publishing = nil
     workout = nil
+    recorder?.follow(nil)
     files.deleteWorkout()
   }
 

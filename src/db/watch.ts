@@ -329,6 +329,10 @@ export async function applyWatchWorkout(db: Db, doc: WatchWorkout): Promise<bool
     if (row && row.ended_at == null) await deleteWorkout(db, row.id);
     return true;
   }
+  // Before the workout is finished here, so a save to Apple Health running meanwhile already skips it.
+  if (finished && doc.health_saved) {
+    await db.runAsync('INSERT OR IGNORE INTO health_by_watch (workout_id) VALUES (?)', doc.id);
+  }
   if (!row) {
     if (!finished && (await getActiveWorkout(db))) return false;
     await insertWatchWorkout(db, doc);

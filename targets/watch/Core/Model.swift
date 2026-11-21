@@ -77,6 +77,11 @@ struct Workout: Equatable {
   /** The unit it's shown in. An older phone app sends it with the plan only. */
   var unit: String? = nil
   var stopwatch: Stopwatch? = nil
+  /**
+   * Finished here and being saved to Apple Health by this watch, with its heart rate, so the phone
+   * doesn't save it again (`health_saved`). Wear has no twin: its heart rate goes through the phone.
+   */
+  var healthSaved: Bool = false
 }
 
 /** A planned workout has no template, and is one of these with an empty id. */
@@ -354,6 +359,7 @@ extension Workout: Decodable {
     onPhone = json.lenient("on_phone", false)
     unit = try json.optional("unit")
     stopwatch = (try? json.object("stopwatch", readStopwatch)) ?? nil
+    healthSaved = json.lenient("health_saved", false)
   }
 }
 
@@ -388,6 +394,8 @@ extension Workout: Encodable {
       try inner.encode(stopwatch.setId, forKey: Key("set_id"))
       try inner.encode(stopwatch.startedAt, forKey: Key("started_at"))
     }
+    // Left out unless so, as Wear never writes it and the shared fixture has none.
+    if healthSaved { try json.encode(true, forKey: Key("health_saved")) }
     var list = json.nestedUnkeyedContainer(forKey: Key("exercises"))
     for exercise in exercises { try exercise.encode(to: list.superEncoder()) }
   }
@@ -433,4 +441,65 @@ private extension ExerciseRow {
       }
     }
   }
+}
+
+// MARK: - Heart rate
+
+/** One heart-rate reading: when, in ms since the epoch on the watch's clock, and beats per minute. */
+struct Beat: Equatable {
+  var at: Millis
+  var bpm: Int
+}
+
+/** A `WatchHeart` as written: read with `document`, so one from a newer phone app throws `NewerVersion`. */
+private struct HeartDocument: Decodable {
+  var workoutId: String
+  var beats: [Beat]
+
+  init(from decoder: Decoder) throws {
+    let json = try document(decoder)
+    workoutId = try json.required("workout_id")
+    var samples = try json.nestedUnkeyedContainer(forKey: Key("samples"))
+    var beats: [Beat] = []
+    while !samples.isAtEnd {
+      var pair = try samples.nestedUnkeyedContainer()
+      beats.append(Beat(at: try pair.decode(Millis.self), bpm: try pair.decode(Int.self)))
+    }
+    self.beats = beats
+  }
+}
+
+/**
+ * A `WatchHeart`: the workout's id and its readings, as written. It only reads, and never cleans:
+ * the phone decides what to keep.
+ */
+func parseHeart(_ text: String) throws -> (String, [Beat]) {
+  let doc = try JSONDecoder().decode(HeartDocument.self, from: Data(text.utf8))
+  return (doc.workoutId, doc.beats)
+}
+
+/** Writing it, as Wear's `heartJson`: the version, the workout's id and `[at, bpm]` pairs, oldest first. */
+private struct HeartWriting: Encodable {
+  var workoutId: String
+  var beats: [Beat]
+
+  func encode(to encoder: Encoder) throws {
+    var json = encoder.container(keyedBy: Key.self)
+    try json.encode(VERSION, forKey: Key("v"))
+    try json.encode(workoutId, forKey: Key("workout_id"))
+    var samples = json.nestedUnkeyedContainer(forKey: Key("samples"))
+    for beat in beats {
+      var pair = samples.nestedUnkeyedContainer()
+      try pair.encode(beat.at)
+      try pair.encode(beat.bpm)
+    }
+  }
+}
+
+func heartJson(workoutId: String, beats: [Beat]) -> String {
+  let encoder = JSONEncoder()
+  encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+  // Strings and integers only, which always encode.
+  let data = (try? encoder.encode(HeartWriting(workoutId: workoutId, beats: beats))) ?? Data()
+  return String(decoding: data, as: UTF8.self)
 }

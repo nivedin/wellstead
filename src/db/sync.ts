@@ -237,6 +237,8 @@ export async function dropCopies(db: Db, rows: SyncRow[]): Promise<void> {
       // Heart rate never syncs, so the account's copy can't bring it: it moves to that copy here.
       await db.runAsync('UPDATE OR IGNORE workout_heart SET workout_id = ? WHERE workout_id = ?', theirId, id);
       await db.runAsync('DELETE FROM workout_heart WHERE workout_id = ?', id);
+      await db.runAsync('UPDATE OR IGNORE health_by_watch SET workout_id = ? WHERE workout_id = ?', theirId, id);
+      await db.runAsync('DELETE FROM health_by_watch WHERE workout_id = ?', id);
     }
   });
 }
@@ -248,6 +250,7 @@ export async function endAccount(db: Db, { keepData }: { keepData: boolean }): P
     if (keepData) return;
     await removeSyncedData(db);
     await db.runAsync('DELETE FROM workout_heart WHERE workout_id IS NOT NULL');
+    await db.runAsync('DELETE FROM health_by_watch');
     await db.runAsync("DELETE FROM setting WHERE key = 'onboarded'");
     await addLibraryExercises(db);
   });

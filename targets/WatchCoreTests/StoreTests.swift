@@ -12,6 +12,7 @@ final class StoreTests: XCTestCase {
   private var folder: URL!
   private var files: Files!
   private var link: FakeLink!
+  private var recorder: FakeRecorder!
   private var clock: Millis = 1_800_000_000_000
   private var ids = 0
 
@@ -21,10 +22,12 @@ final class StoreTests: XCTestCase {
       addTeardownBlock { [folder] in try? FileManager.default.removeItem(at: folder!) }
     }
     link = FakeLink()
+    recorder = FakeRecorder()
     files = Files(folder: folder)
     return Store(
       files: files,
       phone: link,
+      recorder: recorder,
       publishDelay: delay,
       syncWait: syncTimes,
       syncShown: syncTimes,
@@ -338,6 +341,58 @@ final class StoreTests: XCTestCase {
     XCTAssertEqual(store.plan, opened.plan)
   }
 
+  // MARK: - The workout session
+
+  func testTheSessionFollowsTheWorkoutAndHearsHowItEnded() throws {
+    let store = try readyStore()
+    store.start(store.plan!.templates[0])
+    let id = try XCTUnwrap(store.workout?.id)
+    XCTAssertEqual(id, recorder.following?.id)
+
+    checkFirstSet(store)
+    XCTAssertEqual(1, recorder.following?.doneCount)
+
+    recorder.saves = true
+    store.finish()
+    XCTAssertNil(recorder.following)
+    XCTAssertEqual([id], recorder.ended.map(\.id))
+    XCTAssertTrue(recorder.ended[0].healthSaved)
+    let json = try XCTUnwrap(link.published[id])
+    XCTAssertEqual(true, (try JSONSerialization.jsonObject(with: json) as? [String: Any])?["health_saved"] as? Bool)
+  }
+
+  func testAWorkoutTheWatchDoesntSaveSaysNothingOfHealth() throws {
+    let store = try readyStore()
+    store.start(store.plan!.templates[0])
+    let finished = try XCTUnwrap(store.workout?.id)
+    store.finish()
+    store.start(store.plan!.templates[0])
+    recorder.saves = true
+    let discarded = try XCTUnwrap(store.workout?.id)
+    store.discard()
+
+    XCTAssertEqual([false, false], recorder.ended.map(\.healthSaved))
+    for id in [finished, discarded] {
+      let json = try XCTUnwrap(link.published[id])
+      XCTAssertNil((try JSONSerialization.jsonObject(with: json) as? [String: Any])?["health_saved"])
+    }
+  }
+
+  func testTheSessionFollowsAWorkoutFromThePhoneAndOneAtLaunch() throws {
+    let store = try readyStore()
+    store.receive(PhoneContext(workout: try phone("workout")))
+    let id = try XCTUnwrap(store.workout?.id)
+    XCTAssertEqual(id, recorder.following?.id)
+    store.receive(PhoneContext(workout: Data("null".utf8)))
+    XCTAssertNil(store.workout)
+    XCTAssertNil(recorder.following)
+    XCTAssertTrue(recorder.ended.isEmpty)
+
+    store.start(store.plan!.templates[0])
+    let again = relaunch(store)
+    XCTAssertEqual(again.workout?.id, recorder.following?.id)
+  }
+
   func testAPlanFromANewerPhoneAppSaysSoUntilOneThatReads() throws {
     let store = try readyStore()
     let plan = store.plan
@@ -494,4 +549,16 @@ private final class FakeLink: Publisher {
     published = workouts
     publishes.append(workouts)
   }
+}
+
+/** Stands in for the workout session: what it was told, and whether it says it saves. */
+@MainActor
+private final class FakeRecorder: Recorder {
+  var following: Workout?
+  var ended: [Workout] = []
+  var saves = false
+
+  func follow(_ workout: Workout?) { following = workout }
+  func willSave(_ workout: Workout) -> Bool { saves && following?.id == workout.id }
+  func end(_ workout: Workout) { ended.append(workout) }
 }

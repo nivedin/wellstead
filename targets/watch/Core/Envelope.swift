@@ -20,6 +20,16 @@ enum ContextKey {
   static let workouts = "workouts"
   /** Watch, as a message rather than in its context: send everything again. The phone answers at once. */
   static let sync = "sync"
+  /**
+   * Phone, as a message: it shows the running workout, and wants its live heart rate for the next
+   * `HEART_LEASE`. Sent at once and every `HEART_ASK`, the twin of Wear's `/phone/heart`.
+   */
+  static let heart = "heart"
+  /**
+   * Watch, as a message while the phone's lease lasts: a `WatchHeart` JSON string holding the
+   * readings of the last two minutes, the twin of Wear's `/watch/heart/live`.
+   */
+  static let heartLive = "heart_live"
 }
 
 /** Raw DEFLATE, which is what Apple's `.zlib` writes and node's `deflateRawSync` makes. */

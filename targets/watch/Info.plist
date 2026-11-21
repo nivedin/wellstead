@@ -13,6 +13,6 @@
 	<key>NSHealthShareUsageDescription</key>
 	<string>Your heart rate is shown during a workout.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>Keeps your workout running on your watch. Your iPhone saves finished workouts to Apple Health.</string>
+	<string>Workouts you finish on your watch are saved to Apple Health, with their heart rate.</string>
 </dict>
 </plist>

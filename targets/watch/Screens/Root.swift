@@ -27,6 +27,9 @@ struct Root: View {
     .animation(.easeOut(duration: 0.2), value: store.outdated)
     .environment(\.theme, theme)
     .tint(theme.text)
+    #if DEBUG
+    .modifier(FakeDim())
+    #endif
   }
 }
 
@@ -39,3 +42,16 @@ private struct Outdated: View {
       .padding(.horizontal)
   }
 }
+
+#if DEBUG
+/** The always-on display's look, for screenshots (`-FakeDim`). */
+private struct FakeDim: ViewModifier {
+  func body(content: Content) -> some View {
+    if FakeScreen.dim {
+      content.environment(\.isLuminanceReduced, true)
+    } else {
+      content
+    }
+  }
+}
+#endif

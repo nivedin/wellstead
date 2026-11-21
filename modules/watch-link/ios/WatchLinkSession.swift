@@ -119,6 +119,20 @@ final class WatchLinkSession: NSObject, WCSessionDelegate, @unchecked Sendable {
     }
   }
 
+  /**
+   * Asks the watch for its live heart rate for the next `HEART_LEASE`, if its app is running to
+   * hear it. Unlike a context, a message isn't kept for later: one the watch misses is simply asked
+   * again, every `HEART_ASK`, while the phone shows the workout.
+   */
+  func listenHeart() {
+    queue.async {
+      guard let session = self.session, session.activationState == .activated, session.isReachable else { return }
+      session.sendMessage([ContextKey.heart: true], replyHandler: nil) { error in
+        log.debug("The watch didn't hear the heart-rate ask: \(error.localizedDescription, privacy: .public)")
+      }
+    }
+  }
+
   // MARK: - On the queue
 
   private var isReady: Bool {
@@ -276,12 +290,19 @@ final class WatchLinkSession: NSObject, WCSessionDelegate, @unchecked Sendable {
   func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
     // At once: the watch is waiting on it to know the phone is there.
     replyHandler(["ok": true])
-    guard message[ContextKey.sync] != nil else { return }
-    stayAwakeForSync()
-    queue.async { self.emit("onWatchSync") }
+    take(message)
   }
 
   func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+    take(message)
+  }
+
+  private func take(_ message: [String: Any]) {
+    if let json = message[ContextKey.heartLive] as? String {
+      // One watch pairs with an iPhone at a time, so it's always the same one.
+      queue.async { self.emit("onWatchHeart", ["json": json, "node": "watch"]) }
+      return
+    }
     guard message[ContextKey.sync] != nil else { return }
     stayAwakeForSync()
     queue.async { self.emit("onWatchSync") }

@@ -401,3 +401,98 @@ func fullHistory(_ phone: [HistoryEntry], takenIn: Set<String>, finished: [Worko
     .sorted { $0.element.startedAt != $1.element.startedAt ? $0.element.startedAt > $1.element.startedAt : $0.offset < $1.offset }
     .map(\.element)
 }
+
+// MARK: - Heart rate. The numbers are `src/lib/watch-sync.ts`'s, which the phone holds to.
+
+/** A reading is kept at most this often, unless it's higher than every one kept before it. */
+let HEART_EVERY: Millis = 5_000
+
+/** The live line: the readings in the 2 minutes up to the newest. */
+let HEART_WINDOW: Millis = 120_000
+
+/** How long the watch answers one ask from the phone for live heart rate. */
+let HEART_LEASE: Millis = 45_000
+
+/** Measuring stops this long after a workout started, so a forgotten one can't run the sensor for days. */
+let HEART_LONGEST: Millis = 6 * 3_600_000
+
+/** A reading older than this isn't live: nothing shows it and nothing sends it. */
+let QUIET: Millis = 10_000
+
+/** Readings further apart than this are two stretches of the live line, never joined. */
+let LIVE_GAP: Millis = 30_000
+
+/** Heart rate the phone never took in is let go this long after its newest reading. */
+let HEART_FORGOTTEN: Millis = 30 * 86_400_000
+
+/**
+ * Whether to keep `beat` after `kept`, oldest first: a real reading, later than the last kept, and
+ * at least `HEART_EVERY` after it or higher than every one kept, so the highest is never lost.
+ */
+func keepBeat(_ kept: [Beat], _ beat: Beat) -> Bool {
+  guard (1...300).contains(beat.bpm) else { return false }
+  guard let last = kept.last else { return true }
+  if beat.at <= last.at { return false }
+  return beat.at - last.at >= HEART_EVERY || beat.bpm > kept.map(\.bpm).max()!
+}
+
+extension Array where Element == Beat {
+  /** The readings in the live line's window, which ends at the newest. */
+  func window() -> [Beat] {
+    guard let newest = last else { return [] }
+    return filter { $0.at >= newest.at - HEART_WINDOW }
+  }
+}
+
+/** The newest reading, kept or not, while it's live. */
+func liveHeart(_ latest: Beat?, _ now: Millis) -> Beat? {
+  guard let latest, now - latest.at <= QUIET else { return nil }
+  return latest
+}
+
+/** The line the watch shows: the kept readings in the two minutes up to the newest reading, and that one. */
+func liveLine(_ kept: [Beat], _ latest: Beat) -> [Beat] {
+  let start = kept.lastIndex { $0.at < latest.at - HEART_WINDOW }.map { $0 + 1 } ?? 0
+  let window = Array(kept[start...])
+  if let last = window.last, last.at >= latest.at { return window }
+  return window + [latest]
+}
+
+/**
+ * Whether to send the phone the kept readings' live line now: it asked within the lease, the
+ * newest reading is live, and the newest kept is `HEART_EVERY` newer than the last one sent.
+ */
+func sendsLive(_ kept: [Beat], _ latest: Beat?, now: Millis, leaseUntil: Millis, lastSent: Millis?) -> Bool {
+  if now >= leaseUntil || liveHeart(latest, now) == nil { return false }
+  guard let newest = kept.last else { return false }
+  guard let lastSent else { return true }
+  return newest.at - lastSent >= HEART_EVERY
+}
+
+extension Workout {
+  /** Whether the workout is still within the time it's measured for. */
+  func measuredAt(_ now: Millis) -> Bool { now < startedAt + HEART_LONGEST }
+}
+
+/** The readings in unbroken stretches: a new one starts wherever two are more than `gap` apart. */
+func heartRuns(_ beats: [Beat], gap: Millis) -> [[Beat]] {
+  var runs: [[Beat]] = []
+  for beat in beats {
+    if let last = runs.last?.last, beat.at - last.at <= gap {
+      runs[runs.count - 1].append(beat)
+    } else {
+      runs.append([beat])
+    }
+  }
+  return runs
+}
+
+/** The range a line is drawn on: the readings' own, widened about its middle to at least `least` BPM. */
+func heartScale(_ beats: [Beat], least: Int = 10) -> (Double, Double) {
+  guard let lo = beats.map(\.bpm).min().map(Double.init), let hi = beats.map(\.bpm).max().map(Double.init) else {
+    return (0, Double(least))
+  }
+  if hi - lo >= Double(least) { return (lo, hi) }
+  let middle = (lo + hi) / 2
+  return (middle - Double(least) / 2, middle + Double(least) / 2)
+}

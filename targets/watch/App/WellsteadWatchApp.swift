@@ -13,11 +13,14 @@ struct WellsteadWatchApp: App {
 }
 
 extension Store {
-  static let shared = Store(files: Files(folder: .applicationSupportDirectory), phone: Link.shared)
+  static let shared = Store(files: Files(folder: .applicationSupportDirectory), phone: Link.shared, recorder: Session.shared)
 }
 
 final class AppDelegate: NSObject, WKApplicationDelegate {
   func applicationDidFinishLaunching() {
+    let session = Session.shared
+    session.send = { Link.shared.sendHeart($0) }
+    Link.shared.onHeartAsk = { session.asked(millis(Date())) }
     let store = Store.shared
     Link.shared.start { context in
       store.receive(context)
@@ -34,9 +37,21 @@ final class AppDelegate: NSObject, WKApplicationDelegate {
     #endif
   }
 
+  func applicationDidBecomeActive() {
+    // The one time a workout session may start, so its permission sheet can show.
+    Session.shared.frontmost = true
+  }
+
   func applicationWillResignActive() {
+    Session.shared.frontmost = false
     // A crown turn still waiting on its delay is kept before the app may be suspended.
     Store.shared.flush()
+  }
+
+  /** Relaunched for a workout session that was running when the app was closed. */
+  func handleActiveWorkoutRecovery() {
+    _ = Store.shared
+    Session.shared.recover()
   }
 
   func handle(_ backgroundTasks: Set<WKRefreshBackgroundTask>) {

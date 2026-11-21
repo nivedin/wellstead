@@ -709,6 +709,105 @@ final class LogicTests: XCTestCase {
     let started = push.start(now: 500, unit: plan.unit) { "id" }
     XCTAssertEqual(started.exercises.map(\.exerciseId), workout.exercises.map(\.exerciseId))
   }
+
+  func testKeepBeatKeepsOneEvery5sAndEveryNewHigh() {
+    var kept: [Beat] = []
+    func offer(_ at: Millis, _ bpm: Int) -> Bool {
+      let keep = keepBeat(kept, Beat(at: at, bpm: bpm))
+      if keep { kept.append(Beat(at: at, bpm: bpm)) }
+      return keep
+    }
+
+    XCTAssertTrue(offer(0, 100))
+    XCTAssertFalse(offer(1_000, 99))
+    XCTAssertTrue(offer(2_000, 120))  // higher than every one kept
+    XCTAssertFalse(offer(3_000, 120))  // as high, not higher
+    XCTAssertTrue(offer(7_000, 90))  // 5 s after the last kept
+    XCTAssertFalse(offer(7_000, 150))  // not after the last kept
+    XCTAssertFalse(offer(6_000, 150))
+    XCTAssertFalse(offer(20_000, 0))
+    XCTAssertFalse(offer(20_000, -1))
+    XCTAssertFalse(offer(20_000, 301))
+    XCTAssertTrue(offer(20_000, 300))
+    XCTAssertEqual([0, 2_000, 7_000, 20_000], kept.map(\.at))
+  }
+
+  func testTheLiveLineIsTheTwoMinutesUpToTheNewest() {
+    let beats = [Beat(at: 0, bpm: 90), Beat(at: 9_999, bpm: 91), Beat(at: 10_000, bpm: 92), Beat(at: 70_000, bpm: 93), Beat(at: 130_000, bpm: 94)]
+    XCTAssertEqual([10_000, 70_000, 130_000], beats.window().map(\.at))
+    XCTAssertEqual([], [Beat]().window())
+  }
+
+  func testAReadingIsLiveForQuiet() {
+    XCTAssertEqual(120, liveHeart(Beat(at: 1_000, bpm: 120), 1_000 + QUIET)?.bpm)
+    XCTAssertNil(liveHeart(Beat(at: 1_000, bpm: 120), 1_001 + QUIET))
+    XCTAssertNil(liveHeart(nil, 0))
+  }
+
+  func testTheWatchShowsTheNewestReadingAfterWhatsKept() {
+    let kept = [Beat(at: 0, bpm: 90), Beat(at: 5_000, bpm: 91), Beat(at: 125_000, bpm: 92)]
+    XCTAssertEqual([125_000, 127_000], liveLine(kept, Beat(at: 127_000, bpm: 93)).map(\.at))
+    XCTAssertEqual([5_000, 125_000], liveLine(kept, Beat(at: 125_000, bpm: 92)).map(\.at))
+    XCTAssertEqual([Beat(at: 1, bpm: 60)], liveLine([], Beat(at: 1, bpm: 60)))
+  }
+
+  func testTheWatchSendsWhileTheLeaseLastsAndOnlyWhatsNew() {
+    let asked: Millis = 100_000
+    let until = asked + HEART_LEASE
+    let kept = [Beat(at: asked - 2_000, bpm: 120)]
+    let latest = kept.last!
+
+    XCTAssertTrue(sendsLive(kept, latest, now: asked, leaseUntil: until, lastSent: nil))
+    XCTAssertFalse(sendsLive(kept, latest, now: asked + 1_000, leaseUntil: until, lastSent: asked - 2_000))  // already sent
+    let later = Beat(at: asked + 3_000, bpm: 121)
+    XCTAssertTrue(sendsLive(kept + [later], later, now: asked + 3_000, leaseUntil: until, lastSent: asked - 2_000))
+    let high = Beat(at: asked + 1_000, bpm: 140)
+    XCTAssertFalse(sendsLive(kept + [high], high, now: asked + 1_000, leaseUntil: until, lastSent: asked - 2_000))  // under 5 s
+    XCTAssertFalse(sendsLive(kept, latest, now: until, leaseUntil: until, lastSent: nil))  // the lease has run out
+    XCTAssertTrue(sendsLive(kept, Beat(at: until - 1, bpm: 120), now: until - 1, leaseUntil: until, lastSent: nil))
+    XCTAssertFalse(sendsLive(kept, latest, now: asked - 2_000 + QUIET + 1, leaseUntil: until, lastSent: nil))  // no live reading
+    XCTAssertFalse(sendsLive([], Beat(at: asked, bpm: 120), now: asked, leaseUntil: until, lastSent: nil))  // nothing kept yet
+  }
+
+  func testMeasuringStopsSixHoursAfterTheStart() {
+    var started = workout()
+    started.startedAt = 1_000
+    XCTAssertTrue(started.measuredAt(1_000 + HEART_LONGEST - 1))
+    XCTAssertFalse(started.measuredAt(1_000 + HEART_LONGEST))
+  }
+
+  func testHeartRunsBreakAtGapsAndKeepLoneReadings() {
+    let beats = [Beat(at: 0, bpm: 90), Beat(at: 30_000, bpm: 91), Beat(at: 60_001, bpm: 92), Beat(at: 200_000, bpm: 93), Beat(at: 205_000, bpm: 94)]
+    XCTAssertEqual([2, 1, 2], heartRuns(beats, gap: LIVE_GAP).map(\.count))
+    XCTAssertEqual([], heartRuns([], gap: LIVE_GAP))
+  }
+
+  func testHeartScaleIsAtLeastTenWide() {
+    XCTAssertTrue(heartScale([Beat(at: 0, bpm: 110), Beat(at: 1, bpm: 140)]) == (110, 140))
+    XCTAssertTrue(heartScale([Beat(at: 0, bpm: 118), Beat(at: 1, bpm: 122)]) == (115, 125))
+    XCTAssertTrue(heartScale([Beat(at: 0, bpm: 120)]) == (115, 125))
+  }
+
+  func testWhatTheWatchSendsOfTheHeartReads() throws {
+    let golden = try fixture("watch-heart.json")
+    let (id, beats) = try parseHeart(String(decoding: golden, as: UTF8.self))
+
+    // Read as written, nothing cleaned: the phone decides what to keep.
+    XCTAssertEqual("id-heart-workout", id)
+    XCTAssertEqual(7, beats.count)
+    XCTAssertEqual(Beat(at: 1_794_938_410_000, bpm: 0), beats[3])
+    // Written back key for key, compared by what each says, so spacing and order don't count.
+    XCTAssertEqual(try canonical(golden), try canonical(Data(heartJson(workoutId: id, beats: beats).utf8)))
+  }
+
+  func testHeartFromANewerPhoneAppWaits() throws {
+    XCTAssertThrowsError(try parseHeart(#"{"v":\#(VERSION + 1),"workout_id":"w","samples":[]}"#)) { error in
+      XCTAssertTrue(error is NewerVersion)
+    }
+    let (id, beats) = try parseHeart(#"{"workout_id":"w","samples":[[1,60]]}"#)
+    XCTAssertEqual("w", id)
+    XCTAssertEqual([Beat(at: 1, bpm: 60)], beats)
+  }
 }
 
 /** A workout as the watch writes it. */

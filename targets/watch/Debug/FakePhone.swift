@@ -12,8 +12,10 @@ private let log = Logger(subsystem: "com.nivedin.dailygoals.watch", category: "f
  *     xcrun simctl launch --terminate-running-process <watch> com.nivedin.dailygoals.watch \
  *       -FakePlan <plan.json> -FakePhoneWorkout <workout.json, or a file holding null> \
  *       -FakeReceived <{"id": "sha256"}.json> -FakeWorkout <workout.json> -FakeStart <template index> \
- *       -FakeSets <how many to check> -FakeEnd finish|discard
+ *       -FakeSets <how many to check> -FakeEnd finish|discard -FakeHeart YES
  *
+ * `-FakeHeart` measures the workout without HealthKit, with a reading every 5 s that climbs through a
+ * set and falls through a rest, so the heart's pill and card show as they would.
  * The phone's go first, as one context, then the watch's, in that order. Each is optional. What the
  * store keeps is in the app's container (`simctl get_app_container <watch> com.nivedin.dailygoals.watch data`),
  * under `Library/Application Support`. Debug builds only.
@@ -26,6 +28,7 @@ enum FakePhone {
     guard !played else { return }
     played = true
     let defaults = UserDefaults.standard
+    if defaults.bool(forKey: "FakeHeart") { Session.shared.fakeHeart() }
     let file = { (key: String) -> Data? in
       guard let path = defaults.string(forKey: key) else { return nil }
       do {
@@ -75,7 +78,8 @@ enum FakePhone {
  * - `-FakePage 1` opens a workout on its second page, and `-FakeBottom YES` scrolled to its end;
  * - `-FakeAsk finish|discard` opens that page asking;
  * - `-FakeEdit YES` opens the set's page over a rest;
- * - `-FakeHistory <index>` opens that History entry on Home.
+ * - `-FakeHistory <index>` opens that History entry on Home;
+ * - `-FakeDim YES` draws everything as on the always-on display.
  *
  * Debug builds only; a release build always opens as a person would see it.
  */
@@ -86,11 +90,13 @@ enum FakeScreen {
   static let asking = UserDefaults.standard.string(forKey: "FakeAsk")
   static let editing = UserDefaults.standard.bool(forKey: "FakeEdit")
   static let history = UserDefaults.standard.string(forKey: "FakeHistory").flatMap(Int.init)
+  static let dim = UserDefaults.standard.bool(forKey: "FakeDim")
   #else
   static let page = 0
   static let bottom = false
   static let asking: String? = nil
   static let editing = false
   static let history: Int? = nil
+  static let dim = false
   #endif
 }

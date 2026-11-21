@@ -6,7 +6,7 @@ public class WatchLinkModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("WatchLink")
-    Events("onWatchWorkout", "onWatchSync", "onWatchState")
+    Events("onWatchWorkout", "onWatchSync", "onWatchState", "onWatchHeart")
 
     OnCreate {
       WatchLinkSession.shared.attach(self)
@@ -30,5 +30,15 @@ public class WatchLinkModule: Module {
     Function("forgetWorkout") { (id: String) in
       self.link.forgetWorkout(id)
     }
+
+    Function("listenHeart") {
+      self.link.listenHeart()
+    }
+
+    // An Apple Watch saves a workout's heart rate to Apple Health itself, where the phone reads it:
+    // nothing is handed over afterwards, as a Wear watch's is.
+    AsyncFunction("pendingHearts") { () -> [String] in [] }
+
+    Function("forgetHeart") { (_: String) in }
   }
 }

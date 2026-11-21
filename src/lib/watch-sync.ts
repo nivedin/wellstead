@@ -52,6 +52,11 @@ export type WatchWorkout = {
   started_at: number;
   ended_at: number | null;
   discarded?: boolean;
+  /**
+   * Only an Apple Watch sends it, true on a workout it finished and is saving to Apple Health itself,
+   * with its heart rate: the phone then never writes that workout there, so it isn't there twice.
+   */
+  health_saved?: boolean;
   rest_ends_at: number | null;
   rest_seconds: number | null;
   updated_at: number;

@@ -28,10 +28,8 @@ struct Overview: View {
       ScrollViewReader { list in
         List {
           VStack(spacing: 0) {
-            Text(workout.name)
+            Marquee(text: workout.name, alignment: .center)
               .font(.headline)
-              .lineLimit(1)
-              .minimumScaleFactor(0.8)
             Clock(startedAt: workout.startedAt)
           }
           .frame(maxWidth: .infinity)

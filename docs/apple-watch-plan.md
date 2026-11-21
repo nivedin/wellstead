@@ -275,6 +275,14 @@ Unchanged from the earlier plan:
   - Fallback: the phone skips scheduling `rest-over` while `WCSession.isReachable`, which on iOS means the watch app is running.
   - Last resort: an optional `rest_from: "watch"` key.
 - **Smart Stack:** the phone's Live Activity in the watch's Smart Stack (watchOS 11+) is cosmetic. No complication in v1.
+- *As built (Phase 5):*
+  - Owner decision 4 changed on 2026-11-20: the watch saves a workout finished on it to Apple Health with its heart rate (`builder.finishWorkout()`, sync identifier the workout's id), and sets `health_saved` on that document; the phone records it in `health_by_watch` and never writes it. A discarded workout, or one ended on the phone, is discarded on the watch and saved by the phone as before. An edit or delete on the phone can't reach the watch's copy, since each app can only change what it saved.
+  - `App/Session.swift` implements the store's `Recorder`: the store tells it the running workout after every change, asks `willSave` as a workout finishes here, and hands it the ended one. The session starts only with the app frontmost (the permission sheet), from the workout's own start, asks once for share workouts and read heart rate, and is not started past `HEART_LONGEST`. `errorAnotherWorkoutSessionStarted`, or any failure, gives that workout up for good. `handleActiveWorkoutRecovery` and every start first recover a session left running; it's kept only when its metadata names the running workout.
+  - Heart rate: `HeartState` keeps the last two minutes (`keepBeat`, then `window()`); Apple Health keeps the rest and the iPhone's card reads it there, so no `WatchHeart` is handed over (`pendingHearts` is empty on iOS). Live: the phone's `heart` message every `HEART_ASK`, the watch's `heart_live` while the lease lasts, only when reachable (`ContextKey`).
+  - Screens: the pill beside the set's place (BPM alone on 41 mm over a rest); with a session the rest page is the mockups' W2 (time, next set on one line, card, −15/Skip/+15), else the Phase 4 ring. Room is kept while measured, as on Wear. Always On: `Countdown` says `Rest`, the stopwatch `Timing`, the ring stops, the heart keeps a dim line. `Marquee` slides long names, still with Reduce Motion, dimmed or in the background.
+  - Alarms: `App/Alarms.swift` lines up "Rest over" and the stopwatch as notifications only while no session runs, asking for notifications the first time. With a session, `WorkoutPager` buzzes in the background too.
+  - Not done, for the real watch: whether the iPhone's own "rest over" notification also reaches the wrist during a session (the double buzz), and real heart rate.
+  - Debug: `-FakeHeart YES` measures without HealthKit, `-FakeDim YES` draws Always On (it reaches the rest page's own body but not every child view, unlike the real display).
 
 ### 7. Phases
 
