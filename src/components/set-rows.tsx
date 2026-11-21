@@ -36,7 +36,9 @@ export function SetRows<S extends RowSet>({
     <>
       <View style={styles.row}>
         <Text style={[styles.columnTitle, styles.label, { color: c.textSecondary }]}>Set</Text>
-        <Text style={[styles.columnTitle, { color: c.textSecondary }]}>{columnTitle[weighed ? 'weight_reps' : kind]}</Text>
+        <Text style={[styles.columnTitle, { color: c.textSecondary }]}>
+          {columnTitle[weighed ? 'weight_reps' : kind]}
+        </Text>
       </View>
       {sets.map((set, i) => (
         <View key={i} style={[styles.row, styles.filled, i % 2 === 0 && { backgroundColor: stripe }]}>

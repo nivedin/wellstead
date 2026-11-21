@@ -45,15 +45,7 @@ export function ImportProgress({ done, total }: { done: number; total: number })
   );
 }
 
-export function ImportDone({
-  count,
-  onHistory,
-  onDone,
-}: {
-  count: number;
-  onHistory: () => void;
-  onDone: () => void;
-}) {
+export function ImportDone({ count, onHistory, onDone }: { count: number; onHistory: () => void; onDone: () => void }) {
   const c = useColors();
   const accent = c.accent;
   return (

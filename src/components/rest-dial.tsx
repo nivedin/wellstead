@@ -1,4 +1,14 @@
-import { Canvas, Circle, DashPathEffect, Group, Path, Shadow, Skia, SweepGradient, vec } from '@shopify/react-native-skia';
+import {
+  Canvas,
+  Circle,
+  DashPathEffect,
+  Group,
+  Path,
+  Shadow,
+  Skia,
+  SweepGradient,
+  vec,
+} from '@shopify/react-native-skia';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, useColorScheme, View } from 'react-native';
@@ -253,7 +263,11 @@ function Dial({
               </Path>
               <Path path={ring} style="stroke" strokeWidth={STROKE} strokeCap="round" start={0} end={end}>
                 {/* Back to the first colour at the end, so the round cap at the top doesn't take the last. */}
-                <SweepGradient c={center} colors={[c.accentFill, c.accentBright, c.accentFill]} positions={[0, 0.94, 1]} />
+                <SweepGradient
+                  c={center}
+                  colors={[c.accentFill, c.accentBright, c.accentFill]}
+                  positions={[0, 0.94, 1]}
+                />
               </Path>
             </Group>
             <Circle cx={knobX} cy={knobY} r={knobRadius} color="#FFFFFF">
@@ -261,10 +275,7 @@ function Dial({
             </Circle>
           </Canvas>
           {numerals.map(({ title, left, top }) => (
-            <Text
-              key={title}
-              allowFontScaling={false}
-              style={[styles.numeral, { left, top, color: c.textSecondary }]}>
+            <Text key={title} allowFontScaling={false} style={[styles.numeral, { left, top, color: c.textSecondary }]}>
               {title}
             </Text>
           ))}

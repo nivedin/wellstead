@@ -50,10 +50,7 @@ export function WeightChart({ points }: { points: Point[] }) {
       )}
       {ticks.map((tick) => (
         // Placed against the grid lines, so they keep their size; written as the rows write weights.
-        <Text
-          key={tick}
-          allowFontScaling={false}
-          style={[styles.axis, { top: y(tick) - 9, color: c.textSecondary }]}>
+        <Text key={tick} allowFontScaling={false} style={[styles.axis, { top: y(tick) - 9, color: c.textSecondary }]}>
           {String(tick)}
         </Text>
       ))}

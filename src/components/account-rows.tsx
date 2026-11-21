@@ -387,11 +387,7 @@ function IdentityRows({
           {failed && <FormError text={failed} />}
         </FormGroup>
       )}
-      <SignInButtons
-        only={toAdd}
-        busy={changing && !changing.removing ? changing.provider : undefined}
-        onPress={add}
-      />
+      <SignInButtons only={toAdd} busy={changing && !changing.removing ? changing.provider : undefined} onPress={add} />
       {confirmSheet}
     </View>
   );
