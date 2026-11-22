@@ -28,7 +28,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.nivedin.dailygoals",
-      "versionCode": 2,
+      "versionCode": 3,
       "permissions": [
         "android.permission.health.READ_STEPS",
         "android.permission.health.WRITE_EXERCISE",

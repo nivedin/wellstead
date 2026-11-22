@@ -20,7 +20,7 @@ android {
     targetSdk = 36
     // Play counts the watch's builds and the phone's as one app's, and no two may share a number:
     // the phone's count up from 1, the watch's from a million and one.
-    versionCode = 1_000_003
+    versionCode = 1_000_004
     versionName = "1.0.0"
   }
 
