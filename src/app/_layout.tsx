@@ -209,9 +209,11 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
               presentation: 'fullScreenModal',
               animation: 'fade',
               gestureEnabled: false,
-              // On the accent in either theme. iOS takes the style from the screen, not from its StatusBar.
-              statusBarStyle: process.env.EXPO_OS === 'ios' ? 'light' : undefined,
             }}
+          />
+          <Stack.Screen
+            name="workout-body"
+            options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }}
           />
           <Stack.Screen
             name="folder"

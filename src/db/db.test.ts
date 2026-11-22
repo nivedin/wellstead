@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { addDays, startOfDay } from '../lib/days';
+import { addDays, startOfDay, startOfWeek } from '../lib/days';
 import { exerciseLibrary } from './exercise-library';
 import {
   createExercise,
@@ -47,6 +47,7 @@ import {
   getActiveWorkout,
   getFinishSummary,
   getPreviousSets,
+  getTrainingDays,
   getWorkoutDetail,
   listHistory,
   listTrainingLog,
@@ -751,6 +752,60 @@ describe('workouts', () => {
     assert.equal(b?.record_count, 1);
     const heavy = (await getWorkoutDetail(db, second))!.exercises[0].sets[1];
     assert.deepEqual(b?.record_set_ids, [heavy.id]);
+  });
+
+  it('names each record with the best it beat, and lists every exercise with its best set', async () => {
+    const db = await openTestDb();
+    await logWorkout(db, 'bench-press-barbell', [
+      { weight: 80, reps: 5 },
+      { weight: 82.5, reps: 3 },
+    ]);
+    const id = await logWorkout(db, 'bench-press-barbell', [
+      { weight: 40, reps: 10, tag: 'warmup' },
+      { weight: 85, reps: 5 },
+      { weight: 80, reps: 5 },
+    ]);
+    const summary = (await getFinishSummary(db, id))!;
+    // 80 × 5 scores above 82.5 × 3, so it's the best that was beaten.
+    assert.deepEqual(
+      summary.records.map((r) => [r.name, r.set, r.before]),
+      [
+        [
+          'Bench Press (Barbell)',
+          { weight_kg: 85, reps: 5, seconds: null },
+          { weight_kg: 80, reps: 5, seconds: null },
+        ],
+      ],
+    );
+    assert.deepEqual(
+      summary.exercises.map((e) => [e.name, e.set_count, e.best, e.record]),
+      [['Bench Press (Barbell)', 3, { weight_kg: 85, reps: 5, seconds: null }, true]],
+    );
+  });
+
+  it('calls a workout the strongest of its name only when it beats an earlier one', async () => {
+    const db = await openTestDb();
+    const first = await logWorkout(db, 'squat-barbell', [{ weight: 100, reps: 5 }]);
+    const lighter = await logWorkout(db, 'squat-barbell', [{ weight: 90, reps: 5 }]);
+    const heavier = await logWorkout(db, 'squat-barbell', [{ weight: 110, reps: 5 }]);
+    const renamed = await logWorkout(db, 'squat-barbell', [{ weight: 50, reps: 5 }]);
+    await updateWorkout(db, renamed, { name: 'Something Else' });
+    assert.equal((await getFinishSummary(db, first))!.strongest, false);
+    assert.equal((await getFinishSummary(db, lighter))!.strongest, false);
+    assert.equal((await getFinishSummary(db, heavier))!.strongest, true);
+    // Nothing earlier of its name to beat.
+    assert.equal((await getFinishSummary(db, renamed))!.strongest, false);
+  });
+
+  it('lists the days of the week with a finished workout', async () => {
+    const db = await openTestDb();
+    const thursday = startOfDay(new Date(2026, 10, 5, 12).getTime());
+    for (const day of [0, -3, -4, 0]) {
+      const id = await logWorkout(db, 'squat-barbell', [{ weight: 100, reps: 5 }]);
+      await db.runAsync('UPDATE workout SET started_at = ? WHERE id = ?', addDays(thursday, day) + 3_600_000, id);
+    }
+    await startWorkout(db);
+    assert.deepEqual(await getTrainingDays(db, startOfWeek(thursday)), [0, 3]);
   });
 
   it('copies a past workout as a new one in progress, sets unchecked', async () => {

@@ -22,16 +22,23 @@ type Props = {
   onPick: (id: number) => void;
   /** It's on screen. */
   onReady?: () => void;
+  /** Told whether the back faces you, each time that changes. */
+  onSide?: (back: boolean) => void;
   style: ViewStyle;
 };
 
-export function BodyView({ look, muscles, facing, startAt = 0, onPick, onReady, style }: Props) {
+export function BodyView({ look, muscles, facing, startAt = 0, onPick, onReady, onSide, style }: Props) {
   const { width } = useWindowDimensions();
   const size = useRef({ width: 1, height: 1 });
   const scene = useRef<BodyScene | null>(null);
   const latest = useRef({ look, muscles });
+  const side = useRef({ onSide, back: null as boolean | null });
   const reduceMotion = useReducedMotion();
   const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    side.current.onSide = onSide;
+  }, [onSide]);
 
   useEffect(() => {
     latest.current = { look, muscles };
@@ -60,6 +67,12 @@ export function BodyView({ look, muscles, facing, startAt = 0, onPick, onReady, 
     const body = createBodyScene(gl, data);
     // Android gives a new context when the app comes back from the background.
     const previous = scene.current;
+    body.listen((yaw) => {
+      const back = Math.cos(yaw) < 0;
+      if (back === side.current.back) return;
+      side.current.back = back;
+      side.current.onSide?.(back);
+    });
     body.turnNow(previous?.yaw() ?? startAt);
     previous?.dispose();
     scene.current = body;

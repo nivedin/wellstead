@@ -1,50 +1,29 @@
-import { Canvas, Path, Skia } from '@shopify/react-native-skia';
+import { makeImageFromView } from '@shopify/react-native-skia';
+import { File, Paths } from 'expo-file-system';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
+import * as Sharing from 'expo-sharing';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useMemo, useState } from 'react';
-import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withDelay,
-  withTiming,
-} from 'react-native-reanimated';
+import { useEffect, useMemo, useRef, useState, type ComponentRef, type RefObject } from 'react';
+import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { Easing, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { WorkoutBody } from '@/components/body/workout-body';
+import { FinishCard, MARK_OPEN } from '@/components/finish-card';
+import { HeartRateCard } from '@/components/heart-rate-card';
 import { Icon } from '@/components/icon';
-import { spacing, useColors } from '@/constants/theme';
+import { radius, spacing, useColors } from '@/constants/theme';
 import { getWorkoutWork } from '@/db/recommend';
 import type { Unit } from '@/db/types';
 import { useQuery, useSettings } from '@/db/use-query';
-import { getFinishSummary, type FinishSummary } from '@/db/workouts';
-import { muscleLabel } from '@/lib/labels';
-import { roundSets, workedMuscles, type BodyMuscle, type WorkedMuscle } from '@/lib/muscle-progress';
-import { formatDuration, toDisplayWeight } from '@/lib/units';
-
-// The app icon's mark: stroke 13% of the diameter, 86% drawn, the gap centred at 40° past 12 o'clock.
-const RING = 220;
-const STROKE = Math.round(RING * 0.13);
-const OPEN = 0.86;
-const GAP_AT = 40;
-/** Once the body is up, the ring sits in the corner at this size. */
-const DOCKED = 0.3;
-/** Muscles named under the body. */
-const NAMED = 3;
-
-// The circle, starting where the drawn part begins just past the gap (Skia's 0° is 3 o'clock). It sweeps
-// just under a full turn: from an angle off the quarter marks, Skia can reduce 360° to a single point.
-const ring = Skia.PathBuilder.Make()
-  .addArc(
-    { x: STROKE / 2, y: STROKE / 2, width: RING - STROKE, height: RING - STROKE },
-    GAP_AT - 90 + 180 * (1 - OPEN),
-    359.9,
-  )
-  .build();
+import { getFinishSummary, getTrainingDays, type FinishExercise, type FinishRecord, type FinishSummary } from '@/db/workouts';
+import { addDays, startOfDay, startOfWeek } from '@/lib/days';
+import { riseIn } from '@/lib/motion';
+import { workedMuscles, type WorkedMuscle } from '@/lib/muscle-progress';
+import { formatSetWithUnit } from '@/lib/set-format';
+import { toDisplayWeight } from '@/lib/units';
+import { useWorkoutHeart } from '@/lib/use-workout-heart';
 
 /** Lands on the workout in History, with the list underneath to go back to. */
 function leave(id: string) {
@@ -76,141 +55,269 @@ export default function WorkoutFinish() {
   }, [gone]);
 
   return (
-    <View style={[styles.screen, { backgroundColor: c.accentFill }]}>
-      <StatusBar style="light" />
+    <View style={[styles.screen, { backgroundColor: c.background }]}>
+      <StatusBar style="auto" />
       {summary && settings && work && (
-        <Summary summary={summary} worked={worked} unit={settings.unit} onDone={() => leave(id)} />
+        <Summary id={id} summary={summary} worked={worked} unit={settings.unit} settings={settings} />
       )}
     </View>
   );
 }
 
-type SummaryProps = { summary: FinishSummary; worked: WorkedMuscle[]; unit: Unit; onDone: () => void };
+type SummaryProps = {
+  id: string;
+  summary: FinishSummary;
+  worked: WorkedMuscle[];
+  unit: Unit;
+  settings: NonNullable<ReturnType<typeof useSettings>>;
+};
 
-function Summary({ summary, worked, unit, onDone }: SummaryProps) {
+function Summary({ id, summary, worked, unit, settings }: SummaryProps) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
-  const end = useSharedValue(reduceMotion ? 1 : OPEN);
-  const stage = useSharedValue({ width: 0, height: 0 });
-  const docked = useSharedValue(0);
-  const [ringDrawn, setRingDrawn] = useState(false);
-  const [bodyUp, setBodyUp] = useState(false);
-  const [selected, setSelected] = useState<BodyMuscle | null>(null);
+  const card = useRef<ComponentRef<typeof View>>(null);
+  const drawn = useSharedValue(reduceMotion ? 1 : MARK_OPEN);
+  const [sharing, setSharing] = useState(false);
+  const heart = useWorkoutHeart(
+    { id, started_at: summary.started_at, ended_at: summary.ended_at },
+    settings,
+  );
+  const weekStart = startOfWeek(startOfDay(summary.started_at));
+  const days = useQuery((db) => getTrainingDays(db, weekStart), [weekStart]);
 
+  // The mark closes, and the buzz says it's done.
   useEffect(() => {
-    const success = () => {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setRingDrawn(true);
-    };
+    const success = () => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     if (reduceMotion) {
       success();
       return;
     }
-    end.set(
+    drawn.set(
       withDelay(
-        250,
+        350,
         withTiming(1, { duration: 600, easing: Easing.inOut(Easing.cubic) }, (finished) => {
           if (finished) scheduleOnRN(success);
         }),
       ),
     );
-  }, [end, reduceMotion]);
+  }, [drawn, reduceMotion]);
 
   const seconds = useCountUp(summary.seconds, !reduceMotion);
   const volume = useCountUp(toDisplayWeight(summary.volume_kg, unit), !reduceMotion);
   const sets = useCountUp(summary.set_count, !reduceMotion);
 
-  const ringStyle = useAnimatedStyle(() => {
-    const { width, height } = stage.get();
-    const inset = (RING * DOCKED) / 2;
-    return {
-      transform: [
-        { translateX: docked.get() * (width / 2 - inset) },
-        { translateY: docked.get() * (inset - height / 2) },
-        { scale: 1 + (DOCKED - 1) * docked.get() },
-      ],
-    };
-  });
-
-  const onBodyUp = () => {
-    setBodyUp(true);
-    docked.set(reduceMotion ? 1 : withTiming(1, { duration: 400, easing: Easing.bezier(0.23, 1, 0.32, 1) }));
+  const share = async () => {
+    if (sharing) return;
+    Haptics.selectionAsync();
+    setSharing(true);
+    try {
+      // Once the card has drawn without its control.
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      // Skia's types still take a class component's ref; a view's works the same.
+      const image = await makeImageFromView(card as unknown as RefObject<null>);
+      if (!image) return;
+      const file = new File(Paths.cache, `wellstead-workout-${summary.number}.png`);
+      file.create({ overwrite: true });
+      await file.write(image.encodeToBytes());
+      await Sharing.shareAsync(file.uri, { mimeType: 'image/png', UTI: 'public.png' });
+    } catch {
+      // Closed, or not shared: nothing to say.
+    } finally {
+      setSharing(false);
+    }
   };
 
-  const select = (muscle: BodyMuscle | null) => {
-    if (muscle !== selected) Haptics.selectionAsync();
-    setSelected(muscle);
-  };
-
-  const shown = worked.find((w) => w.muscle === selected);
+  const headline =
+    summary.record_count > 0
+      ? `${summary.record_count} new ${summary.record_count === 1 ? 'record' : 'records'}`
+      : summary.strongest
+        ? `Your strongest ${summary.name} yet`
+        : null;
+  // Each part after the card comes up a little after the one before.
+  let order = 0;
+  const enter = () => riseIn(16, reduceMotion).duration(320).delay(250 + 70 * order++);
 
   return (
-    <View style={[styles.content, { paddingTop: insets.top + spacing.xl, paddingBottom: insets.bottom + spacing.md }]}>
-      {/* Waits for the ring, because setting up the body would stall the count-up. */}
-      <View style={styles.stage} onLayout={(e) => stage.set(e.nativeEvent.layout)}>
-        {ringDrawn && worked.length > 0 && (
-          <WorkoutBody worked={worked} selected={selected} onSelect={select} onReady={onBodyUp} />
-        )}
-        <Animated.View style={[styles.ring, ringStyle]} pointerEvents="none">
-          <Canvas style={StyleSheet.absoluteFill}>
-            <Path path={ring} style="stroke" strokeWidth={STROKE} strokeCap="round" color="#FFFFFF" end={end} />
-          </Canvas>
-          <Text style={styles.number} maxFontSizeMultiplier={1.3} adjustsFontSizeToFit numberOfLines={1}>
-            #{summary.number}
-          </Text>
+    <>
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + spacing.sm }]}
+        showsVerticalScrollIndicator={false}>
+        <Animated.View entering={riseIn(24, reduceMotion).duration(400)}>
+          <FinishCard
+            cardRef={card}
+            name={summary.name}
+            number={summary.number}
+            startedAt={summary.started_at}
+            seconds={seconds}
+            volume={summary.volume_kg > 0 ? volume : 0}
+            sets={sets}
+            unit={unit}
+            worked={worked}
+            drawn={drawn}
+            picture={sharing}
+            onBody={() => {
+              Haptics.selectionAsync();
+              router.push({ pathname: '/workout-body', params: { id, name: summary.name } });
+            }}
+          />
         </Animated.View>
-      </View>
 
-      <View style={styles.title}>
-        <Text style={styles.name} numberOfLines={2}>
-          {summary.name}
+        {headline && (
+          <Animated.View entering={enter()} style={styles.headline}>
+            <Text style={[styles.headlineText, { color: c.text }]}>{headline}</Text>
+            {summary.record_count > 0 && summary.strongest && (
+              <Text style={[styles.subline, { color: c.textSecondary }]}>Your strongest {summary.name} yet.</Text>
+            )}
+          </Animated.View>
+        )}
+        {summary.records.map((record) => (
+          <Animated.View key={record.set_id} entering={enter()}>
+            <RecordCard record={record} unit={unit} />
+          </Animated.View>
+        ))}
+
+        {heart && (
+          <Animated.View entering={enter()}>
+            <HeartRateCard samples={heart} startedAt={summary.started_at} endedAt={summary.ended_at} />
+          </Animated.View>
+        )}
+
+        {days && (
+          <Animated.View entering={enter()}>
+            <WeekCard weekStart={weekStart} days={days} today={startOfDay(summary.started_at)} />
+          </Animated.View>
+        )}
+
+        {summary.exercises.length > 0 && (
+          <Animated.View entering={enter()}>
+            <ExercisesCard exercises={summary.exercises} unit={unit} />
+          </Animated.View>
+        )}
+      </ScrollView>
+
+      <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.md, backgroundColor: c.background }]}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={share}
+          disabled={sharing}
+          style={({ pressed }) => [styles.button, { backgroundColor: c.surface, opacity: pressed || sharing ? 0.7 : 1 }]}>
+          <Icon ios="square.and.arrow.up" android="share" size={18} color={c.text} weight="semibold" />
+          <Text style={[styles.buttonText, { color: c.text }]}>Share</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => leave(id)}
+          style={({ pressed }) => [styles.button, { backgroundColor: c.accentFill, opacity: pressed ? 0.8 : 1 }]}>
+          <Text style={[styles.buttonText, styles.done]}>Done</Text>
+        </Pressable>
+      </View>
+    </>
+  );
+}
+
+/** A set that beat every earlier one of its exercise, and the best it beat. */
+function RecordCard({ record, unit }: { record: FinishRecord; unit: Unit }) {
+  const c = useColors();
+  const shownIn = record.unit ?? unit;
+  return (
+    <View style={[styles.card, styles.record, { backgroundColor: c.surface }]}>
+      <View style={[styles.trophy, { backgroundColor: c.accentTint }]}>
+        <Icon ios="trophy.fill" android="emoji_events" size={18} color={c.onTint} />
+      </View>
+      <View style={styles.recordText}>
+        <Text style={[styles.recordName, { color: c.text }]} numberOfLines={1}>
+          {record.name}
         </Text>
-        {worked.length > 0 && (
-          <Animated.Text
-            style={[styles.muscles, { opacity: bodyUp ? 1 : 0, transitionProperty: 'opacity', transitionDuration: 200 }]}
-            numberOfLines={1}>
-            {shown
-              ? `${muscleLabel[shown.muscle]} · ${roundSets(shown.sets)} ${shown.sets === 1 ? 'set' : 'sets'}`
-              : worked
-                  .slice(0, NAMED)
-                  .map((w) => muscleLabel[w.muscle])
-                  .join(' · ')}
-          </Animated.Text>
-        )}
-        {summary.record_count > 0 && (
-          <View style={styles.records}>
-            <Icon ios="trophy.fill" android="emoji_events" size={16} color="#FFFFFF" />
-            <Text style={styles.recordsText}>
-              {summary.record_count} {summary.record_count === 1 ? 'PR' : 'PRs'}
-            </Text>
-          </View>
-        )}
+        <Text style={[styles.recordBefore, { color: c.textSecondary }]} numberOfLines={1}>
+          Was {formatSetWithUnit(record.before, record.kind, shownIn)}
+        </Text>
       </View>
-
-      <View style={styles.stats}>
-        <Stat label="Time" value={formatDuration(seconds)} />
-        <Stat label="Volume" value={`${Math.round(volume).toLocaleString()} ${unit}`} />
-        <Stat label="Sets" value={String(Math.round(sets))} />
-      </View>
-
-      <Pressable
-        accessibilityRole="button"
-        onPress={onDone}
-        style={({ pressed }) => [styles.done, { opacity: pressed ? 0.8 : 1 }]}>
-        <Text style={[styles.doneText, { color: c.accentFill }]}>Done</Text>
-      </Pressable>
+      <Text style={[styles.recordSet, { color: c.accent }]} numberOfLines={1}>
+        {formatSetWithUnit(record.set, record.kind, shownIn)}
+      </Text>
     </View>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+/** The week of the workout, Monday first: the days trained, and the workout's own. */
+function WeekCard({ weekStart, days, today }: { weekStart: number; days: number[]; today: number }) {
+  const c = useColors();
   return (
-    <View style={styles.stat}>
-      <Text style={styles.statValue} maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit>
-        {value}
-      </Text>
-      <Text style={styles.statLabel}>{label}</Text>
+    <View style={[styles.card, { backgroundColor: c.surface }]}>
+      <View style={styles.cardTitleRow}>
+        <Text style={[styles.cardTitle, { color: c.text }]}>This Week</Text>
+        <Text style={[styles.cardDetail, { color: c.textSecondary }]}>
+          {days.length} {days.length === 1 ? 'workout' : 'workouts'}
+        </Text>
+      </View>
+      <View style={styles.week}>
+        {Array.from({ length: 7 }, (_, day) => {
+          const start = addDays(weekStart, day);
+          const trained = days.includes(day);
+          const label = new Date(start).toLocaleDateString(undefined, { weekday: 'narrow' });
+          const spoken = new Date(start).toLocaleDateString(undefined, { weekday: 'long' });
+          return (
+            <View
+              key={day}
+              style={styles.day}
+              accessible
+              accessibilityLabel={`${spoken}, ${trained ? 'trained' : 'rest'}`}>
+              <View style={start === today && [styles.today, { borderColor: c.accent }]}>
+                <View
+                  style={[
+                    styles.dot,
+                    trained ? { backgroundColor: c.accentFill } : [styles.rest, { borderColor: c.separator }],
+                  ]}>
+                  {trained && <Icon ios="checkmark" android="check" size={13} color="#FFFFFF" weight="bold" />}
+                </View>
+              </View>
+              <Text style={[styles.dayLabel, { color: c.textSecondary }]}>{label}</Text>
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+/** Each exercise with its best set, its sets against the most any exercise had, and a record. */
+function ExercisesCard({ exercises, unit }: { exercises: FinishExercise[]; unit: Unit }) {
+  const c = useColors();
+  const most = Math.max(...exercises.map((e) => e.set_count));
+  return (
+    <View style={[styles.card, { backgroundColor: c.surface }]}>
+      <Text style={[styles.cardTitle, { color: c.text }]}>Exercises</Text>
+      {exercises.map((exercise, i) => (
+        <View
+          key={exercise.id}
+          style={[
+            styles.exercise,
+            i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator },
+          ]}>
+          <View style={styles.exerciseTop}>
+            <Text style={[styles.exerciseName, { color: c.text }]} numberOfLines={1}>
+              {exercise.name}
+            </Text>
+            {exercise.record && (
+              <Text style={[styles.pr, { color: c.onTint, backgroundColor: c.accentTint }]}>PR</Text>
+            )}
+            <Text style={[styles.cardDetail, { color: c.textSecondary }]}>
+              {exercise.set_count} {exercise.set_count === 1 ? 'set' : 'sets'}
+            </Text>
+          </View>
+          <View style={styles.exerciseBottom}>
+            <View style={[styles.track, { backgroundColor: c.inset }]}>
+              <View
+                style={[styles.fill, { width: `${(exercise.set_count / most) * 100}%`, backgroundColor: c.accent }]}
+              />
+            </View>
+            <Text style={[styles.best, { color: c.text }]} numberOfLines={1}>
+              {exercise.best ? formatSetWithUnit(exercise.best, exercise.kind, exercise.unit ?? unit) : '–'}
+            </Text>
+          </View>
+        </View>
+      ))}
     </View>
   );
 }
@@ -236,36 +343,48 @@ function useCountUp(target: number, animate: boolean) {
   return animate ? value : target;
 }
 
+const DOT = 30;
+
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { flex: 1, paddingHorizontal: spacing.lg },
-  stage: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  ring: { width: RING, height: RING, alignItems: 'center', justifyContent: 'center' },
-  title: { alignItems: 'center', gap: spacing.sm, marginTop: spacing.md, marginBottom: spacing.lg },
-  number: {
-    color: '#FFFFFF',
-    fontSize: 64,
-    fontWeight: '800',
-    letterSpacing: -1,
-    fontVariant: ['tabular-nums'],
-    maxWidth: RING - STROKE * 2 - spacing.lg,
-  },
-  name: { color: '#FFFFFF', fontSize: 24, fontWeight: '700', textAlign: 'center' },
-  muscles: { color: 'rgba(255, 255, 255, 0.72)', fontSize: 15, fontVariant: ['tabular-nums'] },
-  records: {
+  content: { paddingHorizontal: spacing.md, paddingBottom: spacing.lg, gap: 12 },
+  headline: { paddingHorizontal: spacing.xs, paddingTop: spacing.sm, gap: 2 },
+  headlineText: { fontSize: 28, fontWeight: '800', letterSpacing: -0.4 },
+  subline: { fontSize: 15 },
+  card: { borderRadius: 18, borderCurve: 'continuous', padding: spacing.md, gap: 12 },
+  record: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14 },
+  trophy: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  recordText: { flex: 1, gap: 2 },
+  recordName: { fontSize: 16, fontWeight: '700' },
+  recordBefore: { fontSize: 13, fontVariant: ['tabular-nums'] },
+  recordSet: { fontSize: 17, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  cardTitleRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  cardTitle: { fontSize: 17, fontWeight: '700' },
+  cardDetail: { fontSize: 14, fontVariant: ['tabular-nums'] },
+  week: { flexDirection: 'row', justifyContent: 'space-between' },
+  day: { alignItems: 'center', gap: 6 },
+  today: { borderWidth: 2, borderRadius: radius.pill, padding: 2, margin: -4 },
+  dot: { width: DOT, height: DOT, borderRadius: DOT / 2, alignItems: 'center', justifyContent: 'center' },
+  rest: { borderWidth: 2, borderStyle: 'dashed' },
+  dayLabel: { fontSize: 12 },
+  exercise: { gap: 8, paddingTop: 12 },
+  exerciseTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  exerciseName: { flex: 1, fontSize: 16, fontWeight: '600' },
+  pr: { fontSize: 12, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 9, overflow: 'hidden' },
+  exerciseBottom: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  track: { flex: 1, height: 6, borderRadius: 3, overflow: 'hidden' },
+  fill: { height: 6, borderRadius: 3 },
+  best: { minWidth: 96, textAlign: 'right', fontSize: 14, fontVariant: ['tabular-nums'] },
+  footer: { flexDirection: 'row', gap: 12, paddingHorizontal: spacing.md, paddingTop: spacing.sm },
+  button: {
+    flex: 1,
+    height: 54,
+    borderRadius: 27,
     flexDirection: 'row',
+    gap: spacing.sm,
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+    justifyContent: 'center',
   },
-  recordsText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
-  stats: { flexDirection: 'row', marginBottom: spacing.xl },
-  stat: { flex: 1, alignItems: 'center', gap: 2 },
-  statValue: { color: '#FFFFFF', fontSize: 26, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  statLabel: { color: 'rgba(255, 255, 255, 0.72)', fontSize: 15 },
-  done: { height: 54, borderRadius: 27, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-  doneText: { fontSize: 17, fontWeight: '700' },
+  buttonText: { fontSize: 17, fontWeight: '700' },
+  done: { color: '#FFFFFF' },
 });

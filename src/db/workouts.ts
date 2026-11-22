@@ -1,8 +1,8 @@
 import { addDays, startOfWeek } from '../lib/days';
-import { recordSetId } from '../lib/progress';
+import { recordSetId, setScore } from '../lib/progress';
 import type { PlannedWorkout } from '../lib/recommend';
 import type { TrainingEntry } from '../lib/training';
-import { getEarlierBest } from './exercises';
+import { getEarlierBestSet } from './exercises';
 import { newId } from './id';
 import { patchRow, restoreRow } from './patch';
 import { scoreSql } from './score';
@@ -10,10 +10,12 @@ import { transaction } from './transaction';
 import type {
   Db,
   Exercise,
+  ExerciseKind,
   SetTag,
   SetValues,
   TemplateExercise,
   TemplateSet,
+  Unit,
   Workout,
   WorkoutExercise,
   WorkoutSet,
@@ -600,10 +602,39 @@ export async function getWorkoutDetail(db: Db, id: string): Promise<WorkoutDetai
   };
 }
 
+/** A record set on the finish screen, with the best it beat. */
+export type FinishRecord = {
+  set_id: string;
+  exercise_id: string;
+  name: string;
+  kind: ExerciseKind;
+  /** The exercise's own unit; null follows the app's. */
+  unit: Unit | null;
+  set: SetValues;
+  before: SetValues;
+};
+
+/** An exercise of the workout with something done, with its best set. */
+export type FinishExercise = {
+  /** The workout's entry: an exercise done twice shows twice. */
+  id: string;
+  exercise_id: string;
+  name: string;
+  kind: ExerciseKind;
+  unit: Unit | null;
+  set_count: number;
+  /** The best set by `setScore`; null when none counts, as with only warm-ups. */
+  best: SetValues | null;
+  /** It holds the exercise's record set. */
+  record: boolean;
+};
+
 export type FinishSummary = {
   name: string;
   /** Counts finished workouts: this was your Nth. */
   number: number;
+  started_at: number;
+  ended_at: number;
   seconds: number;
   volume_kg: number;
   set_count: number;
@@ -611,6 +642,10 @@ export type FinishSummary = {
   record_count: number;
   /** Those best sets, one per exercise that set a record. */
   record_set_ids: string[];
+  records: FinishRecord[];
+  exercises: FinishExercise[];
+  /** More volume than any earlier workout from the same template, or of the same name without one. */
+  strongest: boolean;
 };
 
 export async function getFinishSummary(db: Db, id: string): Promise<FinishSummary | null> {
@@ -626,22 +661,100 @@ export async function getFinishSummary(db: Db, id: string): Promise<FinishSummar
   let volume = 0;
   for (const s of sets) if (s.tag !== 'warmup') volume += Math.max(s.weight_kg ?? 0, 0) * (s.reps ?? 0);
 
-  const records: string[] = [];
+  const records: FinishRecord[] = [];
   for (const exercise of new Map(workout.exercises.map((e) => [e.exercise_id, e.exercise])).values()) {
     const mine = workout.exercises.filter((e) => e.exercise_id === exercise.id).flatMap((e) => e.sets);
-    const record = recordSetId(mine, await getEarlierBest(db, exercise.id, id), exercise.kind);
-    if (record) records.push(record);
+    const before = await getEarlierBestSet(db, exercise.id, id);
+    const record = recordSetId(mine, before?.score ?? null, exercise.kind);
+    const set = mine.find((s) => s.id === record);
+    if (set && before) {
+      records.push({
+        set_id: set.id,
+        exercise_id: exercise.id,
+        name: exercise.name,
+        kind: exercise.kind,
+        unit: exercise.unit,
+        set: { weight_kg: set.weight_kg, reps: set.reps, seconds: set.seconds },
+        before: { weight_kg: before.weight_kg, reps: before.reps, seconds: before.seconds },
+      });
+    }
+  }
+  const recordIds = new Set(records.map((r) => r.set_id));
+
+  const exercises: FinishExercise[] = [];
+  for (const entry of workout.exercises) {
+    const done = entry.sets.filter((s) => s.completed_at != null);
+    if (done.length === 0) continue;
+    let best: WorkoutSet | null = null;
+    for (const s of done) {
+      const score = setScore(s, entry.exercise.kind);
+      if (score > 0 && (!best || score > setScore(best, entry.exercise.kind))) best = s;
+    }
+    exercises.push({
+      id: entry.id,
+      exercise_id: entry.exercise_id,
+      name: entry.exercise.name,
+      kind: entry.exercise.kind,
+      unit: entry.exercise.unit,
+      set_count: done.length,
+      best: best && { weight_kg: best.weight_kg, reps: best.reps, seconds: best.seconds },
+      record: done.some((s) => recordIds.has(s.id)),
+    });
   }
 
   return {
     name: workout.name,
     number: count?.number ?? 1,
+    started_at: workout.started_at,
+    ended_at: workout.ended_at,
     seconds: Math.round((workout.ended_at - workout.started_at) / 1000),
     volume_kg: volume,
     set_count: sets.length,
     record_count: records.length,
-    record_set_ids: records,
+    record_set_ids: records.map((r) => r.set_id),
+    records,
+    exercises,
+    strongest: volume > 0 && (await isStrongest(db, workout, volume)),
   };
+}
+
+/** Whether `volume` beats every earlier finished workout from the same template, or of the same name without one. */
+async function isStrongest(db: Db, workout: Workout, volume: number): Promise<boolean> {
+  const row = await db.getFirstAsync<{ best: number | null; earlier: number }>(
+    `SELECT MAX(volume) AS best, COUNT(*) AS earlier FROM (
+       SELECT COALESCE(SUM(CASE WHEN ws.tag != 'warmup' THEN MAX(COALESCE(ws.weight_kg, 0), 0) * COALESCE(ws.reps, 0) END), 0) AS volume
+       FROM workout w
+       LEFT JOIN workout_exercise we ON we.workout_id = w.id AND we.deleted_at IS NULL
+       LEFT JOIN workout_set ws ON ws.workout_exercise_id = we.id AND ${done}
+       WHERE w.ended_at IS NOT NULL AND w.deleted_at IS NULL AND w.id != ?1
+         AND (w.started_at, w.rowid) < (SELECT started_at, rowid FROM workout WHERE id = ?1)
+         AND (CASE WHEN ?2 IS NULL THEN w.template_id IS NULL AND w.name = ?3 ELSE w.template_id = ?2 END)
+       GROUP BY w.id)`,
+    workout.id,
+    workout.template_id,
+    workout.name,
+  );
+  return (row?.earlier ?? 0) > 0 && volume > (row?.best ?? 0);
+}
+
+/** The days of the week beginning `weekStart`, Monday first, with a finished workout: 0 to 6. */
+export async function getTrainingDays(db: Db, weekStart: number): Promise<number[]> {
+  const rows = await db.getAllAsync<{ started_at: number }>(
+    `SELECT started_at FROM workout
+     WHERE ended_at IS NOT NULL AND ${live} AND started_at >= ? AND started_at < ?`,
+    weekStart,
+    addDays(weekStart, 7),
+  );
+  const days = new Set<number>();
+  for (const { started_at } of rows) {
+    for (let day = 6; day >= 0; day--) {
+      if (started_at >= addDays(weekStart, day)) {
+        days.add(day);
+        break;
+      }
+    }
+  }
+  return [...days].sort((a, b) => a - b);
 }
 
 /** Finished workouts started on the day beginning `dayStart`, and since that week's Monday. */
