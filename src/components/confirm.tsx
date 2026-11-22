@@ -2,6 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { useRef, useState, type ReactElement } from 'react';
 
 import { Sheet, SheetButton } from '@/components/sheet';
+import { SlideToConfirm } from '@/components/slide-to-confirm';
 
 type ConfirmOptions = {
   title: string;
@@ -11,6 +12,8 @@ type ConfirmOptions = {
   destructive?: boolean;
   /** The label of the button that backs out, or false for none. Defaults to "Cancel". */
   cancel?: string | false;
+  /** Confirmed by sliding the action to the end rather than a tap, for what can't be undone. */
+  slide?: boolean;
 };
 
 type Request = { options: ConfirmOptions; resolve: (confirmed: boolean) => void };
@@ -41,7 +44,16 @@ export function useConfirm(): [(options: ConfirmOptions) => Promise<boolean>, Re
       onClose={() => setOpen(false)}
       onClosed={() => request?.resolve(confirmed.current)}
       title={options?.title}>
-      {options && (
+      {options?.slide && (
+        <SlideToConfirm
+          title={options.action}
+          onConfirm={() => {
+            confirmed.current = true;
+            setOpen(false);
+          }}
+        />
+      )}
+      {options && !options.slide && (
         <SheetButton
           title={options.action}
           tone={destructive ? 'destructive' : 'accent'}

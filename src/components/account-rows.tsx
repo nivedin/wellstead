@@ -13,7 +13,7 @@ import { Icon } from '@/components/icon';
 import { LegalNotice } from '@/components/legal';
 import { Sheet, SheetButton, SheetGroup, SheetRow } from '@/components/sheet';
 import { radius, spacing, useColors } from '@/constants/theme';
-import { countUnsent, getAccount, type Account } from '@/db/sync';
+import { countUnsent, getAccount, localSummary, type Account } from '@/db/sync';
 import { accountTables, useQuery } from '@/db/use-query';
 import {
   abandonSignIn,
@@ -37,7 +37,7 @@ import {
   type Keep,
   type PendingSignIn,
 } from '@/lib/account';
-import type { DataSummary, Identity, Provider } from '@/lib/sync-protocol';
+import { hasData, type DataSummary, type Identity, type Provider } from '@/lib/sync-protocol';
 import { useNow } from '@/lib/use-now';
 
 type Busy = 'signing-in' | 'restoring' | 'signing-out' | 'deleting';
@@ -508,7 +508,10 @@ export function DeleteAccountRow() {
   if (!account) return null;
 
   const remove = async () => {
-    if (!(await confirm({ title: 'Delete account?', action: 'Delete Account' }))) return;
+    // What the account holds goes with it, though this phone keeps its own copy.
+    const held = await localSummary(db);
+    const title = hasData(held) ? `Delete account and its ${describe(held)}?` : 'Delete account?';
+    if (!(await confirm({ title, action: 'Delete Account', slide: true }))) return;
     setFailed(undefined);
     setDeleting(true);
     try {

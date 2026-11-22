@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { Modal, Pressable, StyleSheet, Text, useColorScheme, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
@@ -215,6 +215,12 @@ export function SheetRow({ title, value, icon, destructive, selected, nested, se
   );
 }
 
+/**
+ * How long a sheet's buttons ignore presses once it opens. A confirmation's action often lands where
+ * the row that opened it was, and without this a double tap, or a touch in a pocket, confirms by itself.
+ */
+const SETTLE_MS = 600;
+
 /** A full-width text button for confirmations: red for destructive, the accent otherwise. */
 export function SheetButton({
   title,
@@ -227,10 +233,17 @@ export function SheetButton({
 }) {
   const c = useColors();
   const color = { destructive: c.destructive, accent: c.accent, cancel: c.text }[tone];
+  // A sheet mounts its content as it opens.
+  const shownAt = useRef(Infinity);
+  useEffect(() => {
+    shownAt.current = Date.now();
+  }, []);
   return (
     <Pressable
       accessibilityRole="button"
-      onPress={onPress}
+      onPress={() => {
+        if (Date.now() - shownAt.current >= SETTLE_MS) onPress();
+      }}
       style={({ pressed }) => [
         styles.button,
         tone !== 'cancel' && { backgroundColor: c.sheetGroup },
