@@ -35,6 +35,7 @@ import {
 } from '@/db/workouts';
 import { DIAL_STEP } from '@/lib/dial';
 import { pickExercises } from '@/lib/exercise-pick';
+import { exerciseTimes } from '@/lib/exercise-time';
 import { fadeIn } from '@/lib/motion';
 import { suggestTarget, type Suggestion } from '@/lib/progression';
 import { cancelRestAlert, scheduleRestAlert } from '@/lib/rest-alert';
@@ -137,6 +138,7 @@ export default function WorkoutScreen() {
   if (!workout || !settings) return null;
 
   const labels = supersetLabels(workout.exercises);
+  const times = exerciseTimes(workout);
   const sets = workout.exercises.flatMap((e) => e.sets);
   const doneCount = sets.filter((s) => s.completed_at != null).length;
 
@@ -238,6 +240,7 @@ export default function WorkoutScreen() {
                   entry={entry}
                   index={index}
                   supersetLabel={labels.get(entry.id)}
+                  seconds={times.get(entry.id)?.seconds}
                   previous={previous?.get(entry.exercise_id) ?? []}
                   earlierBest={earlierBest?.get(entry.exercise_id) ?? null}
                   target={targets?.get(entry.exercise_id) ?? null}
