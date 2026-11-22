@@ -16,6 +16,7 @@ import { SetUndo } from '@/components/set-undo';
 import { SavedInput } from '@/components/saved-input';
 import { headerIcon } from '@/components/tap-target';
 import { WorkoutBar } from '@/components/workout-bar';
+import { timelineFrame } from '@/components/exercise-timeline';
 import { WorkoutExercise } from '@/components/workout-exercise';
 import { WorkoutStats } from '@/components/workout-stats';
 import { spacing, useColors } from '@/constants/theme';
@@ -139,6 +140,7 @@ export default function WorkoutScreen() {
 
   const labels = supersetLabels(workout.exercises);
   const times = exerciseTimes(workout);
+  const frame = timelineFrame(workout, times);
   const sets = workout.exercises.flatMap((e) => e.sets);
   const doneCount = sets.filter((s) => s.completed_at != null).length;
 
@@ -240,7 +242,8 @@ export default function WorkoutScreen() {
                   entry={entry}
                   index={index}
                   supersetLabel={labels.get(entry.id)}
-                  seconds={times.get(entry.id)?.seconds}
+                  time={times.get(entry.id)}
+                  frame={frame}
                   previous={previous?.get(entry.exercise_id) ?? []}
                   earlierBest={earlierBest?.get(entry.exercise_id) ?? null}
                   target={targets?.get(entry.exercise_id) ?? null}
