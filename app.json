@@ -99,6 +99,7 @@
       ],
       "./plugins/gradle-heap",
       "./plugins/latest-intent",
+      "./plugins/optional-features",
       "./plugins/release-signing",
       [
         "expo-audio",
