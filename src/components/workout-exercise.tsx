@@ -9,9 +9,11 @@ import { BodyFigure } from '@/components/body/body-figure';
 import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
 import type { useConfirm } from '@/components/confirm';
+import { ExerciseTimeline, type TimelineFrame } from '@/components/exercise-timeline';
 import { Icon } from '@/components/icon';
 import { useKeypad } from '@/components/keypad';
 import { Menu, type MenuAction, type MenuProps } from '@/components/menu';
+import { PressScale } from '@/components/press-scale';
 import { OwnRestDial, restTitle } from '@/components/rest-dial';
 import { ReorderHandle } from '@/components/reorder';
 import { SetInput } from '@/components/set-input';
@@ -44,6 +46,7 @@ import {
   type WorkoutDetail,
 } from '@/db/workouts';
 import { pickExercises } from '@/lib/exercise-pick';
+import type { ExerciseTime } from '@/lib/exercise-time';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
 import { fadeIn, fadeOut } from '@/lib/motion';
 import { platesLine, warmupSets } from '@/lib/plates';
@@ -71,6 +74,9 @@ import { formatDuration, formatHoursMinutes } from '@/lib/units';
 
 type Entry = WorkoutDetail['exercises'][number];
 
+/** A share under a minute still reads as one, never as nothing at all. */
+const tookFor = (time: ExerciseTime) => formatHoursMinutes(Math.max(time.seconds, 60));
+
 /** The set number's button. */
 const LABEL = 36;
 
@@ -83,8 +89,10 @@ type Props = {
   entry: Entry;
   index: number;
   supersetLabel?: string;
-  /** How long it has taken so far, from its checked sets (`exerciseTimes`). */
-  seconds?: number;
+  /** How long it has taken so far and when, from its checked sets (`exerciseTimes`). */
+  time?: ExerciseTime;
+  /** The workout its time is drawn against. */
+  frame: TimelineFrame;
   previous: WorkoutSet[];
   /** The best set from earlier workouts, scored; a set that beats it is a record. */
   earlierBest: number | null;
@@ -104,7 +112,8 @@ export function WorkoutExercise({
   entry,
   index,
   supersetLabel,
-  seconds,
+  time,
+  frame,
   previous,
   earlierBest,
   target,
@@ -117,6 +126,7 @@ export function WorkoutExercise({
   const c = useColors();
   const [noteOpen, setNoteOpen] = useState(entry.notes !== '');
   const [restOpen, setRestOpen] = useState(false);
+  const [timeOpen, setTimeOpen] = useState(false);
   const kind = entry.exercise.kind;
   const assisted = isAssisted(entry.exercise);
   const logged = entry.sets.filter((s) => s.completed_at != null).length;
@@ -242,16 +252,43 @@ export function WorkoutExercise({
             <Text style={[styles.name, { color: c.accent }]} numberOfLines={2}>
               {entry.exercise.name}
             </Text>
-            {seconds != null && (
-              // A share under a minute still reads as one, never as nothing at all.
-              <Text style={[styles.took, { color: c.textSecondary }]} maxFontSizeMultiplier={MAX_TEXT_SCALE}>
-                {formatHoursMinutes(Math.max(seconds, 60))}
-              </Text>
+            {time && (
+              <PressScale
+                accessibilityRole="button"
+                accessibilityLabel={`Took ${tookFor(time)}`}
+                accessibilityState={{ expanded: timeOpen }}
+                hitSlop={8}
+                scale={0.95}
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  setTimeOpen(!timeOpen);
+                }}>
+                <View style={[styles.took, { backgroundColor: timeOpen ? c.accentTint : c.surface }]}>
+                  <Text
+                    style={[styles.tookText, { color: timeOpen ? c.onTint : c.textSecondary }]}
+                    maxFontSizeMultiplier={MAX_TEXT_SCALE}>
+                    {tookFor(time)}
+                  </Text>
+                  <Icon
+                    ios={timeOpen ? 'chevron.up' : 'chevron.down'}
+                    android={timeOpen ? 'expand_less' : 'expand_more'}
+                    size={11}
+                    weight="semibold"
+                    color={timeOpen ? c.onTint : c.textSecondary}
+                  />
+                </View>
+              </PressScale>
             )}
             <Icon ios="ellipsis" android="more_horiz" color={c.textSecondary} />
           </View>
         </Menu>
       </ReorderHandle>
+
+      {time && timeOpen && (
+        <Animated.View entering={fadeIn(180)} exiting={fadeOut(120)} style={styles.timeline}>
+          <ExerciseTimeline time={time} frame={frame} />
+        </Animated.View>
+      )}
 
       {(live || !noteOpen) && (
         <View style={styles.chips}>
@@ -668,7 +705,17 @@ const styles = StyleSheet.create({
   badge: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
   badgeText: { fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
   name: { flex: 1, fontSize: 20, fontWeight: '700', letterSpacing: -0.2 },
-  took: { fontSize: 15, fontVariant: ['tabular-nums'] },
+  took: {
+    minHeight: 28,
+    borderRadius: radius.pill,
+    borderCurve: 'continuous',
+    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  tookText: { fontSize: 15, fontWeight: '500', fontVariant: ['tabular-nums'] },
+  timeline: { paddingHorizontal: spacing.md, paddingBottom: spacing.xs },
   noteRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md },
   note: { flex: 1, fontSize: 15, paddingVertical: spacing.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md },
