@@ -7,6 +7,7 @@ import Animated, { LayoutAnimationConfig, LinearTransition } from 'react-native-
 
 import { Button } from '@/components/button';
 import { useConfirm } from '@/components/confirm';
+import { EmptyWorkout } from '@/components/empty-workout';
 import { Icon } from '@/components/icon';
 import { KeypadArea, KeypadScrollView } from '@/components/keypad';
 import { ReorderArea } from '@/components/reorder';
@@ -140,6 +141,7 @@ export default function WorkoutScreen() {
 
   const labels = supersetLabels(workout.exercises);
   const times = exerciseTimes(workout);
+  const empty = workout.exercises.length === 0;
   const frame = timelineFrame(workout, times);
   const sets = workout.exercises.flatMap((e) => e.sets);
   const doneCount = sets.filter((s) => s.completed_at != null).length;
@@ -225,7 +227,7 @@ export default function WorkoutScreen() {
               automaticallyAdjustKeyboardInsets
               keyboardDismissMode="interactive"
               keyboardShouldPersistTaps="handled"
-              contentContainerStyle={styles.content}>
+              contentContainerStyle={[styles.content, empty && styles.fill]}>
               <SavedInput
                 value={workout.notes}
                 placeholder="Notes"
@@ -234,6 +236,8 @@ export default function WorkoutScreen() {
                 onSave={(notes) => updateWorkout(db, workout.id, { notes })}
                 style={[styles.notes, { color: c.text }]}
               />
+
+              {empty && <EmptyWorkout workoutId={workout.id} />}
 
               {workout.exercises.map((entry, index) => (
                 <WorkoutExercise
@@ -255,15 +259,17 @@ export default function WorkoutScreen() {
               ))}
 
               <Animated.View layout={LinearTransition.duration(220)} style={styles.buttons}>
-                <Button
-                  title="Add Exercises"
-                  variant="tinted"
-                  onPress={() =>
-                    pickExercises((ids) => addExercisesToWorkout(db, workout.id, ids), {
-                      around: workout.exercises.map((e) => e.exercise_id),
-                    })
-                  }
-                />
+                {!empty && (
+                  <Button
+                    title="Add Exercises"
+                    variant="tinted"
+                    onPress={() =>
+                      pickExercises((ids) => addExercisesToWorkout(db, workout.id, ids), {
+                        around: workout.exercises.map((e) => e.exercise_id),
+                      })
+                    }
+                  />
+                )}
                 {live && <Button title="Discard Workout" variant="destructive" onPress={discard} />}
               </Animated.View>
             </KeypadScrollView>
@@ -288,6 +294,8 @@ export default function WorkoutScreen() {
 
 const styles = StyleSheet.create({
   content: { paddingTop: spacing.md, gap: spacing.lg, paddingBottom: 160 },
+  /** An empty workout's page fills the screen, so what's in it sits in the middle. */
+  fill: { flexGrow: 1 },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   // Its box reaches into the gap, so the icon stays as far from Finish as it was.
   restTimer: { ...headerIcon, alignItems: 'center', marginRight: -(headerIcon.width - 22) / 2 },
