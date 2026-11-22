@@ -92,7 +92,8 @@ Tabs: **Today · Workout**. History is a section of the Workout tab. Tabs keep t
 | `(tabs)/profile/calendar` | push | Every month since the first workout, ending on this one, Monday first. Training days are filled with the accent and named; tapping one opens the workout, or a list if there were several. Above it, the week streak and days since the last workout |
 | `exercise/[id]` | push | The muscles it trains on the 3D body, then Progress and History; opened from an exercise's menu in a workout, or its name in a finished one |
 | `workout` | modal, swipe down to minimize | Active workout |
-| `workout-finish` | replace (one-way) | Summary, with the muscles the workout trained on the 3D body → lands on history detail |
+| `workout-finish` | replace (one-way) | Summary: the shareable card, records, heart rate, the week and each exercise's best set → lands on history detail |
+| `workout-body` | full-screen modal | The finished workout's muscles on the 3D body, to turn and pick from |
 | `exercise-picker` | form sheet | Search + multi-select; used by workout and template editor |
 | `template/[id]` | modal, Cancel/Done | Create/edit template |
 | `onboarding` | one-way door | First run: welcome, name, weight, daily goals, color (see Phase 1b) |
@@ -171,15 +172,17 @@ Decided before phase 1b, to make 1a's UI best in class. Phase 1b waits until thi
 
 ### Finish screen
 
-Shown full screen after Finish. Done goes to the history detail.
+Shown full screen after Finish, in the page's own light or dark. Done goes to the history detail. From the top, as it scrolls:
 
-- Solid burgundy background in both light and dark mode, white content.
-- The open ring from the app icon draws itself closed (~0.6 s), with a success haptic as it closes.
-- A large **#N** (your workout count) inside the ring, the workout name below it.
-- A PR pill under the name ("2 PRs") when exercises beat every earlier workout.
-- Three stats (duration, volume, sets) count up from zero.
-- No exercise list. One white Done button.
-- With Reduce Motion on, the ring shows closed and the numbers show their final values.
+- **The card**, on the accent's moving lights in either theme: the app's open ring, drawing itself closed (~0.6 s) with a success haptic, beside "Wellstead" and the date; a large **#N** (your workout count), the workout name and its top three muscles; a still of the body with the muscles it trained; Time, Volume and Sets counting up from zero. Tapping the body opens it full screen.
+- **Records:** "2 new records" when exercises beat every earlier workout, a card for each with the set and the best it beat ("Was 80 kg × 6"). "Your strongest Push yet" when the volume beats every earlier workout from the same template, or of the same name without one.
+- **Heart Rate**, when there's a line to draw: the same card as the history detail.
+- **This Week**, Monday first: the days trained, the workout's own ringed, and how many workouts.
+- **Exercises:** each with its sets, a bar of its sets against the most any had, its best set and a PR tag.
+- **Share** and **Done** stay below it. Share sends the card as a picture.
+- With Reduce Motion on, the ring shows closed, the numbers show their final values, and the rest fades in where it is.
+
+The **full-screen body** (`workout-body`) is the 3D body with the workout's muscles lit by sets: dragged round, or turned by Front and Back, which follow it as it turns. Tapping a muscle on it, or one of the muscles listed under it with their sets, lights that one and fades the rest; a listed one turns to face you.
 
 ### Motion and haptics
 

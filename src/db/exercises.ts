@@ -2,7 +2,7 @@ import { newId } from './id';
 import { patchRow } from './patch';
 import { scoreSql } from './score';
 import { transaction } from './transaction';
-import type { Db, Equipment, Exercise, ExerciseKind, Muscle, WorkoutSet } from './types';
+import type { Db, Equipment, Exercise, ExerciseKind, Muscle, SetValues, WorkoutSet } from './types';
 
 export type ExerciseFilter = {
   search?: string;
@@ -156,6 +156,33 @@ export async function getExerciseHistory(db: Db, exerciseId: string): Promise<Ex
     session.sets.push(set);
   }
   return sessions;
+}
+
+/**
+ * The best set of the exercise in finished workouts that started before `workoutId`, as `getEarlierBest`
+ * ranks it, with its score: the earliest of equals. Null when it was never done before.
+ */
+export async function getEarlierBestSet(
+  db: Db,
+  exerciseId: string,
+  workoutId: string,
+): Promise<(SetValues & { score: number }) | null> {
+  return db.getFirstAsync<SetValues & { score: number }>(
+    `SELECT ws.weight_kg, ws.reps, ws.seconds, ${scoreSql} AS score FROM workout_set ws
+     JOIN workout_exercise we ON we.id = ws.workout_exercise_id
+     JOIN workout w ON w.id = we.workout_id
+     JOIN exercise e ON e.id = we.exercise_id
+     WHERE we.exercise_id = ?1
+       AND w.ended_at IS NOT NULL AND w.deleted_at IS NULL AND we.deleted_at IS NULL
+       AND ws.deleted_at IS NULL AND ws.completed_at IS NOT NULL
+       AND w.id != ?2
+       AND (w.started_at, w.rowid) < (SELECT started_at, rowid FROM workout WHERE id = ?2)
+       AND ${scoreSql} > 0
+     ORDER BY score DESC, w.started_at, ws.position
+     LIMIT 1`,
+    exerciseId,
+    workoutId,
+  );
 }
 
 /**

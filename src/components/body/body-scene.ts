@@ -256,6 +256,7 @@ export function createBodyScene(gl: ExpoWebGLRenderingContext, data: ArrayBuffer
   let scheduled = false;
   let last = 0;
   let disposed = false;
+  let listener: ((yaw: number) => void) | null = null;
 
   function frame(now: number) {
     scheduled = false;
@@ -286,6 +287,7 @@ export function createBodyScene(gl: ExpoWebGLRenderingContext, data: ArrayBuffer
     });
 
     turntable.rotation.y = yaw;
+    listener?.(yaw);
     if (smoothing) smoothing.render(scene, camera);
     else renderer.render(scene, camera);
     gl.endFrameEXP();
@@ -331,6 +333,11 @@ export function createBodyScene(gl: ExpoWebGLRenderingContext, data: ArrayBuffer
     },
 
     yaw: () => yaw,
+
+    /** Told the turn each time the body is drawn. */
+    listen(to: ((yaw: number) => void) | null) {
+      listener = to;
+    },
 
     turnNow(radians: number) {
       spin = 0;

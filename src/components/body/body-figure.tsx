@@ -5,16 +5,25 @@ import { PixelRatio, View, type ViewStyle } from 'react-native';
 import { bodyMuscles, facingWorked, type WorkedMuscle } from '@/lib/muscle-progress';
 
 import { useBodyLook } from './body-look';
+import type { BodyLook } from './body-scene';
 import { bodyStill } from './body-stills';
 
 /** Drawn at twice the screen's pixels and scaled down, which smooths the edges. */
 const SUPERSAMPLE = 2;
 
-type Props = { worked: WorkedMuscle[]; width: number; height: number; style?: ViewStyle };
+type Props = {
+  worked: WorkedMuscle[];
+  width: number;
+  height: number;
+  /** The page's when left out. */
+  look?: BodyLook;
+  style?: ViewStyle;
+};
 
 /** A small still of the body, facing the side `worked` trains, its muscles in the accent by share. */
-export function BodyFigure({ worked, width, height, style }: Props) {
-  const look = useBodyLook();
+export function BodyFigure({ worked, width, height, look: given, style }: Props) {
+  const pageLook = useBodyLook();
+  const look = given ?? pageLook;
   const [uri, setUri] = useState<string | null>(null);
   const key = JSON.stringify(worked);
 
