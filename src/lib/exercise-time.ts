@@ -18,8 +18,9 @@ export type ExerciseTime = { seconds: number; start: number; end: number };
  * when others were done in between. A superset's exercises then share their group's time evenly and
  * its whole stretch, since they were done in turn. A set checked at or after the end carries no
  * time: that's how a set added after the finish, an import's sets and the sets an old migration
- * filled in are stamped. Exercises that took no time are left out, and so is everything when the
- * checks left fall at fewer than two moments.
+ * filled in are stamped. Exercises that took no time are left out, and so is everything when a
+ * finished workout's checks fall at fewer than two moments. A running workout needs only one: its
+ * first set counts from the start.
  */
 export function exerciseTimes(workout: TimedWorkout): Map<string, ExerciseTime> {
   const end = workout.ended_at ?? Infinity;
@@ -32,7 +33,7 @@ export function exerciseTimes(workout: TimedWorkout): Map<string, ExerciseTime> 
     .sort((a, b) => a.at - b.at);
 
   const times = new Map<string, ExerciseTime>();
-  if (new Set(checks.map((check) => check.at)).size < 2) return times;
+  if (new Set(checks.map((check) => check.at)).size < (workout.ended_at == null ? 1 : 2)) return times;
 
   const shares = new Map<string, ExerciseTime>();
   let previous = workout.started_at;

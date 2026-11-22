@@ -115,6 +115,11 @@ describe('exerciseTimes', () => {
     assert.equal(exerciseTimes(workout({ bench: [] })).size, 0);
   });
 
+  it('times a running workout from its first check', () => {
+    assert.deepEqual(minutes(exerciseTimes(workout({ bench: [4, null], row: [] }, null))), { bench: 4 });
+    assert.equal(exerciseTimes(workout({ bench: [null] }, null)).size, 0);
+  });
+
   it('leaves out an exercise that took no time', () => {
     // Row checked in the same moment as bench's last set.
     const times = exerciseTimes(workout({ bench: [5, 10], row: [10] }));

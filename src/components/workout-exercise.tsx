@@ -67,7 +67,7 @@ import {
 } from '@/lib/set-format';
 import { startStopwatch, stopStopwatch, useStopwatch } from '@/lib/stopwatch';
 import { offerUndo } from '@/lib/undo';
-import { formatDuration } from '@/lib/units';
+import { formatDuration, formatHoursMinutes } from '@/lib/units';
 
 type Entry = WorkoutDetail['exercises'][number];
 
@@ -83,6 +83,8 @@ type Props = {
   entry: Entry;
   index: number;
   supersetLabel?: string;
+  /** How long it has taken so far, from its checked sets (`exerciseTimes`). */
+  seconds?: number;
   previous: WorkoutSet[];
   /** The best set from earlier workouts, scored; a set that beats it is a record. */
   earlierBest: number | null;
@@ -102,6 +104,7 @@ export function WorkoutExercise({
   entry,
   index,
   supersetLabel,
+  seconds,
   previous,
   earlierBest,
   target,
@@ -239,6 +242,12 @@ export function WorkoutExercise({
             <Text style={[styles.name, { color: c.accent }]} numberOfLines={2}>
               {entry.exercise.name}
             </Text>
+            {seconds != null && (
+              // A share under a minute still reads as one, never as nothing at all.
+              <Text style={[styles.took, { color: c.textSecondary }]} maxFontSizeMultiplier={MAX_TEXT_SCALE}>
+                {formatHoursMinutes(Math.max(seconds, 60))}
+              </Text>
+            )}
             <Icon ios="ellipsis" android="more_horiz" color={c.textSecondary} />
           </View>
         </Menu>
@@ -659,6 +668,7 @@ const styles = StyleSheet.create({
   badge: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
   badgeText: { fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
   name: { flex: 1, fontSize: 20, fontWeight: '700', letterSpacing: -0.2 },
+  took: { fontSize: 15, fontVariant: ['tabular-nums'] },
   noteRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md },
   note: { flex: 1, fontSize: 15, paddingVertical: spacing.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md },
