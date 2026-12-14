@@ -94,11 +94,19 @@ export async function computeWeekReview(db: Db, weekStart: number): Promise<Week
     addDays(weekEnd, -RECENT_DAYS),
   );
 
+  const workouts = await db.getFirstAsync<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM workout
+     WHERE ended_at IS NOT NULL AND deleted_at IS NULL AND started_at >= ? AND started_at < ?`,
+    weekStart,
+    weekEnd,
+  );
+
   return reviewWeek({
     goal: settings.training_goal,
     unit: settings.unit,
     weekStart,
     week,
+    workouts: workouts?.n ?? 0,
     trainingDays,
     bests,
     schedule: new Map([...schedule].filter(([, id]) => templates.some((t) => t.id === id))),

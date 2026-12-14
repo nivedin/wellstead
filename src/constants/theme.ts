@@ -146,5 +146,7 @@ export const radius = {
   input: 8,
   group: 12,
   sheet: 16,
+  /** The gradient card Claude's work shows on. */
+  hero: 32,
   pill: 999,
 } as const;

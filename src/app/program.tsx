@@ -3,9 +3,10 @@ import { router, Stack } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState, type ReactNode } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AiWorking } from '@/components/ai-working';
+import { AiButton, AiCard, AiCycle, AiEyebrow, AiNote, AiRule, AiSentence } from '@/components/ai-card';
 import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
 import { useConfirm } from '@/components/confirm';
@@ -19,7 +20,9 @@ import { accountTables, useQuery, useSettings } from '@/db/use-query';
 import { ApiError } from '@/lib/account';
 import { aiConsent, requestProgram } from '@/lib/ai';
 import { experiences, MAX_DAYS, MIN_DAYS, type Experience, type Program } from '@/lib/ai-protocol';
+import { programSentence } from '@/lib/ai-sentences';
 import { weekdayNames } from '@/lib/days';
+import { fadeIn } from '@/lib/motion';
 import { equipmentLabel, trainingGoalLabel } from '@/lib/labels';
 
 const experienceLabel: Record<Experience, string> = {
@@ -46,8 +49,10 @@ export default function ProgramScreen() {
   const [days, setDays] = useState('3');
   const [experience, setExperience] = useState<Experience>('intermediate');
   const [equipment, setEquipment] = useState<Equipment[]>(equipments.filter((e) => e !== 'other'));
-  const [building, setBuilding] = useState(false);
-  const [failed, setFailed] = useState(false);
+  /** While Claude builds: the exercises it chooses from, shuffled, for their names to show. */
+  const [building, setBuilding] = useState<Exercise[] | null>(null);
+  /** Why the last build failed: the server said so, and nothing was used, or it didn't answer. */
+  const [failed, setFailed] = useState<'answered' | 'silent' | null>(null);
   const [proposal, setProposal] = useState<{ program: Program; exercises: Exercise[] } | null>(null);
 
   if (!settings || signedIn === undefined) return null;
@@ -66,10 +71,10 @@ export default function ProgramScreen() {
       if (!agreed) return;
       await updateSetting(db, 'ai_consent', true);
     }
-    setFailed(false);
-    setBuilding(true);
+    setFailed(null);
+    const exercises = await listProgramExercises(db, equipment);
+    setBuilding(shuffled(exercises));
     try {
-      const exercises = await listProgramExercises(db, equipment);
       const program = await requestProgram({
         goal: chosenGoal,
         days: Number(days),
@@ -79,13 +84,15 @@ export default function ProgramScreen() {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setProposal({ program, exercises });
     } catch (error) {
+      // Back to the form first: its sheet is where the refusal is said.
+      setBuilding(null);
       if (error instanceof ApiError && error.code === 'no_allowance') {
         await confirm({ title: 'You’ve used your free program.', action: 'OK', destructive: false, cancel: false });
       } else {
-        setFailed(true);
+        setFailed(error instanceof ApiError ? 'answered' : 'silent');
       }
     } finally {
-      setBuilding(false);
+      setBuilding(null);
     }
   };
 
@@ -109,11 +116,50 @@ export default function ProgramScreen() {
   );
   const footerPadding = { paddingBottom: spacing.md + insets.bottom };
 
+  const cardSpace = { marginBottom: insets.bottom + spacing.md };
+
   if (building) {
     return (
       <View style={styles.fill}>
         {header}
-        <AiWorking title="Building Your Program" detail={`${trainingGoalLabel[chosenGoal]} · ${days} Days a Week`} />
+        <AiCard style={[styles.card, cardSpace]}>
+          <View style={styles.cardBody}>
+            <View style={styles.cardTop}>
+              <AiEyebrow label="Building your program" working />
+              <AiSentence parts={programSentence(chosenGoal, Number(days), experience, equipment)} rise />
+            </View>
+            <View style={styles.cardFoot}>
+              <AiRule />
+              <AiNote>From {building.length} exercises</AiNote>
+              <AiCycle names={building.slice(0, 12).map((e) => e.name)} />
+            </View>
+          </View>
+        </AiCard>
+      </View>
+    );
+  }
+
+  if (failed) {
+    return (
+      <View style={styles.fill}>
+        {header}
+        <Animated.View entering={fadeIn(200)} style={[styles.card, cardSpace]}>
+          <AiCard failed style={styles.fill}>
+            <View style={styles.cardBody}>
+              <View style={styles.cardTop}>
+                {failed === 'answered' && <AiEyebrow label="Nothing was used" />}
+                <AiSentence
+                  parts={[
+                    { text: 'Couldn’t build your program. ', strong: true },
+                    { text: failed === 'answered' ? 'Claude didn’t give one back.' : 'Claude didn’t answer in time.' },
+                  ]}
+                />
+              </View>
+              <AiButton title="Try Again" onPress={build} />
+            </View>
+          </AiCard>
+        </Animated.View>
+        {confirmSheet}
       </View>
     );
   }
@@ -125,7 +171,14 @@ export default function ProgramScreen() {
       <View style={styles.fill}>
         {header}
         <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
-          <Text style={[styles.programName, { color: c.text }]}>{program.name}</Text>
+          <AiCard style={styles.programCard}>
+            <View style={styles.cardBody}>
+              <AiNote>
+                {trainingGoalLabel[chosenGoal]} · {program.week.length} days a week
+              </AiNote>
+              <Text style={styles.programName}>{program.name}</Text>
+            </View>
+          </AiCard>
 
           <View style={[styles.group, { backgroundColor: c.surface }]}>
             {week.map((weekday, i) => {
@@ -206,7 +259,6 @@ export default function ProgramScreen() {
         </Section>
       </ScrollView>
       <View style={[styles.footer, footerPadding]}>
-        {failed && <Text style={[styles.error, { color: c.destructive }]}>Couldn’t build a program. Try again.</Text>}
         {signedIn ? (
           <Button title="Build" disabled={equipment.length === 0} onPress={build} />
         ) : (
@@ -216,6 +268,16 @@ export default function ProgramScreen() {
       {confirmSheet}
     </View>
   );
+}
+
+/** A copy of `items` in random order. */
+function shuffled<T>(items: T[]): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -235,8 +297,12 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 13, fontWeight: '600', textTransform: 'uppercase', marginLeft: spacing.md },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   footer: { paddingHorizontal: spacing.md, paddingTop: spacing.sm, gap: spacing.sm },
-  error: { fontSize: 15, textAlign: 'center' },
-  programName: { fontSize: 28, fontWeight: '700' },
+  card: { flex: 1, marginHorizontal: spacing.md, marginTop: spacing.sm },
+  cardBody: { flex: 1, justifyContent: 'space-between' },
+  cardTop: { gap: 28 },
+  cardFoot: { gap: 10 },
+  programCard: { height: 196 },
+  programName: { color: '#FFFFFF', fontSize: 32, lineHeight: 36, fontWeight: '700', letterSpacing: -0.6 },
   group: { borderRadius: radius.group, borderCurve: 'continuous', overflow: 'hidden' },
   row: {
     minHeight: 48,

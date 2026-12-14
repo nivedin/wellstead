@@ -36,6 +36,7 @@ function input(over: Partial<ReviewInput> = {}): ReviewInput {
     unit: 'kg',
     weekStart: MONDAY,
     week: [],
+    workouts: 0,
     trainingDays: [],
     bests: [],
     schedule: new Map(),

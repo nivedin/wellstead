@@ -37,6 +37,8 @@ export type ReviewInput = {
   weekStart: number;
   /** Each exercise in a finished workout of the week, with its working sets. */
   week: ExerciseWork[];
+  /** Finished workouts in the week. */
+  workouts: number;
   /** Day starts of finished workouts in the week and the week before. */
   trainingDays: number[];
   /** Each session of a weighted lift: its best estimated one-rep max in kg, up to the week's end. */
@@ -54,6 +56,9 @@ export type WeekReview = {
   flagged: boolean;
   /** Main muscles whose sets are out of range in what was done and what's planned alike. */
   off: MainMuscle[];
+  /** Finished workouts in the week, and their working sets. Missing from reviews kept before they were. */
+  workouts?: number;
+  sets?: number;
   request: ReviewRequest;
   /** The ids behind the request's numbered templates and exercises, to apply what comes back. */
   templateIds: string[];
@@ -163,6 +168,8 @@ export function reviewWeek(input: ReviewInput): WeekReview {
     // With no templates there's nothing a change could touch.
     flagged: templates.length > 0 && (offMuscles.length > 0 || stalls.length > 0 || missed.length > 0),
     off: offMuscles.map((m) => m.muscle),
+    workouts: input.workouts,
+    sets: input.week.reduce((total, e) => total + e.sets, 0),
     request: { goal: input.goal, unit: input.unit, muscles, stalls, missed, templates, schedule, exercises },
     templateIds,
     exerciseIds,

@@ -3,9 +3,10 @@ import { router, Stack } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AiWorking } from '@/components/ai-working';
+import { AiButton, AiCard, AiEyebrow, AiSentence } from '@/components/ai-card';
 import { Button } from '@/components/button';
 import { useConfirm } from '@/components/confirm';
 import { Icon } from '@/components/icon';
@@ -25,7 +26,9 @@ import { accountTables, useQuery, useSettings } from '@/db/use-query';
 import { ApiError } from '@/lib/account';
 import { aiConsent, requestReview } from '@/lib/ai';
 import { setRange, type ReviewChange, type ReviewRequest } from '@/lib/ai-protocol';
+import { weekSentences } from '@/lib/ai-sentences';
 import { addDays, weekdayName } from '@/lib/days';
+import { fadeIn } from '@/lib/motion';
 import { muscleLabel } from '@/lib/labels';
 
 const sets = (n: number) => `${n} ${n === 1 ? 'Set' : 'Sets'}`;
@@ -73,7 +76,8 @@ export default function ReviewScreen() {
   );
   const [confirm, confirmSheet] = useConfirm();
   const [asking, setAsking] = useState(false);
-  const [failed, setFailed] = useState(false);
+  /** Why asking failed: the server said so, and nothing was used, or it didn't answer. */
+  const [failed, setFailed] = useState<'answered' | 'silent' | null>(null);
   const [skipped, setSkipped] = useState<number[]>([]);
 
   if (!settings || signedIn === undefined || !stored) return null;
@@ -87,17 +91,18 @@ export default function ReviewScreen() {
       if (!agreed) return;
       await updateSetting(db, 'ai_consent', true);
     }
-    setFailed(false);
+    setFailed(null);
     setAsking(true);
     try {
       const answer = await requestReview(request);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       await storeReview(db, weekStart, week, answer);
     } catch (error) {
+      setAsking(false);
       if (error instanceof ApiError && error.code === 'no_allowance') {
         await confirm({ title: 'You’ve used your free review.', action: 'OK', destructive: false, cancel: false });
       } else {
-        setFailed(true);
+        setFailed(error instanceof ApiError ? 'answered' : 'silent');
       }
     } finally {
       setAsking(false);
@@ -119,6 +124,7 @@ export default function ReviewScreen() {
     addDays(weekStart, 6),
   ).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`;
   const footerPadding = { paddingBottom: spacing.md + insets.bottom };
+  const cardSpace = { marginBottom: insets.bottom + spacing.md };
 
   let action: ReactNode;
   if (review || !week.flagged) {
@@ -141,7 +147,36 @@ export default function ReviewScreen() {
         }}
       />
       {asking ? (
-        <AiWorking title="Reviewing Your Week" detail={range} />
+        <AiCard style={[styles.card, cardSpace]}>
+          <View style={styles.cardTop}>
+            <AiEyebrow label={`Reviewing ${range}`} working />
+            <View style={styles.lines}>
+              {weekSentences(week).map((line, i) => (
+                <AiSentence key={i} parts={line} size={26} rise delay={i * 400} />
+              ))}
+            </View>
+          </View>
+        </AiCard>
+      ) : failed ? (
+        <Animated.View entering={fadeIn(200)} style={[styles.card, cardSpace]}>
+          <AiCard failed style={styles.fill}>
+            <View style={styles.cardBody}>
+              <View style={styles.cardTop}>
+                {failed === 'answered' && <AiEyebrow label="Nothing was used" />}
+                <AiSentence
+                  parts={[
+                    { text: 'Couldn’t review your week. ', strong: true },
+                    {
+                      text:
+                        failed === 'answered' ? 'Claude didn’t give an answer back.' : 'Claude didn’t answer in time.',
+                    },
+                  ]}
+                />
+              </View>
+              <AiButton title="Try Again" onPress={ask} />
+            </View>
+          </AiCard>
+        </Animated.View>
       ) : (
         <>
           <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
@@ -231,12 +266,7 @@ export default function ReviewScreen() {
               </Section>
             )}
           </ScrollView>
-          <View style={[styles.footer, footerPadding]}>
-            {failed && (
-              <Text style={[styles.error, { color: c.destructive }]}>Couldn’t review the week. Try again.</Text>
-            )}
-            {action}
-          </View>
+          <View style={[styles.footer, footerPadding]}>{action}</View>
         </>
       )}
       {confirmSheet}
@@ -282,6 +312,10 @@ function Row({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  card: { flex: 1, marginHorizontal: spacing.md, marginTop: spacing.sm },
+  cardBody: { flex: 1, justifyContent: 'space-between' },
+  cardTop: { gap: 28 },
+  lines: { gap: 22 },
   content: { padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.lg },
   week: { fontSize: 28, fontWeight: '700' },
   section: { gap: spacing.sm },
@@ -309,5 +343,4 @@ const styles = StyleSheet.create({
   changeLine: { flexDirection: 'row', gap: spacing.sm },
   reason: { fontSize: 14 },
   footer: { paddingHorizontal: spacing.md, paddingTop: spacing.sm, gap: spacing.sm },
-  error: { fontSize: 15, textAlign: 'center' },
 });
