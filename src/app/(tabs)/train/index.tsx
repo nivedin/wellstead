@@ -125,6 +125,11 @@ export default function WorkoutTab() {
                         onPress: newTemplate,
                       },
                       {
+                        title: 'Build My Program',
+                        icon: { ios: 'sparkles', android: 'auto_awesome' },
+                        onPress: () => router.push('/program'),
+                      },
+                      {
                         title: 'New Folder',
                         icon: { ios: 'folder.badge.plus', android: 'create_new_folder' },
                         onPress: () => router.push('/folder'),

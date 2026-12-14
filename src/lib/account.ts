@@ -78,9 +78,12 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(path: string, init: { method?: string; token?: string; body?: unknown } = {}): Promise<T> {
+async function call<T>(
+  path: string,
+  init: { method?: string; token?: string; body?: unknown; timeoutMs?: number } = {},
+): Promise<T> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 30_000);
+  const timeout = setTimeout(() => controller.abort(), init.timeoutMs ?? 30_000);
   try {
     const response = await fetch(API_URL + path, {
       method: init.method ?? 'POST',
@@ -99,6 +102,13 @@ async function call<T>(path: string, init: { method?: string; token?: string; bo
   } finally {
     clearTimeout(timeout);
   }
+}
+
+/** A request as the signed-in account; an `ApiError` of 401 when there's none. */
+export async function callAsAccount<T>(path: string, body: unknown, timeoutMs?: number): Promise<T> {
+  const token = await SecureStore.getItemAsync(TOKEN);
+  if (!token) throw new ApiError(401);
+  return call<T>(path, { token, body, timeoutMs });
 }
 
 const sender =

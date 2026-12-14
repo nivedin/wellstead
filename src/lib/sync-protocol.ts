@@ -98,7 +98,7 @@ export type DeleteAccountRequest = { apple?: AppleProof };
 export type UnlinkRequest = { google: GoogleProof; apple?: undefined } | { apple: AppleProof; google?: undefined };
 
 /** Why the server refused, where the app does something particular. */
-export type ErrorCode = 'in_use' | 'has_provider' | 'last' | 'not_allowed';
+export type ErrorCode = 'in_use' | 'has_provider' | 'last' | 'not_allowed' | 'no_allowance';
 export type ErrorBody = { error: string; code?: ErrorCode };
 
 /** The account as Settings shows it. */

@@ -29,6 +29,8 @@ export type Settings = {
   /** Empty until it's given. */
   name: string;
   onboarded: boolean;
+  /** Whether sending training data to Claude for Wellstead Plus was agreed to. */
+  ai_consent: boolean;
 };
 
 export async function getSettings(db: Db): Promise<Settings> {
@@ -53,6 +55,7 @@ export async function getSettings(db: Db): Promise<Settings> {
     health_heart: map.health_heart === 'true',
     name: map.name ?? '',
     onboarded: map.onboarded === 'true',
+    ai_consent: map.ai_consent === 'true',
   };
 }
 

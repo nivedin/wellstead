@@ -155,7 +155,7 @@ export async function saveTemplate(db: Db, draft: TemplateDraft): Promise<void> 
 }
 
 /** `saveTemplate` without its transaction, for a caller that is already inside one. */
-async function writeTemplate(db: Db, draft: TemplateDraft, now: number): Promise<void> {
+export async function writeTemplate(db: Db, draft: TemplateDraft, now: number): Promise<void> {
   await db.runAsync(
     `INSERT INTO template (id, folder_id, name, notes, position, created_at, updated_at)
      VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(position), -1) + 1 FROM template), ?, ?)

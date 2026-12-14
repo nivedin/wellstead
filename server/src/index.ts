@@ -1,5 +1,6 @@
 import { createRemoteJWKSet } from 'jose';
 
+import { AI_BYTES, isProgramRequest } from '../../src/lib/ai-protocol';
 import {
   isAppleProof,
   SIGN_IN_BYTES,
@@ -10,6 +11,7 @@ import {
   type Provider,
   type SignInResponse,
 } from '../../src/lib/sync-protocol';
+import { buildProgram, claude } from './ai';
 import { accountView, appleIdentity, deleteAccount, link, signInWith, unlink, useNonce, type Store } from './accounts';
 import { appleConfig, codeForDeletion, revokeAtDeletion, storeAppleToken, type AppleSecrets } from './apple';
 import { sha256Hex, verifyApple, verifyGoogle, type Proven } from './proof';
@@ -33,6 +35,7 @@ type Account = { id: string; email: string; name: string; given_name: string; ph
  *   another way in remains (see `unlink`).
  * - DELETE /account, optionally with a fresh Apple proof: removes the account and everything in it, and
  *   withdraws the app's access to the person's Apple Account.
+ * - POST /ai/program with a `ProgramRequest`: a program from Claude, counted against the account's allowance.
  * Everything but signing in needs `Authorization: Bearer <token>`.
  */
 const DAY = 24 * 60 * 60 * 1000;
@@ -88,6 +91,8 @@ export default {
           return await removeIdentity(request, env, ctx, accountId, route.endsWith('apple') ? 'apple' : 'google');
         case 'DELETE /account':
           return await closeAccount(request, env, ctx, accountId);
+        case 'POST /ai/program':
+          return await program(request, env, accountId);
         default:
           return error(404, 'Not found');
       }
@@ -280,6 +285,20 @@ async function closeAccount(request: Request, env: Env, ctx: ExecutionContext, a
   await deleteAccount(env.DB, store(env), accountId);
   if (identity || code) ctx.waitUntil(revokeAtDeletion(apple(env), accountId, identity?.refreshToken ?? null, code));
   return new Response(null, { status: 204 });
+}
+
+type AiSecrets = { ANTHROPIC_API_KEY?: string };
+
+async function program(request: Request, env: Env, accountId: string): Promise<Response> {
+  const body = await readJson(request, AI_BYTES);
+  if (!isProgramRequest(body)) return error(400, 'Malformed request');
+  const key = (env as Env & AiSecrets).ANTHROPIC_API_KEY;
+  if (!key) return error(503, 'Not available');
+  const result = await buildProgram(env.DB, claude(key, 'program'), accountId, body, Date.now());
+  if (result.ok) return Response.json(result.value);
+  return result.reason === 'no_allowance'
+    ? error(402, 'No requests left', 'no_allowance')
+    : error(502, 'No program came back');
 }
 
 async function createSession(env: Env, accountId: string, now: number): Promise<string> {

@@ -226,6 +226,7 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
           <Stack.Screen name="exercise-new" />
           <Stack.Screen name="exercise-picker" />
           <Stack.Screen name="import" />
+          <Stack.Screen name="program" />
           <Stack.Screen name="schedule" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="start" options={{ headerShown: false, animation: 'none' }} />

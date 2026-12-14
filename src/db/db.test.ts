@@ -106,6 +106,7 @@ describe('migrations', () => {
       health_heart: false,
       name: '',
       onboarded: false,
+      ai_consent: false,
     });
   });
 
@@ -264,6 +265,7 @@ describe('settings', () => {
       health_heart: false,
       name: '',
       onboarded: false,
+      ai_consent: false,
     });
   });
 });

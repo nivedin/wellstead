@@ -500,6 +500,8 @@ AI works one level above the free recommendations. Up Next and each exercise's `
 - **Allowance:** a build or a review is one request. Plus has 20 a month, Coach 100, unlimited Coach 300. A request is estimated at 5 to 15 US cents; that's to be measured on real histories before the numbers are fixed.
 - **Trying it:** every signed-in user gets one build and one review free. There's no timed trial.
 - **Privacy:** the app asks once, before the first request. Only training data is sent, with no name or email. Requests go from the app's own server to Anthropic's Claude, so no key is in the app and the allowance is counted on the server.
+- **Model:** Claude Sonnet 5.5 (chosen 2026-12-14 over Opus 5.5 so every plan keeps a margin at full use).
+- **Build My Program** opens from the Workout tab's New menu: Goal, Days a Week (2–6), Experience and Equipment, then Build. The proposal shows the program's name, the week Monday first, and each workout's exercises as sets × reps; Apply writes a folder named for the program with a template per workout, sets without weights so a workout starts them from last time, and replaces the weekly schedule. Signed out, the button reads Sign In to Build.
 
 Not in the first version: free-form chat, advice on form from video, nutrition.
 

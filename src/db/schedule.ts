@@ -24,18 +24,20 @@ export async function getPlannedNames(db: Db): Promise<Map<number, string>> {
 
 /** Plans a template for a weekday, replacing what was there; null makes it a rest day. */
 export async function setScheduleDay(db: Db, weekday: number, templateId: string | null): Promise<void> {
-  const now = Date.now();
-  await transaction(db, async () => {
-    await db.runAsync(`UPDATE schedule SET deleted_at = ?, updated_at = ? WHERE ${live} AND weekday = ?`, now, now, weekday);
-    if (templateId) {
-      await db.runAsync(
-        'INSERT INTO schedule (id, weekday, template_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
-        newId(),
-        weekday,
-        templateId,
-        now,
-        now,
-      );
-    }
-  });
+  await transaction(db, () => writeScheduleDay(db, weekday, templateId, Date.now()));
+}
+
+/** `setScheduleDay` without its transaction, for a caller that is already inside one. */
+export async function writeScheduleDay(db: Db, weekday: number, templateId: string | null, now: number): Promise<void> {
+  await db.runAsync(`UPDATE schedule SET deleted_at = ?, updated_at = ? WHERE ${live} AND weekday = ?`, now, now, weekday);
+  if (templateId) {
+    await db.runAsync(
+      'INSERT INTO schedule (id, weekday, template_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+      newId(),
+      weekday,
+      templateId,
+      now,
+      now,
+    );
+  }
 }
