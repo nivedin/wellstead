@@ -107,6 +107,7 @@ describe('migrations', () => {
       name: '',
       onboarded: false,
       ai_consent: false,
+      voice_logging: false,
     });
   });
 
@@ -266,6 +267,7 @@ describe('settings', () => {
       name: '',
       onboarded: false,
       ai_consent: false,
+      voice_logging: false,
     });
   });
 });

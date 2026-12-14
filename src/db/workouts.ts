@@ -522,6 +522,95 @@ export async function endRest(db: Db, workoutId: string): Promise<void> {
   );
 }
 
+/** What `logSpokenSet` changed, for `unlogSpokenSet` to put back. */
+export type SpokenLog = {
+  workoutId: string;
+  setId: string;
+  before: SetValues;
+  /** Whether the set was checked, and with it a rest started if `restEndsAt` is set. */
+  checked: boolean;
+  /** When the rest it started ends, or null if it started none. */
+  restEndsAt: number | null;
+  /** The rest that was running before, to go back to. */
+  restBefore: { ends_at: number | null; seconds: number | null };
+};
+
+/**
+ * Logs a set heard by voice: puts in what was said, then checks the set as a tap on it does, if it has what
+ * checking needs once empty fields take `fill`, and starts `restSeconds` of rest when it's checked.
+ */
+export async function logSpokenSet(
+  db: Db,
+  { workoutId, setId, values, fill, kind, restSeconds }: {
+    workoutId: string;
+    setId: string;
+    values: Partial<SetValues>;
+    fill: SetValues;
+    kind: ExerciseKind;
+    restSeconds: number;
+  },
+): Promise<SpokenLog> {
+  let log!: SpokenLog;
+  await transaction(db, async () => {
+    const set = await db.getFirstAsync<SetValues>('SELECT weight_kg, reps, seconds FROM workout_set WHERE id = ?', setId);
+    const workout = await db.getFirstAsync<{ rest_ends_at: number | null; rest_seconds: number | null }>(
+      'SELECT rest_ends_at, rest_seconds FROM workout WHERE id = ?',
+      workoutId,
+    );
+    const before = set ?? empty;
+    await db.runAsync(
+      'UPDATE workout_set SET weight_kg = ?, reps = ?, seconds = ?, updated_at = ? WHERE id = ?',
+      values.weight_kg !== undefined ? values.weight_kg : before.weight_kg,
+      values.reps !== undefined ? values.reps : before.reps,
+      values.seconds !== undefined ? values.seconds : before.seconds,
+      Date.now(),
+      setId,
+    );
+    const reps = values.reps ?? before.reps ?? fill.reps;
+    const seconds = values.seconds ?? before.seconds ?? fill.seconds;
+    const checked = kind === 'duration' ? seconds != null : reps != null;
+    let restEndsAt: number | null = null;
+    if (checked) {
+      await completeSet(db, setId, fill);
+      if (restSeconds > 0) restEndsAt = await startRest(db, workoutId, restSeconds);
+    }
+    log = {
+      workoutId,
+      setId,
+      before,
+      checked,
+      restEndsAt,
+      restBefore: { ends_at: workout?.rest_ends_at ?? null, seconds: workout?.rest_seconds ?? null },
+    };
+  });
+  return log;
+}
+
+/** Takes back a set logged by voice: its values, its check and the rest it started. */
+export async function unlogSpokenSet(db: Db, log: SpokenLog): Promise<void> {
+  const now = Date.now();
+  await transaction(db, async () => {
+    await db.runAsync(
+      'UPDATE workout_set SET weight_kg = ?, reps = ?, seconds = ?, completed_at = NULL, updated_at = ? WHERE id = ?',
+      log.before.weight_kg,
+      log.before.reps,
+      log.before.seconds,
+      now,
+      log.setId,
+    );
+    if (log.restEndsAt == null) return;
+    // The rest from before goes back only if it would still be running.
+    const before = log.restBefore.ends_at != null && log.restBefore.ends_at > now ? log.restBefore : null;
+    await db.runAsync(
+      'UPDATE workout SET rest_ends_at = ?, rest_seconds = ?, updated_at = ? WHERE id = ?',
+      before?.ends_at ?? null,
+      before?.seconds ?? null,
+      now,
+      log.workoutId,
+    );
+  });
+}
+
 /** Ends the workout, dropping unchecked sets and exercises left with none. */
 export async function finishWorkout(db: Db, id: string): Promise<void> {
   const now = Date.now();

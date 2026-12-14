@@ -2,7 +2,7 @@ import { router, Stack } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -26,6 +26,7 @@ import { pickWorkoutFile } from '@/lib/pick-workout-file';
 import { stepsSource } from '@/lib/steps';
 import { useNow } from '@/lib/use-now';
 import { useSteps } from '@/lib/use-steps';
+import { prepareVoice, voiceAvailable } from '@/lib/voice-listen';
 import { scheduleWaterReminders, turnOnWaterReminders, useRemindersAllowed } from '@/lib/water-reminders';
 
 export default function SettingsScreen() {
@@ -39,6 +40,12 @@ export default function SettingsScreen() {
   const [exportFailed, setExportFailed] = useState(false);
   const [restOpen, setRestOpen] = useState(false);
   const [healthFailed, setHealthFailed] = useState<string | null>(null);
+  // Shown only on a phone that can hear offline.
+  const [voiceShown, setVoiceShown] = useState(false);
+  const [voiceFailed, setVoiceFailed] = useState<string | null>(null);
+  useEffect(() => {
+    voiceAvailable().then(setVoiceShown, () => {});
+  }, []);
   const insets = useSafeAreaInsets();
   if (!settings) return null;
 
@@ -73,6 +80,15 @@ export default function SettingsScreen() {
     } catch {
       setHealthFailed('Couldn’t turn on. Try again.');
     }
+  };
+
+  // Turning it on asks for the microphone and gets the speech model; it stays off without them.
+  const voiceLogging = async (on: boolean) => {
+    setVoiceFailed(null);
+    if (!on) return updateSetting(db, 'voice_logging', false);
+    const ready = await prepareVoice().catch(() => false);
+    if (ready === 'denied') setVoiceFailed('Allow the microphone for Wellstead in Settings.');
+    else if (ready) await updateSetting(db, 'voice_logging', true);
   };
 
   return (
@@ -125,6 +141,10 @@ export default function SettingsScreen() {
           action="Done"
           onDone={(seconds) => updateSetting(db, 'default_rest_seconds', seconds)}
         />
+        {voiceShown && (
+          <FormSwitch label="Voice Logging" value={settings.voice_logging} separator onChange={voiceLogging} />
+        )}
+        {voiceFailed && <FormError text={voiceFailed} />}
         {/* Only while the system has them off: without them a timer's end can sound late. It opens the system's switch. */}
         {alarmsAllowed === false && (
           <FormSwitch label="Alarms & Reminders" value={false} separator onChange={askForExactAlarms} />

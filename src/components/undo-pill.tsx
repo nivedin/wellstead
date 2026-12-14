@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { Icon } from '@/components/icon';
@@ -16,8 +16,8 @@ import { useUndo } from '@/lib/undo';
  */
 export function UndoPill({ bottom }: { bottom: number }) {
   const c = useColors();
-  const undo = useUndo();
-  if (!undo) return null;
+  const offer = useUndo();
+  if (!offer) return null;
 
   return (
     <Animated.View
@@ -26,13 +26,19 @@ export function UndoPill({ bottom }: { bottom: number }) {
       pointerEvents="box-none"
       style={[styles.wrap, { bottom }]}>
       <PressScale
-        accessibilityLabel="Undo"
+        accessibilityLabel={offer.label ? `${offer.label}, Undo` : 'Undo'}
         accessibilityLiveRegion="polite"
         onPress={() => {
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-          undo();
+          offer.undo();
         }}
         style={[styles.pill, { backgroundColor: c.text, boxShadow: `0 4px 16px rgba(0, 0, 0, 0.18)` }]}>
+        {offer.label && (
+          <>
+            <Text style={[styles.title, styles.label, { color: c.background }]}>{offer.label}</Text>
+            <View style={[styles.divider, { backgroundColor: c.background }]} />
+          </>
+        )}
         <Icon ios="arrow.uturn.backward" android="undo" size={18} color={c.background} />
         <Text style={[styles.title, { color: c.background }]}>Undo</Text>
       </PressScale>
@@ -52,4 +58,6 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   title: { fontSize: 17, fontWeight: '600' },
+  label: { fontVariant: ['tabular-nums'] },
+  divider: { width: StyleSheet.hairlineWidth * 2, height: 20, opacity: 0.25, marginHorizontal: spacing.xs },
 });

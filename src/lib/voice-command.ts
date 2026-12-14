@@ -1,0 +1,233 @@
+/**
+ * What a "Log" sentence says about a set, from what speech recognition heard: "Log 80 kilos for 8",
+ * "log one twenty five for ten", "Log 12 reps", "log 45 seconds". The weight is in the unit said, or
+ * with none said, the person's own.
+ */
+export type SpokenSet = {
+  weight: number | null;
+  /** The unit said with the weight, if one was. */
+  unit: 'kg' | 'lb' | null;
+  reps: number | null;
+  seconds: number | null;
+};
+
+const ones: Record<string, number> = {
+  zero: 0,
+  oh: 0,
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+};
+
+const teens: Record<string, number> = {
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+  thirteen: 13,
+  fourteen: 14,
+  fifteen: 15,
+  sixteen: 16,
+  seventeen: 17,
+  eighteen: 18,
+  nineteen: 19,
+};
+
+const tens: Record<string, number> = {
+  twenty: 20,
+  thirty: 30,
+  forty: 40,
+  fifty: 50,
+  sixty: 60,
+  seventy: 70,
+  eighty: 80,
+  ninety: 90,
+};
+
+/** A number spoken as words from the start of `words`: its value and how many words it took. */
+function spokenNumber(words: string[]): [number, number] | null {
+  const twoDigits = (at: number): [number, number] | null => {
+    const w = words[at];
+    if (w === undefined) return null;
+    if (w in teens) return [teens[w], 1];
+    if (w in tens) {
+      const next = words[at + 1];
+      return next !== undefined && next in ones && ones[next] > 0 ? [tens[w] + ones[next], 2] : [tens[w], 1];
+    }
+    if (/^\d{2}$/.test(w)) return [Number(w), 1];
+    return null;
+  };
+
+  const first = words[0];
+  if (first === undefined) return null;
+  // "a hundred", "one hundred and five", "two hundred twenty".
+  const hundredAt = first === 'a' || first in ones ? 1 : -1;
+  if (hundredAt === 1 && words[1] === 'hundred') {
+    const base = (first === 'a' ? 1 : ones[first]) * 100;
+    let at = 2;
+    if (words[at] === 'and') at++;
+    const rest = twoDigits(at) ?? (words[at] !== undefined && words[at] in ones ? ([ones[words[at]], 1] as [number, number]) : null);
+    return rest ? [base + rest[0], at + rest[1]] : [base, 2];
+  }
+  // Gym talk: "one twenty five" is 125, "two oh five" is 205.
+  if (first in ones && ones[first] > 0) {
+    if (words[1] === 'oh' && words[2] !== undefined && words[2] in ones) {
+      return [ones[first] * 100 + ones[words[2]], 3];
+    }
+    const after = twoDigits(1);
+    if (after && after[0] >= 10) return [ones[first] * 100 + after[0], 1 + after[1]];
+    return [ones[first], 1];
+  }
+  return twoDigits(0);
+}
+
+/** The words with spoken numbers turned to digits, and "and a half" or "point five" kept as a decimal. */
+function withDigits(words: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < words.length; ) {
+    const spoken = spokenNumber(words.slice(i));
+    if (spoken && !/^\d+(\.\d+)?$/.test(words[i])) {
+      out.push(String(spoken[0]));
+      i += spoken[1];
+    } else {
+      out.push(words[i]);
+      i++;
+    }
+    const last = out.length - 1;
+    if (!/^\d+(\.\d+)?$/.test(out[last] ?? '')) continue;
+    if (words[i] === 'and' && words[i + 1] === 'a' && words[i + 2] === 'half') {
+      out[last] = String(Number(out[last]) + 0.5);
+      i += 3;
+    } else if (words[i] === 'point' && words[i + 1] !== undefined) {
+      const decimal = words[i + 1] in ones ? String(ones[words[i + 1]]) : /^\d+$/.test(words[i + 1]) ? words[i + 1] : null;
+      if (decimal !== null) {
+        out[last] = `${out[last]}.${decimal}`;
+        i += 2;
+      }
+    }
+  }
+  return out;
+}
+
+const kg = new Set(['kg', 'kgs', 'kilo', 'kilos', 'kilogram', 'kilograms']);
+const lb = new Set(['lb', 'lbs', 'pound', 'pounds']);
+const repWords = new Set(['rep', 'reps', 'repetitions', 'times']);
+const secondWords = new Set(['second', 'seconds', 'sec', 'secs', 's']);
+const joiners = new Set(['for', 'by', 'x', 'times', 'at', 'of', 'and']);
+
+const isNumber = (w: string | undefined): w is string => w !== undefined && /^\d+(\.\d+)?$/.test(w);
+
+/** Reps a set could have; past this a number isn't reps. */
+const MOST_REPS = 30;
+
+/**
+ * Recognition sometimes hears "for" as a 4 run into the numbers around it: "80 kilos for 8" as "80 kilos 48",
+ * "60 for 10" as "60 410", "125 for 10" as "125410". A number after the weight that can't be reps, a 4 and then
+ * reps, is "for" and reps; so is a number no weight could be, or one with more decimals than a weight has.
+ */
+function splitFor(said: string[]): string[] {
+  const out: string[] = [];
+  for (const w of said) {
+    const afterNumber = out.some(isNumber);
+    const reps = w.match(/^4(\d{1,2})$/);
+    if (afterNumber && reps && Number(w) > MOST_REPS && Number(reps[1]) >= 1 && Number(reps[1]) <= MOST_REPS) {
+      out.push('for', reps[1]);
+      continue;
+    }
+    const run = w.match(/^(\d+(?:\.\d)?)4(\d{1,2})$/);
+    if (run && (w.replace('.', '').length >= 5 || /\.\d{2,}/.test(w)) && Number(run[2]) >= 1 && Number(run[2]) <= MOST_REPS) {
+      out.push(run[1], 'for', run[2]);
+      continue;
+    }
+    out.push(w);
+  }
+  return out;
+}
+
+/** Weights past this aren't lifted: a number this big was misheard. */
+const MOST_WEIGHT = 700;
+
+/**
+ * What recognition writes for "log" in a noisy room. Taken for it only when a number comes straight after and
+ * the words go on like a set does, so talk nearby ("a long 20 minutes") isn't logged.
+ */
+const soundsLikeLog = new Set(['lot', 'lock', 'locked', 'lob', 'lodge', 'long', 'love', 'loved', 'large', 'logs']);
+const setWords = new Set([...kg, ...lb, ...repWords, ...secondWords, 'for', 'x']);
+
+/** Where the last "log" is, or a word heard for it that starts a set; -1 if neither. */
+function triggerAt(words: string[]): number {
+  for (let i = words.length - 1; i >= 0; i--) {
+    if (words[i] === 'log' || words[i] === 'logged') return i;
+    if (soundsLikeLog.has(words[i])) {
+      const said = splitFor(withDigits(words.slice(i + 1)));
+      if (isNumber(said[0]) && said.some((w) => setWords.has(w))) return i;
+    }
+  }
+  return -1;
+}
+
+/**
+ * The set a transcript logs, from the last "log" on in the last sentence that has one; null when there's no "log"
+ * or nothing after it that a set could be.
+ */
+export function parseSpokenSet(transcript: string): SpokenSet | null {
+  // Only the last sentence with a set in it: what's said after it is talk.
+  const sentences = transcript.split(/(?<=[.?!])\s+/);
+  for (let i = sentences.length - 1; i >= 0; i--) {
+    const set = parseSentence(sentences[i]);
+    if (set) return set;
+  }
+  return null;
+}
+
+function parseSentence(sentence: string): SpokenSet | null {
+  const words = sentence
+    .toLowerCase()
+    .replace(/(\d)\s*(?:1\/2|½)/g, '$1.5')
+    // Recognition writes "185 pounds" as "£185".
+    .replace(/£\s*(\d+(?:\.\d+)?)/g, '$1 pounds')
+    .replace(/(\d)\s*[x×]\s*(\d)/g, '$1 x $2')
+    .replace(/(\d)(kg|kgs|lbs?|s)\b/g, '$1 $2')
+    .replace(/[^a-z0-9.\s-]/g, ' ')
+    .replace(/-/g, ' ')
+    .split(/\s+/)
+    .map((w) => w.replace(/\.$/, ''))
+    .filter(Boolean);
+  const start = triggerAt(words);
+  if (start < 0) return null;
+  const said = splitFor(withDigits(words.slice(start + 1)));
+
+  const set: SpokenSet = { weight: null, unit: null, reps: null, seconds: null };
+  for (let i = 0; i < said.length; i++) {
+    const w = said[i];
+    if (!isNumber(w)) continue;
+    const value = Number(w);
+    const next = said[i + 1];
+    if (next !== undefined && (kg.has(next) || lb.has(next))) {
+      set.weight ??= value;
+      set.unit ??= kg.has(next) ? 'kg' : 'lb';
+      i++;
+    } else if (next !== undefined && secondWords.has(next)) {
+      set.seconds ??= value;
+      i++;
+    } else if (next !== undefined && repWords.has(next) && !isNumber(said[i + 2])) {
+      if (value <= MOST_REPS) set.reps ??= value;
+      i++;
+    } else if (set.weight === null && set.reps === null && (joiners.has(next ?? '') || isNumber(next))) {
+      // "80 for 8", "80 x 8", "80 8": the first is the weight.
+      set.weight = value;
+    } else if (set.reps === null && Number.isInteger(value) && value <= MOST_REPS) {
+      set.reps = value;
+    } else if (set.weight === null) {
+      set.weight = value;
+    }
+  }
+  if (set.weight !== null && set.weight > MOST_WEIGHT) set.weight = set.unit = null;
+  if (set.weight === null && set.reps === null && set.seconds === null) return null;
+  return set;
+}

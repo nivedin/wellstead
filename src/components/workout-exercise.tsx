@@ -71,6 +71,7 @@ import {
 import { startStopwatch, stopStopwatch, useStopwatch } from '@/lib/stopwatch';
 import { offerUndo } from '@/lib/undo';
 import { formatDuration, formatHoursMinutes } from '@/lib/units';
+import { restAfter } from '@/lib/rest-after';
 
 type Entry = WorkoutDetail['exercises'][number];
 
@@ -149,11 +150,6 @@ export function WorkoutExercise({
       ? warmupSets(entry.exercise, workingKg, unit)
       : [];
 
-  const restAfter = () => {
-    if (!entry.superset_id) return rest;
-    const group = workout.exercises.filter((e) => e.superset_id === entry.superset_id);
-    return group.at(-1)?.id === entry.id ? rest : 0;
-  };
 
   // Both throw away what's been logged for this exercise, so they ask first when there is any.
   const replace = async () => {
@@ -380,7 +376,7 @@ export function WorkoutExercise({
             unit={unit}
             live={live}
             onCompleted={async () => {
-              const seconds = restAfter();
+              const seconds = restAfter(workout, entry, settings.default_rest_seconds);
               if (seconds > 0) scheduleRestAlert(await startRest(db, workout.id, seconds));
             }}
           />

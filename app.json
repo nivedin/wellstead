@@ -103,7 +103,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": false,
+          "microphonePermission": "Wellstead hears the sets you log by voice during a workout.",
           "recordAudioAndroid": false,
           "enableBackgroundPlayback": false
         }
@@ -132,7 +132,9 @@
               "displayName": "Up Next",
               "description": "Your next workout.",
               "ios": {
-                "supportedFamilies": ["systemMedium"],
+                "supportedFamilies": [
+                  "systemMedium"
+                ],
                 "contentMarginsDisabled": true,
                 "initialLayout": "src/widgets/up-next.tsx"
               },
@@ -142,10 +144,23 @@
               "name": "ThisWeek",
               "displayName": "This Week",
               "description": "Workouts, streak and steps.",
-              "ios": { "supportedFamilies": ["systemSmall"], "initialLayout": "src/widgets/this-week.tsx" },
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall"
+                ],
+                "initialLayout": "src/widgets/this-week.tsx"
+              },
               "android": null
             }
           ]
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Wellstead hears the sets you log by voice during a workout.",
+          "speechRecognitionPermission": "Wellstead hears the sets you log by voice during a workout.",
+          "androidSpeechServicePackages": ["com.google.android.as"]
         }
       ]
     ],

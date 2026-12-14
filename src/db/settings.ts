@@ -31,6 +31,8 @@ export type Settings = {
   onboarded: boolean;
   /** Whether sending training data to Claude for Wellstead Plus was agreed to. */
   ai_consent: boolean;
+  /** Whether "Log 80 kilos for 8" is heard during a workout. This phone's own: its microphone was allowed here. */
+  voice_logging: boolean;
 };
 
 export async function getSettings(db: Db): Promise<Settings> {
@@ -56,6 +58,7 @@ export async function getSettings(db: Db): Promise<Settings> {
     name: map.name ?? '',
     onboarded: map.onboarded === 'true',
     ai_consent: map.ai_consent === 'true',
+    voice_logging: map.voice_logging === 'true',
   };
 }
 

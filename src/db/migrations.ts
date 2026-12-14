@@ -406,6 +406,23 @@ export const migrations: ((db: Db) => Promise<void>)[] = [
       );
     `);
   },
+  // Voice logging is turned on per phone, where its microphone was allowed: it doesn't sync.
+  async (db) => {
+    await db.execAsync(`
+      DROP TRIGGER setting_insert_sync;
+      DROP TRIGGER setting_update_sync;
+    `);
+    const local = [
+      'onboarded',
+      'health_connected',
+      'background_steps_asked',
+      'health_write',
+      'health_write_since',
+      'health_heart',
+      'voice_logging',
+    ];
+    await recordChanges(db, 'setting', 'key', `NEW.key NOT IN (${local.map((key) => `'${key}'`).join(', ')})`);
+  },
 ];
 
 export async function migrate(db: Db): Promise<void> {

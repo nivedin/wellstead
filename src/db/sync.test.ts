@@ -120,6 +120,7 @@ describe('sync', () => {
     const { id } = await workoutWithSet(a);
     await updateSetting(a, 'unit', 'lb');
     await updateSetting(a, 'onboarded', true);
+    await updateSetting(a, 'voice_logging', true);
     await startAccount(a, profile, { sendAll: true });
     await sync(a, server.send);
     assert.equal(await countUnsent(a), 0);
@@ -131,8 +132,9 @@ describe('sync', () => {
     const workout = await getWorkoutDetail(b, id);
     assert.equal(workout?.exercises[0].sets[0].weight_kg, 60);
     assert.equal((await getSettings(b)).unit, 'lb');
-    // Whether a phone finished onboarding is its own.
+    // Whether a phone finished onboarding is its own, and so is its microphone.
     assert.equal((await getSettings(b)).onboarded, false);
+    assert.equal((await getSettings(b)).voice_logging, false);
     assert.deepEqual(await localSummary(b), { workouts: 1, templates: 0, weigh_ins: 0, drinks: 0 });
     assert.equal(await countUnsent(b), 0);
   });

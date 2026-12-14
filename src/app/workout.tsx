@@ -18,6 +18,7 @@ import { SavedInput } from '@/components/saved-input';
 import { headerIcon } from '@/components/tap-target';
 import { WorkoutBar } from '@/components/workout-bar';
 import { timelineFrame } from '@/components/exercise-timeline';
+import { VoiceButton } from '@/components/voice-button';
 import { WorkoutExercise } from '@/components/workout-exercise';
 import { WorkoutStats } from '@/components/workout-stats';
 import { spacing, useColors } from '@/constants/theme';
@@ -45,6 +46,7 @@ import { stopStopwatch } from '@/lib/stopwatch';
 import { setFields, supersetLabels } from '@/lib/set-format';
 import { clearUndo } from '@/lib/undo';
 import { useScreenReader } from '@/lib/use-screen-reader';
+import { useVoiceLog } from '@/lib/use-voice-log';
 
 /**
  * For what comes from earlier workouts: it can't change while this one is open, so it's read once
@@ -119,6 +121,7 @@ export default function WorkoutScreen() {
   const [confirm, confirmSheet] = useConfirm();
   const screenReader = useScreenReader();
   const [restOpen, setRestOpen] = useState(false);
+  const voice = useVoiceLog(id, live, previous, settings);
 
   // Nothing to show: the workout was deleted, or there's none in progress to open.
   const gone = id !== undefined && found === null;
@@ -196,6 +199,7 @@ export default function WorkoutScreen() {
           headerRight: () =>
             live ? (
               <View style={styles.headerRight}>
+                {voice.shown && <VoiceButton paused={voice.paused} onPress={() => voice.setPaused(!voice.paused)} />}
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Rest Timer"
