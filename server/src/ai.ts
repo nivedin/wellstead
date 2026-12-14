@@ -1,6 +1,15 @@
 import Anthropic from '@anthropic-ai/sdk';
 
-import { checkProgram, type Program, type ProgramRequest } from '../../src/lib/ai-protocol';
+import {
+  checkProgram,
+  checkReview,
+  MAX_CHANGES,
+  setRange,
+  type Program,
+  type ProgramRequest,
+  type Review,
+  type ReviewRequest,
+} from '../../src/lib/ai-protocol';
 import type { TrainingGoal } from '../../src/db/enums';
 import type { Db } from './accounts';
 
@@ -160,4 +169,94 @@ export async function buildProgram(
     if (!program) await release(db, id);
   }
   return program ? { ok: true, value: program } : { ok: false, reason: 'no_answer' };
+}
+
+const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+export const reviewSystem = `You review a week of weight training for Wellstead, a workout logging app. The app has already worked out the facts: each main muscle's working sets last week and what the weekly schedule plans, lifts that have stalled, and planned days missed two weeks running. You choose at most ${MAX_CHANGES} changes to the person's templates or schedule from these kinds:
+- add_sets: 1 or 2 more sets of an exercise in a template (template, exercise, sets).
+- remove_sets: 1 or 2 fewer sets of an exercise in a template (template, exercise, sets).
+- swap: replace an exercise in a template with another that trains the same muscle (template, exercise, to).
+- move_day: move a planned workout from a missed weekday to a rest day (from, to, as weekday numbers).
+Leave unused fields null.
+
+Rules:
+- Only change what a fact points to. A muscle under its range gets sets added to a template exercise that trains it directly; one well over its range loses sets. A stalled lift is swapped for a variation from the list, or loses a set when the muscle is over its range. A missed day moves to a rest day, keeping a day between workouts that train the same muscles where the week allows.
+- Fix the plan, not one week: judge sets by what the schedule plans when it plans enough, and by what was done when it doesn't.
+- Make the smallest change that brings a number into range. A template done twice a week adds two sets a week for each set added.
+- If no change is worth making, answer with no changes.
+- Each reason is one short sentence, under 90 characters, naming the fact behind it with its numbers exactly as given, like "Hamstrings 6.5 sets a week, under 10–14" or "Bench Press best 100 kg for 4 sessions". Use no other numbers. Say "best", never "1RM". Name days, never their numbers.`;
+
+export function reviewPrompt(request: ReviewRequest): string {
+  const [low, high] = setRange[request.goal];
+  const exercise = (i: number) => {
+    const e = request.exercises[i];
+    return `#${i} ${e.name} (${e.muscle.replace('_', ' ')}, ${e.equipment}${e.kind === 'duration' ? ', timed' : ''})`;
+  };
+  const inPlan = new Set(request.templates.flatMap((t) => t.exercises.map((e) => e.exercise)));
+  const others = request.exercises.map((_, i) => i).filter((i) => !inPlan.has(i));
+  return [
+    `Goal: ${goalWords[request.goal]}; each main muscle should get ${low}–${high} working sets a week`,
+    `Weights in ${request.unit}`,
+    '',
+    'Working sets a week (helper work counts half): done last week / planned by the schedule',
+    ...request.muscles.map((m) => `- ${m.muscle}: ${m.done} / ${m.planned ?? 'no schedule'}`),
+    '',
+    "Stalled lifts, each session's best estimated one-rep max, oldest first:",
+    ...(request.stalls.length
+      ? request.stalls.map((s) => `- ${exercise(s.exercise)}: ${s.bests.join(', ')}`)
+      : ['- none']),
+    '',
+    `Planned days missed two weeks running: ${request.missed.map((d) => `${dayNames[d]} (${d})`).join(', ') || 'none'}`,
+    '',
+    'Schedule:',
+    ...dayNames.map((name, d) => {
+      const day = request.schedule.find((s) => s.weekday === d);
+      return `- ${name} (${d}): ${day ? `template ${day.template}, ${request.templates[day.template].name}` : 'rest'}`;
+    }),
+    '',
+    'Templates:',
+    ...request.templates.flatMap((t, i) => [
+      `Template ${i}: ${t.name}`,
+      ...t.exercises.map((e) => `- ${exercise(e.exercise)}: ${e.sets} sets${e.reps === null ? '' : ` × ${e.reps}`}`),
+    ]),
+    ...(others.length ? ['', 'Exercises a stalled lift could become:', ...others.map((i) => `- ${exercise(i)}`)] : []),
+  ].join('\n');
+}
+
+export const reviewSchema = object({
+  changes: {
+    type: 'array',
+    items: object({
+      kind: { type: 'string', enum: ['add_sets', 'remove_sets', 'swap', 'move_day'] },
+      template: wholeOrNull,
+      exercise: wholeOrNull,
+      to: wholeOrNull,
+      sets: wholeOrNull,
+      from: wholeOrNull,
+      reason: { type: 'string' },
+    }),
+  },
+});
+
+/** Changes for the week, counted against the account's allowance only if an answer came. */
+export async function reviewTraining(
+  db: Db,
+  ask: Ask,
+  accountId: string,
+  request: ReviewRequest,
+  now: number,
+): Promise<AiResult<Review>> {
+  const id = await reserve(db, accountId, 'review', now);
+  if (id === null) return { ok: false, reason: 'no_allowance' };
+  let review: Review | null = null;
+  try {
+    for (const effort of efforts) {
+      review = checkReview(await ask(reviewSystem, reviewPrompt(request), reviewSchema, effort), request);
+      if (review) break;
+    }
+  } finally {
+    if (!review) await release(db, id);
+  }
+  return review ? { ok: true, value: review } : { ok: false, reason: 'no_answer' };
 }

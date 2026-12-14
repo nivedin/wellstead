@@ -1,0 +1,212 @@
+/// <reference types="node" />
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import { addDays, startOfDay, startOfWeek } from '../lib/days';
+
+import { findExerciseByName } from './exercises';
+import {
+  applyReview,
+  computeWeekReview,
+  finishReview,
+  getReviewCard,
+  getStoredReview,
+  reviewedWeek,
+  storeReview,
+} from './review';
+import { getSchedule, setScheduleDay } from './schedule';
+import { getTemplateDraft, listTemplates, newTemplateDraft, saveTemplate } from './templates';
+import { openTestDb } from './test-db';
+import type { Db } from './types';
+import {
+  addExercisesToWorkout,
+  addSet,
+  completeSet,
+  finishWorkout,
+  getWorkoutDetail,
+  startWorkout,
+  updateSet,
+} from './workouts';
+
+const TODAY = Date.now();
+const WEEK = reviewedWeek(TODAY);
+
+async function exercise(db: Db, name: string) {
+  const found = await findExerciseByName(db, name);
+  assert.ok(found, name);
+  return found;
+}
+
+/** A template of `sets` sets of 8 for each exercise. */
+async function template(db: Db, name: string, exerciseIds: string[], sets = 3) {
+  const draft = newTemplateDraft();
+  await saveTemplate(db, {
+    ...draft,
+    name,
+    exercises: exerciseIds.map((exercise_id) => ({
+      id: `${name}-${exercise_id}`,
+      exercise_id,
+      superset_id: null,
+      rest_seconds: 90,
+      notes: '',
+      sets: Array.from({ length: sets }, (_, i) => ({
+        id: `${name}-${exercise_id}-${i}`,
+        tag: 'normal' as const,
+        weight_kg: 60,
+        reps: 8,
+        seconds: null,
+      })),
+    })),
+  });
+  return (await listTemplates(db)).find((t) => t.name === name)!.id;
+}
+
+/** A finished workout on `day` of `kg` × `reps` for each set, from `templateId` if given. */
+async function lifted(db: Db, day: number, exerciseId: string, kg: number, reps: number[], templateId?: string) {
+  const id = await startWorkout(db);
+  await addExercisesToWorkout(db, id, [exerciseId]);
+  const [entry] = (await getWorkoutDetail(db, id))!.exercises;
+  for (let i = 1; i < reps.length; i++) await addSet(db, entry.id);
+  const sets = (await getWorkoutDetail(db, id))!.exercises[0].sets;
+  for (const [i, set] of sets.entries()) {
+    await updateSet(db, set.id, { weight_kg: kg, reps: reps[i] });
+    await completeSet(db, set.id);
+  }
+  await finishWorkout(db, id);
+  const at = day + 18 * 3_600_000;
+  await db.runAsync(
+    'UPDATE workout SET started_at = ?, ended_at = ?, template_id = ? WHERE id = ?',
+    at,
+    at + 3_600_000,
+    templateId ?? null,
+    id,
+  );
+}
+
+describe('the week reviewed', () => {
+  it('is the one before this', () => {
+    assert.equal(WEEK, addDays(startOfWeek(startOfDay(TODAY)), -7));
+  });
+});
+
+describe('computeWeekReview', () => {
+  it('gathers the week, the schedule’s templates and a stalled lift', async () => {
+    const db = await openTestDb();
+    const bench = await exercise(db, 'Bench Press (Barbell)');
+    const upper = await template(db, 'Upper', [bench.id], 4);
+    await setScheduleDay(db, 1, upper);
+    await setScheduleDay(db, 4, upper);
+    // Five sessions over five weeks, no new best in the last three.
+    for (const [i, kg] of [100, 105, 100, 102, 104].entries()) {
+      await lifted(db, addDays(WEEK, -7 * (4 - i)), bench.id, kg, [5, 5]);
+    }
+
+    const week = await computeWeekReview(db, WEEK);
+    assert.deepEqual(week.request.schedule, [
+      { weekday: 1, template: 0 },
+      { weekday: 4, template: 0 },
+    ]);
+    assert.deepEqual(week.request.templates, [{ name: 'Upper', exercises: [{ exercise: 0, sets: 4, reps: 8 }] }]);
+    assert.deepEqual(week.templateIds, [upper]);
+    assert.equal(week.exerciseIds[0], bench.id);
+    assert.deepEqual(
+      week.request.muscles.find((m) => m.muscle === 'chest'),
+      { muscle: 'chest', done: 2, planned: 8 },
+    );
+    assert.equal(week.request.stalls.length, 1);
+    assert.deepEqual(week.request.stalls[0].bests, [117, 123, 117, 119, 121]);
+    // Thursday wasn't trained either week; Monday was.
+    assert.deepEqual(week.request.missed, [4]);
+    assert.equal(week.flagged, true);
+  });
+
+  it('without a schedule, takes the templates the week’s workouts came from', async () => {
+    const db = await openTestDb();
+    const squat = await exercise(db, 'Squat (Barbell)');
+    const legs = await template(db, 'Legs', [squat.id]);
+    await lifted(db, addDays(WEEK, 2), squat.id, 100, [5], legs);
+    const week = await computeWeekReview(db, WEEK);
+    assert.deepEqual(
+      week.request.templates.map((t) => t.name),
+      ['Legs'],
+    );
+    assert.deepEqual(week.request.schedule, []);
+    assert.equal(week.request.muscles[0].planned, null);
+  });
+});
+
+describe('the Today card', () => {
+  it('shows once the week has a workout, and stops once the review is dealt with', async () => {
+    const db = await openTestDb();
+    assert.equal(await getReviewCard(db, TODAY), null);
+    const squat = await exercise(db, 'Squat (Barbell)');
+    await lifted(db, addDays(WEEK, 1), squat.id, 100, [5]);
+    const shown = await getReviewCard(db, TODAY);
+    assert.ok(shown);
+    await finishReview(db, WEEK, shown);
+    assert.equal(await getReviewCard(db, TODAY), null);
+  });
+
+  it('keeps the week’s facts and answer as they were', async () => {
+    const db = await openTestDb();
+    const squat = await exercise(db, 'Squat (Barbell)');
+    await lifted(db, addDays(WEEK, 1), squat.id, 100, [5]);
+    const week = await computeWeekReview(db, WEEK);
+    const review = { changes: [] };
+    await storeReview(db, WEEK, week, review);
+    await lifted(db, addDays(WEEK, 2), squat.id, 100, [5]);
+    assert.deepEqual(await getStoredReview(db, WEEK), { week, review, done: false });
+    assert.deepEqual(await getReviewCard(db, TODAY), week);
+  });
+});
+
+describe('applyReview', () => {
+  it('adds and removes sets, swaps an exercise and moves a day, then marks the review done', async () => {
+    const db = await openTestDb();
+    const bench = await exercise(db, 'Bench Press (Barbell)');
+    const incline = await exercise(db, 'Incline Bench Press (Dumbbell)');
+    const squat = await exercise(db, 'Squat (Barbell)');
+    const upper = await template(db, 'Upper', [bench.id]);
+    const lower = await template(db, 'Lower', [squat.id]);
+    await setScheduleDay(db, 1, upper);
+    await setScheduleDay(db, 4, lower);
+    await lifted(db, addDays(WEEK, 0), bench.id, 60, [8]);
+
+    const week = await computeWeekReview(db, WEEK);
+    const u = week.templateIds.indexOf(upper);
+    const l = week.templateIds.indexOf(lower);
+    const b = week.exerciseIds.indexOf(bench.id);
+    const s = week.exerciseIds.indexOf(squat.id);
+    // The incline press is offered only for a stalled lift, so it's added here as a swap would name it.
+    week.exerciseIds.push(incline.id);
+    const to = week.exerciseIds.length - 1;
+
+    await applyReview(db, WEEK, week, [
+      { kind: 'add_sets', template: l, exercise: s, sets: 2, reason: '' },
+      { kind: 'remove_sets', template: u, exercise: b, sets: 1, reason: '' },
+      { kind: 'move_day', from: 4, to: 5, reason: '' },
+    ]);
+    const legs = await getTemplateDraft(db, lower);
+    assert.deepEqual(
+      legs!.exercises[0].sets.map((set) => [set.reps, set.weight_kg]),
+      [
+        [8, 60],
+        [8, 60],
+        [8, 60],
+        [8, null],
+        [8, null],
+      ],
+    );
+    assert.equal((await getTemplateDraft(db, upper))!.exercises[0].sets.length, 2);
+    assert.deepEqual([...(await getSchedule(db))].sort(), [
+      [1, upper],
+      [5, lower],
+    ]);
+    assert.equal(await getReviewCard(db, TODAY), null);
+
+    await applyReview(db, WEEK, week, [{ kind: 'swap', template: u, exercise: b, to, reason: '' }]);
+    const swapped = (await getTemplateDraft(db, upper))!.exercises[0];
+    assert.equal(swapped.exercise_id, incline.id);
+    assert.ok(swapped.sets.every((set) => set.weight_kg === null && set.reps === 8));
+  });
+});

@@ -51,6 +51,10 @@ export function recentDay(at: number, today: number): string {
 }
 
 /** The week's days as the locale names them, Monday first: "Mon", "M" or "Monday". */
+/** The name of a weekday numbered as `Date.getDay` does, 0 for Sunday. */
+export const weekdayName = (weekday: number, style: 'short' | 'narrow' | 'long' = 'short') =>
+  weekdayNames(style)[(weekday + 6) % 7];
+
 export function weekdayNames(style: 'short' | 'narrow' | 'long' = 'short'): string[] {
   // 1 January 2024 was a Monday.
   return Array.from({ length: 7 }, (_, i) =>

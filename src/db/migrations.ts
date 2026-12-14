@@ -395,6 +395,17 @@ export const migrations: ((db: Db) => Promise<void>)[] = [
     ];
     await recordChanges(db, 'setting', 'key', `NEW.key NOT IN (${local.map((key) => `'${key}'`).join(', ')})`);
   },
+  // Weekly Review: each week's facts and Claude's answer, kept so the review stays the same all week.
+  // The phone's own bookkeeping, like `health_change`: it doesn't sync.
+  async (db) => {
+    await db.execAsync(`
+      CREATE TABLE weekly_review (
+        week_start INTEGER PRIMARY KEY,
+        data TEXT NOT NULL,
+        done_at INTEGER
+      );
+    `);
+  },
 ];
 
 export async function migrate(db: Db): Promise<void> {

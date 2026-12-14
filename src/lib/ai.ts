@@ -1,12 +1,30 @@
 import { callAsAccount } from './account';
-import { checkProgram, type Program, type ProgramRequest } from './ai-protocol';
+import {
+  checkProgram,
+  checkReview,
+  type Program,
+  type ProgramRequest,
+  type Review,
+  type ReviewRequest,
+} from './ai-protocol';
 
 /** Claude can take a minute to write a program. */
 const AI_TIMEOUT = 150_000;
+
+/** What the consent sheet says before the first request of any kind. */
+export const aiConsent =
+  'Your goal, workouts and exercises go to Anthropic’s Claude. Never your name, email or heart rate.';
 
 /** A program from the server; throws as `callAsAccount` does, and when what came back isn't one. */
 export async function requestProgram(request: ProgramRequest): Promise<Program> {
   const program = checkProgram(await callAsAccount<unknown>('/ai/program', request, AI_TIMEOUT), request);
   if (!program) throw new Error('Not a program');
   return program;
+}
+
+/** The week's changes from the server, checked again here; throws as `requestProgram` does. */
+export async function requestReview(request: ReviewRequest): Promise<Review> {
+  const review = checkReview(await callAsAccount<unknown>('/ai/review', request, AI_TIMEOUT), request);
+  if (!review) throw new Error('Not a review');
+  return review;
 }

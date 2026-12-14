@@ -262,9 +262,10 @@ async function clearAccount(db: Db) {
   await db.runAsync('DELETE FROM sync_change WHERE id > 0');
 }
 
-/** Everything a person made here. The library stays, as it is on every phone. */
+/** Everything a person made here, and the weekly reviews made from it. The library stays, as it is on every phone. */
 async function removeSyncedData(db: Db) {
   for (const [table] of syncedTables) await db.runAsync(`DELETE FROM ${table} ${only[table] ?? ''}`);
+  await db.runAsync('DELETE FROM weekly_review WHERE week_start IS NOT NULL');
 }
 
 /** Every row the account has, page by page. */

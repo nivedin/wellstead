@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { router, useIsFocused } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSharedValue } from 'react-native-reanimated';
+import Animated, { useSharedValue } from 'react-native-reanimated';
 
 import { Button } from '@/components/button';
 import { GradientHeader, StatusBarCover, useScrolledPast, useTabPagePadding } from '@/components/gradient-header';
@@ -15,10 +15,13 @@ import { useWaterLog } from '@/components/water-log';
 import { useWeightLog } from '@/components/weight-log';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { listBodyWeight } from '@/db/body-weight';
+import { getReviewCard } from '@/db/review';
 import { useActiveWorkout, useQuery, useSettings } from '@/db/use-query';
 import { waterByDay } from '@/db/water';
 import { countWorkouts, startPlannedWorkout, startWorkout } from '@/db/workouts';
-import { addDays, startOfDay } from '@/lib/days';
+import { addDays, startOfDay, weekdayName } from '@/lib/days';
+import { muscleLabel } from '@/lib/labels';
+import { fadeIn } from '@/lib/motion';
 import { plannedDay } from '@/lib/next-template';
 import { stepsSource } from '@/lib/steps';
 import { formatWeight, glassMl, toDisplayWater, waterUnit } from '@/lib/units';
@@ -45,6 +48,9 @@ export default function TodayTab() {
   const active = useActiveWorkout();
   const pick = useUpNext(now, today, !useIsFocused());
   const weights = useQuery(listBodyWeight, [], { tables: ['body_weight'] });
+  const review = useQuery((db) => getReviewCard(db, today), [today], {
+    tables: ['weekly_review', 'workout', 'schedule', 'template', 'template_exercise', 'template_set'],
+  });
   const steps = useSteps(today);
   const { covered, scrolledPast, onLayout, onPillLayout, onScroll } = useScrolledPast();
   const pagePadding = useTabPagePadding();
@@ -137,6 +143,26 @@ export default function TodayTab() {
             {/* Until it's known what's next, and whether a workout is running, Up Next's place is kept. */}
             {(active === undefined || (active === null && pick === undefined)) && <UpNextPlace />}
           </View>
+
+          {review && (
+            <Animated.View entering={fadeIn(200)}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push('/review')}
+                style={({ pressed }) => [styles.card, { backgroundColor: c.surface, opacity: pressed ? 0.6 : 1 }]}>
+                <CardHeading title="Weekly Review" />
+                <Text style={[styles.reviewLine, { color: review.flagged ? c.text : c.textSecondary }]} numberOfLines={1}>
+                  {review.flagged
+                    ? [
+                        ...review.off.map((m) => muscleLabel[m]),
+                        ...review.request.stalls.map((s) => review.request.exercises[s.exercise].name),
+                        ...review.request.missed.map((d) => weekdayName(d, 'long')),
+                      ].join(' · ')
+                    : 'On Track'}
+                </Text>
+              </Pressable>
+            </Animated.View>
+          )}
 
           <Pressable
             accessibilityRole="button"
@@ -278,4 +304,5 @@ const styles = StyleSheet.create({
   upNextExercises: { fontSize: 14 },
   upNextStart: { height: 36 },
   weightPlace: { height: 50 },
+  reviewLine: { fontSize: 17 },
 });

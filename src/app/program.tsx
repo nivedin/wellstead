@@ -16,7 +16,7 @@ import { getAccount } from '@/db/sync';
 import { equipments, trainingGoals, type Equipment, type Exercise, type TrainingGoal } from '@/db/types';
 import { accountTables, useQuery, useSettings } from '@/db/use-query';
 import { ApiError } from '@/lib/account';
-import { requestProgram } from '@/lib/ai';
+import { aiConsent, requestProgram } from '@/lib/ai';
 import { experiences, MAX_DAYS, MIN_DAYS, type Experience, type Program } from '@/lib/ai-protocol';
 import { weekdayNames } from '@/lib/days';
 import { equipmentLabel, trainingGoalLabel } from '@/lib/labels';
@@ -58,8 +58,7 @@ export default function ProgramScreen() {
   const build = async () => {
     if (!settings.ai_consent) {
       const agreed = await confirm({
-        title:
-          'Your goal, days, experience and exercises go to Anthropic’s Claude to write the program. Never your name or email.',
+        title: aiConsent,
         action: 'Continue',
         destructive: false,
       });

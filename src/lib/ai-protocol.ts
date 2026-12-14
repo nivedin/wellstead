@@ -134,3 +134,191 @@ export function checkProgram(value: unknown, request: ProgramRequest): Program |
 
   return { name: value.name.trim(), workouts, week };
 }
+
+// Weekly Review. The phone works out the week's facts; Claude picks a few changes to the plan from them.
+
+export const mainMuscles = ['chest', 'back', 'shoulders', 'quads', 'hamstrings', 'glutes'] as const satisfies Muscle[];
+export type MainMuscle = (typeof mainMuscles)[number];
+
+/** Weekly working sets each main muscle should get, by goal; the prompt for a program says the same. */
+export const setRange: Record<TrainingGoal, [number, number]> = {
+  muscle: [10, 14],
+  strength: [6, 10],
+  fitness: [4, 8],
+};
+
+export type ReviewMuscle = {
+  muscle: MainMuscle;
+  /** Working sets done in the week, helper work counting half; one decimal. */
+  done: number;
+  /** What the weekly schedule plans, the same way; null without a schedule. */
+  planned: number | null;
+};
+
+/** A lift that hasn't beaten its best in its last three sessions. */
+export type ReviewStall = {
+  exercise: number;
+  /** Each session's best estimated one-rep max, oldest first, in `unit`, rounded to a whole number. */
+  bests: number[];
+};
+
+export type ReviewTemplate = {
+  name: string;
+  exercises: { exercise: number; sets: number; reps: number | null }[];
+};
+
+export type ReviewRequest = {
+  goal: TrainingGoal;
+  unit: 'kg' | 'lb';
+  muscles: ReviewMuscle[];
+  stalls: ReviewStall[];
+  /** Planned weekdays not trained on in either of the last two weeks; 0 is Sunday. */
+  missed: number[];
+  /** The templates the schedule plans. */
+  templates: ReviewTemplate[];
+  schedule: { weekday: number; template: number }[];
+  /** Exercises a change may name: those in `templates`, then others a stalled lift could become. */
+  exercises: AiExercise[];
+};
+
+export const changeKinds = ['add_sets', 'remove_sets', 'swap', 'move_day'] as const;
+export type ChangeKind = (typeof changeKinds)[number];
+
+export type ReviewChange =
+  | { kind: 'add_sets' | 'remove_sets'; template: number; exercise: number; sets: number; reason: string }
+  | { kind: 'swap'; template: number; exercise: number; to: number; reason: string }
+  | { kind: 'move_day'; from: number; to: number; reason: string };
+
+export type Review = { changes: ReviewChange[] };
+
+export const MAX_CHANGES = 3;
+/** A template exercise's sets never go past this, or under one. */
+const MOST_SETS = 8;
+
+const isNumberList = (v: unknown, max: number) =>
+  Array.isArray(v) && v.length <= max && v.every((n) => typeof n === 'number' && Number.isFinite(n));
+
+/** Whether the server takes `body` as a review request. */
+export function isReviewRequest(body: unknown): body is ReviewRequest {
+  if (!isObject(body) || !oneOf(trainingGoals, body.goal) || !oneOf(['kg', 'lb'], body.unit)) return false;
+  if (!Array.isArray(body.exercises) || body.exercises.length > MAX_EXERCISES || !body.exercises.every(isAiExercise)) {
+    return false;
+  }
+  const count = body.exercises.length;
+  const isExercise = (v: unknown) => isWhole(v, 0, count - 1);
+  const templates = body.templates;
+  return (
+    Array.isArray(body.muscles) &&
+    body.muscles.every(
+      (m) =>
+        isObject(m) &&
+        oneOf(mainMuscles, m.muscle) &&
+        typeof m.done === 'number' &&
+        (m.planned === null || typeof m.planned === 'number'),
+    ) &&
+    Array.isArray(body.stalls) &&
+    body.stalls.every((s) => isObject(s) && isExercise(s.exercise) && isNumberList(s.bests, 20)) &&
+    Array.isArray(body.missed) &&
+    body.missed.every((d) => isWhole(d, 0, 6)) &&
+    Array.isArray(templates) &&
+    templates.length <= 7 &&
+    templates.every(
+      (t) =>
+        isObject(t) &&
+        isText(t.name, 100) &&
+        Array.isArray(t.exercises) &&
+        t.exercises.length <= 30 &&
+        t.exercises.every(
+          (e) =>
+            isObject(e) &&
+            isExercise(e.exercise) &&
+            isWhole(e.sets, 0, 50) &&
+            (e.reps === null || isWhole(e.reps, 0, 1000)),
+        ),
+    ) &&
+    Array.isArray(body.schedule) &&
+    body.schedule.every((d) => isObject(d) && isWhole(d.weekday, 0, 6) && isWhole(d.template, 0, templates.length - 1))
+  );
+}
+
+/** Every number the facts hold, so a reason can quote only those. */
+export function reviewNumbers(request: ReviewRequest): Set<number> {
+  const numbers = new Set<number>();
+  for (const m of request.muscles) {
+    numbers.add(m.done);
+    if (m.planned !== null) numbers.add(m.planned);
+  }
+  for (const n of setRange[request.goal]) numbers.add(n);
+  for (const s of request.stalls) {
+    s.bests.forEach((n) => numbers.add(n));
+    numbers.add(s.bests.length);
+  }
+  for (const t of request.templates) {
+    for (const e of t.exercises) {
+      numbers.add(e.sets);
+      if (e.reps !== null) numbers.add(e.reps);
+    }
+  }
+  return numbers;
+}
+
+/** The numbers written in `text`, as "1,250" and "12.5" are read. */
+const numbersIn = (text: string) =>
+  (text.replace(/\be?1RM\b/gi, '').match(/\d[\d,]*(\.\d+)?/g) ?? []).map((n) => Number(n.replace(/,/g, '')));
+
+/**
+ * `value` as a review of `request`: the changes that make sense, at most three, each touching a different
+ * exercise or day. A change is left out when it names what isn't there, would take sets past sense, swaps
+ * to another muscle, or gives a reason quoting a number the facts don't hold. Null when `value` isn't a
+ * review at all.
+ */
+export function checkReview(value: unknown, request: ReviewRequest): Review | null {
+  if (!isObject(value) || !Array.isArray(value.changes)) return null;
+  const known = reviewNumbers(request);
+  const scheduled = new Map(request.schedule.map((d) => [d.weekday, d.template]));
+  const touched = new Set<string>();
+  const changes: ReviewChange[] = [];
+
+  for (const c of value.changes) {
+    if (changes.length === MAX_CHANGES) break;
+    if (!isObject(c) || !oneOf(changeKinds, c.kind) || !isText(c.reason, 200)) continue;
+    const reason = c.reason.trim();
+    const own = [c.sets, c.from, c.to].filter((n): n is number => typeof n === 'number');
+    if (!numbersIn(reason).every((n) => known.has(n) || own.includes(n))) continue;
+
+    if (c.kind === 'move_day') {
+      if (!isWhole(c.from, 0, 6) || !isWhole(c.to, 0, 6)) continue;
+      if (!scheduled.has(c.from) || scheduled.has(c.to)) continue;
+      if (touched.has(`day ${c.from}`) || touched.has(`day ${c.to}`)) continue;
+      touched.add(`day ${c.from}`);
+      touched.add(`day ${c.to}`);
+      changes.push({ kind: 'move_day', from: c.from, to: c.to, reason });
+      continue;
+    }
+
+    if (!isWhole(c.template, 0, request.templates.length - 1)) continue;
+    const template = request.templates[c.template];
+    const entry = template.exercises.find((e) => e.exercise === c.exercise);
+    if (!entry || typeof c.exercise !== 'number') continue;
+    const key = `${c.template} ${c.exercise}`;
+    if (touched.has(key)) continue;
+
+    if (c.kind === 'swap') {
+      if (!isWhole(c.to, 0, request.exercises.length - 1) || c.to === c.exercise) continue;
+      if (template.exercises.some((e) => e.exercise === c.to)) continue;
+      const from = request.exercises[c.exercise];
+      const to = request.exercises[c.to];
+      if (from.muscle !== to.muscle || (from.kind === 'duration') !== (to.kind === 'duration')) continue;
+      touched.add(key);
+      changes.push({ kind: 'swap', template: c.template, exercise: c.exercise, to: c.to, reason });
+      continue;
+    }
+
+    if (!isWhole(c.sets, 1, 2)) continue;
+    const after = entry.sets + (c.kind === 'add_sets' ? c.sets : -c.sets);
+    if (after < 1 || after > MOST_SETS) continue;
+    touched.add(key);
+    changes.push({ kind: c.kind, template: c.template, exercise: c.exercise, sets: c.sets, reason });
+  }
+  return { changes };
+}

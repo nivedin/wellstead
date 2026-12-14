@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { checkProgram, isProgramRequest, type ProgramRequest } from './ai-protocol';
+import {
+  checkProgram,
+  checkReview,
+  isProgramRequest,
+  isReviewRequest,
+  type ProgramRequest,
+  type ReviewRequest,
+} from './ai-protocol';
 
 const request: ProgramRequest = {
   goal: 'muscle',
@@ -125,5 +132,128 @@ describe('checkProgram', () => {
   test('refuses what isn’t a program', () => {
     assert.equal(checkProgram(null, request), null);
     assert.equal(checkProgram({ name: 'x', workouts: [], week: [] }, request), null);
+  });
+});
+
+const reviewRequest: ReviewRequest = {
+  goal: 'muscle',
+  unit: 'kg',
+  muscles: [
+    { muscle: 'chest', done: 12, planned: 12 },
+    { muscle: 'hamstrings', done: 4.5, planned: 6 },
+  ],
+  stalls: [{ exercise: 0, bests: [100, 104, 103, 104] }],
+  missed: [4],
+  templates: [
+    {
+      name: 'Upper',
+      exercises: [
+        { exercise: 0, sets: 4, reps: 8 },
+        { exercise: 3, sets: 2, reps: null },
+      ],
+    },
+    { name: 'Lower', exercises: [{ exercise: 1, sets: 3, reps: 10 }] },
+  ],
+  schedule: [
+    { weekday: 1, template: 0 },
+    { weekday: 4, template: 1 },
+  ],
+  exercises: [
+    { name: 'Bench Press (Barbell)', muscle: 'chest', equipment: 'barbell', kind: 'weight_reps' },
+    { name: 'Lying Leg Curl (Machine)', muscle: 'hamstrings', equipment: 'machine', kind: 'weight_reps' },
+    { name: 'Incline Bench Press (Dumbbell)', muscle: 'chest', equipment: 'dumbbell', kind: 'weight_reps' },
+    { name: 'Plank', muscle: 'abs', equipment: 'bodyweight', kind: 'duration' },
+  ],
+};
+
+describe('review requests', () => {
+  test('takes a whole request and refuses a broken one', () => {
+    assert.equal(isReviewRequest(reviewRequest), true);
+    assert.equal(isReviewRequest({ ...reviewRequest, unit: 'stone' }), false);
+    assert.equal(isReviewRequest({ ...reviewRequest, stalls: [{ exercise: 9, bests: [1] }] }), false);
+    assert.equal(isReviewRequest({ ...reviewRequest, schedule: [{ weekday: 1, template: 2 }] }), false);
+    assert.equal(isReviewRequest({ ...reviewRequest, muscles: [{ muscle: 'biceps', done: 1, planned: null }] }), false);
+  });
+});
+
+describe('checkReview', () => {
+  const change = (c: Record<string, unknown>) => ({
+    template: null,
+    exercise: null,
+    to: null,
+    sets: null,
+    from: null,
+    reason: 'Hamstrings 4.5 sets a week, under 10–14',
+    ...c,
+  });
+
+  test('keeps changes that make sense, with their reasons', () => {
+    const review = checkReview(
+      {
+        changes: [
+          change({ kind: 'add_sets', template: 1, exercise: 1, sets: 2 }),
+          change({ kind: 'swap', template: 0, exercise: 0, to: 2, reason: 'Bench Press best 104 kg for 4 sessions' }),
+          change({ kind: 'move_day', from: 4, to: 5, reason: 'Thursday missed two weeks running' }),
+        ],
+      },
+      reviewRequest,
+    );
+    assert.deepEqual(review?.changes, [
+      { kind: 'add_sets', template: 1, exercise: 1, sets: 2, reason: 'Hamstrings 4.5 sets a week, under 10–14' },
+      { kind: 'swap', template: 0, exercise: 0, to: 2, reason: 'Bench Press best 104 kg for 4 sessions' },
+      { kind: 'move_day', from: 4, to: 5, reason: 'Thursday missed two weeks running' },
+    ]);
+  });
+
+  test('leaves out a reason quoting a number the facts don’t hold', () => {
+    const review = checkReview(
+      { changes: [change({ kind: 'add_sets', template: 1, exercise: 1, sets: 1, reason: 'Hamstrings at 7 sets' })] },
+      reviewRequest,
+    );
+    assert.deepEqual(review?.changes, []);
+    // "1RM" isn't a number it quotes.
+    const named = checkReview(
+      { changes: [change({ kind: 'swap', template: 0, exercise: 0, to: 2, reason: 'Bench 1RM stuck at 104 kg' })] },
+      reviewRequest,
+    );
+    assert.equal(named?.changes.length, 1);
+  });
+
+  test('leaves out what names nothing, overreaches, or swaps to another muscle', () => {
+    const bad = [
+      change({ kind: 'add_sets', template: 5, exercise: 1, sets: 1 }),
+      change({ kind: 'add_sets', template: 1, exercise: 0, sets: 1 }),
+      change({ kind: 'add_sets', template: 1, exercise: 1, sets: 3 }),
+      change({ kind: 'remove_sets', template: 0, exercise: 3, sets: 2 }),
+      change({ kind: 'swap', template: 0, exercise: 0, to: 1 }),
+      change({ kind: 'swap', template: 0, exercise: 0, to: 3 }),
+      change({ kind: 'move_day', from: 2, to: 3 }),
+      change({ kind: 'move_day', from: 4, to: 1 }),
+    ];
+    assert.deepEqual(checkReview({ changes: bad }, reviewRequest)?.changes, []);
+  });
+
+  test('keeps three at most, and one change to each exercise', () => {
+    const review = checkReview(
+      {
+        changes: [
+          change({ kind: 'add_sets', template: 1, exercise: 1, sets: 1 }),
+          change({ kind: 'add_sets', template: 1, exercise: 1, sets: 2 }),
+          change({ kind: 'remove_sets', template: 0, exercise: 0, sets: 1 }),
+          change({ kind: 'move_day', from: 4, to: 5 }),
+          change({ kind: 'move_day', from: 1, to: 2 }),
+        ],
+      },
+      reviewRequest,
+    );
+    assert.deepEqual(
+      review?.changes.map((c) => c.kind),
+      ['add_sets', 'remove_sets', 'move_day'],
+    );
+  });
+
+  test('is null for what isn’t a review', () => {
+    assert.equal(checkReview(null, reviewRequest), null);
+    assert.equal(checkReview({ changes: 'none' }, reviewRequest), null);
   });
 });
