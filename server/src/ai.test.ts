@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
 
 import type { ProgramRequest } from '../../src/lib/ai-protocol';
-import { buildProgram, programPrompt, release, reserve, type Ask } from './ai';
+import { buildProgram, programPrompt, release, reserve, type Ask, type Effort } from './ai';
 import { migratedD1, type TestDb } from './test-d1';
 
 const NOW = Date.UTC(2026, 11, 14);
@@ -75,7 +75,25 @@ describe('buildProgram', () => {
     assert.equal(count(), 1);
   });
 
-  test('doesn’t count an answer that isn’t a program', async () => {
+  test('asks at medium effort first', async () => {
+    const asked: Effort[] = [];
+    await buildProgram(db, async (_s, _p, _schema, effort) => (asked.push(effort), program), 'a', request, NOW);
+    assert.deepEqual(asked, ['medium']);
+  });
+
+  test('asks again at high effort when medium’s answer isn’t a program', async () => {
+    const asked: Effort[] = [];
+    const ask: Ask = async (_s, _p, _schema, effort) => {
+      asked.push(effort);
+      return effort === 'high' ? program : { ...program, week: [] };
+    };
+    const result = await buildProgram(db, ask, 'a', request, NOW);
+    assert.equal(result.ok, true);
+    assert.deepEqual(asked, ['medium', 'high']);
+    assert.equal(count(), 1);
+  });
+
+  test('doesn’t count it when neither answer is a program', async () => {
     const result = await buildProgram(db, async () => ({ ...program, week: [] }), 'a', request, NOW);
     assert.deepEqual(result, { ok: false, reason: 'no_answer' });
     assert.equal(count(), 0);
