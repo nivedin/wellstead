@@ -38,6 +38,32 @@ export async function listExercises(db: Db, filter: ExerciseFilter = {}): Promis
   );
 }
 
+/**
+ * The exercise a name said aloud means: one whose name holds each word, "curls" read as "curl" when nothing has
+ * it. Where several do, the name said exactly, then the one logged most, then the shortest name.
+ */
+export async function findSpokenExercise(db: Db, name: string): Promise<Exercise | null> {
+  const words = plain(name).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return null;
+  const singular = words.map((w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w));
+  for (const search of [words, singular]) {
+    const found = await listExercises(db, { search: search.join(' ') });
+    if (found.length === 0) continue;
+    const logged = new Map(
+      (
+        await db.getAllAsync<{ exercise_id: string; n: number }>(
+          'SELECT exercise_id, COUNT(*) AS n FROM workout_exercise WHERE deleted_at IS NULL GROUP BY exercise_id',
+        )
+      ).map((row) => [row.exercise_id, row.n]),
+    );
+    const exact = (e: Exercise) => (plain(e.name).replace(/\s+/g, ' ') === search.join(' ') ? 1 : 0);
+    return found.sort(
+      (a, b) => exact(b) - exact(a) || (logged.get(b.id) ?? 0) - (logged.get(a.id) ?? 0) || a.name.length - b.name.length,
+    )[0];
+  }
+  return null;
+}
+
 /** Exercises from finished workouts, the last logged first. */
 export async function listRecentExercises(db: Db, limit = 8): Promise<Exercise[]> {
   return db.getAllAsync<Exercise>(

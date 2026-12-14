@@ -16,6 +16,7 @@ import { Lights } from '@/components/grainy-gradient';
 import { HealthSync } from '@/components/health-sync';
 import { Reminders } from '@/components/reminders';
 import { RestEnd } from '@/components/rest-bar';
+import { VoiceHeard, VoiceLogging } from '@/components/voice-logging';
 import { WatchSync } from '@/components/watch-sync';
 import { WidgetSync } from '@/components/widget-sync';
 import { accents } from '@/constants/accents';
@@ -75,7 +76,9 @@ function Accented() {
       {/* The app's own default, under any screen's that comes later: onboarding's, the finish screen's. */}
       <StatusBar style="auto" />
       <Home onboarded={settings.onboarded} />
+      <VoiceHeard />
       <RestEnd />
+      <VoiceLogging />
       <WidgetSync />
       <AccountSync />
       <Reminders />

@@ -532,7 +532,7 @@ export type SpokenLog = {
   /** When the rest it started ends, or null if it started none. */
   restEndsAt: number | null;
   /** The rest that was running before, to go back to. */
-  restBefore: { ends_at: number | null; seconds: number | null };
+  restBefore: RestState;
 };
 
 /**
@@ -598,17 +598,33 @@ export async function unlogSpokenSet(db: Db, log: SpokenLog): Promise<void> {
       now,
       log.setId,
     );
-    if (log.restEndsAt == null) return;
-    // The rest from before goes back only if it would still be running.
-    const before = log.restBefore.ends_at != null && log.restBefore.ends_at > now ? log.restBefore : null;
-    await db.runAsync(
-      'UPDATE workout SET rest_ends_at = ?, rest_seconds = ?, updated_at = ? WHERE id = ?',
-      before?.ends_at ?? null,
-      before?.seconds ?? null,
-      now,
-      log.workoutId,
-    );
+    if (log.restEndsAt != null) await restoreRest(db, log.workoutId, log.restBefore);
   });
+}
+
+/** What the rest timer was, for `restoreRest`. */
+export type RestState = { ends_at: number | null; seconds: number | null };
+
+export async function getRest(db: Db, workoutId: string): Promise<RestState> {
+  const row = await db.getFirstAsync<{ rest_ends_at: number | null; rest_seconds: number | null }>(
+    'SELECT rest_ends_at, rest_seconds FROM workout WHERE id = ?',
+    workoutId,
+  );
+  return { ends_at: row?.rest_ends_at ?? null, seconds: row?.rest_seconds ?? null };
+}
+
+/** Puts back a rest that was running, if it still would be; else there's none. Returns when it ends. */
+export async function restoreRest(db: Db, workoutId: string, before: RestState): Promise<number | null> {
+  const now = Date.now();
+  const running = before.ends_at != null && before.ends_at > now ? before : null;
+  await db.runAsync(
+    'UPDATE workout SET rest_ends_at = ?, rest_seconds = ?, updated_at = ? WHERE id = ?',
+    running?.ends_at ?? null,
+    running?.seconds ?? null,
+    now,
+    workoutId,
+  );
+  return running?.ends_at ?? null;
 }
 
 /** Ends the workout, dropping unchecked sets and exercises left with none. */

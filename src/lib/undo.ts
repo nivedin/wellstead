@@ -28,6 +28,18 @@ export function offerUndo(run: Offer['run'], label?: string): void {
   });
 }
 
+/** What the Undo on offer would run, or null with none: to tell whether it's still one's own. */
+export const undoOffered = (): Offer['run'] | null => offer?.run ?? null;
+
+/** Takes back what was just done, as a tap on Undo does; false with nothing to take back. */
+export function takeUndo(): boolean {
+  const current = offer;
+  if (!current) return false;
+  set(null);
+  current.run();
+  return true;
+}
+
 export function clearUndo(): void {
   if (offer) set(null);
 }

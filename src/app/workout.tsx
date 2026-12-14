@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
 
@@ -46,7 +46,7 @@ import { stopStopwatch } from '@/lib/stopwatch';
 import { setFields, supersetLabels } from '@/lib/set-format';
 import { clearUndo } from '@/lib/undo';
 import { useScreenReader } from '@/lib/use-screen-reader';
-import { useVoiceLog } from '@/lib/use-voice-log';
+import { finishAskedSince, pauseOf, setVoicePause, useVoiceState } from '@/lib/voice-state';
 
 /**
  * For what comes from earlier workouts: it can't change while this one is open, so it's read once
@@ -121,7 +121,40 @@ export default function WorkoutScreen() {
   const [confirm, confirmSheet] = useConfirm();
   const screenReader = useScreenReader();
   const [restOpen, setRestOpen] = useState(false);
-  const voice = useVoiceLog(id, live, previous, settings);
+
+  const discard = async () => {
+    if (!workout || !(await confirm({ title: 'Discard workout?', action: 'Discard' }))) return;
+    await cancelRestAlert();
+    await deleteWorkout(db, workout.id);
+  };
+
+  // From the Finish button, or said aloud, which always asks: a mishearing mustn't end a workout.
+  const onFinish = async (said = false) => {
+    if (!workout) return;
+    const all = workout.exercises.flatMap((e) => e.sets);
+    const done = all.filter((s) => s.completed_at != null).length;
+    if (done === 0) return discard();
+    if (done < all.length) {
+      const confirmed = await confirm({ title: 'Discard unchecked sets?', action: 'Finish', cancel: 'Keep Logging' });
+      if (!confirmed) return;
+    } else if (said && !(await confirm({ title: 'Finish workout?', action: 'Finish', cancel: 'Keep Logging' }))) {
+      return;
+    }
+    await finishWorkout(db, workout.id);
+    await cancelRestAlert();
+    router.replace({ pathname: '/workout-finish', params: { id: workout.id } });
+  };
+  const voiceState = useVoiceState();
+  const voicePause = pauseOf(voiceState, id);
+  // "Finish workout", said on this page or on another that opened it.
+  const finishSeen = useRef(voiceState.finishAsked);
+  const ready = workout != null && live;
+  useEffect(() => {
+    if (!ready || !finishAskedSince(finishSeen.current)) return;
+    finishSeen.current = voiceState.finishAsked;
+    onFinish(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per "Finish workout"
+  }, [ready, voiceState.finishAsked]);
 
   // Nothing to show: the workout was deleted, or there's none in progress to open.
   const gone = id !== undefined && found === null;
@@ -146,29 +179,6 @@ export default function WorkoutScreen() {
   const times = exerciseTimes(workout);
   const empty = workout.exercises.length === 0;
   const frame = timelineFrame(workout, times);
-  const sets = workout.exercises.flatMap((e) => e.sets);
-  const doneCount = sets.filter((s) => s.completed_at != null).length;
-
-  const finish = async () => {
-    await finishWorkout(db, workout.id);
-    await cancelRestAlert();
-    router.replace({ pathname: '/workout-finish', params: { id: workout.id } });
-  };
-
-  const discard = async () => {
-    if (!(await confirm({ title: 'Discard workout?', action: 'Discard' }))) return;
-    await cancelRestAlert();
-    await deleteWorkout(db, workout.id);
-  };
-
-  const onFinish = async () => {
-    if (doneCount === 0) return discard();
-    if (doneCount < sets.length) {
-      const confirmed = await confirm({ title: 'Discard unchecked sets?', action: 'Finish', cancel: 'Keep Logging' });
-      if (!confirmed) return;
-    }
-    finish();
-  };
 
   return (
     <Animated.View entering={fadeIn(180)} style={{ flex: 1, backgroundColor: c.background }}>
@@ -199,7 +209,12 @@ export default function WorkoutScreen() {
           headerRight: () =>
             live ? (
               <View style={styles.headerRight}>
-                {voice.shown && <VoiceButton paused={voice.paused} onPress={() => voice.setPaused(!voice.paused)} />}
+                {live && settings.voice_logging && (
+                  <VoiceButton
+                    paused={voicePause != null}
+                    onPress={() => setVoicePause(workout.id, voicePause ? null : 'manual')}
+                  />
+                )}
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Rest Timer"
@@ -207,7 +222,7 @@ export default function WorkoutScreen() {
                   style={({ pressed }) => [styles.restTimer, { opacity: pressed ? 0.6 : 1 }]}>
                   <Icon ios="timer" android="timer" color={c.text} />
                 </Pressable>
-                <Button title="Finish" size="small" header onPress={onFinish} />
+                <Button title="Finish" size="small" header onPress={() => onFinish()} />
               </View>
             ) : Platform.OS === 'ios' ? (
               // Edits save as they happen; Android's back arrow already closes the screen.

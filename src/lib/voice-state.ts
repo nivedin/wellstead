@@ -1,0 +1,53 @@
+import { useSyncExternalStore } from 'react';
+
+/**
+ * Why voice isn't listening in a running workout: paused with the microphone button, by itself after a while with
+ * nothing done, or because a call or Siri took the microphone and it couldn't start again.
+ */
+export type VoicePause = 'manual' | 'auto' | 'broken';
+
+type State = {
+  /** The workout `pause` is for: a new workout starts listening. */
+  workoutId: string | null;
+  pause: VoicePause | null;
+  /** Bumped by "Finish workout", for the workout page to ask as its Finish does. */
+  finishAsked: number;
+  /** What was last heard, shown in test builds. */
+  heard: string | null;
+};
+
+let state: State = { workoutId: null, pause: null, finishAsked: 0, heard: null };
+const listeners = new Set<() => void>();
+
+function update(patch: Partial<State>) {
+  state = { ...state, ...patch };
+  listeners.forEach((listener) => listener());
+}
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+export function useVoiceState(): State {
+  return useSyncExternalStore(subscribe, () => state);
+}
+
+/** Why voice is paused in this workout, or null while it listens. */
+export const pauseOf = (current: State, workoutId: string | null | undefined) =>
+  workoutId != null && current.workoutId === workoutId ? current.pause : null;
+
+export function setVoicePause(workoutId: string, pause: VoicePause | null): void {
+  update({ workoutId, pause });
+}
+
+export function askToFinish(): void {
+  update({ finishAsked: state.finishAsked + 1 });
+}
+
+/** Whether "Finish workout" was said since `seen`. */
+export const finishAskedSince = (seen: number) => state.finishAsked > seen;
+
+export function showHeard(text: string | null): void {
+  update({ heard: text });
+}

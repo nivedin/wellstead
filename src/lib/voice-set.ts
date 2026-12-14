@@ -7,18 +7,60 @@ import type { SpokenSet } from './voice-command';
 
 type Entry = WorkoutDetail['exercises'][number];
 
+/** The exercise "Next exercise" moved to, and when: it's the one worked on until a set is checked after that. */
+export type Focus = { entryId: string; at: number };
+
+/** The set checked last in the workout, and its exercise; null before any is. */
+export function lastChecked(workout: WorkoutDetail): { entry: Entry; set: WorkoutSet } | null {
+  let last: { entry: Entry; set: WorkoutSet } | null = null;
+  for (const entry of workout.exercises) {
+    for (const set of entry.sets) {
+      if (set.completed_at != null && (!last || set.completed_at >= last.set.completed_at!)) last = { entry, set };
+    }
+  }
+  return last;
+}
+
 /**
- * The set a "Log" fills: the first unchecked one after the set checked last, or with none after it, the first
- * unchecked one in the workout. Null when every set is checked.
+ * The exercise voice works on: the one "Next exercise" moved to, until a set is checked after; else the one a set
+ * was checked in last; before any, the first with a set to do.
  */
-export function voiceTarget(workout: WorkoutDetail): { entry: Entry; set: WorkoutSet } | null {
-  const sets = workout.exercises.flatMap((entry) => entry.sets.map((set) => ({ entry, set })));
-  let last = -1;
-  sets.forEach(({ set }, i) => {
-    if (set.completed_at != null && (last < 0 || set.completed_at >= sets[last].set.completed_at!)) last = i;
-  });
-  const open = (from: number) => sets.slice(from).find(({ set }) => set.completed_at == null);
-  return open(last + 1) ?? open(0) ?? null;
+export function voiceEntry(workout: WorkoutDetail, focus: Focus | null): Entry | null {
+  const last = lastChecked(workout);
+  const focused = focus ? workout.exercises.find((e) => e.id === focus.entryId) : undefined;
+  if (focused && (!last || focus!.at >= last.set.completed_at!)) return focused;
+  if (last) return last.entry;
+  return workout.exercises.find((e) => e.sets.some(open)) ?? workout.exercises[0] ?? null;
+}
+
+const open = (set: WorkoutSet) => set.completed_at == null;
+
+/**
+ * The set a "Log" fills: the exercise's first unchecked set, or null when it has none and one is to be added.
+ * Sets of the same exercise follow each other until "Next exercise"; a superset goes round its exercises, from
+ * the one after the exercise checked last.
+ */
+export function voiceSet(workout: WorkoutDetail, focus: Focus | null): { entry: Entry; set: WorkoutSet | null } | null {
+  const entry = voiceEntry(workout, focus);
+  if (!entry) return null;
+  const group = entry.superset_id ? workout.exercises.filter((e) => e.superset_id === entry.superset_id) : [entry];
+  const last = lastChecked(workout);
+  // Moved to by voice, or nothing checked in it yet: the round starts with it.
+  const from = last?.entry.id === entry.id && group.length > 1 ? 1 : 0;
+  const at = group.findIndex((e) => e.id === entry.id);
+  const round = group.map((_, i) => group[(at + from + i) % group.length]);
+  for (const e of round) {
+    const set = e.sets.find(open);
+    if (set) return { entry: e, set };
+  }
+  return { entry: round[0], set: null };
+}
+
+/** The exercise after this one, or after its superset; null after the last. */
+export function nextEntry(workout: WorkoutDetail, entry: Entry): Entry | null {
+  const at = workout.exercises.findIndex((e) => e.id === entry.id);
+  const after = workout.exercises.slice(at + 1);
+  return (entry.superset_id ? after.find((e) => e.superset_id !== entry.superset_id) : after[0]) ?? null;
 }
 
 /**

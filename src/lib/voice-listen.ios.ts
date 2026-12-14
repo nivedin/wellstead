@@ -6,7 +6,9 @@ const VoiceLog = requireOptionalNativeModule<{
   prepare(): Promise<'ready' | 'denied' | 'unavailable'>;
   start(): Promise<void>;
   stop(): Promise<void>;
-  addListener(event: 'onHeard', listener: (event: { text: string }) => void): EventSubscription;
+  speak(text: string): Promise<void>;
+  addListener(event: 'onHeard', listener: (event: { text: string; final: boolean }) => void): EventSubscription;
+  addListener(event: 'onStopped', listener: () => void): EventSubscription;
 }>('VoiceLog');
 
 export async function voiceAvailable(): Promise<boolean> {
@@ -18,13 +20,20 @@ export async function prepareVoice(): Promise<boolean | 'denied'> {
   return result === 'denied' ? 'denied' : result === 'ready';
 }
 
-export function listen(onHeard: (text: string) => void): () => void {
+export function listen(onHeard: (text: string, final: boolean) => void, onStopped: () => void): () => void {
   if (!VoiceLog) return () => {};
-  const subscription = VoiceLog.addListener('onHeard', (event) => onHeard(event.text));
+  const subscriptions = [
+    VoiceLog.addListener('onHeard', (event) => onHeard(event.text, event.final)),
+    VoiceLog.addListener('onStopped', onStopped),
+  ];
   // Starting and stopping are queued, so a stop that comes before the start has finished still stops it.
-  let queue = VoiceLog.start().catch(() => {});
+  let queue = VoiceLog.start().catch(onStopped);
   return () => {
-    subscription.remove();
+    subscriptions.forEach((s) => s.remove());
     queue = queue.then(() => VoiceLog.stop());
   };
+}
+
+export function speakBack(text: string): void {
+  VoiceLog?.speak(text).catch(() => {});
 }

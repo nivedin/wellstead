@@ -4,26 +4,49 @@ import { describe, it } from 'node:test';
 
 import type { WorkoutDetail } from '@/db/workouts';
 
-import { spokenValues, voiceTarget } from './voice-set';
+import { type Focus, nextEntry, spokenValues, voiceSet } from './voice-set';
 
 const set = (id: string, completed_at: number | null = null) => ({ id, completed_at }) as WorkoutDetail['exercises'][number]['sets'][number];
-const workout = (...exercises: ReturnType<typeof set>[][]) =>
-  ({ exercises: exercises.map((sets, i) => ({ id: `e${i}`, sets })) }) as unknown as WorkoutDetail;
+const exercise = (id: string, sets: ReturnType<typeof set>[], superset_id: string | null = null) => ({ id, sets, superset_id });
+const workout = (...exercises: ReturnType<typeof exercise>[]) => ({ exercises }) as unknown as WorkoutDetail;
+const target = (w: WorkoutDetail, focus: Focus | null = null) => {
+  const found = voiceSet(w, focus);
+  return found && `${found.entry.id}:${found.set?.id ?? 'new'}`;
+};
 
-describe('voiceTarget', () => {
-  it('takes the first unchecked set in the workout when none is checked', () => {
-    assert.equal(voiceTarget(workout([set('a'), set('b')], [set('c')]))?.set.id, 'a');
+describe('voiceSet', () => {
+  it('starts with the first exercise that has a set to do', () => {
+    assert.equal(target(workout(exercise('bench', [set('a'), set('b')]), exercise('row', [set('c')]))), 'bench:a');
+    assert.equal(target(workout(exercise('bench', [set('a', 1)]), exercise('row', [set('c')]))), 'bench:new');
   });
 
-  it('takes the set after the one checked last, across exercises', () => {
-    assert.equal(voiceTarget(workout([set('a', 1), set('b', 2)], [set('c')]))?.set.id, 'c');
-    // Checked out of order: after the latest check, not the last checked row.
-    assert.equal(voiceTarget(workout([set('a'), set('b', 5)], [set('c', 3), set('d')]))?.set.id, 'd');
+  it('stays on the exercise checked last, and adds a set once its own are done', () => {
+    const w = workout(exercise('bench', [set('a', 1), set('b', 2)]), exercise('row', [set('c')]));
+    assert.equal(target(w), 'bench:new');
+    // Checked out of order: the exercise of the latest check.
+    assert.equal(target(workout(exercise('bench', [set('a'), set('b', 5)]), exercise('row', [set('c', 3), set('d')]))), 'bench:a');
   });
 
-  it('goes back to the first unchecked set when everything after the last check is done', () => {
-    assert.equal(voiceTarget(workout([set('a'), set('b', 1)], [set('c', 2)]))?.set.id, 'a');
-    assert.equal(voiceTarget(workout([set('a', 1)])), null);
+  it('moves on after "Next exercise", until a set is checked after it', () => {
+    const w = workout(exercise('bench', [set('a', 1), set('b', 2)]), exercise('row', [set('c')]));
+    assert.equal(target(w, { entryId: 'row', at: 3 }), 'row:c');
+    assert.equal(target(w, { entryId: 'row', at: 1 }), 'bench:new');
+  });
+
+  it('goes round a superset', () => {
+    const a = (sets: ReturnType<typeof set>[]) => exercise('curl', sets, 's');
+    const b = (sets: ReturnType<typeof set>[]) => exercise('pushdown', sets, 's');
+    assert.equal(target(workout(a([set('a1', 1), set('a2')]), b([set('b1'), set('b2')]))), 'pushdown:b1');
+    assert.equal(target(workout(a([set('a1', 1), set('a2')]), b([set('b1', 2), set('b2')]))), 'curl:a2');
+    assert.equal(target(workout(a([set('a1', 1)]), b([set('b1', 2)]))), 'curl:new');
+  });
+});
+
+describe('nextEntry', () => {
+  it('skips the rest of a superset', () => {
+    const w = workout(exercise('curl', [], 's'), exercise('pushdown', [], 's'), exercise('raise', []));
+    assert.equal(nextEntry(w, w.exercises[0])?.id, 'raise');
+    assert.equal(nextEntry(w, w.exercises[2]), null);
   });
 });
 

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { parseSpokenSet } from './voice-command';
+import { parseSpokenSet, parseVoiceCommand } from './voice-command';
 
 const set = (weight: number | null, unit: 'kg' | 'lb' | null, reps: number | null, seconds: number | null = null) => ({
   weight,
@@ -68,5 +68,71 @@ describe('parseSpokenSet', () => {
     assert.equal(parseSpokenSet('80 kilos for 8'), null);
     assert.equal(parseSpokenSet('log it'), null);
     assert.equal(parseSpokenSet('catalog 80 for 8'), null);
+  });
+});
+
+describe('parseVoiceCommand', () => {
+  const log = (weight: number | null, unit: 'kg' | 'lb' | null, reps: number | null, rpe: number | null = null) => ({
+    type: 'log',
+    set: set(weight, unit, reps),
+    rpe,
+  });
+
+  it('logs a set, or the next one as it is', () => {
+    assert.deepEqual(parseVoiceCommand('Log 80 kg for 8.'), log(80, 'kg', 8));
+    assert.deepEqual(parseVoiceCommand('Just log.'), { type: 'log', set: null, rpe: null });
+    assert.deepEqual(parseVoiceCommand('Log it'), { type: 'log', set: null, rpe: null });
+    assert.deepEqual(parseVoiceCommand('Log 100 kg for 5 at RPE 8'), log(100, 'kg', 5, 8));
+    assert.deepEqual(parseVoiceCommand('Log 100 for 5 RPE eight point five'), log(100, null, 5, 8.5));
+  });
+
+  it('adds a set, with or without values, or an exercise', () => {
+    assert.deepEqual(parseVoiceCommand('Add 90 kg'), { type: 'add-set', set: set(90, 'kg', null) });
+    assert.deepEqual(parseVoiceCommand('Add 90 for 8'), { type: 'add-set', set: set(90, null, 8) });
+    assert.deepEqual(parseVoiceCommand('Add a set'), { type: 'add-set', set: null });
+    assert.deepEqual(parseVoiceCommand('Add one more set.'), { type: 'add-set', set: null });
+    assert.deepEqual(parseVoiceCommand('Add bench press'), { type: 'add-exercise', name: 'bench press' });
+    assert.deepEqual(parseVoiceCommand('Add the incline dumbbell press please'), {
+      type: 'add-exercise',
+      name: 'incline dumbbell press',
+    });
+    assert.equal(parseVoiceCommand('Add'), null);
+  });
+
+  it('changes the set checked last', () => {
+    assert.deepEqual(parseVoiceCommand('Change to 7 reps'), { type: 'change', set: set(null, null, 7), rpe: null });
+    assert.deepEqual(parseVoiceCommand('Make it 85 kilos'), { type: 'change', set: set(85, 'kg', null), rpe: null });
+    assert.deepEqual(parseVoiceCommand('RPE 9'), { type: 'change', set: null, rpe: 9 });
+    assert.deepEqual(parseVoiceCommand('R P E 7'), { type: 'change', set: null, rpe: 7 });
+    assert.equal(parseVoiceCommand('Make sure you drink water'), null);
+  });
+
+  it('moves on, removes a set, rests, undoes and finishes', () => {
+    assert.deepEqual(parseVoiceCommand('Next exercise'), { type: 'next-exercise' });
+    assert.deepEqual(parseVoiceCommand('Remove the last set'), { type: 'remove-set' });
+    assert.deepEqual(parseVoiceCommand('Delete set'), { type: 'remove-set' });
+    assert.deepEqual(parseVoiceCommand('Skip rest'), { type: 'skip-rest' });
+    assert.deepEqual(parseVoiceCommand('Skip the timer'), { type: 'skip-rest' });
+    assert.deepEqual(parseVoiceCommand('Rest 2 minutes'), { type: 'rest', seconds: 120 });
+    assert.deepEqual(parseVoiceCommand('Rest for 90 seconds'), { type: 'rest', seconds: 90 });
+    assert.deepEqual(parseVoiceCommand('Rest a minute and a half'), { type: 'rest', seconds: 90 });
+    assert.deepEqual(parseVoiceCommand('Rest 1:30'), { type: 'rest', seconds: 90 });
+    assert.deepEqual(parseVoiceCommand('Rest 3'), { type: 'rest', seconds: 180 });
+    assert.deepEqual(parseVoiceCommand('Undo'), { type: 'undo' });
+    assert.deepEqual(parseVoiceCommand('Undo that.'), { type: 'undo' });
+    assert.deepEqual(parseVoiceCommand('Finish workout'), { type: 'finish' });
+    assert.deepEqual(parseVoiceCommand('End the workout'), { type: 'finish' });
+  });
+
+  it('leaves talk alone', () => {
+    assert.equal(parseVoiceCommand('I skip leg day sometimes'), null);
+    assert.equal(parseVoiceCommand('What did you finish last night'), null);
+    assert.equal(parseVoiceCommand('Next time bring a towel'), null);
+    assert.equal(parseVoiceCommand('Get some rest'), null);
+    assert.equal(parseVoiceCommand('We should undo the whole plan for today'), null);
+  });
+
+  it('takes the last command said', () => {
+    assert.deepEqual(parseVoiceCommand('Log 80 for 8. Skip rest.'), { type: 'skip-rest' });
   });
 });

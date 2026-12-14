@@ -159,48 +159,189 @@ const MOST_WEIGHT = 700;
 const soundsLikeLog = new Set(['lot', 'lock', 'locked', 'lob', 'lodge', 'long', 'love', 'loved', 'large', 'logs']);
 const setWords = new Set([...kg, ...lb, ...repWords, ...secondWords, 'for', 'x']);
 
-/** Where the last "log" is, or a word heard for it that starts a set; -1 if neither. */
-function triggerAt(words: string[]): number {
-  for (let i = words.length - 1; i >= 0; i--) {
-    if (words[i] === 'log' || words[i] === 'logged') return i;
-    if (soundsLikeLog.has(words[i])) {
-      const said = splitFor(withDigits(words.slice(i + 1)));
-      if (isNumber(said[0]) && said.some((w) => setWords.has(w))) return i;
-    }
-  }
-  return -1;
-}
+/** What a sentence heard during a workout asks for: everything a hand does on the workout page. */
+export type VoiceCommand =
+  /** "Log 80 kilos for 8" fills the next set and checks it; "Just log", with no set said, checks it as it is. */
+  | { type: 'log'; set: SpokenSet | null; rpe: number | null }
+  /** "Add 90 kg", "Add a set": a set more for the exercise, not checked. */
+  | { type: 'add-set'; set: SpokenSet | null }
+  /** "Add bench press". */
+  | { type: 'add-exercise'; name: string }
+  /** "Change to 7 reps", "Make it 85", "RPE 8": the set checked last. */
+  | { type: 'change'; set: SpokenSet | null; rpe: number | null }
+  | { type: 'next-exercise' }
+  /** "Remove set": the exercise's last set. */
+  | { type: 'remove-set' }
+  | { type: 'skip-rest' }
+  /** "Rest 2 minutes" starts a rest that long, as the header's rest timer does. */
+  | { type: 'rest'; seconds: number }
+  | { type: 'undo' }
+  | { type: 'finish' };
 
 /**
- * The set a transcript logs, from the last "log" on in the last sentence that has one; null when there's no "log"
- * or nothing after it that a set could be.
+ * The command in the last sentence that has one, from the last command word in it on; null when nothing said is
+ * a command. Each starts with its word, so talk nearby isn't taken for one.
  */
-export function parseSpokenSet(transcript: string): SpokenSet | null {
-  // Only the last sentence with a set in it: what's said after it is talk.
+export function parseVoiceCommand(transcript: string): VoiceCommand | null {
+  // What's said after the last command is talk.
   const sentences = transcript.split(/(?<=[.?!])\s+/);
   for (let i = sentences.length - 1; i >= 0; i--) {
-    const set = parseSentence(sentences[i]);
-    if (set) return set;
+    const command = commandIn(wordsOf(sentences[i]));
+    if (command) return command;
   }
   return null;
 }
 
-function parseSentence(sentence: string): SpokenSet | null {
-  const words = sentence
+/** The set a transcript logs: a "Log" command that says one. */
+export function parseSpokenSet(transcript: string): SpokenSet | null {
+  const command = parseVoiceCommand(transcript);
+  return command?.type === 'log' ? command.set : null;
+}
+
+function wordsOf(sentence: string): string[] {
+  return sentence
     .toLowerCase()
     .replace(/(\d)\s*(?:1\/2|½)/g, '$1.5')
     // Recognition writes "185 pounds" as "£185".
     .replace(/£\s*(\d+(?:\.\d+)?)/g, '$1 pounds')
     .replace(/(\d)\s*[x×]\s*(\d)/g, '$1 x $2')
+    .replace(/\b(\d{1,2}):(\d{2})\b/g, '$1 minutes $2 seconds')
+    .replace(/\br\.?\s*p\.?\s*e\b\.?/g, 'rpe')
     .replace(/(\d)(kg|kgs|lbs?|s)\b/g, '$1 $2')
     .replace(/[^a-z0-9.\s-]/g, ' ')
     .replace(/-/g, ' ')
     .split(/\s+/)
     .map((w) => w.replace(/\.$/, ''))
     .filter(Boolean);
-  const start = triggerAt(words);
-  if (start < 0) return null;
-  const said = splitFor(withDigits(words.slice(start + 1)));
+}
+
+/** Words that say nothing about what a command does: "log it", "add another set", "skip the rest". */
+const filler = new Set(['it', 'that', 'this', 'the', 'a', 'an', 'please', 'now', 'just', 'set', 'last', 'to', 'another', 'more']);
+const onlyFiller = (words: string[]) => words.every((w) => filler.has(w));
+
+function commandIn(words: string[]): VoiceCommand | null {
+  for (let i = words.length - 1; i >= 0; i--) {
+    const command = commandAt(words, i);
+    if (command) return command;
+  }
+  // "RPE 8" alone: the set checked last.
+  const { rpe } = rpeIn(words);
+  return rpe !== null && words[0] === 'rpe' ? { type: 'change', set: null, rpe } : null;
+}
+
+function commandAt(words: string[], i: number): VoiceCommand | null {
+  const word = words[i];
+  const after = words.slice(i + 1);
+  switch (word) {
+    case 'undo':
+      return after.length <= 2 ? { type: 'undo' } : null;
+    case 'skip':
+      return after.length > 0 && after.every((w) => filler.has(w) || w === 'rest' || w === 'timer')
+        ? { type: 'skip-rest' }
+        : null;
+    case 'rest': {
+      const seconds = restIn(after);
+      return seconds !== null ? { type: 'rest', seconds } : null;
+    }
+    case 'next':
+      return after[0] === 'exercise' ? { type: 'next-exercise' } : null;
+    case 'finish':
+    case 'end':
+    case 'complete':
+      return after.slice(0, 3).includes('workout') ? { type: 'finish' } : null;
+    case 'remove':
+    case 'delete':
+      return after.includes('set') && after.length <= 4 ? { type: 'remove-set' } : null;
+    case 'change':
+    case 'correct':
+    case 'fix':
+    case 'make': {
+      if (word === 'make' && after[0] !== 'it' && after[0] !== 'that') return null;
+      const { rpe, rest } = rpeIn(after);
+      const set = setIn(rest.filter((w) => !['it', 'that', 'to', 'the', 'last', 'set'].includes(w)));
+      return set || rpe !== null ? { type: 'change', set, rpe } : null;
+    }
+    case 'add': {
+      if (after.length === 0) return null;
+      // Before numbers are read, so "one more set" isn't a set of 1.
+      if (after.every((w) => filler.has(w) || w === 'one')) {
+        return after.includes('set') || after.includes('another') ? { type: 'add-set', set: null } : null;
+      }
+      const set = setIn(after);
+      if (set) return { type: 'add-set', set };
+      const name = after.filter((w, at) => !(at === 0 && ['a', 'an', 'the', 'some'].includes(w)) && w !== 'please' && w !== 'exercise');
+      return name.some((w) => w.length >= 3) ? { type: 'add-exercise', name: name.join(' ') } : null;
+    }
+    case 'log':
+    case 'logged': {
+      const { rpe, rest } = rpeIn(after);
+      const set = setIn(rest);
+      if (set) return { type: 'log', set, rpe };
+      return onlyFiller(rest) ? { type: 'log', set: null, rpe } : null;
+    }
+  }
+  if (soundsLikeLog.has(word)) {
+    const said = splitFor(withDigits(after));
+    const set = isNumber(said[0]) && said.some((w) => setWords.has(w)) ? setIn(after) : null;
+    if (set) return { type: 'log', set, rpe: null };
+  }
+  return null;
+}
+
+/** An RPE said with a set, "RPE 8" or "at RPE 8.5", and the words without it. */
+function rpeIn(words: string[]): { rpe: number | null; rest: string[] } {
+  const at = words.indexOf('rpe');
+  if (at < 0) return { rpe: null, rest: words };
+  const next = withDigits(words.slice(at + 1, at + 4));
+  const value = isNumber(next[0]) ? Number(next[0]) : null;
+  const rpe = value !== null && value >= 1 && value <= 10 && Number.isInteger(value * 2) ? value : null;
+  const before = words.slice(0, at);
+  if (before.at(-1) === 'at') before.pop();
+  if (rpe === null) return { rpe, rest: [...before, ...words.slice(at + 1)] };
+  // How many words the number took: "8", "eight", "eight point five".
+  let taken = 1;
+  for (let n = 2; n <= 3; n++) {
+    const read = withDigits(words.slice(at + 1, at + 1 + n));
+    if (read.length === 1 && Number(read[0]) === rpe) taken = n;
+  }
+  return { rpe, rest: [...before, ...words.slice(at + 1 + taken)] };
+}
+
+const minuteWords = new Set(['minute', 'minutes', 'min', 'mins']);
+
+/** The rest a "Rest" asks for, in seconds: "2 minutes", "90 seconds", "a minute and a half", "1:30". */
+function restIn(words: string[]): number | null {
+  const said = withDigits(
+    words.filter((w) => w !== 'for').map((w, i, all) => (w === 'a' && minuteWords.has(all[i + 1] ?? '') ? 'one' : w)),
+  );
+  let seconds = 0;
+  let found = false;
+  for (let i = 0; i < said.length; i++) {
+    if (!isNumber(said[i])) continue;
+    const value = Number(said[i]);
+    const next = said[i + 1];
+    if (next !== undefined && minuteWords.has(next)) {
+      seconds += value * 60;
+      found = true;
+      i++;
+      // "a minute and a half".
+      if (said[i + 1] === 'and' && said[i + 2] === 'a' && said[i + 3] === 'half') seconds += 30;
+    } else if (next !== undefined && secondWords.has(next)) {
+      seconds += value;
+      found = true;
+      i++;
+    } else if (!found) {
+      // "Rest 2" is minutes; "Rest 90", seconds.
+      seconds += value <= 10 ? value * 60 : value;
+      found = true;
+    }
+  }
+  return found && seconds >= 5 && seconds <= 300 ? Math.round(seconds / 5) * 5 : null;
+}
+
+/** The set the words after a command say; null when they say none. */
+function setIn(words: string[]): SpokenSet | null {
+  const said = splitFor(withDigits(words));
 
   const set: SpokenSet = { weight: null, unit: null, reps: null, seconds: null };
   for (let i = 0; i < said.length; i++) {
