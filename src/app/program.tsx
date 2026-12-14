@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AiWorking } from '@/components/ai-working';
 import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
 import { useConfirm } from '@/components/confirm';
@@ -108,6 +109,15 @@ export default function ProgramScreen() {
   );
   const footerPadding = { paddingBottom: spacing.md + insets.bottom };
 
+  if (building) {
+    return (
+      <View style={styles.fill}>
+        {header}
+        <AiWorking title="Building Your Program" detail={`${trainingGoalLabel[chosenGoal]} · ${days} Days a Week`} />
+      </View>
+    );
+  }
+
   if (proposal) {
     const { program, exercises } = proposal;
     const names = weekdayNames('long');
@@ -198,11 +208,7 @@ export default function ProgramScreen() {
       <View style={[styles.footer, footerPadding]}>
         {failed && <Text style={[styles.error, { color: c.destructive }]}>Couldn’t build a program. Try again.</Text>}
         {signedIn ? (
-          <Button
-            title={building ? 'Building…' : 'Build'}
-            disabled={building || equipment.length === 0}
-            onPress={build}
-          />
+          <Button title="Build" disabled={equipment.length === 0} onPress={build} />
         ) : (
           <Button title="Sign In to Build" onPress={() => router.push('/settings')} />
         )}

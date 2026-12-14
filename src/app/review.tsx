@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AiWorking } from '@/components/ai-working';
 import { Button } from '@/components/button';
 import { useConfirm } from '@/components/confirm';
 import { Icon } from '@/components/icon';
@@ -123,7 +124,7 @@ export default function ReviewScreen() {
   if (review || !week.flagged) {
     action = <Button title={chosen.length > 0 ? 'Apply' : 'Done'} onPress={finish} />;
   } else if (signedIn) {
-    action = <Button title={asking ? 'Reviewing…' : 'Suggest Changes'} disabled={asking} onPress={ask} />;
+    action = <Button title="Suggest Changes" onPress={ask} />;
   } else {
     action = <Button title="Sign In to Review" onPress={() => router.push('/settings')} />;
   }
@@ -139,97 +140,105 @@ export default function ReviewScreen() {
               : undefined,
         }}
       />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
-        <Text style={[styles.week, { color: c.text }]}>{range}</Text>
+      {asking ? (
+        <AiWorking title="Reviewing Your Week" detail={range} />
+      ) : (
+        <>
+          <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+            <Text style={[styles.week, { color: c.text }]}>{range}</Text>
 
-        {review && (
-          <Section title="Changes">
-            {review.changes.length === 0 ? (
-              <Row label="No Changes" />
-            ) : (
-              review.changes.map((change, i) => {
-                const on = !skipped.includes(i);
-                const { title, value } = describe(change, request);
-                return (
-                  <Pressable
-                    key={i}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: on }}
-                    onPress={() => setSkipped((s) => (on ? [...s, i] : s.filter((x) => x !== i)))}
-                    style={({ pressed }) => [
-                      styles.change,
-                      i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator },
-                      { opacity: pressed ? 0.6 : 1 },
-                    ]}>
-                    <Icon
-                      ios={on ? 'checkmark.circle.fill' : 'circle'}
-                      android={on ? 'check_circle' : 'radio_button_unchecked'}
-                      color={on ? c.accent : c.textSecondary}
-                    />
-                    <View style={styles.changeText}>
-                      <View style={styles.changeLine}>
-                        <Text style={[styles.rowLabel, { color: c.text }]} numberOfLines={2}>
-                          {title}
-                        </Text>
-                        <Text style={[styles.rowValue, { color: c.accent }]}>{value}</Text>
-                      </View>
-                      <Text style={[styles.reason, { color: c.textSecondary }]}>{change.reason}</Text>
-                    </View>
-                  </Pressable>
-                );
-              })
+            {review && (
+              <Section title="Changes">
+                {review.changes.length === 0 ? (
+                  <Row label="No Changes" />
+                ) : (
+                  review.changes.map((change, i) => {
+                    const on = !skipped.includes(i);
+                    const { title, value } = describe(change, request);
+                    return (
+                      <Pressable
+                        key={i}
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked: on }}
+                        onPress={() => setSkipped((s) => (on ? [...s, i] : s.filter((x) => x !== i)))}
+                        style={({ pressed }) => [
+                          styles.change,
+                          i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator },
+                          { opacity: pressed ? 0.6 : 1 },
+                        ]}>
+                        <Icon
+                          ios={on ? 'checkmark.circle.fill' : 'circle'}
+                          android={on ? 'check_circle' : 'radio_button_unchecked'}
+                          color={on ? c.accent : c.textSecondary}
+                        />
+                        <View style={styles.changeText}>
+                          <View style={styles.changeLine}>
+                            <Text style={[styles.rowLabel, { color: c.text }]} numberOfLines={2}>
+                              {title}
+                            </Text>
+                            <Text style={[styles.rowValue, { color: c.accent }]}>{value}</Text>
+                          </View>
+                          <Text style={[styles.reason, { color: c.textSecondary }]}>{change.reason}</Text>
+                        </View>
+                      </Pressable>
+                    );
+                  })
+                )}
+              </Section>
             )}
-          </Section>
-        )}
 
-        <Section title="Sets per Muscle">
-          {request.muscles.map((m, i) => {
-            const off = m.done < low || m.done > high;
-            return (
-              <Row
-                key={m.muscle}
-                first={i === 0}
-                label={muscleLabel[m.muscle]}
-                value={`${m.done} of ${low}–${high}`}
-                strong={off}
-              />
-            );
-          })}
-        </Section>
+            <Section title="Sets per Muscle">
+              {request.muscles.map((m, i) => {
+                const off = m.done < low || m.done > high;
+                return (
+                  <Row
+                    key={m.muscle}
+                    first={i === 0}
+                    label={muscleLabel[m.muscle]}
+                    value={`${m.done} of ${low}–${high}`}
+                    strong={off}
+                  />
+                );
+              })}
+            </Section>
 
-        {request.stalls.length > 0 && (
-          <Section title="Stalled">
-            {request.stalls.map((s, i) => (
-              <Row
-                key={s.exercise}
-                first={i === 0}
-                label={request.exercises[s.exercise].name}
-                value={`${Math.max(...s.bests)} ${request.unit}`}
-              />
-            ))}
-          </Section>
-        )}
+            {request.stalls.length > 0 && (
+              <Section title="Stalled">
+                {request.stalls.map((s, i) => (
+                  <Row
+                    key={s.exercise}
+                    first={i === 0}
+                    label={request.exercises[s.exercise].name}
+                    value={`${Math.max(...s.bests)} ${request.unit}`}
+                  />
+                ))}
+              </Section>
+            )}
 
-        {request.missed.length > 0 && (
-          <Section title="Missed">
-            {request.missed.map((d, i) => {
-              const template = request.schedule.find((s) => s.weekday === d)?.template;
-              return (
-                <Row
-                  key={d}
-                  first={i === 0}
-                  label={weekdayName(d, 'long')}
-                  value={template === undefined ? undefined : request.templates[template].name}
-                />
-              );
-            })}
-          </Section>
-        )}
-      </ScrollView>
-      <View style={[styles.footer, footerPadding]}>
-        {failed && <Text style={[styles.error, { color: c.destructive }]}>Couldn’t review the week. Try again.</Text>}
-        {action}
-      </View>
+            {request.missed.length > 0 && (
+              <Section title="Missed">
+                {request.missed.map((d, i) => {
+                  const template = request.schedule.find((s) => s.weekday === d)?.template;
+                  return (
+                    <Row
+                      key={d}
+                      first={i === 0}
+                      label={weekdayName(d, 'long')}
+                      value={template === undefined ? undefined : request.templates[template].name}
+                    />
+                  );
+                })}
+              </Section>
+            )}
+          </ScrollView>
+          <View style={[styles.footer, footerPadding]}>
+            {failed && (
+              <Text style={[styles.error, { color: c.destructive }]}>Couldn’t review the week. Try again.</Text>
+            )}
+            {action}
+          </View>
+        </>
+      )}
       {confirmSheet}
     </View>
   );
