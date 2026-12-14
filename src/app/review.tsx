@@ -40,6 +40,9 @@ function describe(change: ReviewChange, request: ReviewRequest): { title: string
   }
   const exercise = request.exercises[change.exercise].name;
   const template = request.templates[change.template].name;
+  if (change.kind === 'add_exercise') {
+    return { title: `${template} · ${exercise}`, value: `+ ${change.sets} × ${change.reps}` };
+  }
   if (change.kind === 'swap') {
     return { title: `${template} · ${exercise}`, value: `→ ${request.exercises[change.to].name}` };
   }

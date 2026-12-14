@@ -177,16 +177,17 @@ export type ReviewRequest = {
   /** The templates the schedule plans. */
   templates: ReviewTemplate[];
   schedule: { weekday: number; template: number }[];
-  /** Exercises a change may name: those in `templates`, then others a stalled lift could become. */
+  /** Exercises a change may name: those in `templates`, then others a stalled lift could become or a short muscle could add. */
   exercises: AiExercise[];
 };
 
-export const changeKinds = ['add_sets', 'remove_sets', 'swap', 'move_day'] as const;
+export const changeKinds = ['add_sets', 'remove_sets', 'swap', 'add_exercise', 'move_day'] as const;
 export type ChangeKind = (typeof changeKinds)[number];
 
 export type ReviewChange =
   | { kind: 'add_sets' | 'remove_sets'; template: number; exercise: number; sets: number; reason: string }
   | { kind: 'swap'; template: number; exercise: number; to: number; reason: string }
+  | { kind: 'add_exercise'; template: number; exercise: number; sets: number; reps: number; reason: string }
   | { kind: 'move_day'; from: number; to: number; reason: string };
 
 export type Review = { changes: ReviewChange[] };
@@ -194,6 +195,8 @@ export type Review = { changes: ReviewChange[] };
 export const MAX_CHANGES = 3;
 /** A template exercise's sets never go past this, or under one. */
 const MOST_SETS = 8;
+/** An exercise added for a short muscle starts with at most this many sets. */
+const MOST_NEW_SETS = 4;
 
 const isNumberList = (v: unknown, max: number) =>
   Array.isArray(v) && v.length <= max && v.every((n) => typeof n === 'number' && Number.isFinite(n));
@@ -283,7 +286,7 @@ export function checkReview(value: unknown, request: ReviewRequest): Review | nu
     if (changes.length === MAX_CHANGES) break;
     if (!isObject(c) || !oneOf(changeKinds, c.kind) || !isText(c.reason, 200)) continue;
     const reason = c.reason.trim();
-    const own = [c.sets, c.from, c.to].filter((n): n is number => typeof n === 'number');
+    const own = [c.sets, c.reps, c.from, c.to].filter((n): n is number => typeof n === 'number');
     if (!numbersIn(reason).every((n) => known.has(n) || own.includes(n))) continue;
 
     if (c.kind === 'move_day') {
@@ -298,6 +301,30 @@ export function checkReview(value: unknown, request: ReviewRequest): Review | nu
 
     if (!isWhole(c.template, 0, request.templates.length - 1)) continue;
     const template = request.templates[c.template];
+
+    if (c.kind === 'add_exercise') {
+      // Only for a main muscle short in what was done and what's planned, with an exercise not already there.
+      if (!isWhole(c.exercise, 0, request.exercises.length - 1)) continue;
+      if (template.exercises.some((e) => e.exercise === c.exercise)) continue;
+      const added = request.exercises[c.exercise];
+      const [low] = setRange[request.goal];
+      const muscle = request.muscles.find((m) => m.muscle === added.muscle);
+      if (!muscle || !(muscle.done < low && (muscle.planned === null || muscle.planned < low))) continue;
+      if (added.kind === 'duration' || !isWhole(c.sets, 1, MOST_NEW_SETS) || !isWhole(c.reps, 1, 30)) continue;
+      const key = `${c.template} ${c.exercise}`;
+      if (touched.has(key)) continue;
+      touched.add(key);
+      changes.push({
+        kind: 'add_exercise',
+        template: c.template,
+        exercise: c.exercise,
+        sets: c.sets,
+        reps: c.reps,
+        reason,
+      });
+      continue;
+    }
+
     const entry = template.exercises.find((e) => e.exercise === c.exercise);
     if (!entry || typeof c.exercise !== 'number') continue;
     const key = `${c.template} ${c.exercise}`;

@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 
 import {
   checkProgram,
+  changeKinds,
   checkReview,
   MAX_CHANGES,
   setRange,
@@ -177,13 +178,15 @@ export const reviewSystem = `You review a week of weight training for Wellstead,
 - add_sets: 1 or 2 more sets of an exercise in a template (template, exercise, sets).
 - remove_sets: 1 or 2 fewer sets of an exercise in a template (template, exercise, sets).
 - swap: replace an exercise in a template with another that trains the same muscle (template, exercise, to).
+- add_exercise: add an exercise from the list to a template, for a main muscle under its range that nothing in the plan trains enough (template, exercise, sets of 1 to 4, reps).
 - move_day: move a planned workout from a missed weekday to a rest day (from, to, as weekday numbers).
 Leave unused fields null.
 
 Rules:
-- Only change what a fact points to. A muscle under its range gets sets added to a template exercise that trains it directly; one well over its range loses sets. A stalled lift is swapped for a variation from the list, or loses a set when the muscle is over its range. A missed day moves to a rest day, keeping a day between workouts that train the same muscles where the week allows.
+- Only change what a fact points to. A muscle under its range gets sets added to a template exercise that trains it directly, or with none, an exercise added for it; one well over its range loses sets. A stalled lift is swapped for a variation from the list, or loses a set when the muscle is over its range. A missed day moves to a rest day, keeping a day between workouts that train the same muscles where the week allows.
 - Fix the plan, not one week: judge sets by what the schedule plans when it plans enough, and by what was done when it doesn't.
 - Make the smallest change that brings a number into range. A template done twice a week adds two sets a week for each set added.
+- When more is off than ${MAX_CHANGES} changes can fix, fix what's furthest from its range first. Make at most one change to each exercise.
 - If no change is worth making, answer with no changes.
 - Each reason is one short sentence, under 90 characters, naming the fact behind it with its numbers exactly as given, like "Hamstrings 6.5 sets a week, under 10–14" or "Bench Press best 100 kg for 4 sessions". Use no other numbers. Say "best", never "1RM". Name days, never their numbers.`;
 
@@ -200,7 +203,11 @@ export function reviewPrompt(request: ReviewRequest): string {
     `Weights in ${request.unit}`,
     '',
     'Working sets a week (helper work counts half): done last week / planned by the schedule',
-    ...request.muscles.map((m) => `- ${m.muscle}: ${m.done} / ${m.planned ?? 'no schedule'}`),
+    ...request.muscles.map((m) => {
+      const judged = m.planned ?? m.done;
+      const status = judged < low ? 'under range' : judged > high ? 'over range' : 'in range';
+      return `- ${m.muscle}: ${m.done} / ${m.planned ?? 'no schedule'} (${status})`;
+    }),
     '',
     "Stalled lifts, each session's best estimated one-rep max, oldest first:",
     ...(request.stalls.length
@@ -220,7 +227,13 @@ export function reviewPrompt(request: ReviewRequest): string {
       `Template ${i}: ${t.name}`,
       ...t.exercises.map((e) => `- ${exercise(e.exercise)}: ${e.sets} sets${e.reps === null ? '' : ` × ${e.reps}`}`),
     ]),
-    ...(others.length ? ['', 'Exercises a stalled lift could become:', ...others.map((i) => `- ${exercise(i)}`)] : []),
+    ...(others.length
+      ? [
+          '',
+          'Other exercises, to swap a stalled lift for or add for a short muscle:',
+          ...others.map((i) => `- ${exercise(i)}`),
+        ]
+      : []),
   ].join('\n');
 }
 
@@ -228,11 +241,12 @@ export const reviewSchema = object({
   changes: {
     type: 'array',
     items: object({
-      kind: { type: 'string', enum: ['add_sets', 'remove_sets', 'swap', 'move_day'] },
+      kind: { type: 'string', enum: [...changeKinds] },
       template: wholeOrNull,
       exercise: wholeOrNull,
       to: wholeOrNull,
       sets: wholeOrNull,
+      reps: wholeOrNull,
       from: wholeOrNull,
       reason: { type: 'string' },
     }),

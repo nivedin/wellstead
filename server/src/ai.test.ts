@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
 
-import type { ProgramRequest, ReviewRequest } from '../../src/lib/ai-protocol';
+import { changeKinds, type ProgramRequest, type ReviewRequest } from '../../src/lib/ai-protocol';
 import {
   buildProgram,
   programPrompt,
   release,
   reserve,
   reviewPrompt,
+  reviewSchema,
   reviewTraining,
   type Ask,
   type Effort,
@@ -202,11 +203,19 @@ describe('reviewPrompt', () => {
   test('lays out the facts, numbering exercises, templates and days', () => {
     const prompt = reviewPrompt(reviewRequest);
     assert.match(prompt, /^Goal: build muscle; each main muscle should get 10–14 working sets a week$/m);
-    assert.match(prompt, /^- hamstrings: 4\.5 \/ no schedule$/m);
+    assert.match(prompt, /^- hamstrings: 4\.5 \/ no schedule \(under range\)$/m);
+    assert.match(prompt, /^- chest: 12 \/ 12 \(in range\)$/m);
     assert.match(prompt, /^- #0 Bench Press \(Barbell\) \(chest, barbell\): 100, 104, 103, 104$/m);
     assert.match(prompt, /^Planned days missed two weeks running: Thursday \(4\)$/m);
     assert.match(prompt, /^- Thursday \(4\): template 0, Upper$/m);
     assert.match(prompt, /^- #0 Bench Press \(Barbell\) \(chest, barbell\): 4 sets × 8$/m);
     assert.match(prompt, /^- #1 Incline Bench Press \(Dumbbell\) \(chest, dumbbell\)$/m);
+  });
+});
+
+describe('reviewSchema', () => {
+  test('lets Claude answer with every kind of change the phone applies', () => {
+    const item = (reviewSchema.properties.changes as { items: { properties: { kind: { enum: string[] } } } }).items;
+    assert.deepEqual(item.properties.kind.enum, [...changeKinds]);
   });
 });

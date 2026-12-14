@@ -204,6 +204,20 @@ describe('applyReview', () => {
     ]);
     assert.equal(await getReviewCard(db, TODAY), null);
 
+    const curl = await exercise(db, 'Lying Leg Curl (Machine)');
+    week.exerciseIds.push(curl.id);
+    await applyReview(db, WEEK, week, [
+      { kind: 'add_exercise', template: l, exercise: week.exerciseIds.length - 1, sets: 3, reps: 12, reason: '' },
+    ]);
+    const added = (await getTemplateDraft(db, lower))!.exercises;
+    assert.deepEqual(
+      added.map((e) => [e.exercise_id, e.sets.map((set) => set.reps)]),
+      [
+        [squat.id, [8, 8, 8, 8, 8]],
+        [curl.id, [12, 12, 12]],
+      ],
+    );
+
     await applyReview(db, WEEK, week, [{ kind: 'swap', template: u, exercise: b, to, reason: '' }]);
     const swapped = (await getTemplateDraft(db, upper))!.exercises[0];
     assert.equal(swapped.exercise_id, incline.id);

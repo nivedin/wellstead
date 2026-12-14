@@ -252,6 +252,29 @@ describe('checkReview', () => {
     );
   });
 
+  test('adds an exercise only for a muscle short in both what was done and what’s planned', () => {
+    const added = change({ kind: 'add_exercise', template: 1, exercise: 1, sets: 3, reps: 12 });
+    // Leg curls are already in Lower; Upper hasn't got them, and hamstrings are short.
+    assert.deepEqual(checkReview({ changes: [added] }, reviewRequest)?.changes, []);
+    const toUpper = { ...added, template: 0 };
+    assert.deepEqual(checkReview({ changes: [toUpper] }, reviewRequest)?.changes, [
+      {
+        kind: 'add_exercise',
+        template: 0,
+        exercise: 1,
+        sets: 3,
+        reps: 12,
+        reason: 'Hamstrings 4.5 sets a week, under 10–14',
+      },
+    ]);
+    // Chest is in range; too many sets; a timed exercise.
+    const chest = { ...toUpper, template: 1, exercise: 2, reason: 'Chest' };
+    assert.deepEqual(
+      checkReview({ changes: [chest, { ...toUpper, sets: 5 }, { ...toUpper, exercise: 3 }] }, reviewRequest)?.changes,
+      [],
+    );
+  });
+
   test('is null for what isn’t a review', () => {
     assert.equal(checkReview(null, reviewRequest), null);
     assert.equal(checkReview({ changes: 'none' }, reviewRequest), null);

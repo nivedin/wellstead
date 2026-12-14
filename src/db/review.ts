@@ -168,6 +168,45 @@ export async function applyReview(db: Db, weekStart: number, week: WeekReview, c
         await writeScheduleDay(db, change.to, templateId, now);
         continue;
       }
+      if (change.kind === 'add_exercise') {
+        const templateId = week.templateIds[change.template];
+        const exerciseId = week.exerciseIds[change.exercise];
+        const template = await db.getFirstAsync<{ position: number }>(
+          `SELECT COALESCE(MAX(te.position), -1) AS position FROM template t
+           LEFT JOIN template_exercise te ON te.template_id = t.id AND te.deleted_at IS NULL
+           WHERE t.id = ? AND t.deleted_at IS NULL GROUP BY t.id`,
+          templateId,
+        );
+        const exercise = await db.getFirstAsync(
+          'SELECT 1 FROM exercise WHERE id = ? AND deleted_at IS NULL',
+          exerciseId,
+        );
+        if (!template || !exercise) continue;
+        const entryId = newId();
+        await db.runAsync(
+          `INSERT INTO template_exercise (id, template_id, exercise_id, position, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          entryId,
+          templateId,
+          exerciseId,
+          template.position + 1,
+          now,
+          now,
+        );
+        for (let i = 0; i < change.sets; i++) {
+          await db.runAsync(
+            `INSERT INTO template_set (id, template_exercise_id, position, tag, reps, created_at, updated_at)
+             VALUES (?, ?, ?, 'normal', ?, ?, ?)`,
+            newId(),
+            entryId,
+            i,
+            change.reps,
+            now,
+            now,
+          );
+        }
+        continue;
+      }
       const entry = await db.getFirstAsync<{ id: string }>(
         `SELECT id FROM template_exercise
          WHERE template_id = ? AND exercise_id = ? AND deleted_at IS NULL ORDER BY position LIMIT 1`,

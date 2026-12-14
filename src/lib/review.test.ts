@@ -121,6 +121,29 @@ describe('reviewWeek', () => {
     assert.deepEqual(review.exerciseIds, ['bench', 'squat', 'incline']);
   });
 
+  it('offers exercises to add for a short muscle', () => {
+    const curl: ReviewExercise = {
+      id: 'curl',
+      name: 'Lying Leg Curl (Machine)',
+      muscle: 'hamstrings',
+      equipment: 'machine',
+      kind: 'weight_reps',
+    };
+    const review = reviewWeek(
+      input({
+        schedule: new Map([[1, 'full']]),
+        templates: [full],
+        candidates: [
+          { ...curl, recent: false },
+          { ...squat, recent: true },
+          { ...squat, id: 'press', name: 'Leg Press (Machine)', equipment: 'machine', recent: true },
+        ],
+      }),
+    );
+    assert.ok(review.off.includes('hamstrings'));
+    assert.ok(review.request.exercises.some((e) => e.name === curl.name));
+  });
+
   it('doesn’t call a lift stalled while it still sets bests, or before it has enough sessions', () => {
     const bests = (kg: number[]) =>
       kg.map((k, i) => ({ exercise_id: 'bench', at: MONDAY - (5 - i) * 86_400_000, kg: k }));

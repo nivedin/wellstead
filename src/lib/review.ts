@@ -20,8 +20,8 @@ const SESSIONS_FOR_STALL = 4;
 const STALLED_SESSIONS = 3;
 /** Sets past the top of the range before it's worth saying. */
 const TOO_MANY = 4;
-/** Other exercises offered for each stalled lift. */
-const SWAPS_PER_STALL = 6;
+/** Other exercises offered for each stalled lift or short muscle. */
+const OFFERED = 6;
 
 export type ReviewExercise = { id: string; name: string; muscle: Muscle; equipment: Equipment; kind: ExerciseKind };
 export type ReviewTemplateInput = {
@@ -124,15 +124,15 @@ export function reviewWeek(input: ReviewInput): WeekReview {
     });
   }
 
-  // Swaps keep to equipment the person has used lately, the exercises they know first.
+  // Exercises offered keep to equipment the person has used lately, the ones they know first: in place of
+  // a stalled lift, and to add for a muscle that's short.
   const usedEquipment = new Set(input.candidates.filter((c) => c.recent).map((c) => c.equipment));
-  for (const lift of stalled) {
-    const timed = lift.kind === 'duration';
+  const offer = (muscle: Muscle, timed: boolean) =>
     input.candidates
       .filter(
         (c) =>
-          c.id !== lift.id &&
-          c.muscle === lift.muscle &&
+          !planExercises.has(c.id) &&
+          c.muscle === muscle &&
           (c.kind === 'duration') === timed &&
           usedEquipment.has(c.equipment),
       )
@@ -142,9 +142,10 @@ export function reviewWeek(input: ReviewInput): WeekReview {
           Number(isCompound(b.name)) - Number(isCompound(a.name)) ||
           a.name.localeCompare(b.name),
       )
-      .slice(0, SWAPS_PER_STALL)
+      .slice(0, OFFERED)
       .forEach(indexOf);
-  }
+  for (const lift of stalled) offer(lift.muscle, lift.kind === 'duration');
+  for (const m of offMuscles) if (m.done < low) offer(m.muscle, false);
 
   const trainedOn = (from: number) =>
     new Set(input.trainingDays.filter((d) => d >= from && d < addDays(from, 7)).map((d) => new Date(d).getDay()));
