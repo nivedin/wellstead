@@ -23,8 +23,9 @@ const GRACE_PERIOD = 4;
 /** Null while any secret is missing. */
 export function appStoreConfig(env: AppStoreSecrets & { APPLE_CLIENT_ID: string }): AppStoreConfig | null {
   const { APP_STORE_KEY: key, APP_STORE_KEY_ID: keyId, APP_STORE_ISSUER_ID: issuerId, APPLE_CLIENT_ID: bundleId } = env;
-  if (!key || !keyId || !issuerId || !bundleId) return null;
-  return { key, keyId, issuerId, bundleId };
+  if (!key?.trim() || !keyId?.trim() || !issuerId?.trim() || !bundleId) return null;
+  // A secret pasted with a space or line break around it still works.
+  return { key: key.trim(), keyId: keyId.trim(), issuerId: issuerId.trim(), bundleId };
 }
 
 /** What Apple takes to answer: a JWT signed with the .p8 key, good for ten minutes. */
@@ -114,6 +115,40 @@ function plusIn(body: unknown, bundleId: string): AppleSubscription | null {
 
 type Options = { fetcher?: typeof fetch; now?: number };
 
+/** How long Apple gets to answer one request. */
+const TIMEOUT = 10_000;
+/**
+ * Longer than Apple takes to answer as a rule. A request still unanswered by then gets a second beside it: now and
+ * then one gets no answer at all, and the next is answered at once.
+ */
+export const HEDGE = 1_500;
+
+/** Asks Apple, twice at most: beside a request slow to answer, or at once after one that failed. */
+function ask(fetcher: typeof fetch, url: string, headers: Record<string, string>): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    let sent = 0;
+    let failed = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const send = () => {
+      clearTimeout(timer);
+      sent += 1;
+      fetcher(url, { headers, signal: AbortSignal.timeout(TIMEOUT) }).then(
+        (response) => {
+          clearTimeout(timer);
+          resolve(response);
+        },
+        (error) => {
+          failed += 1;
+          if (sent < 2) send();
+          else if (failed === 2) reject(error);
+        },
+      );
+    };
+    send();
+    timer = setTimeout(send, HEDGE);
+  });
+}
+
 /**
  * What Apple says about the subscription a transaction belongs to. Production first: one it doesn't know may be
  * the sandbox's, as App Review's and test purchases are. Never throws.
@@ -133,9 +168,8 @@ export async function lookUp(
   for (const base of [PRODUCTION, SANDBOX]) {
     let response;
     try {
-      response = await fetcher(`${base}/inApps/v1/subscriptions/${encodeURIComponent(transaction)}`, {
-        headers: { Authorization: `Bearer ${token}` },
-        signal: AbortSignal.timeout(10_000),
+      response = await ask(fetcher, `${base}/inApps/v1/subscriptions/${encodeURIComponent(transaction)}`, {
+        Authorization: `Bearer ${token}`,
       });
     } catch {
       console.error('App Store lookup failed: no answer');
@@ -148,7 +182,12 @@ export async function lookUp(
       console.error(`App Store lookup failed: ${response.status}`);
       return 'unavailable';
     }
-    const body = await response.json().catch(() => null);
+    // Cut off as it came: no answer, not one that knows of no subscription.
+    const body = await response.json().catch(() => undefined);
+    if (body === undefined) {
+      console.error('App Store lookup failed: answer cut off');
+      return 'unavailable';
+    }
     return plusIn(body, config.bundleId) ?? 'unknown';
   }
   return 'unknown';

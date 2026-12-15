@@ -3,7 +3,7 @@ import { describe, mock, test } from 'node:test';
 
 import { jwtVerify } from 'jose';
 
-import { apiToken, appStoreConfig, fromApple, lookUp, notifiedTransaction } from './app-store';
+import { apiToken, appStoreConfig, fromApple, HEDGE, lookUp, notifiedTransaction } from './app-store';
 import { appStore, DAY, fakeApple, jws, notFound, signing, statuses, transaction } from './test-app-store';
 
 const NOW = Date.UTC(2026, 11, 15, 12);
@@ -30,6 +30,12 @@ describe('appStoreConfig', () => {
     for (const missing of ['APP_STORE_KEY', 'APP_STORE_KEY_ID', 'APP_STORE_ISSUER_ID'] as const) {
       assert.equal(appStoreConfig({ ...secrets, [missing]: undefined }), null, missing);
     }
+  });
+
+  test('lets go of a space or line break pasted around a secret', () => {
+    const pasted = { ...secrets, APP_STORE_KEY_ID: ' id\n', APP_STORE_ISSUER_ID: 'issuer\n' };
+    assert.deepEqual(appStoreConfig(pasted), { key: 'key', keyId: 'id', issuerId: 'issuer', bundleId: 'bundle' });
+    assert.equal(appStoreConfig({ ...secrets, APP_STORE_ISSUER_ID: '\n' }), null);
   });
 });
 
@@ -97,12 +103,40 @@ describe('lookUp', () => {
     assert.equal(await ask(fakeApple(new Response('', { status: 500 })).fetcher), 'unavailable');
     assert.equal(await ask(fakeApple(new Response('', { status: 429 })).fetcher), 'unavailable');
     assert.equal(await ask(fakeApple(new Response('', { status: 401 })).fetcher), 'unavailable');
-    assert.equal(await ask(fakeApple(new Error('timed out')).fetcher), 'unavailable');
-    assert.equal(await ask(fakeApple(notFound(), new Error('timed out')).fetcher), 'unavailable');
+    const timedOut = () => new Error('timed out');
+    assert.equal(await ask(fakeApple(timedOut(), timedOut()).fetcher), 'unavailable');
+    assert.equal(await ask(fakeApple(notFound(), timedOut(), timedOut()).fetcher), 'unavailable');
+    assert.equal(await ask(fakeApple(new Response('{"data": [', { status: 200 })).fetcher), 'unavailable');
     const broken = await lookUp({ ...appStore, key: 'not a key' }, '2000000000000002', { fetcher: fakeApple().fetcher });
     assert.equal(broken, 'unavailable');
-    assert.equal(lines.length, 6);
+    assert.equal(lines.length, 7);
     assert.ok(lines.every((line) => !/2000000000000|bearer|eyJ/i.test(line)), lines.join('\n'));
+  });
+
+  test('a request that gets no answer is sent again at once', async () => {
+    const apple = fakeApple(new Error('no answer'), statuses({ status: 1, transaction: transaction(NOW + DAY, TOKEN) }));
+    const found = await ask(apple.fetcher);
+    assert.equal(typeof found === 'object' && found.activeUntil, NOW + DAY);
+    assert.deepEqual(
+      apple.calls.map((c) => c.url),
+      [PRODUCTION, PRODUCTION],
+    );
+  });
+
+  test('one slow to answer gets a second beside it, and the first answer is taken', async () => {
+    const urls: string[] = [];
+    const answer = statuses({ status: 1, transaction: transaction(NOW + DAY, TOKEN) });
+    // The first request is never answered, as happens now and then; the second is at once.
+    const fetcher = ((url: string) => {
+      urls.push(url);
+      return urls.length === 1 ? new Promise(() => {}) : Promise.resolve(answer);
+    }) as unknown as typeof fetch;
+    const started = performance.now();
+    const found = await ask(fetcher);
+    const took = performance.now() - started;
+    assert.equal(typeof found === 'object' && found.activeUntil, NOW + DAY);
+    assert.deepEqual(urls, [PRODUCTION, PRODUCTION]);
+    assert.ok(took >= HEDGE - 50 && took < HEDGE + 1_000, `took ${took} ms`);
   });
 
   test('in its grace period, it gives Plus until the grace period ends', async () => {
