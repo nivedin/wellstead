@@ -130,6 +130,11 @@ export default function WorkoutTab() {
                         onPress: () => router.push('/program'),
                       },
                       {
+                        title: 'Paste a Program',
+                        icon: { ios: 'doc.on.clipboard', android: 'content_paste' },
+                        onPress: () => router.push('/paste'),
+                      },
+                      {
                         title: 'New Folder',
                         icon: { ios: 'folder.badge.plus', android: 'create_new_folder' },
                         onPress: () => router.push('/folder'),

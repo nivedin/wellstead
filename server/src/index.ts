@@ -1,6 +1,6 @@
 import { createRemoteJWKSet } from 'jose';
 
-import { AI_BYTES, isProgramRequest, isReviewRequest } from '../../src/lib/ai-protocol';
+import { AI_BYTES, isPasteRequest, isProgramRequest, isReviewRequest } from '../../src/lib/ai-protocol';
 import {
   isAppleProof,
   SIGN_IN_BYTES,
@@ -11,7 +11,7 @@ import {
   type Provider,
   type SignInResponse,
 } from '../../src/lib/sync-protocol';
-import { buildProgram, claude, reviewTraining } from './ai';
+import { buildProgram, claude, readPasted, reviewTraining } from './ai';
 import { accountView, appleIdentity, deleteAccount, link, signInWith, unlink, useNonce, type Store } from './accounts';
 import { appleConfig, codeForDeletion, revokeAtDeletion, storeAppleToken, type AppleSecrets } from './apple';
 import { sha256Hex, verifyApple, verifyGoogle, type Proven } from './proof';
@@ -37,6 +37,8 @@ type Account = { id: string; email: string; name: string; given_name: string; ph
  *   withdraws the app's access to the person's Apple Account.
  * - POST /ai/program with a `ProgramRequest`: a program from Claude, counted against the account's allowance.
  * - POST /ai/review with a `ReviewRequest`: changes for the week from Claude, counted the same way.
+ * - POST /ai/paste with a `PasteRequest`: a pasted program in the app's form, counted the same way unless the
+ *   text wasn't a program.
  * Everything but signing in needs `Authorization: Bearer <token>`.
  */
 const DAY = 24 * 60 * 60 * 1000;
@@ -96,6 +98,8 @@ export default {
           return await program(request, env, accountId);
         case 'POST /ai/review':
           return await review(request, env, accountId);
+        case 'POST /ai/paste':
+          return await paste(request, env, accountId);
         default:
           return error(404, 'Not found');
       }
@@ -314,6 +318,19 @@ async function review(request: Request, env: Env, accountId: string): Promise<Re
   return result.reason === 'no_allowance'
     ? error(402, 'No requests left', 'no_allowance')
     : error(502, 'No review came back');
+}
+
+async function paste(request: Request, env: Env, accountId: string): Promise<Response> {
+  const body = await readJson(request, AI_BYTES);
+  if (!isPasteRequest(body)) return error(400, 'Malformed request');
+  const key = (env as Env & AiSecrets).ANTHROPIC_API_KEY;
+  if (!key) return error(503, 'Not available');
+  const result = await readPasted(env.DB, claude(key, 'paste'), accountId, body, Date.now());
+  if (result.ok) return Response.json(result.value);
+  if (result.reason === 'no_allowance') return error(402, 'No requests left', 'no_allowance');
+  return result.reason === 'not_program'
+    ? error(422, 'Not a program', 'not_program')
+    : error(502, 'No program came back');
 }
 
 async function createSession(env: Env, accountId: string, now: number): Promise<string> {

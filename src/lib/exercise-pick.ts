@@ -8,11 +8,18 @@ let pending: ((exerciseIds: string[]) => void) | null = null;
  * Opens the exercise picker; `onPick` receives the chosen ids when the user confirms. `around` is
  * what the workout or template already holds and `replacing` the exercise to swap, which shape what
  * it recommends. `merging` is an exercise to fold into another: one choice of its own kind, never
- * itself, and confirmed in the picker before `onPick` hears of it.
+ * itself, and confirmed in the picker before `onPick` hears of it. `search` opens it searched for that, to
+ * choose one exercise for it.
  */
 export function pickExercises(
   onPick: (exerciseIds: string[]) => void,
-  options: { single?: boolean; around?: string[]; replacing?: string; merging?: Pick<Exercise, 'id' | 'kind'> } = {},
+  options: {
+    single?: boolean;
+    around?: string[];
+    replacing?: string;
+    merging?: Pick<Exercise, 'id' | 'kind'>;
+    search?: string;
+  } = {},
 ) {
   pending = onPick;
   router.push({
@@ -22,6 +29,7 @@ export function pickExercises(
       ...(options.around?.length && { around: options.around.join(',') }),
       ...(options.replacing && { replacing: options.replacing }),
       ...(options.merging && { merging: options.merging.id, kind: options.merging.kind }),
+      ...(options.search && { single: '1', search: options.search }),
     },
   });
 }

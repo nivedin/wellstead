@@ -10,6 +10,7 @@ import {
   type ExerciseKind,
   type Muscle,
   type TrainingGoal,
+  type Unit,
 } from '../db/enums';
 
 export const experiences = ['beginner', 'intermediate', 'advanced'] as const;
@@ -348,4 +349,147 @@ export function checkReview(value: unknown, request: ReviewRequest): Review | nu
     changes.push({ kind: c.kind, template: c.template, exercise: c.exercise, sets: c.sets, reason });
   }
   return { changes };
+}
+
+// Paste a Program. Claude copies a program someone pasted into the app's form, matching each exercise to their
+// library; it never designs one.
+
+/** The most of a pasted program that's sent. */
+export const MAX_PASTE = 8000;
+/** The most workouts a pasted program keeps: one a day. */
+export const MAX_PASTED_WORKOUTS = 7;
+
+export type PasteRequest = {
+  text: string;
+  /** The unit a weight written without one is in. */
+  unit: Unit;
+  /** The whole library, for matching. */
+  exercises: AiExercise[];
+};
+
+export const pastedTags = ['warmup', 'normal', 'drop', 'failure'] as const;
+
+export type PastedSet = {
+  tag: (typeof pastedTags)[number];
+  /** The low end of a range; null for a timed set or one with no reps written. */
+  reps: number | null;
+  /** The top of a rep range, when there was one. */
+  reps_high: number | null;
+  seconds: number | null;
+  /** A weight as written, already in kg. */
+  weight_kg: number | null;
+  /** A load written as a percentage of a max, which has no weight. */
+  percent: number | null;
+};
+
+export type PastedExercise = {
+  /** The exercise's name as it was pasted. */
+  line: string;
+  /** Its place in the request's `exercises`, or null when none is that exercise. */
+  exercise: number | null;
+  /** Each set in order, warm-ups first. */
+  sets: PastedSet[];
+  rest_seconds: number | null;
+  /** Exercises next to each other with the same group are done as a superset. */
+  superset: string | null;
+  /** RPE, tempo and cues as written, for the exercise's note. */
+  note: string | null;
+  /** What Claude had to guess, in a few words. */
+  doubt: string | null;
+};
+
+export type PastedProgram = {
+  name: string;
+  workouts: { name: string; exercises: PastedExercise[] }[];
+  /** Only when the text names each workout's weekday; 0 is Sunday. */
+  week: { weekday: number; workout: number }[];
+};
+
+/** Whether the server takes `body` as a pasted program. */
+export function isPasteRequest(body: unknown): body is PasteRequest {
+  return (
+    isObject(body) &&
+    isText(body.text, MAX_PASTE) &&
+    (body.unit === 'kg' || body.unit === 'lb') &&
+    Array.isArray(body.exercises) &&
+    body.exercises.length > 0 &&
+    body.exercises.length <= MAX_EXERCISES &&
+    body.exercises.every(isAiExercise)
+  );
+}
+
+const LB = 0.45359237;
+const orNull = (v: unknown, min: number, max: number) =>
+  typeof v === 'number' && Number.isFinite(v) && v >= min ? Math.min(max, Math.round(v)) : null;
+const words = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+
+/** A set as Claude wrote it (`weight` in `unit`) or as the server sent it on (`weight_kg`), checked. */
+function checkPastedSet(v: unknown, unit: Unit): PastedSet | null {
+  if (!isObject(v)) return null;
+  const reps = orNull(v.reps, 1, 100);
+  const high = orNull(v.reps_high, 1, 100);
+  const kg = typeof v.weight_kg === 'number';
+  const written = kg ? v.weight_kg : v.weight;
+  const weight = typeof written === 'number' && written > 0 && written < 1000 ? written : null;
+  const from = kg ? 'kg' : v.unit === 'kg' || v.unit === 'lb' ? v.unit : unit;
+  return {
+    tag: oneOf(pastedTags, v.tag) ? v.tag : 'normal',
+    reps,
+    reps_high: reps != null && high != null && high > reps ? high : null,
+    seconds: orNull(v.seconds, 5, 3600),
+    weight_kg: weight == null ? null : Math.round((from === 'lb' ? weight * LB : weight) * 100) / 100,
+    percent: orNull(v.percent, 1, 120),
+  };
+}
+
+/**
+ * Claude's answer as a pasted program, its numbers kept within sense; null when it can't be one. A program with
+ * no workouts means the text wasn't one. Weights come back in the unit written, or the request's, and leave in kg.
+ */
+export function checkPasted(value: unknown, request: PasteRequest): PastedProgram | null {
+  if (!isObject(value) || !isText(value.name, 200) || !Array.isArray(value.workouts) || !Array.isArray(value.week)) {
+    return null;
+  }
+  const workouts: PastedProgram['workouts'] = [];
+  for (const w of value.workouts.slice(0, MAX_PASTED_WORKOUTS)) {
+    if (!isObject(w) || !Array.isArray(w.exercises)) return null;
+    const exercises: PastedExercise[] = [];
+    for (const e of w.exercises.slice(0, 20)) {
+      if (!isObject(e) || !Array.isArray(e.sets)) return null;
+      const line = words(e.line, 80);
+      const exercise =
+        e.exercise === null ? null : isWhole(e.exercise, 0, request.exercises.length - 1) ? e.exercise : undefined;
+      if (!line || exercise === undefined) return null;
+      // Claude writes groups of sets alike, each with its `count`; they leave as one entry a set.
+      const sets: PastedSet[] = [];
+      for (const group of e.sets) {
+        const checked = checkPastedSet(group, request.unit);
+        if (!checked) return null;
+        const count = isObject(group) && 'count' in group ? (orNull(group.count, 1, 12) ?? 1) : 1;
+        for (let n = 0; n < count && sets.length < 12; n++) sets.push({ ...checked });
+      }
+      if (sets.length === 0) return null;
+      exercises.push({
+        line,
+        exercise,
+        sets,
+        rest_seconds: typeof e.rest_seconds === 'number' ? (orNull(e.rest_seconds / 15, 0, 40) ?? 0) * 15 : null,
+        superset: words(e.superset, 8),
+        note: words(e.note, 200),
+        doubt: words(e.doubt, 60),
+      });
+    }
+    // A superset of one is just an exercise.
+    for (const [i, e] of exercises.entries()) {
+      const joined = (j: number) => e.superset != null && exercises[j]?.superset === e.superset;
+      if (!joined(i - 1) && !joined(i + 1)) e.superset = null;
+    }
+    if (exercises.length) workouts.push({ name: words(w.name, 40) ?? `Workout ${workouts.length + 1}`, exercises });
+  }
+  const week: PastedProgram['week'] = [];
+  for (const d of value.week) {
+    if (!isObject(d) || !isWhole(d.weekday, 0, 6) || !isWhole(d.workout, 0, workouts.length - 1)) continue;
+    if (!week.some((planned) => planned.weekday === d.weekday)) week.push({ weekday: d.weekday, workout: d.workout });
+  }
+  return { name: value.name.trim().slice(0, 60), workouts, week };
 }

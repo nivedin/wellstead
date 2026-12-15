@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import type { Program } from '../lib/ai-protocol';
+import type { PastedExercise, PastedSet, Program } from '../lib/ai-protocol';
 
-import { applyProgram, listProgramExercises, toAiExercises } from './program';
+import { applyPasted, applyProgram, listLibrary, listProgramExercises, spreadWeek, toAiExercises } from './program';
 import { getPlannedNames, getSchedule, setScheduleDay } from './schedule';
 import { getTemplateDraft, listFolders, listTemplates, newTemplateDraft, saveTemplate } from './templates';
 import { openTestDb } from './test-db';
@@ -88,5 +88,119 @@ describe('applying a program', () => {
         ],
       ],
     );
+  });
+});
+
+const set = (fields: Partial<PastedSet> = {}): PastedSet => ({
+  tag: 'normal',
+  reps: 5,
+  reps_high: null,
+  seconds: null,
+  weight_kg: null,
+  percent: null,
+  ...fields,
+});
+
+const pastedLine = (fields: Partial<PastedExercise>): PastedExercise => ({
+  line: '',
+  exercise: null,
+  sets: [set(), set(), set()],
+  rest_seconds: null,
+  superset: null,
+  note: null,
+  doubt: null,
+  ...fields,
+});
+
+describe('applying a pasted program', () => {
+  it('writes each set as written, the weight only where the exercise takes one, with supersets and notes', async () => {
+    const db = await openTestDb();
+    await saveTemplate(db, { ...newTemplateDraft(), name: 'Old' });
+    const old = (await listTemplates(db))[0];
+    await setScheduleDay(db, 3, old.id);
+    const library = await listLibrary(db);
+    const squat = library.find((e) => e.name === 'Squat (Barbell)')!;
+    const plank = library.find((e) => e.name === 'Plank')!;
+    const program = {
+      name: 'Strong 5x5',
+      workouts: [
+        {
+          name: 'A',
+          exercises: [
+            pastedLine({
+              sets: [set({ tag: 'warmup', reps: 8, weight_kg: 60 }), set({ weight_kg: 100 }), set({ tag: 'failure', weight_kg: 100 })],
+              rest_seconds: 180,
+              superset: 'A',
+              note: 'RPE 8',
+            }),
+            pastedLine({ sets: [set({ reps: null, seconds: 60, weight_kg: 20 })], superset: 'A' }),
+          ],
+        },
+      ],
+      week: [],
+    };
+
+    const folderId = await applyPasted(db, program, [[squat, plank]], null);
+
+    assert.deepEqual(
+      (await listFolders(db)).map((f) => [f.id, f.name]),
+      [[folderId, 'Strong 5x5']],
+    );
+    // Without a week, the schedule stays as it was.
+    assert.equal((await getSchedule(db)).get(3), old.id);
+    const a = (await listTemplates(db)).find((t) => t.name === 'A')!;
+    const draft = await getTemplateDraft(db, a.id);
+    assert.deepEqual(
+      draft?.exercises.map((e) => [
+        e.exercise_id,
+        e.rest_seconds,
+        e.notes,
+        e.sets.map((s) => [s.tag, s.weight_kg, s.reps, s.seconds]),
+      ]),
+      [
+        [
+          squat.id,
+          180,
+          'RPE 8',
+          [
+            ['warmup', 60, 8, null],
+            ['normal', 100, 5, null],
+            ['failure', 100, 5, null],
+          ],
+        ],
+        [plank.id, null, '', [['normal', null, null, 60]]],
+      ],
+    );
+    const [first, second] = draft!.exercises;
+    assert.ok(first.superset_id && first.superset_id === second.superset_id);
+  });
+
+  it('replaces the weekly schedule when given a week', async () => {
+    const db = await openTestDb();
+    const [squat] = await listLibrary(db);
+    const program = {
+      name: 'Two',
+      workouts: [
+        { name: 'A', exercises: [pastedLine({})] },
+        { name: 'B', exercises: [pastedLine({})] },
+      ],
+      week: [],
+    };
+    await applyPasted(db, program, [[squat], [squat]], spreadWeek(2));
+    assert.deepEqual([...(await getPlannedNames(db))].sort(), [
+      [1, 'A'],
+      [4, 'B'],
+    ]);
+  });
+});
+
+describe('spreading a week', () => {
+  it('gives each workout its own day, Monday first, at most seven', () => {
+    assert.deepEqual(
+      spreadWeek(3).map((d) => d.weekday),
+      [1, 3, 5],
+    );
+    assert.equal(spreadWeek(7).length, 7);
+    assert.equal(new Set(spreadWeek(7).map((d) => d.weekday)).size, 7);
   });
 });

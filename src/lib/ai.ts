@@ -1,7 +1,10 @@
 import { callAsAccount } from './account';
 import {
+  checkPasted,
   checkProgram,
   checkReview,
+  type PastedProgram,
+  type PasteRequest,
   type Program,
   type ProgramRequest,
   type Review,
@@ -28,3 +31,11 @@ export async function requestReview(request: ReviewRequest): Promise<Review> {
   if (!review) throw new Error('Not a review');
   return review;
 }
+
+/** A pasted program in the app's form from the server, checked again here; throws as `requestProgram` does. */
+export async function requestPasted(request: PasteRequest): Promise<PastedProgram> {
+  const pasted = checkPasted(await callAsAccount<unknown>('/ai/paste', request, AI_TIMEOUT), request);
+  if (!pasted?.workouts.length) throw new Error('Not a program');
+  return pasted;
+}
+

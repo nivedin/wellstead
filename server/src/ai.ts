@@ -6,6 +6,10 @@ import {
   checkReview,
   MAX_CHANGES,
   setRange,
+  checkPasted,
+  pastedTags,
+  type PastedProgram,
+  type PasteRequest,
   type Program,
   type ProgramRequest,
   type Review,
@@ -14,7 +18,7 @@ import {
 import type { TrainingGoal } from '../../src/db/enums';
 import type { Db } from './accounts';
 
-export type AiKind = 'program' | 'review';
+export type AiKind = 'program' | 'review' | 'paste';
 
 /** Requests of each kind an account without a plan may make, ever: its free try. */
 const FREE = 1;
@@ -52,7 +56,7 @@ export function claude(apiKey: string, label: AiKind): Ask {
   return async (system, prompt, schema, effort) => {
     const response = await client.beta.messages.create({
       model: MODEL,
-      max_tokens: 16_000,
+      max_tokens: 32_000,
       // A request a safety check declines is run again on the model Anthropic picks for it.
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
@@ -147,7 +151,7 @@ export const programSchema = object({
 
 const efforts: Effort[] = ['medium', 'high'];
 
-export type AiResult<T> = { ok: true; value: T } | { ok: false; reason: 'no_allowance' | 'no_answer' };
+export type AiResult<T> = { ok: true; value: T } | { ok: false; reason: 'no_allowance' | 'no_answer' | 'not_program' };
 
 /** A program for the request, counted against the account's allowance only if one came. */
 export async function buildProgram(
@@ -274,3 +278,115 @@ export async function reviewTraining(
   }
   return review ? { ok: true, value: review } : { ok: false, reason: 'no_answer' };
 }
+
+export const pasteSystem = `You copy a weight training program someone pasted into Wellstead, a workout logging app, into the app's form. You're given the text and a numbered list of the exercises in their library, each with its main muscle and equipment. Copy what's written, faithfully and completely; never design, add or improve anything. Programs come from coaches, apps, spreadsheets, forums and notes, in every shorthand lifters use, so read the whole text first and work out how it's laid out before copying it.
+
+Workouts:
+- Each workout in the text becomes a workout, in the order written, named as the text names it (Push, Upper A, Day 1). Leave out warm-up routines that aren't exercises (5 min bike, mobility), cardio finishers without sets, and anything that isn't a workout.
+- If the program runs over several weeks or phases, copy each different workout once, as the first week has it, and leave out how it changes from week to week.
+
+Exercises:
+- Match each exercise to the list by what it is, not its exact words. Know lifters' shorthand: DB dumbbell, BB barbell, KB kettlebell, SA single-arm, RDL Romanian deadlift, SLDL stiff-leg deadlift, OHP overhead press, CGBP close-grip bench, BSS Bulgarian split squat, GHR glute-ham raise, lat pulldown, pec deck, skull crushers, face pulls, and the like. Plurals, word order and spelling don't matter.
+- Use the equipment written, or what the exercise's context says (machine, cable, Smith). When none is written, take the usual one: a barbell for bench press, squat, deadlift, rows and overhead press; dumbbells for curls, flyes and lateral raises; a cable for pushdowns and face pulls.
+- When no exercise in the list is that exercise, give null; never give a different exercise or a near one (a hack squat isn't a squat, an incline press isn't a flat one).
+- line: the exercise's name as written, without its sets and reps.
+
+Sets: groups of sets alike, in order, each with how many sets it is (count).
+- "4x6-8" or "4 sets of 6-8" is one group: count 4, reps 6, reps_high 8; one number gives reps_high null. "3x12,10,8" or "12/10/8" is three groups of one, with those reps. "5x5" is count 5 of 5.
+- Warm-up sets written as such (warm-up, ramp, feeder, "2 warm-up sets") are tag warmup and come first; working sets are normal; a drop set is drop; a set to failure is failure. "AMRAP" or "+" on the last set (5x5+) makes that last set a group of its own, tag failure, with the reps written.
+- A timed set (plank 3x30s, 1 min) gives seconds and null reps. A set with no reps written gives null reps.
+- weight only when a load is written as a weight, on the sets it's for, with unit kg or lb as written, or null when no unit is written. A load written as a percentage of a max gives percent (the low end of a range) and null weight.
+
+Other fields:
+- rest_seconds only when a rest is written for the exercise; otherwise null.
+- superset: exercises written as done together (A1/A2, "superset with", "SS", "+" between exercises, a circuit) get the same short group, like "A"; otherwise null.
+- note: what's written about how to do the exercise and isn't a set, rep, weight or rest, as written and short: RPE or RIR (RPE 8), tempo (3-1-1), and cues (pause at the bottom, each side). Otherwise null.
+- doubt: only when you had to guess a number, or when the text could as well mean another exercise in the list; a few words saying how you read it, like "Read as 3 × 10" or "Could be Hack Squat". Otherwise null: not for plain shorthand, the usual equipment, a range, a percentage, or an exercise you gave null.
+
+The program:
+- week: only when the text names the weekdays, numbered 0 for Sunday to 6 for Saturday; otherwise an empty list. Day 1 and Day 2 aren't weekdays. Every weekday named gets a workout: when workouts alternate over the days named, each day gets the one it starts with (A on Monday, B on Wednesday, A on Friday).
+- name: the program's name as the text gives it, or two to four words saying what it is (Push Pull Legs, Upper Lower), at most 60 characters.
+- If the text isn't a training program, answer with no workouts.`;
+
+export function pastePrompt(request: PasteRequest): string {
+  return [
+    `Weights without a unit are in ${request.unit}.`,
+    '',
+    'Exercises:',
+    ...request.exercises.map(
+      (e, i) =>
+        `${i}. ${e.name} (${e.muscle.replace('_', ' ')}, ${e.equipment}${e.kind === 'duration' ? ', timed' : ''})`,
+    ),
+    '',
+    'The pasted program, between the lines:',
+    '---',
+    request.text,
+    '---',
+  ].join('\n');
+}
+
+const numberOrNull = { anyOf: [{ type: 'number' }, { type: 'null' }] };
+const textOrNull = { anyOf: [{ type: 'string' }, { type: 'null' }] };
+
+export const pasteSchema = object({
+  name: { type: 'string' },
+  workouts: {
+    type: 'array',
+    items: object({
+      name: { type: 'string' },
+      exercises: {
+        type: 'array',
+        items: object({
+          line: { type: 'string' },
+          exercise: wholeOrNull,
+          sets: {
+            type: 'array',
+            items: object({
+              count: whole,
+              tag: { type: 'string', enum: [...pastedTags] },
+              reps: wholeOrNull,
+              reps_high: wholeOrNull,
+              seconds: wholeOrNull,
+              weight: numberOrNull,
+              unit: { anyOf: [{ type: 'string', enum: ['kg', 'lb'] }, { type: 'null' }] },
+              percent: numberOrNull,
+            }),
+          },
+          rest_seconds: wholeOrNull,
+          superset: textOrNull,
+          note: textOrNull,
+          doubt: textOrNull,
+        }),
+      },
+    }),
+  },
+  week: { type: 'array', items: object({ weekday: whole, workout: whole }) },
+});
+
+/** Copying a program faithfully takes thought throughout, so it's asked at high effort, and again if unusable. */
+const pasteEfforts: Effort[] = ['high', 'high'];
+
+/** The pasted program in the app's form, counted against the account's allowance only if one came. */
+export async function readPasted(
+  db: Db,
+  ask: Ask,
+  accountId: string,
+  request: PasteRequest,
+  now: number,
+): Promise<AiResult<PastedProgram>> {
+  const id = await reserve(db, accountId, 'paste', now);
+  if (id === null) return { ok: false, reason: 'no_allowance' };
+  let pasted: PastedProgram | null = null;
+  try {
+    for (const effort of pasteEfforts) {
+      pasted = checkPasted(await ask(pasteSystem, pastePrompt(request), pasteSchema, effort), request);
+      if (pasted) break;
+    }
+  } finally {
+    // Text that isn't a program uses nothing either.
+    if (!pasted?.workouts.length) await release(db, id);
+  }
+  if (!pasted) return { ok: false, reason: 'no_answer' };
+  return pasted.workouts.length ? { ok: true, value: pasted } : { ok: false, reason: 'not_program' };
+}
+

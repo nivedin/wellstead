@@ -229,6 +229,7 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
           <Stack.Screen name="exercise-new" />
           <Stack.Screen name="exercise-picker" />
           <Stack.Screen name="import" />
+          <Stack.Screen name="paste" />
           <Stack.Screen name="program" />
           <Stack.Screen name="review" />
           <Stack.Screen name="schedule" />

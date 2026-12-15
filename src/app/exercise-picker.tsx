@@ -1,9 +1,10 @@
 import { FlashList } from '@shopify/flash-list';
 import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
+import type { SearchBarCommands } from 'react-native-screens';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
@@ -37,17 +38,23 @@ export default function ExercisePicker() {
     replacing,
     merging,
     kind,
+    search: searchFor,
   } = useLocalSearchParams<{
     single?: string;
     around?: string;
     replacing?: string;
     merging?: string;
     kind?: string;
+    search?: string;
   }>();
   // Replacing and merging each take one exercise, at a tap.
   const one = !!single || !!merging;
   const [ask, askSheet] = useConfirm();
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(searchFor ?? '');
+  const searchBar = useRef<SearchBarCommands>(null);
+  useEffect(() => {
+    if (searchFor) searchBar.current?.setText(searchFor);
+  }, [searchFor]);
   const [selected, setSelected] = useState<string[]>([]);
   const [muscle, setMuscle] = useState<Muscle | null>(null);
   const [equipment, setEquipment] = useState<Equipment | null>(null);
@@ -132,8 +139,9 @@ export default function ExercisePicker() {
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <Stack.Screen
         options={{
-          title: merging ? 'Merge Into' : single ? 'Replace Exercise' : 'Add Exercises',
+          title: merging ? 'Merge Into' : searchFor ? 'Choose Exercise' : single ? 'Replace Exercise' : 'Add Exercises',
           headerSearchBarOptions: {
+            ref: searchBar,
             placeholder: 'Search',
             hideWhenScrolling: false,
             onChangeText: (e) => setSearch(e.nativeEvent.text),

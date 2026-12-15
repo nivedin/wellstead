@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
 
-import { changeKinds, type ProgramRequest, type ReviewRequest } from '../../src/lib/ai-protocol';
+import { changeKinds, checkPasted, type PasteRequest, type ProgramRequest, type ReviewRequest } from '../../src/lib/ai-protocol';
 import {
   buildProgram,
+  pastePrompt,
   programPrompt,
+  readPasted,
   release,
   reserve,
   reviewPrompt,
@@ -219,3 +221,136 @@ describe('reviewSchema', () => {
     assert.deepEqual(item.properties.kind.enum, [...changeKinds]);
   });
 });
+
+const pasteRequest: PasteRequest = {
+  text: 'Push\nBench 4x6-8 @ 80kg\nCable Y-Raise 3x15\nPlank 3x30s',
+  unit: 'lb',
+  exercises: request.exercises.concat([
+    { name: 'Bench Press (Barbell)', muscle: 'chest', equipment: 'barbell', kind: 'weight_reps' },
+  ]),
+};
+
+const group = (fields: Record<string, unknown>) => ({
+  count: 1,
+  tag: 'normal',
+  reps: 6,
+  reps_high: 8,
+  seconds: null,
+  weight: null,
+  unit: null,
+  percent: null,
+  ...fields,
+});
+
+const line = (fields: Record<string, unknown>) => ({
+  line: 'Bench',
+  exercise: 2,
+  sets: [group({ count: 4 })],
+  rest_seconds: null,
+  superset: null,
+  note: null,
+  doubt: null,
+  ...fields,
+});
+
+const pasted = {
+  name: 'Push',
+  workouts: [
+    {
+      name: 'Push',
+      exercises: [
+        line({
+          sets: [group({ tag: 'warmup', reps: 10, reps_high: null }), group({ count: 3, weight: 80, unit: 'kg' })],
+          superset: 'A',
+          note: 'RPE 8',
+        }),
+        line({ line: 'Cable Y-Raise', exercise: null, sets: [group({ count: 3, reps: 15, reps_high: null })] }),
+        line({
+          line: 'Plank',
+          exercise: 1,
+          sets: [group({ count: 3, reps: null, reps_high: null, seconds: 30, weight: 20 })],
+          superset: 'B',
+        }),
+      ],
+    },
+  ],
+  week: [],
+};
+
+describe('readPasted', () => {
+  test('answers with the program, weights in kg, and counts it apart from the others', async () => {
+    await reserve(db, 'a', 'program', NOW);
+    const result = await readPasted(db, async () => pasted, 'a', pasteRequest, NOW);
+    assert.equal(result.ok, true);
+    const [bench, raise, plank] = result.ok ? result.value.workouts[0].exercises : [];
+    // Groups of sets leave as one entry a set.
+    assert.deepEqual(
+      bench.sets.map((s) => [s.tag, s.reps, s.reps_high, s.weight_kg]),
+      [
+        ['warmup', 10, null, null],
+        ['normal', 6, 8, 80],
+        ['normal', 6, 8, 80],
+        ['normal', 6, 8, 80],
+      ],
+    );
+    assert.equal(bench.note, 'RPE 8');
+    assert.deepEqual([raise.exercise, raise.line, raise.sets.length], [null, 'Cable Y-Raise', 3]);
+    // A weight without a unit is in the request's: 20 lb.
+    assert.deepEqual([plank.sets[0].seconds, plank.sets[0].reps, plank.sets[0].weight_kg], [30, null, 9.07]);
+    // A superset of one is just an exercise.
+    assert.deepEqual([bench.superset, plank.superset], [null, null]);
+    assert.equal(count(), 2);
+  });
+
+  test('text that isn’t a program uses nothing', async () => {
+    const result = await readPasted(db, async () => ({ name: 'Recipe', workouts: [], week: [] }), 'a', pasteRequest, NOW);
+    assert.deepEqual(result, { ok: false, reason: 'not_program' });
+    assert.equal(count(), 0);
+  });
+
+  test('asks at high effort, and again when an exercise is past the list', async () => {
+    const asked: Effort[] = [];
+    const ask: Ask = async (_s, _p, _schema, effort) => {
+      asked.push(effort);
+      return asked.length > 1 ? pasted : { ...pasted, workouts: [{ name: 'Push', exercises: [line({ exercise: 9 })] }] };
+    };
+    const result = await readPasted(db, ask, 'a', pasteRequest, NOW);
+    assert.equal(result.ok, true);
+    assert.deepEqual(asked, ['high', 'high']);
+  });
+
+  test('keeps only weekdays given for real workouts, once each', async () => {
+    const week = [
+      { weekday: 1, workout: 0 },
+      { weekday: 1, workout: 0 },
+      { weekday: 3, workout: 4 },
+    ];
+    const result = await readPasted(db, async () => ({ ...pasted, week }), 'a', pasteRequest, NOW);
+    assert.deepEqual(result.ok && result.value.week, [{ weekday: 1, workout: 0 }]);
+  });
+});
+
+describe('pastePrompt', () => {
+  test('numbers the library, says the unit and fences the text', () => {
+    const prompt = pastePrompt(pasteRequest);
+    assert.match(prompt, /Weights without a unit are in lb\./);
+    assert.match(prompt, /^1\. Plank \(abs, bodyweight, timed\)$/m);
+    assert.match(prompt, /---\nPush\nBench 4x6-8 @ 80kg/);
+  });
+});
+
+describe('checkPasted', () => {
+  test('keeps supersets of two or more next to each other, and reads its own answer again the same', async () => {
+    const two = {
+      ...pasted,
+      workouts: [{ name: 'Push', exercises: [line({ superset: 'A' }), line({ superset: 'A' }), line({ superset: 'B' })] }],
+    };
+    const first = checkPasted(two, pasteRequest);
+    assert.deepEqual(
+      first?.workouts[0].exercises.map((e) => e.superset),
+      ['A', 'A', null],
+    );
+    assert.deepEqual(checkPasted(first, pasteRequest), first);
+  });
+});
+
