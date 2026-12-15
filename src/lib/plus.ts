@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 import { useEffect, useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 
 import type { TrainingGoal } from '../db/enums';
 import { getAccount } from '../db/sync';
@@ -39,13 +40,23 @@ export function refreshPlus(): Promise<PlusStatus | null> {
   return asking;
 }
 
-/** The signed-in account's Plus, asked for again each time a screen showing it opens; null signed out. */
+/**
+ * The signed-in account's Plus, asked for again each time a screen showing it opens, and each time the app comes back
+ * to the front, as from the iPhone's Settings, where a plan can be cancelled too; null signed out.
+ */
 export function usePlus(): PlusStatus | null | undefined {
   const signedIn = useQuery(async (db) => (await getAccount(db)) !== null, [], { tables: accountTables });
   useEffect(() => {
     if (signedIn) refreshPlus();
     // Forgotten on signing out, so an account signing in next never sees this one's.
     else if (signedIn === false) setKnown(null);
+  }, [signedIn]);
+  useEffect(() => {
+    if (!signedIn) return;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refreshPlus();
+    });
+    return () => subscription.remove();
   }, [signedIn]);
   const status = useSyncExternalStore(
     (listener) => {
@@ -114,6 +125,24 @@ export async function restorePlus(): Promise<PlusStatus | null> {
     }
   }
   return status?.plus ? status : null;
+}
+
+/**
+ * Has the server ask Apple again about the Plus this Apple Account pays for, as after the App Store's own sheet: a plan
+ * cancelled there makes no purchase to hand over, so nothing else would say so until the next look. Never throws.
+ */
+export async function recheckPlus(): Promise<void> {
+  const owned = (await entitlements().catch(() => [])).filter((t) => isPlusProduct(t.productId));
+  let told = false;
+  for (const transaction of owned) {
+    try {
+      await handOver(transaction);
+      told = true;
+    } catch {
+      // Another account's, or Apple couldn't be asked: what the server knows will do.
+    }
+  }
+  if (!told) await refreshPlus();
 }
 
 /**

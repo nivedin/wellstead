@@ -7,7 +7,7 @@ import { Icon } from '@/components/icon';
 import { Eyebrow, ink, plusFeatures } from '@/components/plus';
 import { spacing, useColors } from '@/constants/theme';
 import { fadeIn } from '@/lib/motion';
-import { openPlus, usePlus } from '@/lib/plus';
+import { openPlus, recheckPlus, usePlus } from '@/lib/plus';
 import { PLUS_MONTHLY, type PlusStatus } from '@/lib/plus-protocol';
 import { canBuy, manageSubscriptions } from '@/lib/store';
 
@@ -86,7 +86,12 @@ function Member({ status }: { status: PlusStatus }) {
       </View>
       {canBuy && (
         <FormGroup>
-          <Pressable accessibilityRole="button" onPress={() => manageSubscriptions().catch(() => {})}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={async () => {
+              await manageSubscriptions().catch(() => {});
+              await recheckPlus();
+            }}>
             {({ pressed }) => (
               <View style={[styles.row, { opacity: pressed ? 0.6 : 1 }]}>
                 <Text style={[styles.rowLabel, { color: c.accent }]}>Manage Subscription</Text>
