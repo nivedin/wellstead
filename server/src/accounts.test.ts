@@ -98,6 +98,8 @@ describe('signInWith', () => {
         updated_at: NOW,
         // Made when Plus is first asked about.
         store_token: null,
+        // Set by hand, for an account that misuses Claude.
+        ai_blocked_at: null,
       },
     );
     assert.deepEqual(identities(db, id), [{ provider: 'google', subject: '111', email: '111@gmail.com', refresh_token: null }]);

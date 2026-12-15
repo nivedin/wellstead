@@ -105,6 +105,7 @@ export type ErrorCode =
   | 'not_allowed'
   | 'no_allowance'
   | 'month_limit'
+  | 'blocked'
   | 'not_program'
   | 'unknown_purchase';
 export type ErrorBody = { error: string; code?: ErrorCode };

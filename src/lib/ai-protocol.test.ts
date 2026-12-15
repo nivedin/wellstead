@@ -5,6 +5,7 @@ import {
   checkProgram,
   checkReview,
   isProgramRequest,
+  isReportRequest,
   isReviewRequest,
   type ProgramRequest,
   type ReviewRequest,
@@ -278,5 +279,25 @@ describe('checkReview', () => {
   test('is null for what isn’t a review', () => {
     assert.equal(checkReview(null, reviewRequest), null);
     assert.equal(checkReview({ changes: 'none' }, reviewRequest), null);
+  });
+});
+
+describe('isReportRequest', () => {
+  const answer = { name: 'Upper Lower', workouts: [] };
+
+  test('takes a report of any kind, for any reason, with the answer as shown', () => {
+    assert.equal(isReportRequest({ kind: 'program', reason: 'offensive', answer }), true);
+    assert.equal(isReportRequest({ kind: 'review', reason: 'unsafe', answer: [{ title: 'Upper A', reason: 'x' }] }), true);
+    assert.equal(isReportRequest({ kind: 'paste', reason: 'other', answer }), true);
+  });
+
+  test('refuses an unknown kind or reason, or no answer', () => {
+    assert.equal(isReportRequest({ kind: 'chat', reason: 'other', answer }), false);
+    assert.equal(isReportRequest({ kind: 'program', reason: 'boring', answer }), false);
+    assert.equal(isReportRequest({ kind: 'program', reason: 'other' }), false);
+    assert.equal(isReportRequest({ kind: 'program', reason: 'other', answer: null }), false);
+    assert.equal(isReportRequest({ kind: 'program', reason: 'other', answer: 'text' }), false);
+    assert.equal(isReportRequest(null), false);
+    assert.equal(isReportRequest([]), false);
   });
 });

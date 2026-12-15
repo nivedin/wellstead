@@ -23,8 +23,11 @@ import { hasPlus } from './plus';
 /** Requests of each kind an account may make without Plus, ever: its free try. */
 const FREE = 1;
 
-/** Why a request can't be made: the free try of its kind is used, or Plus's requests for the month are. */
-export type Refusal = 'no_allowance' | 'month_limit';
+/**
+ * Why a request can't be made: the free try of its kind is used, or Plus's requests for the month are, or Claude is
+ * turned off for the account.
+ */
+export type Refusal = 'no_allowance' | 'month_limit' | 'blocked';
 
 /**
  * Records a request about to be made, if the account may make it: its id, or why not. With Plus it counts against
@@ -32,6 +35,11 @@ export type Refusal = 'no_allowance' | 'month_limit';
  * the last one.
  */
 export async function reserve(db: Db, accountId: string, kind: AiKind, now: number): Promise<number | Refusal> {
+  const account = await db
+    .prepare('SELECT ai_blocked_at FROM account WHERE id = ?')
+    .bind(accountId)
+    .first<{ ai_blocked_at: number | null }>();
+  if (account?.ai_blocked_at != null) return 'blocked';
   if (await hasPlus(db, accountId, now)) {
     const row = await db
       .prepare(

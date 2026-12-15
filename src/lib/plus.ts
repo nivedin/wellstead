@@ -6,11 +6,28 @@ import type { TrainingGoal } from '../db/enums';
 import { getAccount } from '../db/sync';
 import { accountTables, useQuery } from '../db/use-query';
 import { ApiError, callAsAccount, getAsAccount } from './account';
-import { isPlusProduct, nextMonth, PLUS_MONTHLY, type AppleClaim, type PlusProduct, type PlusStatus } from './plus-protocol';
-import { canBuy, entitlements, finish, onStoreTransaction, purchase, syncStore, type StoreTransaction } from './store';
+import {
+  isPlusProduct,
+  nextMonth,
+  PLUS_MONTHLY,
+  type AppleClaim,
+  type GoogleClaim,
+  type PlusProduct,
+  type PlusStatus,
+} from './plus-protocol';
+import {
+  canBuy,
+  entitlements,
+  finish,
+  onStoreTransaction,
+  purchase,
+  storeName,
+  syncStore,
+  type StoreTransaction,
+} from './store';
 
 /**
- * Wellstead Plus on the phone. The server decides who has it, from what Apple tells it; the phone only hands over
+ * Wellstead Plus on the phone. The server decides who has it, from what the store tells it; the phone only hands over
  * purchases and shows what the server says.
  */
 
@@ -47,8 +64,8 @@ export function refreshPlus(): Promise<PlusStatus | null> {
 
 /**
  * The signed-in account's Plus, asked for again each time a screen showing it opens, each time the app comes back to
- * the front, as from the iPhone's Settings, where a plan can be cancelled too, and as the plan's paid time ends while
- * a screen shows it; null signed out.
+ * the front, as from the phone's Settings or Google Play, where a plan can be cancelled too, and as the plan's paid
+ * time ends while a screen shows it; null signed out.
  */
 export function usePlus(): PlusStatus | null | undefined {
   const signedIn = useQuery(async (db) => (await getAccount(db)) !== null, [], { tables: accountTables });
@@ -83,10 +100,12 @@ export function usePlus(): PlusStatus | null | undefined {
   return signedIn === false ? null : status;
 }
 
-/** Hands a purchase to the server, which asks Apple about it, then tells the App Store it's been delivered. */
+/** Hands a purchase to the server, which asks the store about it, then tells the store it's been delivered. */
 async function handOver(transaction: StoreTransaction): Promise<PlusStatus> {
-  const claim: AppleClaim = { transactionId: transaction.id };
-  const status = await callAsAccount<PlusStatus>('/plus/apple', claim);
+  const status =
+    storeName === 'google'
+      ? await callAsAccount<PlusStatus>('/plus/google', { purchaseToken: transaction.id } satisfies GoogleClaim)
+      : await callAsAccount<PlusStatus>('/plus/apple', { transactionId: transaction.id } satisfies AppleClaim);
   await finish(transaction.id);
   setKnown(status);
   return status;
@@ -104,7 +123,7 @@ export class NotConfirmed extends Error {
 /**
  * Buys `product` for the signed-in account. Unreachable when the server can't say which account that is. Throws when
  * the store fails, and `NotConfirmed` when the server does after it: the purchase then stays unfinished, handed over at
- * the next launch or Restore.
+ * the next launch or Restore (on Google Play, within three days, or Google refunds it).
  */
 export async function buyPlus(product: PlusProduct): Promise<Bought> {
   // Asked now, never remembered: the purchase names the account signed in at this moment, for good.
@@ -120,7 +139,7 @@ export async function buyPlus(product: PlusProduct): Promise<Bought> {
 }
 
 /**
- * Gives the signed-in account the Plus this Apple Account pays for. Null when the Apple Account has none; throws an
+ * Gives the signed-in account the Plus this Apple or Google Account pays for. Null when it has none; throws an
  * `ApiError` of `in_use` when another Wellstead account has it.
  */
 export async function restorePlus(): Promise<PlusStatus | null> {
@@ -143,8 +162,9 @@ export async function restorePlus(): Promise<PlusStatus | null> {
 }
 
 /**
- * Has the server ask Apple again about the Plus this Apple Account pays for, as after the App Store's own sheet: a plan
- * cancelled there makes no purchase to hand over, so nothing else would say so until the next look. Never throws.
+ * Has the server ask the store again about the Plus this Apple or Google Account pays for, as after the store's own
+ * page: a plan cancelled there makes no purchase to hand over, so nothing else would say so until the next look. Never
+ * throws.
  */
 export async function recheckPlus(): Promise<void> {
   const owned = (await entitlements().catch(() => [])).filter((t) => isPlusProduct(t.productId));
@@ -162,7 +182,7 @@ export async function recheckPlus(): Promise<void> {
 
 /**
  * Hands over purchases made away from the paywall as they come: renewals, another device's, a parent's approval.
- * Those another of the person's accounts has, or that aren't Plus to Apple, are let go; others stay for next time.
+ * Those another of the person's accounts has, or that aren't Plus to the store, are let go; others stay for next time.
  */
 export function watchPurchases(): () => void {
   return onStoreTransaction((transaction) => {

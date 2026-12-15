@@ -1,6 +1,8 @@
 import { decodeJwt, importPKCS8, SignJWT } from 'jose';
 
-import { isPlusProduct, type PlusProduct } from '../../src/lib/plus-protocol';
+import { isPlusProduct } from '../../src/lib/plus-protocol';
+import { ask } from './ask';
+import type { Billing, LookUp, StoreSubscription } from './plus';
 
 /**
  * Apple's App Store Server API, which the server asks about a subscription itself. What Apple answers over HTTPS
@@ -42,21 +44,6 @@ export async function apiToken(config: AppStoreConfig, now: number): Promise<str
     .sign(key);
 }
 
-/** A Plus subscription as Apple describes it now. */
-export type AppleSubscription = {
-  originalTransactionId: string;
-  product: PlusProduct;
-  environment: 'Production' | 'Sandbox';
-  /** The token the purchase was made with, which names the account it was bought for. */
-  appAccountToken: string | null;
-  /** When it stops giving Plus: the end of what was paid for, or of its grace period; 0 once refunded. */
-  activeUntil: number;
-  renews: boolean;
-};
-
-/** Apple's answer about a transaction: its subscription, none it knows of, or no answer to be had now. */
-export type LookUp = AppleSubscription | 'unknown' | 'unavailable';
-
 /**
  * A JWS's payload, unchecked. Only for what came straight from Apple over HTTPS, or to learn which transaction
  * to ask Apple about.
@@ -74,8 +61,8 @@ const millis = (value: unknown) => (typeof value === 'number' && Number.isFinite
 const transactionId = (value: unknown) =>
   typeof value === 'string' && /^\d{1,24}$/.test(value) ? value : typeof value === 'number' ? String(value) : null;
 
-/** One of the subscriptions in Apple's answer, if it's Plus in this app. */
-function subscriptionOf(entry: unknown, bundleId: string): AppleSubscription | null {
+/** One of the subscriptions in Apple's answer, if it's Plus in this app, by its original transaction id. */
+function subscriptionOf(entry: unknown, bundleId: string): StoreSubscription | null {
   if (typeof entry !== 'object' || entry === null) return null;
   const { status, signedTransactionInfo, signedRenewalInfo } = entry as Record<string, unknown>;
   const transaction = payloadOf(signedTransactionInfo);
@@ -86,21 +73,24 @@ function subscriptionOf(entry: unknown, bundleId: string): AppleSubscription | n
   const expires = millis(transaction.expiresDate);
   const refunded = status === REVOKED || transaction.revocationDate != null;
   return {
-    originalTransactionId: original,
+    store: 'apple',
+    id: original,
     product: transaction.productId,
     environment: transaction.environment === 'Sandbox' ? 'Sandbox' : 'Production',
-    appAccountToken: typeof transaction.appAccountToken === 'string' ? transaction.appAccountToken.toLowerCase() : null,
+    accountToken: typeof transaction.appAccountToken === 'string' ? transaction.appAccountToken.toLowerCase() : null,
+    replaces: null,
     activeUntil: refunded
       ? 0
       : status === GRACE_PERIOD
         ? Math.max(expires, millis(renewal?.gracePeriodExpiresDate))
         : expires,
     renews: renewal?.autoRenewStatus === 1,
+    unacknowledged: false,
   };
 }
 
 /** The Plus subscription in Apple's answer that runs longest, if there's one. */
-function plusIn(body: unknown, bundleId: string): AppleSubscription | null {
+function plusIn(body: unknown, bundleId: string): StoreSubscription | null {
   const groups = (body as { data?: unknown } | null)?.data;
   if (!Array.isArray(groups)) return null;
   const found = groups
@@ -109,45 +99,11 @@ function plusIn(body: unknown, bundleId: string): AppleSubscription | null {
       return Array.isArray(last) ? last : [];
     })
     .map((entry) => subscriptionOf(entry, bundleId))
-    .filter((s): s is AppleSubscription => s !== null);
+    .filter((s): s is StoreSubscription => s !== null);
   return found.sort((a, b) => b.activeUntil - a.activeUntil)[0] ?? null;
 }
 
 type Options = { fetcher?: typeof fetch; now?: number };
-
-/** How long Apple gets to answer one request. */
-const TIMEOUT = 10_000;
-/**
- * Longer than Apple takes to answer as a rule. A request still unanswered by then gets a second beside it: now and
- * then one gets no answer at all, and the next is answered at once.
- */
-export const HEDGE = 1_500;
-
-/** Asks Apple, twice at most: beside a request slow to answer, or at once after one that failed. */
-function ask(fetcher: typeof fetch, url: string, headers: Record<string, string>): Promise<Response> {
-  return new Promise((resolve, reject) => {
-    let sent = 0;
-    let failed = 0;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const send = () => {
-      clearTimeout(timer);
-      sent += 1;
-      fetcher(url, { headers, signal: AbortSignal.timeout(TIMEOUT) }).then(
-        (response) => {
-          clearTimeout(timer);
-          resolve(response);
-        },
-        (error) => {
-          failed += 1;
-          if (sent < 2) send();
-          else if (failed === 2) reject(error);
-        },
-      );
-    };
-    send();
-    timer = setTimeout(send, HEDGE);
-  });
-}
 
 /**
  * What Apple says about the subscription a transaction belongs to. Production first: one it doesn't know may be
@@ -191,6 +147,11 @@ export async function lookUp(
     return plusIn(body, config.bundleId) ?? 'unknown';
   }
   return 'unknown';
+}
+
+/** The App Store, for the server's Plus. */
+export function appleBilling(config: AppStoreConfig, { fetcher }: { fetcher?: typeof fetch } = {}): Billing {
+  return { store: 'apple', lookUp: (transaction, now) => lookUp(config, transaction, { fetcher, now }) };
 }
 
 /** Whether a request came from Apple's network, where App Store Server Notifications are sent from: 17.0.0.0/8. */

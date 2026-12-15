@@ -1,4 +1,4 @@
-import { callAsAccount } from './account';
+import { ApiError, callAsAccount } from './account';
 import {
   checkPasted,
   checkProgram,
@@ -7,6 +7,7 @@ import {
   type PasteRequest,
   type Program,
   type ProgramRequest,
+  type ReportRequest,
   type Review,
   type ReviewRequest,
 } from './ai-protocol';
@@ -39,3 +40,13 @@ export async function requestPasted(request: PasteRequest): Promise<PastedProgra
   return pasted;
 }
 
+/** Sends an answer someone reported, as the app showed it; throws as `callAsAccount` does. */
+export async function reportAnswer(report: ReportRequest): Promise<void> {
+  await callAsAccount<null>('/ai/report', report);
+}
+
+/** What the app says when Claude is turned off for this account. */
+export const aiOff = 'Claude is turned off for this account.';
+
+/** Whether the server refused because Claude is turned off for this account. */
+export const aiBlocked = (error: unknown): boolean => error instanceof ApiError && error.code === 'blocked';

@@ -12,6 +12,7 @@ import {
   type TrainingGoal,
   type Unit,
 } from '../db/enums';
+import { aiKinds, type AiKind } from './plus-protocol';
 
 export const experiences = ['beginner', 'intermediate', 'advanced'] as const;
 export type Experience = (typeof experiences)[number];
@@ -492,4 +493,22 @@ export function checkPasted(value: unknown, request: PasteRequest): PastedProgra
     if (!week.some((planned) => planned.weekday === d.weekday)) week.push({ weekday: d.weekday, workout: d.workout });
   }
   return { name: value.name.trim().slice(0, 60), workouts, week };
+}
+
+/** Why someone reports an answer from Claude. */
+export const reportReasons = ['offensive', 'unsafe', 'other'] as const;
+export type ReportReason = (typeof reportReasons)[number];
+
+/** An answer from Claude reported from the app: its kind, why, and the answer as the app showed it, names and all. */
+export type ReportRequest = { kind: AiKind; reason: ReportReason; answer: object };
+
+/** Whether the server takes `body` as a report. The answer is kept as it comes, for a person to read. */
+export function isReportRequest(body: unknown): body is ReportRequest {
+  return (
+    isObject(body) &&
+    oneOf(aiKinds, body.kind) &&
+    oneOf(reportReasons, body.reason) &&
+    typeof body.answer === 'object' &&
+    body.answer !== null
+  );
 }

@@ -7,6 +7,7 @@ import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AiButton, AiCard, AiEyebrow, AiSentence } from '@/components/ai-card';
+import { AiReport } from '@/components/ai-report';
 import { Button } from '@/components/button';
 import { useConfirm } from '@/components/confirm';
 import { Icon } from '@/components/icon';
@@ -24,7 +25,7 @@ import { getSettings, updateSetting } from '@/db/settings';
 import { getAccount } from '@/db/sync';
 import { accountTables, useQuery, useSettings } from '@/db/use-query';
 import { ApiError } from '@/lib/account';
-import { aiConsent, requestReview } from '@/lib/ai';
+import { aiBlocked, aiConsent, aiOff, requestReview } from '@/lib/ai';
 import { setRange, type ReviewChange, type ReviewRequest } from '@/lib/ai-protocol';
 import { weekFacts, weekSentences } from '@/lib/ai-sentences';
 import { addDays, weekdayName } from '@/lib/days';
@@ -110,6 +111,8 @@ export default function ReviewScreen() {
       if (noneLeft(error)) {
         const context: PlusContext = { from: 'review', week: range, chips: weekFacts(week) };
         if (await offerPlus(error, context, say, 'You’ve used your free review.')) await ask();
+      } else if (aiBlocked(error)) {
+        await confirm({ title: aiOff, action: 'OK', destructive: false, cancel: false });
       } else {
         setFailed(error instanceof ApiError ? 'answered' : 'silent');
       }
@@ -226,6 +229,13 @@ export default function ReviewScreen() {
                   })
                 )}
               </Section>
+            )}
+            {review && review.changes.length > 0 && (
+              <AiReport
+                kind="review"
+                title="Report These Changes"
+                answer={review.changes.map((change) => ({ ...describe(change, request), reason: change.reason }))}
+              />
             )}
 
             <Section title="Sets per Muscle">

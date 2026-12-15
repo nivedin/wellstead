@@ -1,21 +1,57 @@
-import { monthStart, nextMonth, PLUS_MONTHLY, isPlusProduct, type AppleClaim, type PlusStatus } from '../../src/lib/plus-protocol';
+import {
+  isPlusProduct,
+  monthStart,
+  nextMonth,
+  PLUS_MONTHLY,
+  type PlusProduct,
+  type PlusStatus,
+  type StoreName,
+} from '../../src/lib/plus-protocol';
 
 import type { Db } from './accounts';
-import { lookUp, type AppleSubscription, type AppStoreConfig } from './app-store';
 
 /**
- * Wellstead Plus: which account each App Store subscription belongs to, and what Apple last said about it. A
- * subscription belongs to the account its purchase named, by the account's store token, for good: a transaction id
- * proves nothing about who holds it, so it never moves to another. One naming no account, such as one bought with an
- * offer code, or whose account was deleted, goes to the first account that hands it over.
+ * Wellstead Plus: which account each subscription belongs to, and what its store, the App Store or Google Play, last
+ * said about it. A subscription belongs to the account its purchase named, by the account's store token, for good: a
+ * transaction id or purchase token proves nothing about who holds it, so it never moves to another. One naming no
+ * account, such as one bought with an offer code, or whose account was deleted, goes to the account that held the
+ * purchase it replaced, if any, or else to the first account that hands it over.
  */
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
-/** How long Apple goes on trying to charge for a renewal that failed. */
+/** How long a store goes on trying to charge for a renewal that failed: Apple's 60 days, Google's grace and hold. */
 const BILLING_RETRY = 60 * DAY;
 
-type Options = { fetcher?: typeof fetch };
+/** A Plus subscription as its store describes it now. */
+export type StoreSubscription = {
+  store: StoreName;
+  /** What the store knows it by: Apple's original transaction id, or Google Play's purchase token. */
+  id: string;
+  product: PlusProduct;
+  /** Sandbox for a test purchase: App Review's, TestFlight's, or a Google Play licence tester's. */
+  environment: 'Production' | 'Sandbox';
+  /** The store token the purchase was made with, which names the account it was bought for. */
+  accountToken: string | null;
+  /** On Google Play, the purchase this one took over from, as when someone subscribes again. */
+  replaces: string | null;
+  /** When it stops giving Plus: the end of what was paid for, or of its grace period; 0 once refunded. */
+  activeUntil: number;
+  renews: boolean;
+  /** Google Play waits to hear it was delivered, and refunds it after three days without. */
+  unacknowledged: boolean;
+};
+
+/** A store's answer about a purchase: its subscription, none it knows of, or no answer to be had now. */
+export type LookUp = StoreSubscription | 'unknown' | 'unavailable';
+
+/** A store the server asks about purchases, once its secrets are set. Neither function throws. */
+export type Billing = {
+  store: StoreName;
+  lookUp: (id: string, now: number) => Promise<LookUp>;
+  /** Tells the store a subscription has been delivered, where the store needs to hear it. */
+  acknowledge?: (subscription: StoreSubscription, now: number) => Promise<void>;
+};
 
 /** The id purchases give the App Store for the account, made the first time it's asked for. */
 export async function storeToken(db: Db, accountId: string): Promise<string> {
@@ -32,7 +68,7 @@ export async function storeToken(db: Db, accountId: string): Promise<string> {
   return made.store_token;
 }
 
-/** Whether the account has Plus, as Apple last said. */
+/** Whether the account has Plus, as its store last said. */
 export async function hasPlus(db: Db, accountId: string, now: number): Promise<boolean> {
   const row = await db
     .prepare('SELECT 1 FROM subscription WHERE account_id = ? AND active_until > ? LIMIT 1')
@@ -41,83 +77,93 @@ export async function hasPlus(db: Db, accountId: string, now: number): Promise<b
   return row !== null;
 }
 
-/** Keeps what Apple said about a subscription, for the account it belongs to. */
-async function save(db: Db, accountId: string, subscription: AppleSubscription, now: number): Promise<void> {
-  const { originalTransactionId, product, environment, activeUntil, renews } = subscription;
+/** Keeps what the store said about a subscription, for the account it belongs to. */
+async function save(db: Db, accountId: string, subscription: StoreSubscription, now: number): Promise<void> {
+  const { store, id, product, environment, activeUntil, renews } = subscription;
   await db
     .prepare(
-      `INSERT INTO subscription (original_transaction_id, account_id, product_id, environment, active_until, renews, checked_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+      `INSERT INTO subscription (original_transaction_id, account_id, product_id, environment, active_until, renews, checked_at, store)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
        ON CONFLICT (original_transaction_id) DO UPDATE SET
-         account_id = ?2, product_id = ?3, environment = ?4, active_until = ?5, renews = ?6, checked_at = ?7`,
+         account_id = ?2, product_id = ?3, environment = ?4, active_until = ?5, renews = ?6, checked_at = ?7, store = ?8`,
     )
-    .bind(originalTransactionId, accountId, product, environment, activeUntil, renews ? 1 : 0, now)
+    .bind(id, accountId, product, environment, activeUntil, renews ? 1 : 0, now, store)
     .run();
 }
 
-/** The account a subscription belongs to: the one it was given to, or else the one its purchase named. */
-async function holderOf(db: Db, subscription: AppleSubscription): Promise<string | null> {
+/** Keeps what the store said for the account holding it, and tells the store it's delivered if the store waits to hear. */
+async function keep(db: Db, billing: Billing, accountId: string, subscription: StoreSubscription, now: number) {
+  await save(db, accountId, subscription, now);
+  if (subscription.unacknowledged && subscription.activeUntil > now) await billing.acknowledge?.(subscription, now);
+}
+
+/** Who holds the subscription kept by `id`, if any account does. */
+async function keptBy(db: Db, id: string): Promise<string | null> {
   const owner = await db
     .prepare('SELECT account_id FROM subscription WHERE original_transaction_id = ?')
-    .bind(subscription.originalTransactionId)
+    .bind(id)
     .first<{ account_id: string }>();
-  if (owner) return owner.account_id;
-  if (!subscription.appAccountToken) return null;
-  const buyer = await db
-    .prepare('SELECT id FROM account WHERE store_token = ?')
-    .bind(subscription.appAccountToken)
-    .first<{ id: string }>();
-  return buyer?.id ?? null;
+  return owner?.account_id ?? null;
 }
 
 /**
- * Gives the account the subscription a purchase belongs to, as Apple describes it: `in_use` when it belongs to another
- * account, which keeps it; `unknown` when Apple knows of no Plus subscription for it.
+ * The account a subscription belongs to: the one it was given to, else the one its purchase named, else the one that
+ * held the purchase it took over from.
+ */
+async function holderOf(db: Db, subscription: StoreSubscription): Promise<string | null> {
+  const owner = await keptBy(db, subscription.id);
+  if (owner) return owner;
+  if (subscription.accountToken) {
+    const buyer = await db
+      .prepare('SELECT id FROM account WHERE store_token = ?')
+      .bind(subscription.accountToken)
+      .first<{ id: string }>();
+    if (buyer) return buyer.id;
+  }
+  return subscription.replaces ? keptBy(db, subscription.replaces) : null;
+}
+
+/**
+ * Gives the account the subscription a purchase belongs to, as its store describes it: `in_use` when it belongs to
+ * another account, which keeps it; `unknown` when the store knows of no Plus subscription for it.
  */
 export async function claim(
   db: Db,
-  config: AppStoreConfig,
+  billing: Billing,
   accountId: string,
-  { transactionId }: AppleClaim,
+  id: string,
   now: number,
-  options: Options = {},
 ): Promise<'ok' | 'in_use' | 'unknown' | 'unavailable'> {
-  const subscription = await lookUp(config, transactionId, { ...options, now });
+  const subscription = await billing.lookUp(id, now);
   if (subscription === 'unknown' || subscription === 'unavailable') return subscription;
   const holder = await holderOf(db, subscription);
   if (holder && holder !== accountId) {
-    await save(db, holder, subscription, now);
+    await keep(db, billing, holder, subscription, now);
     return 'in_use';
   }
-  await save(db, accountId, subscription, now);
+  await keep(db, billing, accountId, subscription, now);
   return 'ok';
 }
 
 /**
- * Asks Apple about a subscription again, keeping the answer for the account it belongs to, if any yet. False when
- * Apple couldn't be asked.
+ * Asks the store about a subscription again, keeping the answer for the account it belongs to, if any yet. False when
+ * the store couldn't be asked.
  */
-export async function refresh(
-  db: Db,
-  config: AppStoreConfig,
-  transactionId: string,
-  now: number,
-  options: Options = {},
-): Promise<boolean> {
-  const subscription = await lookUp(config, transactionId, { ...options, now });
+export async function refresh(db: Db, billing: Billing, id: string, now: number): Promise<boolean> {
+  const subscription = await billing.lookUp(id, now);
   if (subscription === 'unavailable') return false;
   if (subscription === 'unknown') return true;
   const holder = await holderOf(db, subscription);
-  if (holder) await save(db, holder, subscription, now);
+  if (holder) await keep(db, billing, holder, subscription, now);
   return true;
 }
 
-type Kept = { original_transaction_id: string; active_until: number; renews: number; checked_at: number };
+type Kept = { original_transaction_id: string; store: StoreName; active_until: number; renews: number; checked_at: number };
 
 /**
- * Whether to ask Apple about a subscription again: daily while it gives Plus, for refunds and cancellations; once it
- * runs out when it was to renew, and then hourly while Apple retries the charge. Apple's notifications usually bring
- * the news first.
+ * Whether to ask the store about a subscription again: daily while it gives Plus, for refunds and cancellations; once
+ * it runs out when it was to renew, and then hourly while the store retries the charge. The stores' notifications
+ * usually bring the news first.
  */
 function due(kept: Kept, now: number): boolean {
   if (kept.active_until > now) return now - kept.checked_at > DAY;
@@ -125,21 +171,20 @@ function due(kept: Kept, now: number): boolean {
   return kept.checked_at < kept.active_until || now - kept.checked_at > HOUR;
 }
 
-/** Brings the account's subscriptions up to date with Apple where they're due. Never throws for Apple's sake. */
-export async function bringUpToDate(
-  db: Db,
-  config: AppStoreConfig | null,
-  accountId: string,
-  now: number,
-  options: Options = {},
-): Promise<void> {
-  if (!config) return;
+/** The stores whose secrets are set. */
+export type Stores = Partial<Record<StoreName, Billing>>;
+
+/** Brings the account's subscriptions up to date with their stores where they're due. Never throws for a store's sake. */
+export async function bringUpToDate(db: Db, stores: Stores, accountId: string, now: number): Promise<void> {
   const { results } = await db
-    .prepare('SELECT original_transaction_id, active_until, renews, checked_at FROM subscription WHERE account_id = ?')
+    .prepare(
+      'SELECT original_transaction_id, store, active_until, renews, checked_at FROM subscription WHERE account_id = ?',
+    )
     .bind(accountId)
     .all<Kept>();
   for (const kept of results) {
-    if (due(kept, now)) await refresh(db, config, kept.original_transaction_id, now, options);
+    const billing = stores[kept.store];
+    if (billing && due(kept, now)) await refresh(db, billing, kept.original_transaction_id, now);
   }
 }
 
@@ -148,11 +193,11 @@ export async function plusStatus(db: Db, accountId: string, now: number): Promis
   const token = await storeToken(db, accountId);
   const subscription = await db
     .prepare(
-      `SELECT product_id, active_until, renews FROM subscription WHERE account_id = ? AND active_until > ?
+      `SELECT product_id, store, active_until, renews FROM subscription WHERE account_id = ? AND active_until > ?
        ORDER BY active_until DESC LIMIT 1`,
     )
     .bind(accountId, now)
-    .first<{ product_id: string; active_until: number; renews: number }>();
+    .first<{ product_id: string; store: StoreName; active_until: number; renews: number }>();
   const used = await db
     .prepare('SELECT COUNT(*) AS n FROM ai_request WHERE account_id = ? AND plus = 1 AND created_at >= ?')
     .bind(accountId, monthStart(now))
@@ -166,7 +211,12 @@ export async function plusStatus(db: Db, accountId: string, now: number): Promis
     token,
     plus:
       subscription && isPlusProduct(subscription.product_id)
-        ? { product: subscription.product_id, until: subscription.active_until, renews: subscription.renews === 1 }
+        ? {
+            product: subscription.product_id,
+            until: subscription.active_until,
+            renews: subscription.renews === 1,
+            store: subscription.store,
+          }
         : null,
     left: Math.max(0, PLUS_MONTHLY - (used?.n ?? 0)),
     resets_at: nextMonth(now),

@@ -1,11 +1,22 @@
 import { requireOptionalNativeModule, type EventSubscription } from 'expo-modules-core';
 
+import type { StoreName } from './plus-protocol';
+
 /**
- * The App Store, through StoreKit 2 (`modules/store`). There's no store module on Android: Plus is bought on iPhone for
- * now, and everything here says so by `canBuy`.
+ * The store Plus is bought in (`modules/store`): the App Store through StoreKit 2 on iPhone, Google Play Billing on
+ * Android. Without the module, everything here says so by `canBuy`.
  */
 
-/** A product as the App Store sells it to this person: the price in their currency, written as their store writes it. */
+/** This phone's store. */
+export const storeName: StoreName = process.env.EXPO_OS === 'android' ? 'google' : 'apple';
+
+/** The store and the account its purchases belong to, as people call them. */
+export const storeWords =
+  storeName === 'google'
+    ? { store: 'Google Play', account: 'Google Account' }
+    : { store: 'the App Store', account: 'Apple Account' };
+
+/** A product as the store sells it to this person: the price in their currency, written as their store writes it. */
 export type StoreProduct = {
   id: string;
   /** "$39.99", "39,99 €". */
@@ -15,7 +26,7 @@ export type StoreProduct = {
   price: number;
 };
 
-/** A purchase the App Store made, by its id, which the server looks up with Apple. */
+/** A purchase the store made, by Apple's transaction id or Google Play's purchase token, which the server looks up. */
 export type StoreTransaction = { id: string; productId: string };
 
 export type Purchase = { status: 'purchased'; transaction: StoreTransaction } | { status: 'cancelled' | 'pending' };
@@ -26,20 +37,20 @@ const Store = requireOptionalNativeModule<{
   finish(id: string): Promise<void>;
   entitlements(): Promise<StoreTransaction[]>;
   sync(): Promise<void>;
-  manage(): Promise<void>;
+  manage(product?: string): Promise<void>;
   addListener(event: 'onTransaction', listener: (transaction: StoreTransaction) => void): EventSubscription;
 }>('Store');
 
 export const canBuy = Store !== null;
 
-/** The products, those the App Store sells here; none without a store. */
+/** The products, those the store sells here; none without a store. */
 export async function storeProducts(ids: readonly string[]): Promise<StoreProduct[]> {
   return (await Store?.products([...ids])) ?? [];
 }
 
 /**
- * Shows the App Store's sheet for `id`, naming the account it's bought for by `token`. Pending while someone has to
- * approve it, such as a parent: it comes through `onStoreTransaction` once they do.
+ * Shows the store's sheet for `id`, naming the account it's bought for by `token`. Pending while someone has to
+ * approve or pay for it, such as a parent: it comes through `onStoreTransaction` once they do.
  */
 export async function purchase(id: string, token: string): Promise<Purchase> {
   if (!Store) return { status: 'cancelled' };
@@ -50,24 +61,30 @@ export async function purchase(id: string, token: string): Promise<Purchase> {
   return { status: result.status === 'pending' ? 'pending' : 'cancelled' };
 }
 
-/** Tells the App Store the purchase has been delivered, so it stops offering it again. */
+/** Tells the store the purchase has been delivered: StoreKit stops offering it again, and Google Play keeps it. */
 export async function finish(id: string): Promise<void> {
   await Store?.finish(id);
 }
 
-/** The subscriptions the Apple Account has now. */
+/** The subscriptions the Apple or Google Account has now. */
 export async function entitlements(): Promise<StoreTransaction[]> {
   return (await Store?.entitlements()) ?? [];
 }
 
-/** Brings the Apple Account's purchases up to date, asking it to sign in if it has to: only when someone taps Restore. */
+/**
+ * Brings the Apple Account's purchases up to date, asking it to sign in if it has to: only when someone taps Restore.
+ * Google Play's are always current.
+ */
 export async function syncStore(): Promise<void> {
   await Store?.sync();
 }
 
-/** The App Store's own sheet for changing or cancelling a subscription. */
-export async function manageSubscriptions(): Promise<void> {
-  await Store?.manage();
+/**
+ * The store's own place for changing or cancelling a subscription: Apple's sheet, or Google Play's page for `product`.
+ * Done once the person is back.
+ */
+export async function manageSubscriptions(product: string): Promise<void> {
+  await (storeName === 'google' ? Store?.manage(product) : Store?.manage());
 }
 
 /** Purchases made away from this screen: renewals, another device's, those a parent approved. */

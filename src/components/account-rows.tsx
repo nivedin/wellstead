@@ -38,7 +38,7 @@ import {
   type PendingSignIn,
 } from '@/lib/account';
 import { usePlus } from '@/lib/plus';
-import { canBuy } from '@/lib/store';
+import { canBuy, storeName } from '@/lib/store';
 import { hasData, type DataSummary, type Identity, type Provider } from '@/lib/sync-protocol';
 import { useNow } from '@/lib/use-now';
 
@@ -514,9 +514,10 @@ export function DeleteAccountRow() {
     // What the account holds goes with it, though this phone keeps its own copy.
     const held = await localSummary(db);
     const asked = hasData(held) ? `Delete account and its ${describe(held)}?` : 'Delete account?';
-    // Apple bills on whatever happens to the account, so it's said wherever the account is deleted from.
-    const cancel = canBuy ? 'in Manage Subscription' : 'with Apple';
-    const title = plus?.plus?.renews ? `${asked} Plus keeps renewing until you cancel it ${cancel}.` : asked;
+    // The store bills on whatever happens to the account, so it's said wherever the account is deleted from.
+    const plan = plus?.plus;
+    const cancel = canBuy && plan?.store === storeName ? 'in Manage Subscription' : 'where you bought it';
+    const title = plan?.renews ? `${asked} Plus keeps renewing until you cancel it ${cancel}.` : asked;
     if (!(await confirm({ title, action: 'Delete Account', slide: true }))) return;
     setFailed(undefined);
     setDeleting(true);

@@ -37,11 +37,11 @@ import {
   type PlusContext,
 } from '@/lib/plus';
 import { plusProducts, type PlusProduct, type PlusStatus } from '@/lib/plus-protocol';
-import { storeProducts, type StoreProduct } from '@/lib/store';
+import { storeProducts, storeWords, type StoreProduct } from '@/lib/store';
 
-const inUse = 'This Apple Account’s Plus belongs to another Wellstead account. Sign in to that one to use it.';
+const inUse = `This ${storeWords.account}’s Plus belongs to another Wellstead account. Sign in to that one to use it.`;
 
-/** The two plans as the App Store sells them here; null when it can't say. */
+/** The two plans as the store sells them here; null when it can't say. */
 async function loadPlans(): Promise<Record<PlusProduct, StoreProduct> | null> {
   try {
     const found = Object.fromEntries((await storeProducts(plusProducts)).map((p) => [p.id, p]));
@@ -125,7 +125,7 @@ export default function PlusScreen() {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         setWelcome(restored);
       } else {
-        await say('There’s no Plus subscription on this Apple Account.');
+        await say(`There’s no Plus subscription on this ${storeWords.account}.`);
       }
     } catch (error) {
       await say(error instanceof ApiError && error.code === 'in_use' ? inUse : 'Couldn’t restore. Try again.');
@@ -207,7 +207,7 @@ export default function PlusScreen() {
           },
         ]}>
         <PlanPicker products={products} chosen={chosen} onChoose={setChosen} disabled={busy !== null} />
-        {storeFailed && <Text style={styles.failed}>Couldn’t reach the App Store.</Text>}
+        {storeFailed && <Text style={styles.failed}>Couldn’t reach {storeWords.store}.</Text>}
         <SubscribeButton
           title={storeFailed ? 'Try Again' : 'Subscribe'}
           busy={busy === 'buying'}

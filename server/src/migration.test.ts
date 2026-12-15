@@ -211,3 +211,48 @@ describe('0005 on live data', () => {
     assert.deepEqual(rows(before, 'SELECT * FROM subscription'), []);
   });
 });
+
+describe('0006 on live data', () => {
+  test('subscriptions there already are Apple’s, and the Worker from before still saves them', () => {
+    const before = openTestD1();
+    applyMigrations(before, 5);
+    before.raw
+      .prepare(`INSERT INTO account (id, google_sub, email, name, given_name, photo, created_at, updated_at)
+                VALUES ('acc-1', '1001', '', 'N', 'G', NULL, ?, ?)`)
+      .run(NOW, NOW);
+    const save = `INSERT INTO subscription (original_transaction_id, account_id, product_id, environment, active_until, renews, checked_at)
+                  VALUES (?, 'acc-1', 'dailygoals.plus.yearly', 'Production', ?, 1, ?)`;
+    before.raw.prepare(save).run('2000000000000001', NOW + 1, NOW);
+    applyMigrations(before, Infinity, 5);
+    before.raw.prepare(save).run('2000000000000009', NOW + 2, NOW);
+    assert.deepEqual(rows(before, 'SELECT original_transaction_id, store FROM subscription ORDER BY 1'), [
+      { original_transaction_id: '2000000000000001', store: 'apple' },
+      { original_transaction_id: '2000000000000009', store: 'apple' },
+    ]);
+    assert.throws(() =>
+      before.raw.prepare(`UPDATE subscription SET store = 'stripe' WHERE original_transaction_id = '2000000000000001'`).run(),
+    );
+  });
+});
+
+describe('0007 on live data', () => {
+  test('no account has Claude turned off, and the Worker from before still makes accounts and counts requests', () => {
+    const before = openTestD1();
+    applyMigrations(before, 6);
+    const add = `INSERT INTO account (id, google_sub, email, name, given_name, photo, created_at, updated_at)
+                 VALUES (?, ?, '', 'N', 'G', NULL, ?, ?)`;
+    before.raw.prepare(add).run('acc-1', '1001', NOW, NOW);
+    applyMigrations(before, Infinity, 6);
+    before.raw.prepare(add).run('acc-2', '1002', NOW, NOW);
+    before.raw.prepare(`INSERT INTO ai_request (account_id, kind, created_at) VALUES ('acc-2', 'paste', ?)`).run(NOW);
+    assert.deepEqual(rows(before, 'SELECT id, ai_blocked_at FROM account ORDER BY id'), [
+      { id: 'acc-1', ai_blocked_at: null },
+      { id: 'acc-2', ai_blocked_at: null },
+    ]);
+    assert.throws(() =>
+      before.raw
+        .prepare(`INSERT INTO ai_report (account_id, kind, reason, answer, created_at) VALUES ('acc-1', 'program', 'rude', '{}', ?)`)
+        .run(NOW),
+    );
+  });
+});

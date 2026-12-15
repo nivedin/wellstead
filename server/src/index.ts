@@ -1,7 +1,7 @@
 import { createRemoteJWKSet } from 'jose';
 
-import { AI_BYTES, isPasteRequest, isProgramRequest, isReviewRequest } from '../../src/lib/ai-protocol';
-import { isAppleClaim } from '../../src/lib/plus-protocol';
+import { AI_BYTES, isPasteRequest, isProgramRequest, isReportRequest, isReviewRequest } from '../../src/lib/ai-protocol';
+import { isAppleClaim, isGoogleClaim, type StoreName } from '../../src/lib/plus-protocol';
 import {
   isAppleProof,
   SIGN_IN_BYTES,
@@ -15,9 +15,11 @@ import {
 import { buildProgram, claude, readPasted, reviewTraining, type Refusal } from './ai';
 import { accountView, appleIdentity, deleteAccount, link, signInWith, unlink, useNonce, type Store } from './accounts';
 import { appleConfig, codeForDeletion, revokeAtDeletion, storeAppleToken, type AppleSecrets } from './apple';
-import { appStoreConfig, fromApple, notifiedTransaction, type AppStoreSecrets } from './app-store';
-import { bringUpToDate, claim, plusStatus, refresh } from './plus';
+import { appleBilling, appStoreConfig, fromApple, notifiedTransaction, type AppStoreSecrets } from './app-store';
+import { fromPlay, notifiedToken, playBilling, playConfig, type PlaySecrets } from './play';
+import { bringUpToDate, claim, plusStatus, refresh, type Billing, type Stores } from './plus';
 import { sha256Hex, verifyApple, verifyGoogle, type Proven } from './proof';
+import { keepReport } from './report';
 import { parseSync } from './store';
 
 export { UserData } from './user-data';
@@ -42,12 +44,15 @@ type Account = { id: string; email: string; name: string; given_name: string; ph
  * - POST /ai/review with a `ReviewRequest`: changes for the week from Claude, counted the same way.
  * - POST /ai/paste with a `PasteRequest`: a pasted program in the app's form, counted the same way unless the
  *   text wasn't a program.
+ * - POST /ai/report with a `ReportRequest`: keeps an answer someone reported, for a person to read.
  * - GET /plus: the account's Wellstead Plus (`PlusStatus`).
- * - POST /plus/apple with an `AppleClaim`: gives the account the App Store subscription a purchase belongs to, once
- *   Apple confirms it, and answers with the account's Plus.
+ * - POST /plus/apple with an `AppleClaim`, or POST /plus/google with a `GoogleClaim`: gives the account the
+ *   subscription a purchase belongs to, once its store confirms it, and answers with the account's Plus.
  * - POST /app-store/notifications: Apple's App Store Server Notifications, each a cue to ask Apple about the
  *   subscription it names. Only from Apple's network, 17.0.0.0/8.
- * Everything but signing in and Apple's notifications needs `Authorization: Bearer <token>`.
+ * - POST /play/notifications: Google Play's real-time developer notifications, pushed by Pub/Sub, each a cue to ask
+ *   Google about the subscription it names. Only with Google's token for the push subscription's service account.
+ * Everything but signing in and the stores' notifications needs `Authorization: Bearer <token>`.
  */
 const DAY = 24 * 60 * 60 * 1000;
 /** A phone unopened this long signs in again. */
@@ -76,6 +81,11 @@ export default {
         }
         if (!(await env.SIGN_IN_LIMIT.limit({ key: `notify:${from}` })).success) return error(429, 'Too many requests');
         return await notified(request, env);
+      }
+      if (route === 'POST /play/notifications') {
+        const from = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+        if (!(await env.SIGN_IN_LIMIT.limit({ key: `notify:${from}` })).success) return error(429, 'Too many requests');
+        return await playNotified(request, env);
       }
 
       const session = await authenticate(request, env, ctx);
@@ -120,13 +130,16 @@ export default {
           return await review(request, env, accountId);
         case 'POST /ai/paste':
           return await paste(request, env, accountId);
+        case 'POST /ai/report':
+          return await report(request, env, accountId);
         case 'GET /plus': {
           const now = Date.now();
-          await bringUpToDate(env.DB, appStore(env), accountId, now);
+          await bringUpToDate(env.DB, stores(env), accountId, now);
           return Response.json(await plusStatus(env.DB, accountId, now));
         }
         case 'POST /plus/apple':
-          return await claimPurchase(request, env, accountId);
+        case 'POST /plus/google':
+          return await claimPurchase(request, env, accountId, route.endsWith('google') ? 'google' : 'apple');
         default:
           return error(404, 'Not found');
       }
@@ -186,6 +199,23 @@ const store = (env: Env): Store => ({
 
 const apple = (env: Env) => appleConfig(env as Env & AppleSecrets);
 const appStore = (env: Env) => appStoreConfig(env as Env & AppStoreSecrets);
+
+// Kept between requests, so Google's access token is traded once an hour per isolate, not per request.
+let play: Billing | undefined;
+
+/** Google Play, once its key is set. */
+function googlePlay(env: Env): Billing | undefined {
+  const config = playConfig(env as Env & PlaySecrets);
+  if (!config) return undefined;
+  play ??= playBilling(config);
+  return play;
+}
+
+/** The stores Plus is sold in whose secrets are set. */
+function stores(env: Env): Stores {
+  const apple = appStore(env);
+  return { apple: apple ? appleBilling(apple) : undefined, google: googlePlay(env) };
+}
 
 /**
  * Who the provider's proof in `body` says this is, or the answer refusing it. An Apple proof's nonce is
@@ -330,12 +360,12 @@ async function program(request: Request, env: Env, accountId: string): Promise<R
   const key = (env as Env & AiSecrets).ANTHROPIC_API_KEY;
   if (!key) return error(503, 'Not available');
   const now = Date.now();
-  await bringUpToDate(env.DB, appStore(env), accountId, now);
+  await bringUpToDate(env.DB, stores(env), accountId, now);
   const result = await buildProgram(env.DB, claude(key, 'program'), accountId, body, now);
   if (result.ok) return Response.json(result.value);
-  return result.reason === 'no_allowance' || result.reason === 'month_limit'
-    ? noneLeft(result.reason)
-    : error(502, 'No program came back');
+  return result.reason === 'no_answer' || result.reason === 'not_program'
+    ? error(502, 'No program came back')
+    : refused(result.reason);
 }
 
 async function review(request: Request, env: Env, accountId: string): Promise<Response> {
@@ -344,12 +374,12 @@ async function review(request: Request, env: Env, accountId: string): Promise<Re
   const key = (env as Env & AiSecrets).ANTHROPIC_API_KEY;
   if (!key) return error(503, 'Not available');
   const now = Date.now();
-  await bringUpToDate(env.DB, appStore(env), accountId, now);
+  await bringUpToDate(env.DB, stores(env), accountId, now);
   const result = await reviewTraining(env.DB, claude(key, 'review'), accountId, body, now);
   if (result.ok) return Response.json(result.value);
-  return result.reason === 'no_allowance' || result.reason === 'month_limit'
-    ? noneLeft(result.reason)
-    : error(502, 'No review came back');
+  return result.reason === 'no_answer' || result.reason === 'not_program'
+    ? error(502, 'No review came back')
+    : refused(result.reason);
 }
 
 async function paste(request: Request, env: Env, accountId: string): Promise<Response> {
@@ -358,23 +388,38 @@ async function paste(request: Request, env: Env, accountId: string): Promise<Res
   const key = (env as Env & AiSecrets).ANTHROPIC_API_KEY;
   if (!key) return error(503, 'Not available');
   const now = Date.now();
-  await bringUpToDate(env.DB, appStore(env), accountId, now);
+  await bringUpToDate(env.DB, stores(env), accountId, now);
   const result = await readPasted(env.DB, claude(key, 'paste'), accountId, body, now);
   if (result.ok) return Response.json(result.value);
   if (result.reason === 'not_program') return error(422, 'Not a program', 'not_program');
-  return result.reason === 'no_answer' ? error(502, 'No program came back') : noneLeft(result.reason);
+  return result.reason === 'no_answer' ? error(502, 'No program came back') : refused(result.reason);
 }
 
-/** The answer when the account has no requests left: the free try of the kind is used, or Plus's month is. */
-const noneLeft = (reason: Refusal) => error(402, 'No requests left', reason);
+/**
+ * The answer when no request was made: Claude is turned off for the account, or it has none left, the free try of
+ * the kind being used, or Plus's month.
+ */
+const refused = (reason: Refusal) =>
+  reason === 'blocked' ? error(403, 'Turned off for this account', reason) : error(402, 'No requests left', reason);
 
-async function claimPurchase(request: Request, env: Env, accountId: string): Promise<Response> {
+async function report(request: Request, env: Env, accountId: string): Promise<Response> {
+  const body = await readJson(request, AI_BYTES);
+  if (!isReportRequest(body)) return error(400, 'Malformed request');
+  if (!(await keepReport(env.DB, accountId, body, Date.now()))) return error(429, 'Too many reports');
+  // For whoever reads the reports: that one came, never what it says or whose it is.
+  console.log(`AI answer reported: ${body.kind}, ${body.reason}`);
+  return new Response(null, { status: 204 });
+}
+
+async function claimPurchase(request: Request, env: Env, accountId: string, store: StoreName): Promise<Response> {
   const body = await readJson(request, CLAIM_BYTES);
-  if (!isAppleClaim(body)) return error(400, 'Malformed request');
-  const config = appStore(env);
-  if (!config) return error(503, 'Not available');
+  const id =
+    store === 'google' ? (isGoogleClaim(body) ? body.purchaseToken : null) : isAppleClaim(body) ? body.transactionId : null;
+  if (id === null) return error(400, 'Malformed request');
+  const billing = stores(env)[store];
+  if (!billing) return error(503, 'Not available');
   const now = Date.now();
-  switch (await claim(env.DB, config, accountId, body, now)) {
+  switch (await claim(env.DB, billing, accountId, id, now)) {
     case 'unavailable':
       return error(503, 'Try again');
     case 'unknown':
@@ -392,8 +437,30 @@ async function notified(request: Request, env: Env): Promise<Response> {
   // Apple tries again later.
   if (!config) return error(503, 'Not available');
   const transaction = notifiedTransaction(await readJson(request, NOTIFICATION_BYTES), config.bundleId);
-  if (transaction && !(await refresh(env.DB, config, transaction, Date.now()))) return error(503, 'Try again');
+  if (transaction && !(await refresh(env.DB, appleBilling(config), transaction, Date.now()))) return error(503, 'Try again');
   return new Response(null, { status: 200 });
+}
+
+/**
+ * Google's answer is always the subscription as Google now has it, so a notification is only read for which one. Any
+ * answer but 503 tells Pub/Sub it arrived.
+ */
+async function playNotified(request: Request, env: Env): Promise<Response> {
+  const config = playConfig(env as Env & PlaySecrets);
+  const billing = googlePlay(env);
+  // Pub/Sub tries again later.
+  if (!config || !billing) return error(503, 'Not available');
+  const endpoint = new URL(request.url);
+  endpoint.search = '';
+  googleJwks ??= createRemoteJWKSet(new URL(env.GOOGLE_JWKS_URL));
+  const now = Date.now();
+  if (!(await fromPlay(request.headers.get('Authorization'), endpoint.href, config, googleJwks, now))) {
+    console.error('Google Play notification refused: not from Google');
+    return error(403, 'Not allowed');
+  }
+  const token = notifiedToken(await readJson(request, NOTIFICATION_BYTES));
+  if (token && !(await refresh(env.DB, billing, token, now))) return error(503, 'Try again');
+  return new Response(null, { status: 204 });
 }
 
 async function createSession(env: Env, accountId: string, now: number): Promise<string> {

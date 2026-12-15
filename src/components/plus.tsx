@@ -5,7 +5,8 @@ import { Icon, type IconName } from '@/components/icon';
 import { radius, spacing, useColors } from '@/constants/theme';
 import type { PlusContext } from '@/lib/plus';
 import { PLUS_MONTHLY, type AiKind, type PlusProduct } from '@/lib/plus-protocol';
-import type { StoreProduct } from '@/lib/store';
+import { stepsSource } from '@/lib/steps';
+import { storeName, type StoreProduct } from '@/lib/store';
 
 /**
  * The pieces of the Wellstead Plus paywall: always dark, on the accent's near-black, whatever the theme. What it shows
@@ -467,7 +468,7 @@ export function PlusStory({ skip }: { skip?: AiKind }) {
 
 const freeRows: { name: string; free: 'yes' | 'try' | 'no'; plus: string | null }[] = [
   { name: 'Logging and templates', free: 'yes', plus: null },
-  { name: 'Sync and Apple Health', free: 'yes', plus: null },
+  { name: `Sync and ${stepsSource}`, free: 'yes', plus: null },
   { name: 'Next weight and Up Next', free: 'yes', plus: null },
   { name: 'Build My Program', free: 'try', plus: null },
   { name: 'Weekly Review fixes', free: 'try', plus: null },
@@ -524,7 +525,10 @@ function FreeTable() {
 }
 
 const questions = [
-  { q: 'Can I cancel anytime?', a: 'Yes, in your Apple Account. Plus runs to the end of what you paid for.' },
+  {
+    q: 'Can I cancel anytime?',
+    a: `Yes, in ${storeName === 'google' ? 'Google Play' : 'your Apple Account'}. Plus runs to the end of what you paid for.`,
+  },
   { q: 'What happens to my programs if I stop?', a: 'They stay. Everything Plus made is yours, as ordinary templates.' },
   {
     q: 'What does the AI see?',
@@ -552,7 +556,7 @@ function Questions() {
   );
 }
 
-/** The two plans, the year first, priced as the person's App Store prices them. */
+/** The two plans, the year first, priced as the person's store prices them. */
 export function PlanPicker({
   products,
   chosen,

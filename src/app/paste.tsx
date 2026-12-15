@@ -19,6 +19,7 @@ import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AiButton, AiCard, AiCycle, AiEyebrow, AiNote, AiRule, AiSentence } from '@/components/ai-card';
+import { AiReport } from '@/components/ai-report';
 import { Button } from '@/components/button';
 import { useConfirm } from '@/components/confirm';
 import { FormGroup, FormSwitch } from '@/components/form';
@@ -31,7 +32,7 @@ import { getAccount } from '@/db/sync';
 import type { Exercise, Unit } from '@/db/types';
 import { accountTables, useQuery, useSettings } from '@/db/use-query';
 import { ApiError } from '@/lib/account';
-import { aiConsent, requestPasted } from '@/lib/ai';
+import { aiBlocked, aiConsent, aiOff, requestPasted } from '@/lib/ai';
 import { MAX_PASTE, type PastedExercise, type PastedProgram, type PastedSet } from '@/lib/ai-protocol';
 import { weekdayNames } from '@/lib/days';
 import { pickExercises } from '@/lib/exercise-pick';
@@ -101,6 +102,8 @@ export default function PasteScreen() {
         if (await offerPlus(error, { from: 'paste', lines }, say, 'You’ve used your free import.')) await read();
       } else if (error instanceof ApiError && error.code === 'not_program') {
         setFailed('not_program');
+      } else if (aiBlocked(error)) {
+        await confirm({ title: aiOff, action: 'OK', destructive: false, cancel: false });
       } else {
         setFailed(error instanceof ApiError ? 'answered' : 'silent');
       }
@@ -293,6 +296,7 @@ export default function PasteScreen() {
               </View>
             </View>
           ))}
+          <AiReport kind="paste" title="Report This Program" answer={shownPasted(program, chosen)} />
         </ScrollView>
         <View style={[styles.footer, footerPadding]}>
           <FormGroup>
@@ -439,6 +443,17 @@ function dose(e: PastedExercise, exercise: Exercise | null, unit: Unit): string 
 }
 
 const separator = (color: ColorValue) => ({ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color });
+
+/** The pasted program as the screen shows it, each exercise by the name it's matched to: what a report sends. */
+function shownPasted(program: PastedProgram, chosen: (Exercise | null)[][]) {
+  return {
+    ...program,
+    workouts: program.workouts.map((w, i) => ({
+      ...w,
+      exercises: w.exercises.map((e, j) => ({ ...e, exercise: chosen[i][j]?.name ?? null })),
+    })),
+  };
+}
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },

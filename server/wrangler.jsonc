@@ -38,4 +38,7 @@
   // works, and deleting an account skips withdrawing Apple's access and logs that it did.
   // From the App Store Connect In-App Purchase key, for Wellstead Plus: APP_STORE_KEY (the .p8 file's text),
   // APP_STORE_KEY_ID and APP_STORE_ISSUER_ID. Without them buying Plus answers 503, and nothing else changes.
+  // From Google Cloud, for Wellstead Plus on Android: PLAY_SERVICE_ACCOUNT (the service account's JSON key, the
+  // account Play Console lets see and manage orders, and the one Pub/Sub pushes notifications as). Without it buying
+  // Plus on Android answers 503, and nothing else changes.
 }

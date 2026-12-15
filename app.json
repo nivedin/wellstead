@@ -10,7 +10,7 @@
     "ios": {
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.nivedin.dailygoals",
-      "buildNumber": "3",
+      "buildNumber": "4",
       "deploymentTarget": "17.0",
       "usesAppleSignIn": true,
       "config": {
@@ -29,7 +29,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.nivedin.dailygoals",
-      "versionCode": 4,
+      "versionCode": 5,
       "permissions": [
         "android.permission.health.READ_STEPS",
         "android.permission.health.WRITE_EXERCISE",

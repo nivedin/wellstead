@@ -3,7 +3,8 @@ import { describe, mock, test } from 'node:test';
 
 import { jwtVerify } from 'jose';
 
-import { apiToken, appStoreConfig, fromApple, HEDGE, lookUp, notifiedTransaction } from './app-store';
+import { apiToken, appStoreConfig, fromApple, lookUp, notifiedTransaction } from './app-store';
+import { HEDGE } from './ask';
 import { appStore, DAY, fakeApple, jws, notFound, signing, statuses, transaction } from './test-app-store';
 
 const NOW = Date.UTC(2026, 11, 15, 12);
@@ -65,12 +66,15 @@ describe('lookUp', () => {
   test('a production subscription, asked about with the token', async () => {
     const apple = fakeApple(statuses({ status: 1, transaction: transaction(NOW + 300 * DAY, TOKEN) }));
     assert.deepEqual(await ask(apple.fetcher), {
-      originalTransactionId: '2000000000000001',
+      store: 'apple',
+      id: '2000000000000001',
       product: 'dailygoals.plus.yearly',
       environment: 'Production',
-      appAccountToken: TOKEN.toLowerCase(),
+      accountToken: TOKEN.toLowerCase(),
+      replaces: null,
       activeUntil: NOW + 300 * DAY,
       renews: true,
+      unacknowledged: false,
     });
     assert.deepEqual(
       apple.calls.map((c) => c.url),
@@ -167,7 +171,7 @@ describe('lookUp', () => {
       fakeApple(statuses({ status: 1, transaction: transaction(NOW + DAY, null), renewal: { autoRenewStatus: 0 } })).fetcher,
     );
     assert.equal(typeof found === 'object' && found.renews, false);
-    assert.equal(typeof found === 'object' && found.appAccountToken, null);
+    assert.equal(typeof found === 'object' && found.accountToken, null);
   });
 
   test('another app’s subscription, or another product, isn’t Plus', async () => {
@@ -192,7 +196,7 @@ describe('lookUp', () => {
         ),
       ).fetcher,
     );
-    assert.equal(typeof found === 'object' && found.originalTransactionId, '2');
+    assert.equal(typeof found === 'object' && found.id, '2');
   });
 });
 

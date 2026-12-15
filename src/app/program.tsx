@@ -7,6 +7,7 @@ import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AiButton, AiCard, AiCycle, AiEyebrow, AiNote, AiRule, AiSentence } from '@/components/ai-card';
+import { AiReport } from '@/components/ai-report';
 import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
 import { useConfirm } from '@/components/confirm';
@@ -18,7 +19,7 @@ import { getAccount } from '@/db/sync';
 import { equipments, trainingGoals, type Equipment, type Exercise, type TrainingGoal } from '@/db/types';
 import { accountTables, useQuery, useSettings } from '@/db/use-query';
 import { ApiError } from '@/lib/account';
-import { aiConsent, requestProgram } from '@/lib/ai';
+import { aiBlocked, aiConsent, aiOff, requestProgram } from '@/lib/ai';
 import { experiences, MAX_DAYS, MIN_DAYS, type Experience, type Program } from '@/lib/ai-protocol';
 import { programSentence } from '@/lib/ai-sentences';
 import { weekdayNames } from '@/lib/days';
@@ -98,6 +99,8 @@ export default function ProgramScreen() {
         const say = (title: string, message?: string) =>
           confirm({ title, message, action: 'OK', destructive: false, cancel: false });
         if (await offerPlus(error, context, say, 'You’ve used your free program.')) await build();
+      } else if (aiBlocked(error)) {
+        await confirm({ title: aiOff, action: 'OK', destructive: false, cancel: false });
       } else {
         setFailed(error instanceof ApiError ? 'answered' : 'silent');
       }
@@ -231,6 +234,7 @@ export default function ProgramScreen() {
               </View>
             </View>
           ))}
+          <AiReport kind="program" title="Report This Program" answer={shownProgram(program, exercises)} />
         </ScrollView>
         <View style={[styles.footer, footerPadding]}>
           <Button title="Apply" onPress={apply} />
@@ -298,6 +302,17 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       {children}
     </View>
   );
+}
+
+/** The program as the screen shows it, each exercise by name: what a report sends. */
+function shownProgram(program: Program, exercises: Exercise[]) {
+  return {
+    ...program,
+    workouts: program.workouts.map((w) => ({
+      ...w,
+      exercises: w.exercises.map((e) => ({ ...e, exercise: exercises[e.exercise]?.name ?? null })),
+    })),
+  };
 }
 
 const styles = StyleSheet.create({

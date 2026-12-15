@@ -4,6 +4,7 @@ import { beforeEach, describe, test } from 'node:test';
 import { reserve } from './ai';
 import { bringUpToDate, claim, hasPlus, plusStatus, refresh, storeToken } from './plus';
 import { migratedD1, type TestDb } from './test-d1';
+import { appleBilling } from './app-store';
 import { appStore, DAY, fakeApple, notFound, statuses, transaction } from './test-app-store';
 
 const NOW = Date.UTC(2026, 11, 15, 12);
@@ -33,7 +34,7 @@ const active = (until: number, token: string | null, renewal: Record<string, unk
   statuses({ status: 1, transaction: transaction(until, token), renewal });
 
 const claimFor = (account: string, apple: ReturnType<typeof fakeApple>, now = NOW) =>
-  claim(db, appStore, account, { transactionId: TRANSACTION }, now, { fetcher: apple.fetcher });
+  claim(db, appleBilling(appStore, { fetcher: apple.fetcher }), account, TRANSACTION, now);
 
 beforeEach(() => {
   db = migratedD1();
@@ -107,7 +108,7 @@ describe('claim', () => {
 
 describe('refresh, as for a notification', () => {
   const refreshed = (apple: ReturnType<typeof fakeApple>, now = NOW) =>
-    refresh(db, appStore, TRANSACTION, now, { fetcher: apple.fetcher });
+    refresh(db, appleBilling(appStore, { fetcher: apple.fetcher }), TRANSACTION, now);
 
   test('a purchase the phone never handed over goes to the account it names', async () => {
     const token = await storeToken(db, 'b');
@@ -143,7 +144,7 @@ describe('bringUpToDate', () => {
       .run('2000000000000001', activeUntil, renews ? 1 : 0, checkedAt);
   }
   const upToDate = (apple: ReturnType<typeof fakeApple>, now = NOW) =>
-    bringUpToDate(db, appStore, 'a', now, { fetcher: apple.fetcher });
+    bringUpToDate(db, { apple: appleBilling(appStore, { fetcher: apple.fetcher }) }, 'a', now);
 
   test('one giving Plus is asked about once a day', async () => {
     kept(NOW + 10 * DAY, true, NOW - HOUR);
@@ -181,7 +182,7 @@ describe('bringUpToDate', () => {
     await upToDate(quiet);
     db.raw.prepare('UPDATE subscription SET renews = 1, active_until = ?').run(NOW - 61 * DAY);
     await upToDate(quiet);
-    await bringUpToDate(db, null, 'a', NOW + 5 * DAY, { fetcher: quiet.fetcher });
+    await bringUpToDate(db, {}, 'a', NOW + 5 * DAY);
     assert.equal(quiet.calls.length, 0);
   });
 
@@ -217,7 +218,12 @@ describe('plusStatus', () => {
     await reserve(db, 'a', 'program', NOW - HOUR);
     await reserve(db, 'a', 'review', NOW);
     const status = await plusStatus(db, 'a', NOW);
-    assert.deepEqual(status.plus, { product: 'dailygoals.plus.yearly', until: NOW + 200 * DAY, renews: false });
+    assert.deepEqual(status.plus, {
+      product: 'dailygoals.plus.yearly',
+      until: NOW + 200 * DAY,
+      renews: false,
+      store: 'apple',
+    });
     assert.equal(status.left, 18);
     assert.deepEqual(status.free, { program: false, review: false, paste: false });
   });

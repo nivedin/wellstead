@@ -1,24 +1,28 @@
 /**
- * What the phone and the server say to each other about paying for Wellstead Plus. The App Store sells it; the
- * server asks Apple about each purchase itself, so the phone's word is never taken for one.
+ * What the phone and the server say to each other about paying for Wellstead Plus. The App Store sells it on iPhone
+ * and Google Play on Android; the server asks the store about each purchase itself, so the phone's word is never taken
+ * for one.
  */
 
 /** The kinds of AI request, each with one free try. */
 export const aiKinds = ['program', 'review', 'paste'] as const;
 export type AiKind = (typeof aiKinds)[number];
 
-/** The App Store products that give Plus, the year first. */
+/** The products that give Plus, the year first, by the same ids in both stores. */
 export const plusProducts = ['dailygoals.plus.yearly', 'dailygoals.plus.monthly'] as const;
 export type PlusProduct = (typeof plusProducts)[number];
 
 /** Requests a month with Plus: a build, a review or an import is one each. */
 export const PLUS_MONTHLY = 20;
 
+/** The stores Plus is sold in. */
+export type StoreName = 'apple' | 'google';
+
 export type PlusStatus = {
-  /** Given to the App Store with a purchase, so Apple's record of it names this account. */
+  /** Given to the store with a purchase, so the store's record of it names this account. */
   token: string;
-  /** The subscription, while it gives Plus. */
-  plus: { product: PlusProduct; until: number; renews: boolean } | null;
+  /** The subscription, while it gives Plus, and the store it's managed in. */
+  plus: { product: PlusProduct; until: number; renews: boolean; store: StoreName } | null;
   /** With Plus, the requests left this month, and when the month's next ones come. */
   left: number;
   resets_at: number;
@@ -33,6 +37,18 @@ export function isAppleClaim(body: unknown): body is AppleClaim {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return false;
   const { transactionId } = body as Record<string, unknown>;
   return typeof transactionId === 'string' && /^\d{1,24}$/.test(transactionId);
+}
+
+/** A purchase the phone hands over, by Google Play's token for it, which the server looks up with Google. */
+export type GoogleClaim = { purchaseToken: string };
+
+/** Google Play's purchase tokens: opaque, of letters, digits, dots, dashes and underscores. */
+export const isPurchaseToken = (token: unknown): token is string =>
+  typeof token === 'string' && /^[\w.-]{1,512}$/.test(token);
+
+export function isGoogleClaim(body: unknown): body is GoogleClaim {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return false;
+  return isPurchaseToken((body as Record<string, unknown>).purchaseToken);
 }
 
 export function isPlusProduct(id: unknown): id is PlusProduct {

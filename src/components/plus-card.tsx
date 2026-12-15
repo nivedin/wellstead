@@ -9,7 +9,7 @@ import { spacing, useColors } from '@/constants/theme';
 import { fadeIn } from '@/lib/motion';
 import { openPlus, recheckPlus, usePlus } from '@/lib/plus';
 import { PLUS_MONTHLY, type PlusStatus } from '@/lib/plus-protocol';
-import { canBuy, manageSubscriptions } from '@/lib/store';
+import { canBuy, manageSubscriptions, storeName } from '@/lib/store';
 
 /** From this many left in a month, the card counts them; above it, it doesn't. */
 const FEW = 5;
@@ -84,12 +84,12 @@ function Member({ status }: { status: PlusStatus }) {
           )}
         </View>
       </View>
-      {canBuy && (
+      {canBuy && plus.store === storeName && (
         <FormGroup>
           <Pressable
             accessibilityRole="button"
             onPress={async () => {
-              await manageSubscriptions().catch(() => {});
+              await manageSubscriptions(plus.product).catch(() => {});
               await recheckPlus();
             }}>
             {({ pressed }) => (

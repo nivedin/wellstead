@@ -123,6 +123,19 @@ describe('reserve', () => {
     db.raw.prepare('DELETE FROM account WHERE id = ?').run('a');
     assert.equal(count(), 0);
   });
+
+  test('none for an account Claude is turned off for, Plus or not, and none counted', async () => {
+    subscribe('a', NOW + DAY);
+    db.raw.prepare('UPDATE account SET ai_blocked_at = ? WHERE id IN (?, ?)').run(NOW, 'a', 'b');
+    for (const kind of aiKinds) {
+      assert.equal(await reserve(db, 'a', kind, NOW), 'blocked');
+      assert.equal(await reserve(db, 'b', kind, NOW), 'blocked');
+    }
+    assert.equal(count(), 0);
+    // Turned back on, its requests are all there.
+    db.raw.prepare('UPDATE account SET ai_blocked_at = NULL WHERE id = ?').run('a');
+    assert.equal(typeof (await reserve(db, 'a', 'program', NOW)), 'number');
+  });
 });
 
 describe('buildProgram', () => {
