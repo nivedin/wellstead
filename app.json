@@ -17,8 +17,7 @@
         "usesNonExemptEncryption": false
       },
       "infoPlist": {
-        "UIStatusBarStyle": "UIStatusBarStyleLightContent",
-        "UIBackgroundModes": ["audio"]
+        "UIStatusBarStyle": "UIStatusBarStyleLightContent"
       }
     },
     "android": {

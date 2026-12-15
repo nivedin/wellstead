@@ -1,7 +1,7 @@
 import AVFoundation
 import ExpoModulesCore
 import Speech
-import Synchronization
+import os
 
 /**
  * Hears sets logged by voice during a workout. iPhone only, on iOS 26 and later: Apple's SpeechAnalyzer,
@@ -14,7 +14,7 @@ public class VoiceLogModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("VoiceLog")
-    Events("onHeard", "onStopped")
+    Events("onHeard", "onStopped", "onLevel")
 
     // Whether this iPhone can hear in English at all.
     AsyncFunction("isAvailable") { () async -> Bool in
@@ -35,7 +35,8 @@ public class VoiceLogModule: Module {
       if self.listener != nil { return }
       let listener = await VoiceListener(
         onHeard: { [weak self] text, final in self?.sendEvent("onHeard", ["text": text, "final": final]) },
-        onStopped: { [weak self] in self?.sendEvent("onStopped") })
+        onStopped: { [weak self] in self?.sendEvent("onStopped") },
+        onLevel: { [weak self] level, at in self?.sendEvent("onLevel", ["level": level, "at": at]) })
       self.listener = listener
       do {
         try await listener.start()
@@ -46,10 +47,17 @@ public class VoiceLogModule: Module {
       }
     }
 
-    // Says what a command did, for a phone that's locked or not on the workout: not heard by itself.
+    // Says what a command did, for when the workout isn't on screen: not heard by itself.
     AsyncFunction("speak") { (text: String) async in
       guard #available(iOS 26.0, *), let listener = self.listener as? VoiceListener else { return }
       await listener.speak(text)
+    }
+
+    // Finalises what's been heard so far, at once: the app's own sense that speech has ended is quicker than the
+    // transcriber's.
+    AsyncFunction("finalize") { () async in
+      guard #available(iOS 26.0, *), let listener = self.listener as? VoiceListener else { return }
+      await listener.finalize()
     }
 
     AsyncFunction("stop") { () async in
@@ -72,6 +80,8 @@ final class VoiceListener {
   private let onHeard: @Sendable (String, Bool) -> Void
   /** The microphone was lost and couldn't be got back: after a call, Siri or an alarm, in the background. */
   private let onStopped: @Sendable () -> Void
+  /** The microphone's loudness in dB, and when, in ms since 1970, for the app to tell when speech ends. */
+  private let onLevel: @Sendable (Float, Double) -> Void
   private let engine = AVAudioEngine()
   private var analyzer: SpeechAnalyzer?
   private var input: AsyncStream<AnalyzerInput>.Continuation?
@@ -82,9 +92,13 @@ final class VoiceListener {
   /** Shut while the phone speaks, so it doesn't hear itself: "Rest 2 minutes" would start the rest again. */
   private let deaf = Gate()
 
-  init(onHeard: @escaping @Sendable (String, Bool) -> Void, onStopped: @escaping @Sendable () -> Void) {
+  init(
+    onHeard: @escaping @Sendable (String, Bool) -> Void, onStopped: @escaping @Sendable () -> Void,
+    onLevel: @escaping @Sendable (Float, Double) -> Void
+  ) {
     self.onHeard = onHeard
     self.onStopped = onStopped
+    self.onLevel = onLevel
   }
 
   /** The phone's own English if it's one the analyzer has, else American English; nil when it has none. */
@@ -99,12 +113,19 @@ final class VoiceListener {
   }
 
   /**
-   * Early guesses as well as final results: the app acts on a guess that holds still, for speed, and the final
-   * one corrects it.
+   * Early guesses as well as final results, as soon as it has them: the app acts on a guess that holds still, for
+   * speed, and the final one corrects it.
    */
   nonisolated static func transcriber(_ locale: Locale) -> SpeechTranscriber {
-    SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [])
+    SpeechTranscriber(
+      locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults, .fastResults], attributeOptions: [])
   }
+
+  /** What's said to it, so it hears "Skip" rather than "Ship", and "RPE" at all. */
+  nonisolated static let commands = [
+    "Log", "Just log", "Add a set", "Change to", "RPE", "Remove set", "Next exercise", "Skip", "Skip rest", "Rest",
+    "Undo", "Finish workout", "kg", "kilos", "pounds", "reps", "for",
+  ]
 
   nonisolated static func install() async -> Bool {
     guard let locale = await locale() else { return false }
@@ -134,7 +155,12 @@ final class VoiceListener {
     try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .allowBluetoothA2DP, .defaultToSpeaker])
     try session.setActive(true)
 
-    let analyzer = SpeechAnalyzer(modules: [transcriber])
+    let analyzer = SpeechAnalyzer(
+      modules: [transcriber], options: .init(priority: .userInitiated, modelRetention: .processLifetime))
+    let context = AnalysisContext()
+    context.contextualStrings[.general] = Self.commands
+    try await analyzer.setContext(context)
+    try await analyzer.prepareToAnalyze(in: format)
     let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()
     self.analyzer = analyzer
     self.input = continuation
@@ -176,8 +202,11 @@ final class VoiceListener {
     guard let converter = AVAudioConverter(from: from, to: format) else { throw VoiceLogError.unavailable }
     node.removeTap(onBus: 0)
     let deaf = self.deaf
-    node.installTap(onBus: 0, bufferSize: 4096, format: from) { buffer, _ in
-      if deaf.shut.load(ordering: .relaxed) { return }
+    let onLevel = self.onLevel
+    // Small buffers, about 20 ms: the less audio waits here, the sooner it's heard.
+    node.installTap(onBus: 0, bufferSize: 1024, format: from) { buffer, _ in
+      if deaf.shut { return }
+      onLevel(Self.loudness(buffer), Date().timeIntervalSince1970 * 1000)
       if let converted = Self.convert(buffer, with: converter, to: format) {
         input.yield(AnalyzerInput(buffer: converted))
       }
@@ -212,12 +241,24 @@ final class VoiceListener {
     }
   }
 
+  func finalize() async {
+    try? await analyzer?.finalize(through: nil)
+  }
+
+  /** A buffer's loudness, in dB below full scale. */
+  nonisolated private static func loudness(_ buffer: AVAudioPCMBuffer) -> Float {
+    guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return -100 }
+    var sum: Float = 0
+    for i in 0..<Int(buffer.frameLength) { sum += samples[i] * samples[i] }
+    return 10 * log10(sum / Float(buffer.frameLength) + 1e-10)
+  }
+
   func speak(_ text: String) async {
-    deaf.shut.store(true, ordering: .relaxed)
+    deaf.set(true)
     await speaker.say(text)
     // The room's echo of it.
     try? await Task.sleep(for: .milliseconds(300))
-    deaf.shut.store(false, ordering: .relaxed)
+    deaf.set(false)
   }
 
   nonisolated private static func convert(
@@ -241,8 +282,11 @@ final class VoiceListener {
   }
 }
 
+/** Shuts the microphone's tap while the phone speaks, read on the audio thread: iOS 17 has no `Atomic`. */
 final class Gate: Sendable {
-  let shut = Atomic<Bool>(false)
+  private let lock = OSAllocatedUnfairLock(initialState: false)
+  var shut: Bool { lock.withLock { $0 } }
+  func set(_ value: Bool) { lock.withLock { $0 = value } }
 }
 
 /**

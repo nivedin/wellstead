@@ -135,4 +135,38 @@ describe('parseVoiceCommand', () => {
   it('takes the last command said', () => {
     assert.deepEqual(parseVoiceCommand('Log 80 for 8. Skip rest.'), { type: 'skip-rest' });
   });
+
+  it('reads a command recognition broke into sentences at a pause', () => {
+    const tenBySix = { type: 'log', set: { weight: 10, unit: 'kg', reps: 6, seconds: null }, rpe: null };
+    for (const said of ['Log. 10 kg 6.', 'Log 10 kg. 6.', 'Log 10. Kg 6.', 'Log 10kg6', 'Log 10 KG6']) {
+      assert.deepEqual(parseVoiceCommand(said), tenBySix, said);
+    }
+    assert.deepEqual(parseVoiceCommand('Log 10 kg 6. Log'), { type: 'log', set: null, rpe: null });
+  });
+
+  it('skips the rest on "Skip" alone', () => {
+    for (const said of ['Skip', 'Skip.', 'Skip, skip', 'Skip rest']) {
+      assert.deepEqual(parseVoiceCommand(said), { type: 'skip-rest' }, said);
+    }
+  });
+
+  it('hears the commands as recognition writes them', () => {
+    const cases: [string, unknown][] = [
+      ['Add asset', { type: 'add-set', set: null }],
+      ['At a set', { type: 'add-set', set: null }],
+      ['Had a set.', { type: 'add-set', set: null }],
+      ['Add 1 more set', { type: 'add-set', set: null }],
+      ['Next', { type: 'next-exercise' }],
+      ['Next one', { type: 'next-exercise' }],
+      ['Next exercises', { type: 'next-exercise' }],
+      ['Undue', { type: 'undo' }],
+      ['RP 9', { type: 'change', set: null, rpe: 9 }],
+      ['Just lock', { type: 'log', set: null, rpe: null }],
+      ['Log 50 kilo 6x', { type: 'log', set: { weight: 50, unit: 'kg', reps: 6, seconds: null }, rpe: null }],
+    ];
+    for (const [said, command] of cases) assert.deepEqual(parseVoiceCommand(said), command, said);
+    // Still an exercise, and still talk.
+    assert.deepEqual(parseVoiceCommand('Add bench press'), { type: 'add-exercise', name: 'bench press' });
+    assert.equal(parseVoiceCommand('Next set is the heavy one'), null);
+  });
 });

@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
 
 import { Button } from '@/components/button';
@@ -98,6 +98,7 @@ export default function WorkoutScreen() {
     past,
   );
   const live = workout?.ended_at == null;
+  const { width } = useWindowDimensions();
   const goal = settings?.training_goal;
   const unit = settings?.unit;
   // A target is rounded to its exercise's own unit, so a change of one asks again.
@@ -179,6 +180,28 @@ export default function WorkoutScreen() {
   const times = exerciseTimes(workout);
   const empty = workout.exercises.length === 0;
   const frame = timelineFrame(workout, times);
+  // What the buttons leave of the bar: the chevron, the microphone, the rest timer and Finish.
+  const titleWidth = width - (live ? (settings.voice_logging ? 250 : 200) : 140);
+  const headerItems = [
+    ...(settings.voice_logging
+      ? [
+          <VoiceButton
+            key="voice"
+            paused={voicePause != null}
+            onPress={() => setVoicePause(workout.id, voicePause ? null : 'manual')}
+          />,
+        ]
+      : []),
+    <Pressable
+      key="rest"
+      accessibilityRole="button"
+      accessibilityLabel="Rest Timer"
+      onPress={() => setRestOpen(true)}
+      style={({ pressed }) => [styles.restTimer, { opacity: pressed ? 0.6 : 1 }]}>
+      <Icon ios="timer" android="timer" color={c.text} />
+    </Pressable>,
+    <Button key="finish" title="Finish" size="small" header onPress={() => onFinish()} />,
+  ];
 
   return (
     <Animated.View entering={fadeIn(180)} style={{ flex: 1, backgroundColor: c.background }}>
@@ -186,12 +209,10 @@ export default function WorkoutScreen() {
         options={{
           headerBackVisible: !live,
           headerTitle: () => (
-            <SavedInput
+            <WorkoutName
               value={workout.name}
-              required
               onSave={(name) => updateWorkout(db, workout.id, { name })}
-              accessibilityLabel="Workout name"
-              style={[styles.name, { color: c.text }]}
+              maxWidth={titleWidth}
             />
           ),
           headerLeft: () =>
@@ -206,24 +227,15 @@ export default function WorkoutScreen() {
                 <Icon ios="chevron.down" android="keyboard_arrow_down" color={c.accent} />
               </Pressable>
             ) : null,
+          // iOS 26 draws the bar's buttons on one shared glass capsule; each stands alone here, which is calmer.
+          unstable_headerRightItems:
+            live && Platform.OS === 'ios'
+              ? () =>
+                  headerItems.map((element) => ({ type: 'custom' as const, element, hidesSharedBackground: true }))
+              : undefined,
           headerRight: () =>
             live ? (
-              <View style={styles.headerRight}>
-                {live && settings.voice_logging && (
-                  <VoiceButton
-                    paused={voicePause != null}
-                    onPress={() => setVoicePause(workout.id, voicePause ? null : 'manual')}
-                  />
-                )}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Rest Timer"
-                  onPress={() => setRestOpen(true)}
-                  style={({ pressed }) => [styles.restTimer, { opacity: pressed ? 0.6 : 1 }]}>
-                  <Icon ios="timer" android="timer" color={c.text} />
-                </Pressable>
-                <Button title="Finish" size="small" header onPress={() => onFinish()} />
-              </View>
+              <View style={styles.headerRight}>{headerItems}</View>
             ) : Platform.OS === 'ios' ? (
               // Edits save as they happen; Android's back arrow already closes the screen.
               <Button title="Done" size="small" header onPress={() => router.back()} />
@@ -318,7 +330,40 @@ const styles = StyleSheet.create({
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   // Its box reaches into the gap, so the icon stays as far from Finish as it was.
   restTimer: { ...headerIcon, alignItems: 'center', marginRight: -(headerIcon.width - 22) / 2 },
-  name: { minWidth: 160, fontSize: 18, fontWeight: '700', paddingVertical: 0 },
+  name: { fontSize: 18, fontWeight: '700', paddingVertical: 0 },
   notes: { fontSize: 15, paddingVertical: 0, paddingHorizontal: spacing.md },
   buttons: { gap: spacing.md, paddingHorizontal: spacing.md },
 });
+
+/**
+ * The workout's name in the bar: one line, cut with "…" where the buttons leave too little room, and the whole of
+ * it to edit once tapped.
+ */
+function WorkoutName({ value, onSave, maxWidth }: { value: string; onSave: (name: string) => void; maxWidth: number }) {
+  const c = useColors();
+  const [editing, setEditing] = useState(false);
+  if (editing) {
+    return (
+      <SavedInput
+        value={value}
+        required
+        autoFocus
+        onSave={onSave}
+        onBlur={() => setEditing(false)}
+        accessibilityLabel="Workout name"
+        style={[styles.name, { color: c.text, width: maxWidth }]}
+      />
+    );
+  }
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Workout name"
+      accessibilityValue={{ text: value }}
+      onPress={() => setEditing(true)}>
+      <Text numberOfLines={1} style={[styles.name, { color: c.text, maxWidth }]}>
+        {value}
+      </Text>
+    </Pressable>
+  );
+}

@@ -2,6 +2,9 @@ import * as Speak from 'expo-speech';
 import { ExpoSpeechRecognitionModule as Speech } from 'expo-speech-recognition';
 import { Platform } from 'react-native';
 
+import type { Listening } from './voice-listen';
+import { quietDetector } from './voice-quiet';
+
 /**
  * See voice-listen.ts. Android 13 and later, through Android System Intelligence, Google's offline
  * recognizer: before 13 it can't listen without a beep each time it starts, and without that app it
@@ -34,8 +37,10 @@ export async function prepareVoice(): Promise<boolean | 'denied'> {
   }
 }
 
-export function listen(onHeard: (text: string, final: boolean) => void, onStopped: () => void): () => void {
-  let on = true;
+export function listen(on: Listening): () => void {
+  let wanted = true;
+  // Android's loudness runs from -2 to 10; speech is a few steps over the room.
+  const level = quietDetector(3, { speech: on.speech, quiet: on.quiet, level: on.level });
   let restart: ReturnType<typeof setTimeout> | undefined;
   const start = () =>
     Speech.start({
@@ -43,30 +48,34 @@ export function listen(onHeard: (text: string, final: boolean) => void, onStoppe
       continuous: true,
       interimResults: true,
       requiresOnDeviceRecognition: true,
-      addsPunctuation: true,
+      // Punctuation is formatting for quality, which Android says costs time; the commands don't need it.
+      addsPunctuation: false,
       androidRecognitionServicePackage: SERVICE,
+      volumeChangeEventOptions: { enabled: true, intervalMillis: 50 },
+      contextualStrings: ['log', 'just log', 'skip', 'skip rest', 'next exercise', 'undo', 'RPE', 'kg', 'kilos', 'reps'],
     });
   const subscriptions = [
     Speech.addListener('result', (event) => {
       // Not what the phone itself says back.
       if (speaking || Date.now() < deafUntil) return;
       const text = event.results[0]?.transcript?.trim();
-      if (text) onHeard(text, event.isFinal);
+      if (text) on.heard(text, event.isFinal);
     }),
     // It stops by itself now and then, after a long silence or an error: it starts again while wanted.
+    Speech.addListener('volumechange', (event) => level(event.value, Date.now())),
     Speech.addListener('end', () => {
-      if (on) restart = setTimeout(start, 500);
+      if (wanted) restart = setTimeout(start, 500);
     }),
     Speech.addListener('error', (event) => {
       if (event.error === 'not-allowed' || event.error === 'language-not-supported' || event.error === 'audio-capture') {
-        on = false;
-        onStopped();
+        wanted = false;
+        on.stopped();
       }
     }),
   ];
   start();
   return () => {
-    on = false;
+    wanted = false;
     clearTimeout(restart);
     subscriptions.forEach((s) => s.remove());
     Speech.abort();

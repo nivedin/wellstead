@@ -13,7 +13,8 @@ import { type Done, runVoiceCommand } from '@/lib/voice-actions';
 import { parseVoiceCommand, type VoiceCommand } from '@/lib/voice-command';
 import { hearing } from '@/lib/voice-hearing';
 import { listen, speakBack } from '@/lib/voice-listen';
-import { askToFinish, pauseOf, setVoicePause, showHeard, useVoiceState } from '@/lib/voice-state';
+import { voiceLevel } from '@/lib/voice-level';
+import { askToFinish, pauseOf, setSpeaking, setVoicePause, showDone, showHeard, useVoiceState } from '@/lib/voice-state';
 
 /** With nothing ticked or said for this long, voice pauses itself, so a forgotten workout doesn't listen all night. */
 const IDLE = 20 * 60 * 1000;
@@ -25,9 +26,9 @@ const UNDO_FOR = 30 * 1000;
 const SHOW_HEARD = process.env.EXPO_PUBLIC_VOICE_DEBUG === '1';
 
 /**
- * Hears what's said while a workout runs and does it, as a hand would: on any screen of the app, and once
- * listening, on with the phone locked. The microphone opens only while the app is in front, as the phone
- * requires; it closes when the workout ends, Voice Logging is turned off or it's paused.
+ * Hears what's said while a workout runs and does it, as a hand would, on any screen of the app. The microphone
+ * is open only while the app is in front: it closes when the app goes behind or the phone locks, the workout
+ * ends, Voice Logging is turned off or it's paused, and opens again when the app comes back.
  */
 export function VoiceLogging() {
   const db = useSQLiteContext();
@@ -57,9 +58,9 @@ export function VoiceLogging() {
   useEffect(() => {
     latest.current = { settings, workoutId, pathname };
   });
-  // Said back aloud only where the Undo pill can't be seen: locked, in another app, or on another page.
+  // Said back aloud only where the Undo pill can't be seen: on another page.
   const say = (text: string) => {
-    if (AppState.currentState !== 'active' || latest.current.pathname !== '/workout') speakBack(text);
+    if (latest.current.pathname !== '/workout') speakBack(text);
   };
 
   useEffect(() => {
@@ -67,16 +68,28 @@ export function VoiceLogging() {
     return () => subscription.remove();
   }, []);
 
-  // Started only in front; once on, it carries on behind the lock screen.
+  // Only in front.
   const stop = useRef<{ workoutId: string; stop: () => void } | null>(null);
   useEffect(() => {
-    if (stop.current && (!wanted || stop.current.workoutId !== workoutId)) {
+    if (stop.current && (!wanted || !front || stop.current.workoutId !== workoutId)) {
       stop.current.stop();
       stop.current = null;
     }
     if (!wanted || !workoutId || stop.current || !front) return;
 
     let lastVoice: { done: Done; at: number } | null = null;
+    // For test builds: when speech last ended, and what was heard, to show how long a command took after it.
+    let quietAt: number | null = null;
+    let lastHeard = '';
+    let timedAt = 0;
+    const timed = async (command: VoiceCommand) => {
+      const result = await run(command);
+      if (SHOW_HEARD) {
+        timedAt = Date.now();
+        showHeard(`${lastHeard}\n${quietAt == null ? 'Done while speaking' : `Done ${Date.now() - quietAt} ms after speech`}`);
+      }
+      return result;
+    };
     const run = async (command: VoiceCommand) => {
       const { settings } = latest.current;
       if (!settings) return null;
@@ -107,6 +120,7 @@ export function VoiceLogging() {
         return null;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      showDone();
       offerUndo(done.undo, done.label);
       say(done.speech);
       lastVoice = { done, at: Date.now() };
@@ -120,19 +134,35 @@ export function VoiceLogging() {
       };
     };
 
-    const heard = hearing(parseVoiceCommand, run);
-    const stopListening = listen(
-      (text, final) => {
-        if (SHOW_HEARD) showHeard(text);
+    const heard = hearing(parseVoiceCommand, timed);
+    const stopListening = listen({
+      heard: (text, final) => {
+        lastHeard = text;
+        // The time stays up a moment, over the final text that follows it.
+        if (SHOW_HEARD && Date.now() - timedAt > 2000) showHeard(text);
         heard.heard(text, final);
       },
-      () => setVoicePause(workoutId, 'broken'),
-    );
+      stopped: () => setVoicePause(workoutId, 'broken'),
+      speech: () => {
+        quietAt = null;
+        setSpeaking(true);
+        heard.speech();
+      },
+      quiet: (at) => {
+        quietAt = at;
+        setSpeaking(false);
+        voiceLevel.set(0);
+        heard.quiet();
+      },
+      level: (value) => voiceLevel.set(value),
+    });
     stop.current = {
       workoutId,
       stop: () => {
         heard.stop();
         stopListening();
+        setSpeaking(false);
+        voiceLevel.set(0);
       },
     };
   }, [wanted, front, workoutId, db]);
@@ -178,7 +208,7 @@ export function VoiceHeard() {
       exiting={fadeOut(200)}
       pointerEvents="none"
       style={[heardStyles.box, { top: insets.top + 4 }]}>
-      <Text style={heardStyles.text} numberOfLines={2}>
+      <Text style={heardStyles.text} numberOfLines={3}>
         {heard}
       </Text>
     </Animated.View>

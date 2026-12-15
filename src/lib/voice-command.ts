@@ -183,13 +183,28 @@ export type VoiceCommand =
  * a command. Each starts with its word, so talk nearby isn't taken for one.
  */
 export function parseVoiceCommand(transcript: string): VoiceCommand | null {
-  // What's said after the last command is talk.
+  // What's said after the last command is talk. Recognition also ends a sentence where one pauses mid-command,
+  // "Log. 10 kg 6.", so a command that says more with the sentences after it is read with them.
   const sentences = transcript.split(/(?<=[.?!])\s+/);
   for (let i = sentences.length - 1; i >= 0; i--) {
-    const command = commandIn(wordsOf(sentences[i]));
-    if (command) return command;
+    const alone = commandIn(wordsOf(sentences[i]));
+    if (!alone) continue;
+    if (i === sentences.length - 1) return alone;
+    // Only a set left without its reps or time, or one whose unit begins the next: "Log 10. Kg 6."
+    const set = 'set' in alone ? alone.set : null;
+    const short = set == null || (set.reps == null && set.seconds == null);
+    if (!short && !/^\s*(kg|kgs|kilos?|kilograms?|lbs?|pounds?)\b/i.test(sentences[i + 1])) return alone;
+    const joined = commandIn(wordsOf(sentences.slice(i).join(' ')));
+    return joined && joined.type === alone.type && said(joined) > said(alone) ? joined : alone;
   }
   return null;
+}
+
+/** How much of a set a command says. */
+function said(command: VoiceCommand): number {
+  const set = 'set' in command ? command.set : null;
+  const rpe = 'rpe' in command && command.rpe != null ? 1 : 0;
+  return rpe + (set ? [set.weight, set.reps, set.seconds].filter((v) => v != null).length : 0);
 }
 
 /** The set a transcript logs: a "Log" command that says one. */
@@ -208,6 +223,17 @@ function wordsOf(sentence: string): string[] {
     .replace(/\b(\d{1,2}):(\d{2})\b/g, '$1 minutes $2 seconds')
     .replace(/\br\.?\s*p\.?\s*e\b\.?/g, 'rpe')
     .replace(/(\d)(kg|kgs|lbs?|s)\b/g, '$1 $2')
+    // "6x": 6 reps.
+    .replace(/(\d)x\b/g, '$1 x')
+    // What recognition makes of the commands: "Add asset", "At a set", "Undue", "RP 9", "Just lock".
+    .replace(/\basset\b/g, 'a set')
+    .replace(/\b(?:add|at|had|and|ad|odd)\s+(a\s+|another\s+|one more\s+)?(?:set|sad|said|sat)\b/g, 'add $1set')
+    .replace(/\b(?:1|one) more\b/g, 'another')
+    .replace(/\b(?:undue|un do)\b/g, 'undo')
+    .replace(/\b(?:rp|our pe|are pe|arpe)\s+(?=\d|one|two|three|four|five|six|seven|eight|nine|ten)/g, 'rpe ')
+    .replace(/\bjust (?:lock|look|blog|lug)\b/g, 'just log')
+    // "10kg6", "10 KG6".
+    .replace(/(\d)\s*(kgs?|lbs?)(\d)/g, '$1 $2 $3')
     .replace(/[^a-z0-9.\s-]/g, ' ')
     .replace(/-/g, ' ')
     .split(/\s+/)
@@ -236,7 +262,8 @@ function commandAt(words: string[], i: number): VoiceCommand | null {
     case 'undo':
       return after.length <= 2 ? { type: 'undo' } : null;
     case 'skip':
-      return after.length > 0 && after.every((w) => filler.has(w) || w === 'rest' || w === 'timer')
+      // "Skip" alone too: it does nothing unless a rest is counting.
+      return after.every((w) => filler.has(w) || w === 'rest' || w === 'timer' || w === 'skip')
         ? { type: 'skip-rest' }
         : null;
     case 'rest': {
@@ -244,7 +271,10 @@ function commandAt(words: string[], i: number): VoiceCommand | null {
       return seconds !== null ? { type: 'rest', seconds } : null;
     }
     case 'next':
-      return after[0] === 'exercise' ? { type: 'next-exercise' } : null;
+      // "Next", "Next one", "Next exercise".
+      return after.length <= 2 && after.every((w) => ['exercise', 'exercises', 'one', 'please', 'movement'].includes(w))
+        ? { type: 'next-exercise' }
+        : null;
     case 'finish':
     case 'end':
     case 'complete':

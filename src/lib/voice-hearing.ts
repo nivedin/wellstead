@@ -3,51 +3,78 @@ import type { VoiceCommand } from './voice-command';
 /** What a command did, for a later, surer hearing to take back. */
 type Undoable = { undo: () => Promise<void> } | null;
 
-/** How long an early guess holds still before it's acted on. */
-export const HOLD = 400;
+/** How long an early guess with numbers in it holds still before it's acted on: "6" may become "60". */
+export const HOLD = 250;
+
+/** How long a final that may go on, "Log", "Log 10 kg", "Add bench", waits for the rest before it's done. */
+export const SETTLE = 800;
+
+/** "Just log", "Log it": nothing more is coming. */
+const justLog = (text: string) => /\b(just\s+(log(ged)?|lock|look)|log\s+(it|this|that))\W*$/i.test(text);
 
 /**
- * Commands acted on from an early guess. The rest wait for the final text: "Log" may be the start of "Log 80 for
- * 8", "Add bench" of "Add bench press", and "Undo" and "Finish workout" aren't ones to take back.
+ * How long an early guess holds still before it's acted on, or null to wait for the final text. Commands with
+ * nothing after them go at once. "Log 1" may be the start of "Log 10 kg 6" and "Add bench" of "Add bench press",
+ * so a set needs its weight and reps, or its time; "Undo" and "Finish workout" aren't ones to take back.
  */
-const early = (command: VoiceCommand) =>
-  ((command.type === 'log' || command.type === 'add-set') && command.set !== null) ||
-  ['change', 'rest', 'skip-rest', 'next-exercise', 'remove-set'].includes(command.type);
+function early(command: VoiceCommand, text: string): number | null {
+  if (['skip-rest', 'next-exercise', 'remove-set'].includes(command.type)) return 0;
+  if (command.type === 'log' && command.set == null) return justLog(text) ? 0 : null;
+  // "Add a set": one more, empty.
+  if (command.type === 'add-set' && command.set == null) return HOLD;
+  if (command.type === 'log' || command.type === 'add-set') {
+    const { set } = command;
+    return set != null && ((set.weight != null && set.reps != null) || set.seconds != null) ? HOLD : null;
+  }
+  return ['change', 'rest'].includes(command.type) ? HOLD : null;
+}
+
+/** Text as compared for being the start of other text: "Log 80." starts "log 80 for 8". */
+const plain = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** A final that may be only the start of what's being said. */
+const unfinished = (command: VoiceCommand | null, text: string) =>
+  command == null ||
+  (command.type === 'log' && command.set?.reps == null && command.set?.seconds == null && !justLog(text)) ||
+  command.type === 'add-exercise';
 
 /**
- * Turns what recognition hears, early guesses and then the final text of each thing said, into commands, one at a
- * time. A guess that's a whole command and holds still for `HOLD` is acted on at once; the final text then
- * leaves it if it says the same, or takes it back and does what it says instead.
+ * Turns what recognition hears, early guesses and then the final text, into commands, one at a time. Recognition
+ * finalises a phrase in pieces where one pauses, "Log." then "10 kg 6.", so the pieces are read together until
+ * they make a command. A guess that's a whole command and holds still for `HOLD` is acted on at once; the final
+ * text then leaves it if it says the same, or takes it back and does what it says instead.
  */
 export function hearing(
   parse: (text: string) => VoiceCommand | null,
   run: (command: VoiceCommand) => Promise<Undoable>,
-): { heard: (text: string, final: boolean) => void; stop: () => void } {
+): {
+  heard: (text: string, final: boolean) => void;
+  /** The microphone heard speech start, or go quiet: a guess waiting to hold still goes once it's quiet. */
+  speech: () => void;
+  quiet: () => void;
+  stop: () => void;
+} {
   let queue = Promise.resolve();
   const inTurn = (task: () => Promise<void>) => {
     queue = queue.then(task).catch(() => {});
   };
-  // What this thing said has been acted on as, so far.
-  let acted: { key: string; done: Undoable } | null = null;
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  // The pieces of what's being said that recognition has finalised.
+  let said = '';
+  // What it has been acted on as, so far.
+  let acted: { key: string; text: string; done: Undoable } | null = null;
+  let guess: ReturnType<typeof setTimeout> | undefined;
+  // The guess waiting to hold still, to go at once when the speaker stops.
+  let pending: { key: string; act: () => void } | null = null;
+  let wait: ReturnType<typeof setTimeout> | undefined;
+  let silent = false;
 
-  const heard = (text: string, final: boolean) => {
-    clearTimeout(timer);
-    const command = parse(text);
-    const key = command ? JSON.stringify(command) : null;
-    if (!final) {
-      if (!command || !early(command)) return;
-      timer = setTimeout(
-        () =>
-          inTurn(async () => {
-            if (acted?.key === key) return;
-            await acted?.done?.undo();
-            acted = { key: key!, done: await run(command) };
-          }),
-        HOLD,
-      );
-      return;
-    }
+  const done = (command: VoiceCommand | null, key: string | null) => {
+    said = '';
     inTurn(async () => {
       const before = acted;
       acted = null;
@@ -57,5 +84,60 @@ export function hearing(
     });
   };
 
-  return { heard, stop: () => clearTimeout(timer) };
+  const heard = (text: string, final: boolean) => {
+    clearTimeout(wait);
+    const whole = said ? `${said} ${text}` : text;
+    const command = parse(whole);
+    const key = command ? JSON.stringify(command) : null;
+    if (!final) {
+      // The same command again, only written differently ("log 80" as "Log 80."): it's still holding still.
+      if (key != null && key === pending?.key) return;
+      clearTimeout(guess);
+      pending = null;
+      const hold = command && early(command, whole);
+      if (!command || hold == null) return;
+      const act = () => {
+        clearTimeout(guess);
+        pending = null;
+        inTurn(async () => {
+          if (acted?.key === key) return;
+          await acted?.done?.undo();
+          acted = { key: key!, text: whole, done: await run(command) };
+        });
+      };
+      // Heard after the speaker stopped: nothing more is coming.
+      if (hold === 0 || silent) return act();
+      pending = { key: key!, act };
+      guess = setTimeout(act, hold);
+      return;
+    }
+    clearTimeout(guess);
+    pending = null;
+    // Talk that goes on without a command keeps only its end.
+    said = whole.split(' ').slice(-24).join(' ');
+    // Only the first piece of what was acted on, "Log 80." of "Log 80 for 8": the rest is still to come, and if
+    // it doesn't, the longer guess stands.
+    const before = acted;
+    if (before && before.key !== key && plain(before.text).startsWith(plain(whole))) {
+      wait = setTimeout(() => done(JSON.parse(before.key) as VoiceCommand, before.key), SETTLE);
+      return;
+    }
+    if (unfinished(command, whole)) wait = setTimeout(() => done(command, key), SETTLE);
+    else done(command, key);
+  };
+
+  return {
+    heard,
+    speech: () => {
+      silent = false;
+    },
+    quiet: () => {
+      silent = true;
+      pending?.act();
+    },
+    stop: () => {
+      clearTimeout(guess);
+      clearTimeout(wait);
+    },
+  };
 }

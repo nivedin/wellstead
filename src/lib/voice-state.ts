@@ -14,9 +14,13 @@ type State = {
   finishAsked: number;
   /** What was last heard, shown in test builds. */
   heard: string | null;
+  /** Whether someone is speaking now, for the microphone's bars. */
+  speaking: boolean;
+  /** When a command was last done, for the microphone's check. */
+  doneAt: number;
 };
 
-let state: State = { workoutId: null, pause: null, finishAsked: 0, heard: null };
+let state: State = { workoutId: null, pause: null, finishAsked: 0, heard: null, speaking: false, doneAt: 0 };
 const listeners = new Set<() => void>();
 
 function update(patch: Partial<State>) {
@@ -50,4 +54,12 @@ export const finishAskedSince = (seen: number) => state.finishAsked > seen;
 
 export function showHeard(text: string | null): void {
   update({ heard: text });
+}
+
+export function setSpeaking(speaking: boolean): void {
+  if (state.speaking !== speaking) update({ speaking });
+}
+
+export function showDone(): void {
+  update({ doneAt: Date.now() });
 }
