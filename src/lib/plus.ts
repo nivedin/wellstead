@@ -25,6 +25,11 @@ function setKnown(next: PlusStatus | null) {
 
 let asking: Promise<PlusStatus | null> | null = null;
 
+/** How long after a plan's paid time ends the server is asked again: time for a renewal to have reached it. */
+const AFTER_END = 5_000;
+/** The longest a timer can wait. */
+const LONGEST_WAIT = 2 ** 31 - 1;
+
 /** Asks the server again, once for screens asking together. Keeps what was known when it can't be reached. */
 export function refreshPlus(): Promise<PlusStatus | null> {
   asking ??= (async () => {
@@ -41,8 +46,9 @@ export function refreshPlus(): Promise<PlusStatus | null> {
 }
 
 /**
- * The signed-in account's Plus, asked for again each time a screen showing it opens, and each time the app comes back
- * to the front, as from the iPhone's Settings, where a plan can be cancelled too; null signed out.
+ * The signed-in account's Plus, asked for again each time a screen showing it opens, each time the app comes back to
+ * the front, as from the iPhone's Settings, where a plan can be cancelled too, and as the plan's paid time ends while
+ * a screen shows it; null signed out.
  */
 export function usePlus(): PlusStatus | null | undefined {
   const signedIn = useQuery(async (db) => (await getAccount(db)) !== null, [], { tables: accountTables });
@@ -65,6 +71,15 @@ export function usePlus(): PlusStatus | null | undefined {
     },
     () => known,
   );
+  useEffect(() => {
+    const until = status?.plus?.until;
+    if (until === undefined) return;
+    // Renewed by then, or gone. Never sooner than AFTER_END, in case this phone's clock runs ahead of the server's.
+    const wait = Math.max(until - Date.now() + AFTER_END, AFTER_END);
+    if (wait > LONGEST_WAIT) return;
+    const timer = setTimeout(refreshPlus, wait);
+    return () => clearTimeout(timer);
+  }, [status]);
   return signedIn === false ? null : status;
 }
 
