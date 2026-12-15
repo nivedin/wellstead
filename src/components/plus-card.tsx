@@ -1,0 +1,165 @@
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
+
+import { FormGroup } from '@/components/form';
+import { GrainyGradient } from '@/components/grainy-gradient';
+import { Icon } from '@/components/icon';
+import { Eyebrow, ink } from '@/components/plus';
+import { spacing, useColors } from '@/constants/theme';
+import { fadeIn } from '@/lib/motion';
+import { openPlus, usePlus } from '@/lib/plus';
+import { PLUS_MONTHLY, type AiKind, type PlusStatus } from '@/lib/plus-protocol';
+import { canBuy, manageSubscriptions } from '@/lib/store';
+
+/** When the month's requests come back: the 1st, UTC. */
+const resetDay = (at: number) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'long', timeZone: 'UTC' });
+const endDay = (at: number) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+
+/**
+ * Settings' Wellstead Plus, signed in: what's left this month and the way to manage it on every phone the account has
+ * it on, or, where Plus is sold, what it adds and which free tries are left.
+ */
+export function PlusCard() {
+  const status = usePlus();
+  if (!status || (!status.plus && !canBuy)) return null;
+  return (
+    <Animated.View entering={fadeIn(200)} style={styles.block}>
+      {status.plus ? <Member status={status} /> : <Invite status={status} />}
+    </Animated.View>
+  );
+}
+
+function Member({ status }: { status: PlusStatus }) {
+  const c = useColors();
+  const plus = status.plus!;
+  const plan = plus.product === 'dailygoals.plus.yearly' ? 'Yearly' : 'Monthly';
+  return (
+    <>
+      <View
+        style={styles.card}
+        accessible
+        accessibilityLabel={`Wellstead Plus, ${plan}. ${status.left} of ${PLUS_MONTHLY} requests left this month.`}>
+        <GrainyGradient deep />
+        <View style={styles.inside}>
+          <View style={styles.head}>
+            <Eyebrow>{`Wellstead Plus · ${plan}`}</Eyebrow>
+          </View>
+          <Text style={styles.count}>
+            <Text style={styles.left}>{status.left}</Text>
+            {`  of ${PLUS_MONTHLY} left this month`}
+          </Text>
+          <View style={styles.track}>
+            <View style={[styles.fill, { width: `${(status.left / PLUS_MONTHLY) * 100}%` }]} />
+          </View>
+          <View style={styles.foot}>
+            <Text style={styles.footText}>More on {resetDay(status.resets_at)}</Text>
+            <Text style={styles.footText}>
+              {plus.renews ? 'Renews' : 'Ends'} {endDay(plus.until)}
+            </Text>
+          </View>
+        </View>
+      </View>
+      {canBuy && (
+        <FormGroup>
+          <Pressable accessibilityRole="button" onPress={() => manageSubscriptions().catch(() => {})}>
+            {({ pressed }) => (
+              <View style={[styles.row, { opacity: pressed ? 0.6 : 1 }]}>
+                <Text style={[styles.rowLabel, { color: c.accent }]}>Manage Subscription</Text>
+                <Icon ios="chevron.right" android="chevron_right" size={14} weight="semibold" color={c.textSecondary} />
+              </View>
+            )}
+          </Pressable>
+        </FormGroup>
+      )}
+    </>
+  );
+}
+
+const features: { kind: AiKind; name: string }[] = [
+  { kind: 'program', name: 'Build My Program' },
+  { kind: 'review', name: 'Weekly Review' },
+  { kind: 'paste', name: 'Paste a Program' },
+];
+
+function Invite({ status }: { status: PlusStatus }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Wellstead Plus. Your programming, handled."
+      onPress={() => openPlus({ from: 'settings' })}>
+      {({ pressed }) => (
+        <View style={[styles.card, { transform: [{ scale: pressed ? 0.98 : 1 }] }]}>
+          <GrainyGradient deep />
+          <View style={styles.inside}>
+            <View style={styles.head}>
+              <Eyebrow>Wellstead Plus</Eyebrow>
+              <View style={styles.more}>
+                <Icon ios="chevron.right" android="chevron_right" size={13} weight="bold" color={ink.white} />
+              </View>
+            </View>
+            <Text style={styles.invite}>Your programming, handled.</Text>
+            <View style={styles.tries}>
+              {features.map(({ kind, name }) => {
+                const free = status.free[kind];
+                return (
+                  <View key={kind} style={[styles.try, !free && styles.tryUsed]}>
+                    {!free && <Icon ios="checkmark" android="check" size={11} weight="bold" color={ink.faint} />}
+                    <Text style={[styles.tryName, !free && styles.tryNameUsed]}>{name}</Text>
+                    {free && <Text style={styles.tryFree}>1 free</Text>}
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  block: { gap: spacing.md },
+  card: { borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden', minHeight: 150 },
+  inside: { padding: 18, gap: 10 },
+  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 28 },
+  count: { color: ink.soft, fontSize: 17, marginTop: 6 },
+  left: { color: ink.white, fontSize: 44, fontWeight: '700', letterSpacing: -1, fontVariant: ['tabular-nums'] },
+  track: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.22)', overflow: 'hidden' },
+  fill: { height: 6, borderRadius: 3, backgroundColor: ink.white },
+  foot: { flexDirection: 'row', justifyContent: 'space-between' },
+  footText: { color: ink.soft, fontSize: 13 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.md,
+    minHeight: 48,
+  },
+  rowLabel: { fontSize: 17 },
+  more: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  invite: { color: ink.white, fontSize: 26, lineHeight: 30, fontWeight: '700', letterSpacing: -0.6, marginBottom: 6 },
+  tries: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  try: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 9,
+    borderCurve: 'continuous',
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.28)',
+  },
+  tryUsed: { backgroundColor: 'rgba(255,255,255,0.05)', borderColor: 'rgba(255,255,255,0.12)' },
+  tryName: { color: ink.white, fontSize: 13, fontWeight: '600' },
+  tryNameUsed: { color: ink.faint, fontWeight: '500' },
+  tryFree: { color: ink.soft, fontSize: 11, fontWeight: '600' },
+});

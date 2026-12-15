@@ -20,16 +20,17 @@ import {
   storeReview,
   type StoredReview,
 } from '@/db/review';
-import { updateSetting } from '@/db/settings';
+import { getSettings, updateSetting } from '@/db/settings';
 import { getAccount } from '@/db/sync';
 import { accountTables, useQuery, useSettings } from '@/db/use-query';
 import { ApiError } from '@/lib/account';
 import { aiConsent, requestReview } from '@/lib/ai';
 import { setRange, type ReviewChange, type ReviewRequest } from '@/lib/ai-protocol';
-import { weekSentences } from '@/lib/ai-sentences';
+import { weekFacts, weekSentences } from '@/lib/ai-sentences';
 import { addDays, weekdayName } from '@/lib/days';
 import { fadeIn } from '@/lib/motion';
 import { muscleLabel } from '@/lib/labels';
+import { noneLeft, offerPlus, type PlusContext } from '@/lib/plus';
 
 const sets = (n: number) => `${n} ${n === 1 ? 'Set' : 'Sets'}`;
 
@@ -85,8 +86,14 @@ export default function ReviewScreen() {
   const { request } = week;
   const [low, high] = setRange[request.goal];
 
-  const ask = async () => {
-    if (!settings.ai_consent) {
+  const range = `${new Date(weekStart).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} – ${new Date(
+    addDays(weekStart, 6),
+  ).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`;
+  const say = (title: string) => confirm({ title, action: 'OK', destructive: false, cancel: false });
+
+  const ask = async (): Promise<void> => {
+    // As stored: carrying on after the paywall runs this again from the render it began in.
+    if (!(await getSettings(db)).ai_consent) {
       const agreed = await confirm({ title: aiConsent, action: 'Continue', destructive: false });
       if (!agreed) return;
       await updateSetting(db, 'ai_consent', true);
@@ -99,8 +106,9 @@ export default function ReviewScreen() {
       await storeReview(db, weekStart, week, answer);
     } catch (error) {
       setAsking(false);
-      if (error instanceof ApiError && error.code === 'no_allowance') {
-        await confirm({ title: 'You’ve used your free review.', action: 'OK', destructive: false, cancel: false });
+      if (noneLeft(error)) {
+        const context: PlusContext = { from: 'review', week: range, chips: weekFacts(week) };
+        if (await offerPlus(error, context, say, 'You’ve used your free review.')) await ask();
       } else {
         setFailed(error instanceof ApiError ? 'answered' : 'silent');
       }
@@ -120,9 +128,6 @@ export default function ReviewScreen() {
     router.back();
   };
 
-  const range = `${new Date(weekStart).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} – ${new Date(
-    addDays(weekStart, 6),
-  ).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`;
   const footerPadding = { paddingBottom: spacing.md + insets.bottom };
   const cardSpace = { marginBottom: insets.bottom + spacing.md };
 

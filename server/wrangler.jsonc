@@ -36,4 +36,6 @@
   // Secrets, set with `npx wrangler secret put <name>` (locally in .dev.vars), from the Sign in with Apple key:
   // APPLE_TEAM_ID, APPLE_KEY_ID and APPLE_PRIVATE_KEY (the .p8 file's text). Without them Apple sign-in still
   // works, and deleting an account skips withdrawing Apple's access and logs that it did.
+  // From the App Store Connect In-App Purchase key, for Wellstead Plus: APP_STORE_KEY (the .p8 file's text),
+  // APP_STORE_KEY_ID and APP_STORE_ISSUER_ID. Without them buying Plus answers 503, and nothing else changes.
 }

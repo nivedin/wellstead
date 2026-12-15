@@ -111,6 +111,13 @@ export async function callAsAccount<T>(path: string, body: unknown, timeoutMs?: 
   return call<T>(path, { token, body, timeoutMs });
 }
 
+/** A GET as the signed-in account; an `ApiError` of 401 when there's none. */
+export async function getAsAccount<T>(path: string): Promise<T> {
+  const token = await SecureStore.getItemAsync(TOKEN);
+  if (!token) throw new ApiError(401);
+  return call<T>(path, { method: 'GET', token });
+}
+
 const sender =
   (token: string): Send =>
   (request) =>

@@ -26,7 +26,7 @@ import { Icon } from '@/components/icon';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { getExercise } from '@/db/exercises';
 import { applyPasted, listLibrary, spreadWeek, toAiExercises } from '@/db/program';
-import { updateSetting } from '@/db/settings';
+import { getSettings, updateSetting } from '@/db/settings';
 import { getAccount } from '@/db/sync';
 import type { Exercise, Unit } from '@/db/types';
 import { accountTables, useQuery, useSettings } from '@/db/use-query';
@@ -38,6 +38,7 @@ import { pickExercises } from '@/lib/exercise-pick';
 import { supersetLabels } from '@/lib/set-format';
 import { fadeIn } from '@/lib/motion';
 import { pastedLines, pastedNames } from '@/lib/paste-text';
+import { noneLeft, offerPlus } from '@/lib/plus';
 import { formatWeight } from '@/lib/units';
 
 /** Weekdays as `Date.getDay` numbers them, Monday first. */
@@ -69,8 +70,9 @@ export default function PasteScreen() {
 
   const paste = (pasted: string) => setText(pasted.slice(0, MAX_PASTE));
 
-  const read = async () => {
-    if (!settings.ai_consent) {
+  const read = async (): Promise<void> => {
+    // As stored: carrying on after the paywall runs this again from the render it began in.
+    if (!(await getSettings(db)).ai_consent) {
       const agreed = await confirm({ title: aiConsent, action: 'Continue', destructive: false });
       if (!agreed) return;
       await updateSetting(db, 'ai_consent', true);
@@ -88,8 +90,14 @@ export default function PasteScreen() {
       });
     } catch (error) {
       setReading(null);
-      if (error instanceof ApiError && error.code === 'no_allowance') {
-        await confirm({ title: 'You’ve used your free import.', action: 'OK', destructive: false, cancel: false });
+      if (noneLeft(error)) {
+        const lines = text
+          .split('\n')
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .slice(0, 4);
+        const say = (title: string) => confirm({ title, action: 'OK', destructive: false, cancel: false });
+        if (await offerPlus(error, { from: 'paste', lines }, say, 'You’ve used your free import.')) await read();
       } else if (error instanceof ApiError && error.code === 'not_program') {
         setFailed('not_program');
       } else {

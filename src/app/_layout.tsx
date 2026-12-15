@@ -14,6 +14,7 @@ import { AccountSync } from '@/components/account-sync';
 import { BrandMark } from '@/components/brand-mark';
 import { Lights } from '@/components/grainy-gradient';
 import { HealthSync } from '@/components/health-sync';
+import { PlusPurchases } from '@/components/plus-purchases';
 import { Reminders } from '@/components/reminders';
 import { RestEnd } from '@/components/rest-bar';
 import { VoiceHeard, VoiceLogging } from '@/components/voice-logging';
@@ -26,6 +27,7 @@ import { useSettings } from '@/db/use-query';
 import { setRestCountdownColor } from '@/lib/rest-countdown';
 import { opensAsSheet } from '@/lib/sheet-route';
 import { liftSplash, splash } from '@/lib/splash';
+import { canBuy } from '@/lib/store';
 import { scheduleWaterReminders } from '@/lib/water-reminders';
 
 SplashScreen.preventAutoHideAsync();
@@ -84,6 +86,7 @@ function Accented() {
       <Reminders />
       {process.env.EXPO_OS !== 'web' && <HealthSync />}
       {process.env.EXPO_OS === 'android' && <WatchSync />}
+      {process.env.EXPO_OS === 'ios' && <PlusPurchases />}
     </AccentProvider>
   );
 }
@@ -230,6 +233,18 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
           <Stack.Screen name="exercise-picker" />
           <Stack.Screen name="import" />
           <Stack.Screen name="paste" />
+          {/* Always dark, over whatever opened it; closed only by its own buttons. Only where Plus is sold. */}
+          <Stack.Protected guard={canBuy}>
+            <Stack.Screen
+              name="plus"
+              options={{
+                headerShown: false,
+                presentation: 'fullScreenModal',
+                gestureEnabled: false,
+                statusBarStyle: process.env.EXPO_OS === 'ios' ? 'light' : undefined,
+              }}
+            />
+          </Stack.Protected>
           <Stack.Screen name="program" />
           <Stack.Screen name="review" />
           <Stack.Screen name="schedule" />

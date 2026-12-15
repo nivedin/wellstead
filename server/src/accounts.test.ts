@@ -96,6 +96,8 @@ describe('signInWith', () => {
         photo: 'https://example.com/111.png',
         created_at: NOW,
         updated_at: NOW,
+        // Made when Plus is first asked about.
+        store_token: null,
       },
     );
     assert.deepEqual(identities(db, id), [{ provider: 'google', subject: '111', email: '111@gmail.com', refresh_token: null }]);

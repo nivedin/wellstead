@@ -1,0 +1,208 @@
+import { router } from 'expo-router';
+import { useEffect, useSyncExternalStore } from 'react';
+
+import type { TrainingGoal } from '../db/enums';
+import { getAccount } from '../db/sync';
+import { accountTables, useQuery } from '../db/use-query';
+import { ApiError, callAsAccount, getAsAccount } from './account';
+import { isPlusProduct, nextMonth, PLUS_MONTHLY, type AppleClaim, type PlusProduct, type PlusStatus } from './plus-protocol';
+import { canBuy, entitlements, finish, onStoreTransaction, purchase, syncStore, type StoreTransaction } from './store';
+
+/**
+ * Wellstead Plus on the phone. The server decides who has it, from what Apple tells it; the phone only hands over
+ * purchases and shows what the server says.
+ */
+
+/** What the server last said, shared by the screens that show it: undefined until asked, null signed out. */
+let known: PlusStatus | null | undefined;
+const listeners = new Set<() => void>();
+
+function setKnown(next: PlusStatus | null) {
+  known = next;
+  listeners.forEach((listener) => listener());
+}
+
+let asking: Promise<PlusStatus | null> | null = null;
+
+/** Asks the server again, once for screens asking together. Keeps what was known when it can't be reached. */
+export function refreshPlus(): Promise<PlusStatus | null> {
+  asking ??= (async () => {
+    try {
+      setKnown(await getAsAccount<PlusStatus>('/plus'));
+    } catch (error) {
+      if ((error instanceof ApiError && error.status === 401) || known === undefined) setKnown(null);
+    } finally {
+      asking = null;
+    }
+    return known ?? null;
+  })();
+  return asking;
+}
+
+/** The signed-in account's Plus, asked for again each time a screen showing it opens; null signed out. */
+export function usePlus(): PlusStatus | null | undefined {
+  const signedIn = useQuery(async (db) => (await getAccount(db)) !== null, [], { tables: accountTables });
+  useEffect(() => {
+    if (signedIn) refreshPlus();
+    // Forgotten on signing out, so an account signing in next never sees this one's.
+    else if (signedIn === false) setKnown(null);
+  }, [signedIn]);
+  const status = useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => known,
+  );
+  return signedIn === false ? null : status;
+}
+
+/** Hands a purchase to the server, which asks Apple about it, then tells the App Store it's been delivered. */
+async function handOver(transaction: StoreTransaction): Promise<PlusStatus> {
+  const claim: AppleClaim = { transactionId: transaction.id };
+  const status = await callAsAccount<PlusStatus>('/plus/apple', claim);
+  await finish(transaction.id);
+  setKnown(status);
+  return status;
+}
+
+export type Bought = { status: 'bought'; plus: PlusStatus } | { status: 'cancelled' | 'pending' | 'unreachable' };
+
+/** A purchase the App Store made that the server couldn't confirm yet, for `reason`. */
+export class NotConfirmed extends Error {
+  constructor(readonly reason: unknown) {
+    super('Purchase not confirmed');
+  }
+}
+
+/**
+ * Buys `product` for the signed-in account. Unreachable when the server can't say which account that is. Throws when
+ * the store fails, and `NotConfirmed` when the server does after it: the purchase then stays unfinished, handed over at
+ * the next launch or Restore.
+ */
+export async function buyPlus(product: PlusProduct): Promise<Bought> {
+  // Asked now, never remembered: the purchase names the account signed in at this moment, for good.
+  const now = await getAsAccount<PlusStatus>('/plus').catch(() => null);
+  if (!now) return { status: 'unreachable' };
+  const result = await purchase(product, now.token);
+  if (result.status !== 'purchased') return result;
+  try {
+    return { status: 'bought', plus: await handOver(result.transaction) };
+  } catch (error) {
+    throw new NotConfirmed(error);
+  }
+}
+
+/**
+ * Gives the signed-in account the Plus this Apple Account pays for. Null when the Apple Account has none; throws an
+ * `ApiError` of `in_use` when another Wellstead account has it.
+ */
+export async function restorePlus(): Promise<PlusStatus | null> {
+  const owned = async () => (await entitlements()).filter((t) => isPlusProduct(t.productId));
+  let found = await owned();
+  if (found.length === 0) {
+    await syncStore();
+    found = await owned();
+  }
+  let status: PlusStatus | null = null;
+  for (const transaction of found) {
+    try {
+      status = await handOver(transaction);
+    } catch (error) {
+      // One that ran out as it was asked about.
+      if (!(error instanceof ApiError && error.code === 'unknown_purchase')) throw error;
+    }
+  }
+  return status?.plus ? status : null;
+}
+
+/**
+ * Hands over purchases made away from the paywall as they come: renewals, another device's, a parent's approval.
+ * Those another of the person's accounts has, or that aren't Plus to Apple, are let go; others stay for next time.
+ */
+export function watchPurchases(): () => void {
+  return onStoreTransaction((transaction) => {
+    if (!isPlusProduct(transaction.productId)) return;
+    handOver(transaction).catch(async (error) => {
+      if (error instanceof ApiError && (error.code === 'in_use' || error.code === 'unknown_purchase')) {
+        await finish(transaction.id).catch(() => {});
+      }
+    });
+  });
+}
+
+/**
+ * What the paywall was opened for: a feature whose free try is used, with what the person was doing in it, or Plus as
+ * a whole, from Settings.
+ */
+export type PlusContext =
+  | { from: 'settings' }
+  | { from: 'program'; days: number; goal: TrainingGoal; chips: string[] }
+  | { from: 'review'; week: string; chips: string[] }
+  | { from: 'paste'; lines: string[] };
+
+let opening: PlusContext = { from: 'settings' };
+let closing: ((carryOn: boolean) => void) | null = null;
+
+/** Opens the paywall. True once the person has Plus and wants to carry on with what they were doing. */
+export function openPlus(context: PlusContext): Promise<boolean> {
+  closing?.(false);
+  opening = context;
+  router.push('/plus');
+  return new Promise((resolve) => {
+    closing = resolve;
+  });
+}
+
+/** What the paywall opening now is for; Plus as a whole when it's opened some other way, such as by a link. */
+export function takePlusContext(): PlusContext {
+  const context = opening;
+  opening = { from: 'settings' };
+  return context;
+}
+
+/** Closes the paywall, carrying on with what opened it or not. */
+export function closePlus(carryOn: boolean) {
+  const done = closing;
+  closing = null;
+  router.back();
+  done?.(carryOn);
+}
+
+/** For the paywall going some other way: nothing carries on. */
+export function forgetPlusCaller() {
+  closing?.(false);
+  closing = null;
+}
+
+/** Whether a request was refused for want of requests: a free try used, or a month of Plus's. */
+export function noneLeft(error: unknown): error is ApiError {
+  return error instanceof ApiError && (error.code === 'no_allowance' || error.code === 'month_limit');
+}
+
+/**
+ * Offers more requests after `noneLeft`: the paywall for a free try used, or when a month of Plus's come back. True once
+ * the person has Plus and wants to carry on. Where Plus can't be bought yet, says the free try is used: `free`.
+ */
+export async function offerPlus(
+  error: ApiError,
+  context: PlusContext,
+  say: (title: string) => Promise<unknown>,
+  free: string,
+): Promise<boolean> {
+  if (error.code === 'month_limit') {
+    await say(monthUsedTitle());
+    return false;
+  }
+  if (!canBuy) {
+    await say(free);
+    return false;
+  }
+  return openPlus(context);
+}
+
+/** What a month's requests running out says: when the next ones come. */
+export function monthUsedTitle(now = Date.now()): string {
+  const day = new Date(nextMonth(now)).toLocaleDateString(undefined, { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  return `You’ve used this month’s ${PLUS_MONTHLY} requests. More on ${day}.`;
+}

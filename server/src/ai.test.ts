@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
 
 import { changeKinds, checkPasted, type PasteRequest, type ProgramRequest, type ReviewRequest } from '../../src/lib/ai-protocol';
+import { aiKinds, PLUS_MONTHLY } from '../../src/lib/plus-protocol';
 import {
   buildProgram,
   pastePrompt,
@@ -18,6 +19,7 @@ import {
 import { migratedD1, type TestDb } from './test-d1';
 
 const NOW = Date.UTC(2026, 11, 14);
+const DAY = 24 * 60 * 60 * 1000;
 
 const request: ProgramRequest = {
   goal: 'strength',
@@ -51,6 +53,16 @@ function addAccount(id: string) {
 
 const count = () => (db.raw.prepare('SELECT COUNT(*) AS n FROM ai_request').get() as { n: number }).n;
 
+/** Gives the account Plus until `until`, as Apple confirmed it. */
+function subscribe(account: string, until: number) {
+  db.raw
+    .prepare(
+      `INSERT INTO subscription (original_transaction_id, account_id, product_id, environment, active_until, renews, checked_at)
+       VALUES (?, ?, 'dailygoals.plus.yearly', 'Production', ?, 1, ?)`,
+    )
+    .run(`1000${account.charCodeAt(0)}`, account, until, NOW);
+}
+
 beforeEach(() => {
   db = migratedD1();
   addAccount('a');
@@ -59,17 +71,51 @@ beforeEach(() => {
 
 describe('reserve', () => {
   test('an account without a plan has one free request of each kind', async () => {
-    assert.notEqual(await reserve(db, 'a', 'program', NOW), null);
-    assert.equal(await reserve(db, 'a', 'program', NOW), null);
-    assert.notEqual(await reserve(db, 'a', 'review', NOW), null);
-    assert.notEqual(await reserve(db, 'b', 'program', NOW), null);
+    assert.equal(typeof (await reserve(db, 'a', 'program', NOW)), 'number');
+    assert.equal(await reserve(db, 'a', 'program', NOW), 'no_allowance');
+    assert.equal(typeof (await reserve(db, 'a', 'review', NOW)), 'number');
+    assert.equal(typeof (await reserve(db, 'b', 'program', NOW)), 'number');
   });
 
   test('a request given back can be made again', async () => {
     const id = await reserve(db, 'a', 'program', NOW);
-    assert.ok(id);
-    await release(db, id);
-    assert.notEqual(await reserve(db, 'a', 'program', NOW), null);
+    assert.equal(typeof id, 'number');
+    await release(db, id as number);
+    assert.equal(typeof (await reserve(db, 'a', 'program', NOW)), 'number');
+  });
+
+  test('with Plus, twenty a month of any kind, the free tries aside', async () => {
+    subscribe('a', NOW + DAY);
+    for (let i = 0; i < PLUS_MONTHLY; i++) {
+      assert.equal(typeof (await reserve(db, 'a', aiKinds[i % 3], NOW)), 'number', `request ${i + 1}`);
+    }
+    assert.equal(await reserve(db, 'a', 'paste', NOW), 'month_limit');
+    // The free tries didn't count, and were used up by the requests of each kind.
+    assert.equal(count(), PLUS_MONTHLY);
+  });
+
+  test('Plus’s requests come back at the start of each month, UTC', async () => {
+    const lastDay = Date.UTC(2026, 10, 30, 23, 59);
+    subscribe('a', Date.UTC(2027, 0, 1));
+    for (let i = 0; i < PLUS_MONTHLY; i++) await reserve(db, 'a', 'review', lastDay);
+    assert.equal(await reserve(db, 'a', 'review', lastDay), 'month_limit');
+    assert.equal(typeof (await reserve(db, 'a', 'review', Date.UTC(2026, 11, 1))), 'number');
+  });
+
+  test('a free try used before Plus doesn’t count against the month', async () => {
+    await reserve(db, 'a', 'program', NOW);
+    subscribe('a', NOW + DAY);
+    for (let i = 0; i < PLUS_MONTHLY; i++) {
+      assert.equal(typeof (await reserve(db, 'a', 'program', NOW)), 'number');
+    }
+  });
+
+  test('once Plus runs out, a kind used with it has no free try left', async () => {
+    subscribe('a', NOW + DAY);
+    await reserve(db, 'a', 'review', NOW);
+    const later = NOW + 2 * DAY;
+    assert.equal(await reserve(db, 'a', 'review', later), 'no_allowance');
+    assert.equal(typeof (await reserve(db, 'a', 'program', later)), 'number');
   });
 
   test('goes with the account', async () => {

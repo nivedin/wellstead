@@ -13,7 +13,7 @@ import { useConfirm } from '@/components/confirm';
 import { Segmented } from '@/components/segmented';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { applyProgram, listProgramExercises, toAiExercises } from '@/db/program';
-import { updateSetting } from '@/db/settings';
+import { getSettings, updateSetting } from '@/db/settings';
 import { getAccount } from '@/db/sync';
 import { equipments, trainingGoals, type Equipment, type Exercise, type TrainingGoal } from '@/db/types';
 import { accountTables, useQuery, useSettings } from '@/db/use-query';
@@ -24,6 +24,7 @@ import { programSentence } from '@/lib/ai-sentences';
 import { weekdayNames } from '@/lib/days';
 import { fadeIn } from '@/lib/motion';
 import { equipmentLabel, trainingGoalLabel } from '@/lib/labels';
+import { noneLeft, offerPlus, type PlusContext } from '@/lib/plus';
 
 const experienceLabel: Record<Experience, string> = {
   beginner: 'Beginner',
@@ -61,8 +62,9 @@ export default function ProgramScreen() {
   const toggle = (e: Equipment) =>
     setEquipment((chosen) => (chosen.includes(e) ? chosen.filter((x) => x !== e) : [...chosen, e]));
 
-  const build = async () => {
-    if (!settings.ai_consent) {
+  const build = async (): Promise<void> => {
+    // As stored: carrying on after the paywall runs this again from the render it began in.
+    if (!(await getSettings(db)).ai_consent) {
       const agreed = await confirm({
         title: aiConsent,
         action: 'Continue',
@@ -86,8 +88,15 @@ export default function ProgramScreen() {
     } catch (error) {
       // Back to the form first: its sheet is where the refusal is said.
       setBuilding(null);
-      if (error instanceof ApiError && error.code === 'no_allowance') {
-        await confirm({ title: 'You’ve used your free program.', action: 'OK', destructive: false, cancel: false });
+      if (noneLeft(error)) {
+        const context: PlusContext = {
+          from: 'program',
+          days: Number(days),
+          goal: chosenGoal,
+          chips: [trainingGoalLabel[chosenGoal], `${days} days a week`, experienceLabel[experience]],
+        };
+        const say = (title: string) => confirm({ title, action: 'OK', destructive: false, cancel: false });
+        if (await offerPlus(error, context, say, 'You’ve used your free program.')) await build();
       } else {
         setFailed(error instanceof ApiError ? 'answered' : 'silent');
       }

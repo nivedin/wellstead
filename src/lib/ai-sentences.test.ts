@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { programSentence, weekSentences, type Part } from './ai-sentences';
+import { programSentence, weekFacts, weekSentences, type Part } from './ai-sentences';
 import type { WeekReview } from './review';
 
 const text = (parts: Part[]) => parts.map((p) => p.text).join('');
@@ -85,6 +85,11 @@ describe('weekSentences', () => {
       'Bench Press (Barbell) hasn’t passed 104 kg in three sessions.',
       'Thursday was missed two weeks running.',
     ]);
+  });
+
+  it('says the same in a few words each, for the paywall', () => {
+    assert.deepEqual(weekFacts(week), ['Hamstrings · 4.5 of 10–14', 'Bench Press (Barbell) stalled', 'Thursday missed']);
+    assert.equal(weekFacts(week, 1).length, 1);
   });
 
   it('keeps to the most asked for, and leaves out counts a kept review lacks', () => {

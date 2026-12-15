@@ -16,7 +16,7 @@ const AI_TIMEOUT = 150_000;
 
 /** What the consent sheet says before the first request of any kind. */
 export const aiConsent =
-  'Your goal, workouts and exercises go to Anthropic’s Claude. Never your name, email or heart rate.';
+  'Your goal, workouts, exercises and what you paste go to Anthropic’s Claude. Never your name, email or heart rate.';
 
 /** A program from the server; throws as `callAsAccount` does, and when what came back isn't one. */
 export async function requestProgram(request: ProgramRequest): Promise<Program> {

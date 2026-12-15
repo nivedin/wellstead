@@ -1,6 +1,7 @@
 import { createRemoteJWKSet } from 'jose';
 
 import { AI_BYTES, isPasteRequest, isProgramRequest, isReviewRequest } from '../../src/lib/ai-protocol';
+import { isAppleClaim } from '../../src/lib/plus-protocol';
 import {
   isAppleProof,
   SIGN_IN_BYTES,
@@ -11,9 +12,11 @@ import {
   type Provider,
   type SignInResponse,
 } from '../../src/lib/sync-protocol';
-import { buildProgram, claude, readPasted, reviewTraining } from './ai';
+import { buildProgram, claude, readPasted, reviewTraining, type Refusal } from './ai';
 import { accountView, appleIdentity, deleteAccount, link, signInWith, unlink, useNonce, type Store } from './accounts';
 import { appleConfig, codeForDeletion, revokeAtDeletion, storeAppleToken, type AppleSecrets } from './apple';
+import { appStoreConfig, fromApple, notifiedTransaction, type AppStoreSecrets } from './app-store';
+import { bringUpToDate, claim, plusStatus, refresh } from './plus';
 import { sha256Hex, verifyApple, verifyGoogle, type Proven } from './proof';
 import { parseSync } from './store';
 
@@ -39,13 +42,21 @@ type Account = { id: string; email: string; name: string; given_name: string; ph
  * - POST /ai/review with a `ReviewRequest`: changes for the week from Claude, counted the same way.
  * - POST /ai/paste with a `PasteRequest`: a pasted program in the app's form, counted the same way unless the
  *   text wasn't a program.
- * Everything but signing in needs `Authorization: Bearer <token>`.
+ * - GET /plus: the account's Wellstead Plus (`PlusStatus`).
+ * - POST /plus/apple with an `AppleClaim`: gives the account the App Store subscription a purchase belongs to, once
+ *   Apple confirms it, and answers with the account's Plus.
+ * - POST /app-store/notifications: Apple's App Store Server Notifications, each a cue to ask Apple about the
+ *   subscription it names. Only from Apple's network, 17.0.0.0/8.
+ * Everything but signing in and Apple's notifications needs `Authorization: Bearer <token>`.
  */
 const DAY = 24 * 60 * 60 * 1000;
 /** A phone unopened this long signs in again. */
 const SESSION_IDLE = 90 * DAY;
 /** Phones signed in to one account at a time; the longest unused go first. */
 const SESSION_LIMIT = 20;
+/** The most the server reads of a purchase handed over, and of a notification from Apple. */
+const CLAIM_BYTES = 1024;
+const NOTIFICATION_BYTES = 64 * 1024;
 
 export default {
   async fetch(request, env, ctx): Promise<Response> {
@@ -56,6 +67,15 @@ export default {
         const from = request.headers.get('CF-Connecting-IP') ?? 'unknown';
         if (!(await env.SIGN_IN_LIMIT.limit({ key: from })).success) return error(429, 'Too many requests');
         return await signIn(request, env, ctx, route === 'POST /auth/apple' ? 'apple' : 'google');
+      }
+      if (route === 'POST /app-store/notifications') {
+        const from = request.headers.get('CF-Connecting-IP');
+        if (!fromApple(from)) {
+          console.error('App Store notification refused: not from Apple');
+          return error(403, 'Not allowed');
+        }
+        if (!(await env.SIGN_IN_LIMIT.limit({ key: `notify:${from}` })).success) return error(429, 'Too many requests');
+        return await notified(request, env);
       }
 
       const session = await authenticate(request, env, ctx);
@@ -100,6 +120,13 @@ export default {
           return await review(request, env, accountId);
         case 'POST /ai/paste':
           return await paste(request, env, accountId);
+        case 'GET /plus': {
+          const now = Date.now();
+          await bringUpToDate(env.DB, appStore(env), accountId, now);
+          return Response.json(await plusStatus(env.DB, accountId, now));
+        }
+        case 'POST /plus/apple':
+          return await claimPurchase(request, env, accountId);
         default:
           return error(404, 'Not found');
       }
@@ -158,6 +185,7 @@ const store = (env: Env): Store => ({
 });
 
 const apple = (env: Env) => appleConfig(env as Env & AppleSecrets);
+const appStore = (env: Env) => appStoreConfig(env as Env & AppStoreSecrets);
 
 /**
  * Who the provider's proof in `body` says this is, or the answer refusing it. An Apple proof's nonce is
@@ -301,10 +329,12 @@ async function program(request: Request, env: Env, accountId: string): Promise<R
   if (!isProgramRequest(body)) return error(400, 'Malformed request');
   const key = (env as Env & AiSecrets).ANTHROPIC_API_KEY;
   if (!key) return error(503, 'Not available');
-  const result = await buildProgram(env.DB, claude(key, 'program'), accountId, body, Date.now());
+  const now = Date.now();
+  await bringUpToDate(env.DB, appStore(env), accountId, now);
+  const result = await buildProgram(env.DB, claude(key, 'program'), accountId, body, now);
   if (result.ok) return Response.json(result.value);
-  return result.reason === 'no_allowance'
-    ? error(402, 'No requests left', 'no_allowance')
+  return result.reason === 'no_allowance' || result.reason === 'month_limit'
+    ? noneLeft(result.reason)
     : error(502, 'No program came back');
 }
 
@@ -313,10 +343,12 @@ async function review(request: Request, env: Env, accountId: string): Promise<Re
   if (!isReviewRequest(body)) return error(400, 'Malformed request');
   const key = (env as Env & AiSecrets).ANTHROPIC_API_KEY;
   if (!key) return error(503, 'Not available');
-  const result = await reviewTraining(env.DB, claude(key, 'review'), accountId, body, Date.now());
+  const now = Date.now();
+  await bringUpToDate(env.DB, appStore(env), accountId, now);
+  const result = await reviewTraining(env.DB, claude(key, 'review'), accountId, body, now);
   if (result.ok) return Response.json(result.value);
-  return result.reason === 'no_allowance'
-    ? error(402, 'No requests left', 'no_allowance')
+  return result.reason === 'no_allowance' || result.reason === 'month_limit'
+    ? noneLeft(result.reason)
     : error(502, 'No review came back');
 }
 
@@ -325,12 +357,43 @@ async function paste(request: Request, env: Env, accountId: string): Promise<Res
   if (!isPasteRequest(body)) return error(400, 'Malformed request');
   const key = (env as Env & AiSecrets).ANTHROPIC_API_KEY;
   if (!key) return error(503, 'Not available');
-  const result = await readPasted(env.DB, claude(key, 'paste'), accountId, body, Date.now());
+  const now = Date.now();
+  await bringUpToDate(env.DB, appStore(env), accountId, now);
+  const result = await readPasted(env.DB, claude(key, 'paste'), accountId, body, now);
   if (result.ok) return Response.json(result.value);
-  if (result.reason === 'no_allowance') return error(402, 'No requests left', 'no_allowance');
-  return result.reason === 'not_program'
-    ? error(422, 'Not a program', 'not_program')
-    : error(502, 'No program came back');
+  if (result.reason === 'not_program') return error(422, 'Not a program', 'not_program');
+  return result.reason === 'no_answer' ? error(502, 'No program came back') : noneLeft(result.reason);
+}
+
+/** The answer when the account has no requests left: the free try of the kind is used, or Plus's month is. */
+const noneLeft = (reason: Refusal) => error(402, 'No requests left', reason);
+
+async function claimPurchase(request: Request, env: Env, accountId: string): Promise<Response> {
+  const body = await readJson(request, CLAIM_BYTES);
+  if (!isAppleClaim(body)) return error(400, 'Malformed request');
+  const config = appStore(env);
+  if (!config) return error(503, 'Not available');
+  const now = Date.now();
+  switch (await claim(env.DB, config, accountId, body, now)) {
+    case 'unavailable':
+      return error(503, 'Try again');
+    case 'unknown':
+      return error(422, 'Not a purchase of Plus', 'unknown_purchase');
+    case 'in_use':
+      return error(409, 'Another account has this purchase', 'in_use');
+    case 'ok':
+      return Response.json(await plusStatus(env.DB, accountId, now));
+  }
+}
+
+/** Apple's answer is always the subscription as Apple now has it, so a notification is only read for which one. */
+async function notified(request: Request, env: Env): Promise<Response> {
+  const config = appStore(env);
+  // Apple tries again later.
+  if (!config) return error(503, 'Not available');
+  const transaction = notifiedTransaction(await readJson(request, NOTIFICATION_BYTES), config.bundleId);
+  if (transaction && !(await refresh(env.DB, config, transaction, Date.now()))) return error(503, 'Try again');
+  return new Response(null, { status: 200 });
 }
 
 async function createSession(env: Env, accountId: string, now: number): Promise<string> {

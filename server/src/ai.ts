@@ -16,18 +16,34 @@ import {
   type ReviewRequest,
 } from '../../src/lib/ai-protocol';
 import type { TrainingGoal } from '../../src/db/enums';
+import { monthStart, PLUS_MONTHLY, type AiKind } from '../../src/lib/plus-protocol';
 import type { Db } from './accounts';
+import { hasPlus } from './plus';
 
-export type AiKind = 'program' | 'review' | 'paste';
-
-/** Requests of each kind an account without a plan may make, ever: its free try. */
+/** Requests of each kind an account may make without Plus, ever: its free try. */
 const FREE = 1;
 
+/** Why a request can't be made: the free try of its kind is used, or Plus's requests for the month are. */
+export type Refusal = 'no_allowance' | 'month_limit';
+
 /**
- * Records a request about to be made, if the account may make it: its id, or null when it has none
- * left. One statement, so two requests at once can't both take the last one.
+ * Records a request about to be made, if the account may make it: its id, or why not. With Plus it counts against
+ * the month; without, against the free try of its kind. One statement each, so two requests at once can't both take
+ * the last one.
  */
-export async function reserve(db: Db, accountId: string, kind: AiKind, now: number): Promise<number | null> {
+export async function reserve(db: Db, accountId: string, kind: AiKind, now: number): Promise<number | Refusal> {
+  if (await hasPlus(db, accountId, now)) {
+    const row = await db
+      .prepare(
+        `INSERT INTO ai_request (account_id, kind, created_at, plus)
+         SELECT ?1, ?2, ?3, 1
+         WHERE (SELECT COUNT(*) FROM ai_request WHERE account_id = ?1 AND plus = 1 AND created_at >= ?4) < ?5
+         RETURNING id`,
+      )
+      .bind(accountId, kind, now, monthStart(now), PLUS_MONTHLY)
+      .first<{ id: number }>();
+    return row?.id ?? 'month_limit';
+  }
   const row = await db
     .prepare(
       `INSERT INTO ai_request (account_id, kind, created_at)
@@ -36,7 +52,7 @@ export async function reserve(db: Db, accountId: string, kind: AiKind, now: numb
     )
     .bind(accountId, kind, now, FREE)
     .first<{ id: number }>();
-  return row?.id ?? null;
+  return row?.id ?? 'no_allowance';
 }
 
 /** Gives back a request that got no answer. */
@@ -151,7 +167,7 @@ export const programSchema = object({
 
 const efforts: Effort[] = ['medium', 'high'];
 
-export type AiResult<T> = { ok: true; value: T } | { ok: false; reason: 'no_allowance' | 'no_answer' | 'not_program' };
+export type AiResult<T> = { ok: true; value: T } | { ok: false; reason: Refusal | 'no_answer' | 'not_program' };
 
 /** A program for the request, counted against the account's allowance only if one came. */
 export async function buildProgram(
@@ -162,7 +178,7 @@ export async function buildProgram(
   now: number,
 ): Promise<AiResult<Program>> {
   const id = await reserve(db, accountId, 'program', now);
-  if (id === null) return { ok: false, reason: 'no_allowance' };
+  if (typeof id === 'string') return { ok: false, reason: id };
   let program: Program | null = null;
   try {
     // Medium effort writes programs as good as high's for less (docs/ai-cost.md); high takes over when it fails.
@@ -266,7 +282,7 @@ export async function reviewTraining(
   now: number,
 ): Promise<AiResult<Review>> {
   const id = await reserve(db, accountId, 'review', now);
-  if (id === null) return { ok: false, reason: 'no_allowance' };
+  if (typeof id === 'string') return { ok: false, reason: id };
   let review: Review | null = null;
   try {
     for (const effort of efforts) {
@@ -375,7 +391,7 @@ export async function readPasted(
   now: number,
 ): Promise<AiResult<PastedProgram>> {
   const id = await reserve(db, accountId, 'paste', now);
-  if (id === null) return { ok: false, reason: 'no_allowance' };
+  if (typeof id === 'string') return { ok: false, reason: id };
   let pasted: PastedProgram | null = null;
   try {
     for (const effort of pasteEfforts) {

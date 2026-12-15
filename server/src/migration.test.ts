@@ -46,6 +46,8 @@ const oldDelete = (db: TestDb, id: string) =>
   db.batch([db.prepare(OLD.deleteSessions).bind(id), db.prepare(OLD.deleteAccount).bind(id)]);
 
 const rows = (db: TestDb, query: string, ...values: string[]) => db.raw.prepare(query).all(...values).map((r) => ({ ...r }));
+/** An account as 0001 made it; later migrations only add to it. */
+const ACCOUNT = 'SELECT id, google_sub, email, name, given_name, photo, created_at, updated_at FROM account ORDER BY id';
 const noStore: Store = { closeIfEmpty: async () => true, reopen: async () => {}, destroy: async () => {} };
 
 let db: TestDb;
@@ -73,7 +75,7 @@ beforeEach(() => {
   ]) {
     db.raw.prepare(OLD.insertSession).run(hash, id, NOW, NOW);
   }
-  accountsBefore = rows(db, 'SELECT * FROM account ORDER BY id');
+  accountsBefore = rows(db, ACCOUNT);
   sessionsBefore = rows(db, 'SELECT * FROM session ORDER BY token_hash');
   // As D1 applies it: in a transaction, foreign keys on.
   applyMigrations(db, Infinity, 1);
@@ -81,7 +83,7 @@ beforeEach(() => {
 
 describe('0002 on live data', () => {
   test('accounts and sessions are untouched, and each Google account has its identity', () => {
-    assert.deepEqual(rows(db, 'SELECT * FROM account ORDER BY id'), accountsBefore);
+    assert.deepEqual(rows(db, ACCOUNT), accountsBefore);
     assert.deepEqual(rows(db, 'SELECT * FROM session ORDER BY token_hash'), sessionsBefore);
     assert.deepEqual(rows(db, 'SELECT provider, subject, account_id, email, created_at FROM identity ORDER BY subject'), [
       { provider: 'google', subject: '1001', account_id: 'acc-1', email: 'one@gmail.com', created_at: NOW - 1001 },
@@ -189,5 +191,23 @@ describe('rolled back to the Worker from before', () => {
     assert.notEqual(id, a);
     assert.equal((await db.prepare(OLD.authenticate).bind('apple-phone').first<{ id: string }>())?.id, a);
     assert.equal(rows(db, `SELECT google_sub FROM account WHERE id = ?`, a)[0].google_sub, `none:${a}`);
+  });
+});
+
+describe('0005 on live data', () => {
+  test('requests made so far are free tries, and no account has a subscription or store token yet', () => {
+    const before = openTestD1();
+    applyMigrations(before, 4);
+    before.raw
+      .prepare(`INSERT INTO account (id, google_sub, email, name, given_name, photo, created_at, updated_at)
+                VALUES ('acc-1', '1001', '', 'N', 'G', NULL, ?, ?)`)
+      .run(NOW, NOW);
+    before.raw.prepare(`INSERT INTO ai_request (account_id, kind, created_at) VALUES ('acc-1', 'review', ?)`).run(NOW);
+    applyMigrations(before, Infinity, 4);
+    assert.deepEqual(rows(before, 'SELECT account_id, kind, created_at, plus FROM ai_request'), [
+      { account_id: 'acc-1', kind: 'review', created_at: NOW, plus: 0 },
+    ]);
+    assert.deepEqual(rows(before, 'SELECT store_token FROM account'), [{ store_token: null }]);
+    assert.deepEqual(rows(before, 'SELECT * FROM subscription'), []);
   });
 });

@@ -13,6 +13,7 @@ import { FormError, FormGroup, FormRow, FormSwitch, FormText } from '@/component
 import { GoalRows } from '@/components/goal-rows';
 import { LegalRows } from '@/components/legal';
 import { Menu } from '@/components/menu';
+import { PlusCard } from '@/components/plus-card';
 import { RestDial, restTitle } from '@/components/rest-dial';
 import { spacing, useColors } from '@/constants/theme';
 import { setUnit, updateSetting } from '@/db/settings';
@@ -108,6 +109,7 @@ export default function SettingsScreen() {
         }}
       />
       <AccountRows />
+      <PlusCard />
 
       <FormGroup>
         <FormText label="Name" value={settings.name} onChange={(name) => updateSetting(db, 'name', name)} />

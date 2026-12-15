@@ -110,3 +110,16 @@ export function weekSentences(week: WeekReview, most = 5): Part[][] {
   }
   return lines.slice(0, most);
 }
+
+/** The week's facts in a few words each, for the paywall: what's off, stalled and missed. */
+export function weekFacts(week: WeekReview, most = 3): string[] {
+  const { request } = week;
+  const [low, high] = setRange[request.goal];
+  const facts: string[] = [];
+  for (const m of request.muscles) {
+    if (week.off.includes(m.muscle)) facts.push(`${muscleLabel[m.muscle]} · ${m.done} of ${low}–${high}`);
+  }
+  for (const stall of request.stalls) facts.push(`${request.exercises[stall.exercise].name} stalled`);
+  for (const day of request.missed) facts.push(`${weekdayName(day, 'long')} missed`);
+  return facts.slice(0, most);
+}
