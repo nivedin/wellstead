@@ -423,6 +423,17 @@ export const migrations: ((db: Db) => Promise<void>)[] = [
     ];
     await recordChanges(db, 'setting', 'key', `NEW.key NOT IN (${local.map((key) => `'${key}'`).join(', ')})`);
   },
+  // Weekly Review's table again, for a phone whose test build came from another branch: two branches each added a
+  // migration at the same place, so it ran that branch's there and skipped this table.
+  async (db) => {
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS weekly_review (
+        week_start INTEGER PRIMARY KEY,
+        data TEXT NOT NULL,
+        done_at INTEGER
+      );
+    `);
+  },
 ];
 
 export async function migrate(db: Db): Promise<void> {

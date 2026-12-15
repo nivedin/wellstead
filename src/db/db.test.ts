@@ -215,6 +215,17 @@ describe('migrations', () => {
     assert.equal((await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM workout'))!.n, 1);
   });
 
+  it('gives Weekly Review its table on a phone that skipped it, and leaves one that has it', async () => {
+    const db = await openTestDb();
+    await db.runAsync("INSERT INTO weekly_review (week_start, data) VALUES (1, '{}')");
+    await migrations[14](db);
+    assert.equal((await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM weekly_review'))!.n, 1);
+    // As a test build from another branch left it: numbered as if its migration ran, without its table.
+    await db.execAsync('DROP TABLE weekly_review; PRAGMA user_version = 14;');
+    await migrate(db);
+    await db.runAsync("INSERT INTO weekly_review (week_start, data) VALUES (2, '{}')");
+  });
+
   it('gives every library exercise a unique id', () => {
     assert.equal(new Set(exerciseLibrary.map((e) => e.id)).size, exerciseLibrary.length);
   });
