@@ -25,6 +25,8 @@ type SheetProps = {
   /** Called once the closing animation has finished. */
   onClosed?: () => void;
   title?: string;
+  /** A line under the title. */
+  message?: string;
   /** Shows a back chevron before the title, for nested lists. */
   onBack?: () => void;
   /** For content with its own vertical drags, such as wheels: no swipe to close and no scrolling. */
@@ -38,7 +40,7 @@ type SheetProps = {
  * A bottom sheet used for every menu, picker and confirmation.
  * Closes on swipe down, tapping outside, Android back, or VoiceOver's escape.
  */
-export function Sheet({ visible, onClose, onClosed, title, onBack, fixed, footer, children }: SheetProps) {
+export function Sheet({ visible, onClose, onClosed, title, message, onBack, fixed, footer, children }: SheetProps) {
   const c = useColors();
   const sheet = hex[useColorScheme() === 'dark' ? 'dark' : 'light'].sheet;
   const insets = useSafeAreaInsets();
@@ -137,6 +139,7 @@ export function Sheet({ visible, onClose, onClosed, title, onBack, fixed, footer
                 </Text>
               </View>
             )}
+            {message !== undefined && <Text style={[styles.message, { color: c.textSecondary }]}>{message}</Text>}
             {fixed ? (
               <View style={styles.content}>{children}</View>
             ) : (
@@ -275,6 +278,7 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
   },
   title: { flex: 1, fontSize: 17, fontWeight: '600' },
+  message: { fontSize: 15, lineHeight: 20, paddingHorizontal: spacing.md + spacing.xs, paddingTop: spacing.xs },
   content: { padding: spacing.md, gap: spacing.md },
   // As tall as the content's own padding, so it never lies over the last row of a list that fits.
   shade: { position: 'absolute', left: 0, right: 0, top: -spacing.md, height: spacing.md },

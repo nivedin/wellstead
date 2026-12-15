@@ -89,7 +89,8 @@ export default function ReviewScreen() {
   const range = `${new Date(weekStart).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} – ${new Date(
     addDays(weekStart, 6),
   ).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`;
-  const say = (title: string) => confirm({ title, action: 'OK', destructive: false, cancel: false });
+  const say = (title: string, message?: string) =>
+    confirm({ title, message, action: 'OK', destructive: false, cancel: false });
 
   const ask = async (): Promise<void> => {
     // As stored: carrying on after the paywall runs this again from the render it began in.

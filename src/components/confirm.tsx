@@ -6,6 +6,8 @@ import { SlideToConfirm } from '@/components/slide-to-confirm';
 
 type ConfirmOptions = {
   title: string;
+  /** A line under the title. */
+  message?: string;
   /** The button that confirms, e.g. "Delete". */
   action: string;
   /** Red text and a warning haptic. Defaults to true. */
@@ -43,7 +45,8 @@ export function useConfirm(): [(options: ConfirmOptions) => Promise<boolean>, Re
       visible={open}
       onClose={() => setOpen(false)}
       onClosed={() => request?.resolve(confirmed.current)}
-      title={options?.title}>
+      title={options?.title}
+      message={options?.message}>
       {options?.slide && (
         <SlideToConfirm
           title={options.action}

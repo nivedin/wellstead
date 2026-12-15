@@ -95,7 +95,8 @@ export default function ProgramScreen() {
           goal: chosenGoal,
           chips: [trainingGoalLabel[chosenGoal], `${days} days a week`, experienceLabel[experience]],
         };
-        const say = (title: string) => confirm({ title, action: 'OK', destructive: false, cancel: false });
+        const say = (title: string, message?: string) =>
+          confirm({ title, message, action: 'OK', destructive: false, cancel: false });
         if (await offerPlus(error, context, say, 'You’ve used your free program.')) await build();
       } else {
         setFailed(error instanceof ApiError ? 'answered' : 'silent');

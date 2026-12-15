@@ -4,20 +4,23 @@ import Animated from 'react-native-reanimated';
 import { FormGroup } from '@/components/form';
 import { GrainyGradient } from '@/components/grainy-gradient';
 import { Icon } from '@/components/icon';
-import { Eyebrow, ink } from '@/components/plus';
+import { Eyebrow, ink, plusFeatures } from '@/components/plus';
 import { spacing, useColors } from '@/constants/theme';
 import { fadeIn } from '@/lib/motion';
 import { openPlus, usePlus } from '@/lib/plus';
-import { PLUS_MONTHLY, type AiKind, type PlusStatus } from '@/lib/plus-protocol';
+import { PLUS_MONTHLY, type PlusStatus } from '@/lib/plus-protocol';
 import { canBuy, manageSubscriptions } from '@/lib/store';
+
+/** From this many left in a month, the card counts them; above it, it doesn't. */
+const FEW = 5;
 
 /** When the month's requests come back: the 1st, UTC. */
 const resetDay = (at: number) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'long', timeZone: 'UTC' });
 const endDay = (at: number) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
 /**
- * Settings' Wellstead Plus, signed in: what's left this month and the way to manage it on every phone the account has
- * it on, or, where Plus is sold, what it adds and which free tries are left.
+ * Settings' Wellstead Plus, signed in: what it gives, what's left this month once few are, and the way to manage it on
+ * every phone the account has it on; or, where Plus is sold, what it adds and which free tries are left.
  */
 export function PlusCard() {
   const status = usePlus();
@@ -33,30 +36,52 @@ function Member({ status }: { status: PlusStatus }) {
   const c = useColors();
   const plus = status.plus!;
   const plan = plus.product === 'dailygoals.plus.yearly' ? 'Yearly' : 'Monthly';
+  const few = status.left <= FEW;
+  const left = `${status.left === 1 ? 'program or review' : 'programs or reviews'} left this month`;
+  const ends = `${plus.renews ? 'Renews' : 'Ends'} ${endDay(plus.until)}`;
   return (
     <>
       <View
         style={styles.card}
         accessible
-        accessibilityLabel={`Wellstead Plus, ${plan}. ${status.left} of ${PLUS_MONTHLY} requests left this month.`}>
+        accessibilityLabel={
+          few
+            ? `Wellstead Plus, ${plan}. ${status.left} ${left}. More on ${resetDay(status.resets_at)}. ${ends}.`
+            : `Wellstead Plus, ${plan}. Your programming, handled. ${ends}.`
+        }>
         <GrainyGradient deep />
         <View style={styles.inside}>
           <View style={styles.head}>
             <Eyebrow>{`Wellstead Plus · ${plan}`}</Eyebrow>
           </View>
-          <Text style={styles.count}>
-            <Text style={styles.left}>{status.left}</Text>
-            {`  of ${PLUS_MONTHLY} left this month`}
-          </Text>
-          <View style={styles.track}>
-            <View style={[styles.fill, { width: `${(status.left / PLUS_MONTHLY) * 100}%` }]} />
-          </View>
-          <View style={styles.foot}>
-            <Text style={styles.footText}>More on {resetDay(status.resets_at)}</Text>
-            <Text style={styles.footText}>
-              {plus.renews ? 'Renews' : 'Ends'} {endDay(plus.until)}
-            </Text>
-          </View>
+          {few ? (
+            <>
+              <View style={styles.count}>
+                <Text style={styles.left}>{status.left}</Text>
+                <Text style={styles.countWords}>{left}</Text>
+              </View>
+              <View style={styles.track}>
+                <View style={[styles.fill, { width: `${(status.left / PLUS_MONTHLY) * 100}%` }]} />
+              </View>
+              <View style={styles.foot}>
+                <Text style={styles.footText}>More on {resetDay(status.resets_at)}</Text>
+                <Text style={styles.footText}>{ends}</Text>
+              </View>
+            </>
+          ) : (
+            <>
+              <Text style={styles.invite}>Your programming, handled.</Text>
+              <View style={styles.tries}>
+                {plusFeatures.map(({ kind, name }) => (
+                  <View key={kind} style={styles.try}>
+                    <Icon ios="checkmark" android="check" size={11} weight="bold" color={ink.white} />
+                    <Text style={styles.tryName}>{name}</Text>
+                  </View>
+                ))}
+              </View>
+              <Text style={styles.footText}>{ends}</Text>
+            </>
+          )}
         </View>
       </View>
       {canBuy && (
@@ -74,12 +99,6 @@ function Member({ status }: { status: PlusStatus }) {
     </>
   );
 }
-
-const features: { kind: AiKind; name: string }[] = [
-  { kind: 'program', name: 'Build My Program' },
-  { kind: 'review', name: 'Weekly Review' },
-  { kind: 'paste', name: 'Paste a Program' },
-];
 
 function Invite({ status }: { status: PlusStatus }) {
   return (
@@ -99,7 +118,7 @@ function Invite({ status }: { status: PlusStatus }) {
             </View>
             <Text style={styles.invite}>Your programming, handled.</Text>
             <View style={styles.tries}>
-              {features.map(({ kind, name }) => {
+              {plusFeatures.map(({ kind, name }) => {
                 const free = status.free[kind];
                 return (
                   <View key={kind} style={[styles.try, !free && styles.tryUsed]}>
@@ -122,7 +141,8 @@ const styles = StyleSheet.create({
   card: { borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden', minHeight: 150 },
   inside: { padding: 18, gap: 10 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 28 },
-  count: { color: ink.soft, fontSize: 17, marginTop: 6 },
+  count: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 6 },
+  countWords: { flex: 1, color: ink.soft, fontSize: 15 },
   left: { color: ink.white, fontSize: 44, fontWeight: '700', letterSpacing: -1, fontVariant: ['tabular-nums'] },
   track: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.22)', overflow: 'hidden' },
   fill: { height: 6, borderRadius: 3, backgroundColor: ink.white },

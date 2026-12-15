@@ -96,7 +96,8 @@ export default function PasteScreen() {
           .map((line) => line.trim())
           .filter(Boolean)
           .slice(0, 4);
-        const say = (title: string) => confirm({ title, action: 'OK', destructive: false, cancel: false });
+        const say = (title: string, message?: string) =>
+          confirm({ title, message, action: 'OK', destructive: false, cancel: false });
         if (await offerPlus(error, { from: 'paste', lines }, say, 'You’ve used your free import.')) await read();
       } else if (error instanceof ApiError && error.code === 'not_program') {
         setFailed('not_program');

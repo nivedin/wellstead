@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   interpolate,
   useAnimatedScrollHandler,
@@ -14,7 +14,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useConfirm } from '@/components/confirm';
 import { GrainyGradient } from '@/components/grainy-gradient';
 import { Icon } from '@/components/icon';
-import { Eyebrow, Headline, ink, PlanPicker, PlusHero, PlusStory, SubscribeButton } from '@/components/plus';
+import {
+  Eyebrow,
+  Headline,
+  ink,
+  PlanPicker,
+  PlusFeatures,
+  PlusHero,
+  PlusStory,
+  SubscribeButton,
+} from '@/components/plus';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { ApiError, legal } from '@/lib/account';
 import { fadeIn, riseIn } from '@/lib/motion';
@@ -27,7 +36,7 @@ import {
   takePlusContext,
   type PlusContext,
 } from '@/lib/plus';
-import { PLUS_MONTHLY, plusProducts, type PlusProduct, type PlusStatus } from '@/lib/plus-protocol';
+import { plusProducts, type PlusProduct, type PlusStatus } from '@/lib/plus-protocol';
 import { storeProducts, type StoreProduct } from '@/lib/store';
 
 const inUse = 'This Apple Account’s Plus belongs to another Wellstead account. Sign in to that one to use it.';
@@ -226,7 +235,7 @@ export default function PlusScreen() {
   );
 }
 
-/** Plus, bought or restored: what it gives now, and the way back to what the person was doing. */
+/** Plus, bought or restored: what it gives now, never a count, and the way back to what the person was doing. */
 function Welcome({
   status,
   context,
@@ -244,10 +253,6 @@ function Welcome({
   const until = status.plus
     ? new Date(status.plus.until).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
     : null;
-  const left =
-    status.left === PLUS_MONTHLY
-      ? `${PLUS_MONTHLY} requests a month, starting now.`
-      : `${status.left} of ${PLUS_MONTHLY} requests left this month.`;
   const action = context.from === 'settings' ? null : carryOn[context.from];
 
   return (
@@ -255,19 +260,28 @@ function Welcome({
       <StatusBar style="light" />
       <GrainyGradient deep />
       <View style={[styles.welcome, { paddingTop: insets.top, paddingBottom: insets.bottom + spacing.md }]}>
-        <Animated.View entering={fadeIn(400)} style={styles.welcomeMiddle}>
-          <Animated.View entering={riseIn(12, still).duration(500)} style={styles.tick}>
-            <Icon ios="checkmark" android="check" size={34} weight="semibold" color={ink.white} />
+        {/* Scrolls only when a large text size makes it taller than the screen. */}
+        <ScrollView
+          style={styles.fill}
+          contentContainerStyle={styles.welcomeMiddle}
+          alwaysBounceVertical={false}
+          showsVerticalScrollIndicator={false}>
+          <Animated.View entering={fadeIn(400)} style={styles.welcomeInner}>
+            <Animated.View entering={riseIn(12, still).duration(500)} style={styles.tick}>
+              <Icon ios="checkmark" android="check" size={30} weight="semibold" color={ink.white} />
+            </Animated.View>
+            <View style={styles.welcomeText}>
+              <Eyebrow>Wellstead Plus</Eyebrow>
+              <Headline text="Welcome to" accent="Plus." size={36} center />
+            </View>
+            <PlusFeatures />
+            {until && (
+              <Text style={styles.renews}>
+                {status.plus?.renews ? 'Renews on' : 'Runs to'} {until}.
+              </Text>
+            )}
           </Animated.View>
-          <View style={styles.welcomeText}>
-            <Eyebrow>Wellstead Plus</Eyebrow>
-            <Headline text="Welcome to" accent="Plus." size={36} center />
-            <Text style={styles.welcomeBody}>
-              {left}
-              {until && `\n${status.plus?.renews ? 'Renews on' : 'Runs to'} ${until}.`}
-            </Text>
-          </View>
-        </Animated.View>
+        </ScrollView>
         <Animated.View entering={fadeIn(400).delay(200)} style={styles.welcomeButtons}>
           <SubscribeButton title={action ?? 'Done'} busy={false} onPress={action ? onCarryOn : onDone} />
           {action && (
@@ -316,11 +330,12 @@ const styles = StyleSheet.create({
   fineText: { color: ink.faint, fontSize: 12, textAlign: 'center' },
   link: { color: ink.soft },
   welcome: { flex: 1, paddingHorizontal: spacing.md },
-  welcomeMiddle: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg },
+  welcomeMiddle: { flexGrow: 1, justifyContent: 'center', paddingVertical: spacing.lg },
+  welcomeInner: { alignItems: 'center', gap: spacing.lg },
   tick: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
+    width: 84,
+    height: 84,
+    borderRadius: 42,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.14)',
@@ -328,7 +343,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.4)',
   },
   welcomeText: { alignItems: 'center', gap: 10, paddingHorizontal: spacing.md },
-  welcomeBody: { color: ink.soft, fontSize: 17, lineHeight: 24, textAlign: 'center' },
+  renews: { color: ink.soft, fontSize: 15, lineHeight: 20, textAlign: 'center' },
   welcomeButtons: { gap: 4 },
   done: { height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill },
   doneText: { color: 'rgba(255,255,255,0.8)', fontSize: 17 },

@@ -108,6 +108,31 @@ function Point({ icon, title, detail }: { icon: IconName; title: string; detail:
   );
 }
 
+/** Plus's three features, a line each on what they give, in the order Plus always lists them. */
+export const plusFeatures: { kind: AiKind; name: string; line: string }[] = [
+  { kind: 'program', name: 'Build My Program', line: 'A new program when you want one' },
+  { kind: 'review', name: 'Weekly Review', line: 'Changes for the week ahead' },
+  { kind: 'paste', name: 'Paste a Program', line: 'Any program, ready to train' },
+];
+
+const featureIcons: Record<AiKind, IconName> = { program: icons.build, review: icons.review, paste: icons.paste };
+
+/** What Plus gives, once it's bought: each feature and what it does, without a count. */
+export function PlusFeatures() {
+  return (
+    <Glass style={styles.features}>
+      {plusFeatures.map(({ kind, name, line }, i) => (
+        <View key={kind}>
+          {i > 0 && <View style={styles.featureRule} />}
+          <View style={styles.feature} accessible accessibilityLabel={`${name}. ${line}.`}>
+            <Point icon={featureIcons[kind]} title={name} detail={line} />
+          </View>
+        </View>
+      ))}
+    </Glass>
+  );
+}
+
 function Bone({ width, height = 8 }: { width: `${number}%`; height?: number }) {
   return <View style={[styles.bone, { width, height }]} />;
 }
@@ -447,7 +472,7 @@ const freeRows: { name: string; free: 'yes' | 'try' | 'no'; plus: string | null 
   { name: 'Build My Program', free: 'try', plus: null },
   { name: 'Weekly Review fixes', free: 'try', plus: null },
   { name: 'Paste a Program', free: 'try', plus: null },
-  { name: 'AI requests', free: 'no', plus: `${PLUS_MONTHLY} a month` },
+  { name: 'Programs or reviews', free: 'no', plus: `${PLUS_MONTHLY} a month` },
 ];
 
 /** What's free and what Plus adds, side by side. */
@@ -505,7 +530,10 @@ const questions = [
     q: 'What does the AI see?',
     a: 'Only your training: goal, exercises, sets and dates, and what you paste. Never your name, email or heart rate.',
   },
-  { q: 'Is there a limit?', a: `${PLUS_MONTHLY} requests a month. A build, a review or an import is one each.` },
+  {
+    q: 'Is there a limit?',
+    a: `${PLUS_MONTHLY} programs or reviews a month: each program built or pasted, and each Weekly Review, is one. A review every week uses 4 or 5.`,
+  },
 ];
 
 function Questions() {
@@ -656,6 +684,10 @@ const styles = StyleSheet.create({
   pointText: { flex: 1, gap: 1 },
   pointTitle: { color: ink.white, fontSize: 17, fontWeight: '600' },
   pointDetail: { color: ink.soft, fontSize: 15 },
+  features: { alignSelf: 'stretch', paddingVertical: 4 },
+  feature: { paddingHorizontal: 16, paddingVertical: 12 },
+  // From the text's edge: the row's padding, the badge and the gap after it.
+  featureRule: { height: StyleSheet.hairlineWidth, backgroundColor: ink.edge, marginLeft: 16 + 32 + 14 },
   bone: { borderRadius: 4, backgroundColor: ink.bone },
   glass: {
     backgroundColor: ink.glass,

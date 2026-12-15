@@ -187,11 +187,11 @@ export function noneLeft(error: unknown): error is ApiError {
 export async function offerPlus(
   error: ApiError,
   context: PlusContext,
-  say: (title: string) => Promise<unknown>,
+  say: (title: string, message?: string) => Promise<unknown>,
   free: string,
 ): Promise<boolean> {
   if (error.code === 'month_limit') {
-    await say(monthUsedTitle());
+    await say('No more this month', monthUsed());
     return false;
   }
   if (!canBuy) {
@@ -201,8 +201,8 @@ export async function offerPlus(
   return openPlus(context);
 }
 
-/** What a month's requests running out says: when the next ones come. */
-export function monthUsedTitle(now = Date.now()): string {
+/** What a month of Plus used up says under its title: what Plus includes, and when more come. */
+function monthUsed(now = Date.now()): string {
   const day = new Date(nextMonth(now)).toLocaleDateString(undefined, { day: 'numeric', month: 'long', timeZone: 'UTC' });
-  return `You’ve used this month’s ${PLUS_MONTHLY} requests. More on ${day}.`;
+  return `Plus includes ${PLUS_MONTHLY} programs or reviews a month. More on ${day}.`;
 }
