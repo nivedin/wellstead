@@ -4,7 +4,17 @@ import { describe, it } from 'node:test';
 
 import { findExerciseByName, listExercises } from './exercises';
 import { newId } from './id';
-import { getExerciseSessions, getMuscleLog, getTemplateWork, getUpNext, getWorkoutWork, fillSets } from './recommend';
+import {
+  fillSets,
+  getExerciseSessions,
+  getExercisesInOrder,
+  getSessionsByExercise,
+  getMuscleLog,
+  getTemplateExercises,
+  getTemplateWork,
+  getUpNext,
+  getWorkoutWork,
+} from './recommend';
 import { getSettings, updateSetting } from './settings';
 import { newTemplateDraft, saveTemplate } from './templates';
 import { openTestDb } from './test-db';
@@ -17,7 +27,11 @@ import {
   deleteWorkout,
   finishWorkout,
   getActiveWorkout,
+  getLastStartBefore,
+  getLastTemplateSeconds,
+  getLastWorkout,
   getWorkoutDetail,
+  lastSecondsByTemplate,
   startPlannedWorkout,
   startWorkout,
   updateSet,
@@ -243,5 +257,120 @@ describe('planned workouts', () => {
       assert.deepEqual(sets.map((set) => set.weight_kg), [21, 22, 23]);
       assert.ok(sets.every((set) => set.completed_at === null));
     }
+  });
+});
+
+describe("Today's workout", () => {
+  /** A template of bench press (a warm-up and two sets) then squats (three sets). */
+  async function pushAndSquat(db: Db, benchId: string, squatId: string) {
+    const draft = newTemplateDraft();
+    draft.name = 'Push and Squat';
+    const set = (tag: 'warmup' | 'normal') => ({ id: newId(), tag, weight_kg: 60, reps: 8, seconds: null });
+    const entry = (exercise_id: string, sets: ReturnType<typeof set>[]) => ({
+      id: newId(),
+      exercise_id,
+      superset_id: null,
+      rest_seconds: null,
+      notes: '',
+      sets,
+    });
+    draft.exercises = [
+      entry(benchId, [set('warmup'), set('normal'), set('normal')]),
+      entry(squatId, [set('normal'), set('normal'), set('normal')]),
+    ];
+    await saveTemplate(db, draft);
+    return draft.id;
+  }
+
+  it("lists a template's exercises in order with their working sets", async () => {
+    const { db, bench } = await setup();
+    const squat = (await findExerciseByName(db, 'Squat (Barbell)'))!;
+    const id = await pushAndSquat(db, bench.id, squat.id);
+    const exercises = await getTemplateExercises(db, id);
+    assert.deepEqual(
+      exercises.map((e) => [e.name, e.muscle, e.sets]),
+      [
+        [bench.name, bench.muscle, 2],
+        [squat.name, squat.muscle, 3],
+      ],
+    );
+  });
+
+  it("lists a planned workout's exercises in its order, leaving out any that have gone", async () => {
+    const { db, bench } = await setup();
+    const squat = (await findExerciseByName(db, 'Squat (Barbell)'))!;
+    const exercises = await getExercisesInOrder(db, [squat.id, 'gone', bench.id]);
+    assert.deepEqual(
+      exercises.map((e) => [e.id, e.sets]),
+      [
+        [squat.id, 0],
+        [bench.id, 0],
+      ],
+    );
+    assert.deepEqual(await getExercisesInOrder(db, []), []);
+  });
+
+  it("reads each exercise's last sessions, for its target", async () => {
+    const { db, bench } = await setup();
+    const squat = (await findExerciseByName(db, 'Squat (Barbell)'))!;
+    await lifted(db, bench.id, 80, [8, 8]);
+    const sessions = await getSessionsByExercise(db, [squat.id, bench.id, bench.id], null);
+    assert.deepEqual([...sessions.keys()], [squat.id, bench.id]);
+    assert.deepEqual(sessions.get(squat.id), []);
+    // `lifted` warms up first.
+    assert.deepEqual(
+      sessions.get(bench.id)?.map((s) => s.sets.map((set) => [set.tag, set.weight_kg, set.reps])),
+      [
+        [
+          ['warmup', 20, 10],
+          ['normal', 80, 8],
+          ['normal', 80, 8],
+        ],
+      ],
+    );
+  });
+
+  it('finds the latest finished workout, and how long a template took last time', async () => {
+    const { db, bench } = await setup();
+    const squat = (await findExerciseByName(db, 'Squat (Barbell)'))!;
+    assert.equal(await getLastWorkout(db), null);
+
+    const template = await pushAndSquat(db, bench.id, squat.id);
+    assert.equal(await getLastTemplateSeconds(db, template), null);
+    const first = await startWorkout(db, template);
+    await finishWorkout(db, first);
+    await db.runAsync('UPDATE workout SET started_at = ended_at - 3300000 WHERE id = ?', first);
+    assert.equal(await getLastTemplateSeconds(db, template), 3300);
+
+    // The latest of each template's, for Choose Another.
+    const again = await startWorkout(db, template);
+    await finishWorkout(db, again);
+    await db.runAsync('UPDATE workout SET started_at = ended_at - 2700000 WHERE id = ?', again);
+    assert.deepEqual(await lastSecondsByTemplate(db), new Map([[template, 2700]]));
+    await deleteWorkout(db, again);
+    assert.deepEqual(await lastSecondsByTemplate(db), new Map([[template, 3300]]));
+
+    const second = await lifted(db, bench.id, 80, [8]);
+    await startWorkout(db);
+    assert.equal((await getLastWorkout(db))?.id, second);
+    await deleteWorkout(db, second);
+    assert.equal((await getLastWorkout(db))?.id, first);
+  });
+
+  it('finds when the last finished workout before another began, for a break', async () => {
+    const { db, bench } = await setup();
+    assert.equal(await getLastStartBefore(db, Date.now(), null), null);
+    const earlier = await lifted(db, bench.id, 80, [8]);
+    await db.runAsync('UPDATE workout SET started_at = ?, ended_at = ? WHERE id = ?', 1_000, 2_000, earlier);
+    const later = await lifted(db, bench.id, 80, [8]);
+    await db.runAsync('UPDATE workout SET started_at = ?, ended_at = ? WHERE id = ?', 5_000, 6_000, later);
+    const running = await startWorkout(db);
+
+    assert.equal(await getLastStartBefore(db, 9_000, running), 5_000);
+    // Not itself, nor any that began after it.
+    assert.equal(await getLastStartBefore(db, 5_000, later), 1_000);
+    assert.equal(await getLastStartBefore(db, 9_000, later), 1_000);
+    await deleteWorkout(db, earlier);
+    assert.equal(await getLastStartBefore(db, 5_000, later), null);
   });
 });

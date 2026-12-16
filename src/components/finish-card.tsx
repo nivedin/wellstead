@@ -1,10 +1,10 @@
 import { Canvas, Path, Skia } from '@shopify/react-native-skia';
-import { useMemo, type ComponentRef, type RefObject } from 'react';
+import type { ComponentRef, RefObject } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { SharedValue } from 'react-native-reanimated';
 
 import { BodyFigure } from '@/components/body/body-figure';
-import type { BodyLook } from '@/components/body/body-scene';
+import { useGradientBodyLook } from '@/components/body/body-look';
 import { GrainyGradient } from '@/components/grainy-gradient';
 import { Icon } from '@/components/icon';
 import { spacing, useColors } from '@/constants/theme';
@@ -32,15 +32,6 @@ const BODY_HEIGHT = 190;
 /** Muscles named under the workout's name. */
 const NAMED = 3;
 const MUTED = 'rgba(255, 255, 255, 0.75)';
-
-/** A channel of `hex` at `share` of its brightness, as hex. */
-function dim(hex: string, share: number) {
-  const channel = (at: number) =>
-    Math.round(parseInt(hex.slice(at, at + 2), 16) * share)
-      .toString(16)
-      .padStart(2, '0');
-  return `#${channel(1)}${channel(3)}${channel(5)}`;
-}
 
 type Props = {
   name: string;
@@ -80,10 +71,7 @@ export function FinishCard({
   cardRef,
 }: Props) {
   const c = useColors();
-  const look = useMemo<BodyLook>(
-    () => ({ clay: dim(c.gradient.left, 0.42), accent: '#EDEDED', background: c.gradient.base, lift: 0.5 }),
-    [c.gradient.left, c.gradient.base],
-  );
+  const look = useGradientBodyLook();
   const date = new Date(startedAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 
   return (

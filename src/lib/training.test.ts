@@ -1,12 +1,24 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { addDays, startOfWeek } from './days';
-import { completedVolume, monthWeeks, monthsBetween, restDays, startOfMonth, type TrainingEntry, weekStreak, weeklyTotals, workoutsByDay } from './training';
+import { addDays } from './days';
+import {
+  addMonths,
+  completedVolume,
+  countByMonth,
+  monthGains,
+  monthTotals,
+  monthWeeks,
+  plannedAhead,
+  startOfMonth,
+  type TrainingEntry,
+  weekCount,
+  workoutsByDay,
+  yearMonths,
+} from './training';
 
 // A Thursday.
 const today = new Date(2026, 10, 5).getTime();
-const thisWeek = startOfWeek(today);
 
 const entry = (day: number, hours = 1, volume_kg = 100, reps = 10): TrainingEntry => ({
   id: String(day),
@@ -17,52 +29,33 @@ const entry = (day: number, hours = 1, volume_kg = 100, reps = 10): TrainingEntr
   reps,
 });
 
-describe('weeklyTotals', () => {
-  const entries = [entry(today, 1.5, 200, 20), entry(addDays(today, -1), 1, 100, 10), entry(addDays(today, -7), 2, 50, 5)];
+describe('weekCount', () => {
+  it('counts against the plan, or alone without one', () => {
+    assert.equal(weekCount(2, 4), '2 of 4');
+    assert.equal(weekCount(5, 4), '5 of 4');
+    assert.equal(weekCount(2, 0), '2');
+  });
+});
 
-  it('adds up each week, oldest first', () => {
-    const start = addDays(thisWeek, -7);
-    assert.deepEqual(weeklyTotals(entries, 'duration', 'kg', start), [
-      { week: addDays(thisWeek, -7), total: 2 },
-      { week: thisWeek, total: 2.5 },
+describe('plannedAhead', () => {
+  // Thursday to Sunday are left; Monday's plan has passed.
+  const planned = new Map([
+    [1, 'Push'],
+    [4, 'Pull'],
+    [6, 'Legs'],
+  ]);
+
+  it("gives this week's planned days from today on", () => {
+    const ahead = plannedAhead(planned, new Map(), today);
+    assert.deepEqual([...ahead], [
+      [today, 'Pull'],
+      [addDays(today, 2), 'Legs'],
     ]);
-    assert.equal(weeklyTotals(entries, 'reps', 'kg', start)[1].total, 30);
-    assert.equal(weeklyTotals(entries, 'volume', 'kg', start)[1].total, 300);
   });
 
-  it('leaves out weeks before the start', () => {
-    assert.equal(weeklyTotals(entries, 'duration', 'kg', thisWeek).length, 1);
-  });
-
-  it('converts volume to the unit', () => {
-    assert.ok(weeklyTotals([entry(today, 1, 100)], 'volume', 'lb', thisWeek)[0].total > 220);
-  });
-});
-
-describe('weekStreak', () => {
-  it('counts weeks in a row, this one included', () => {
-    assert.equal(weekStreak([entry(today), entry(addDays(today, -7)), entry(addDays(today, -14))], today), 3);
-  });
-
-  it('holds while this week has no workout yet', () => {
-    assert.equal(weekStreak([entry(addDays(today, -7)), entry(addDays(today, -14))], today), 2);
-  });
-
-  it('counts a week once, however many workouts', () => {
-    assert.equal(weekStreak([entry(today), entry(addDays(today, -1))], today), 1);
-  });
-
-  it('breaks on a week off', () => {
-    assert.equal(weekStreak([entry(today), entry(addDays(today, -14))], today), 1);
-    assert.equal(weekStreak([entry(addDays(today, -14))], today), 0);
-  });
-});
-
-describe('restDays', () => {
-  it('counts days since the last workout', () => {
-    assert.equal(restDays([entry(addDays(today, -9)), entry(addDays(today, -1))], today), 1);
-    assert.equal(restDays([entry(today)], today), 0);
-    assert.equal(restDays([], today), null);
+  it('leaves out a day already trained', () => {
+    const byDay = workoutsByDay([entry(today)]);
+    assert.deepEqual([...plannedAhead(planned, byDay, today).keys()], [addDays(today, 2)]);
   });
 });
 
@@ -75,9 +68,25 @@ describe('workoutsByDay', () => {
 });
 
 describe('months', () => {
-  it('lists every month, across a year end', () => {
-    const months = monthsBetween(new Date(2025, 10, 20).getTime(), new Date(2026, 1, 3).getTime());
-    assert.deepEqual(months.map((m) => new Date(m).getMonth()), [10, 11, 0, 1]);
+  it('steps by month, across a year end', () => {
+    const november = startOfMonth(today);
+    assert.equal(addMonths(november, 2), new Date(2027, 0, 1).getTime());
+    assert.equal(addMonths(november, -11), new Date(2025, 11, 1).getTime());
+  });
+
+  it("lists the year's months", () => {
+    const months = yearMonths(today);
+    assert.equal(months.length, 12);
+    assert.equal(months[0], new Date(2026, 0, 1).getTime());
+    assert.equal(months[11], new Date(2026, 11, 1).getTime());
+  });
+
+  it('counts workouts by month', () => {
+    const counts = countByMonth([entry(today), entry(addDays(today, 1)), entry(addDays(today, -30))]);
+    assert.deepEqual([...counts], [
+      [startOfMonth(today), 2],
+      [new Date(2026, 9, 1).getTime(), 1],
+    ]);
   });
 
   it('lays a month out in Monday-first weeks', () => {
@@ -89,6 +98,57 @@ describe('months', () => {
     assert.equal(new Date(weeks[5][0]!).getDate(), 30);
     assert.equal(weeks[5][1], null);
     assert.ok(weeks.every((week) => week.length === 7));
+  });
+});
+
+describe('monthTotals', () => {
+  const november = startOfMonth(today);
+  const workout = (day: number, hours: number, volume_kg: number, record_count: number) => ({
+    ...entry(day, hours, volume_kg),
+    record_count,
+  });
+
+  it("adds up the month's workouts only", () => {
+    const workouts = [
+      workout(today, 1, 1000, 2),
+      workout(addDays(today, 1), 0.5, 500, 0),
+      // October 31st and December 1st.
+      workout(addDays(november, -1), 1, 9000, 9),
+      workout(addMonths(november, 1), 1, 9000, 9),
+    ];
+    assert.deepEqual(monthTotals(workouts, november), { workouts: 2, seconds: 5400, volumeKg: 1500, bests: 2 });
+  });
+
+  it('counts an unfinished workout as no time', () => {
+    const open = { ...workout(today, 1, 0, 0), ended_at: null };
+    assert.equal(monthTotals([open], november).seconds, 0);
+  });
+});
+
+describe('monthGains', () => {
+  const totals = (workouts: number, seconds: number, volumeKg: number, bests: number) => ({
+    workouts,
+    seconds,
+    volumeKg,
+    bests,
+  });
+
+  it('gives only what went up', () => {
+    assert.deepEqual(monthGains(totals(9, 30000, 50000, 5), totals(7, 32000, 40000, 5)), {
+      workouts: 2,
+      seconds: null,
+      volumeKg: 10000,
+      bests: null,
+    });
+  });
+
+  it('gives nothing after a month without workouts', () => {
+    assert.deepEqual(monthGains(totals(3, 9000, 9000, 1), totals(0, 0, 0, 0)), {
+      workouts: null,
+      seconds: null,
+      volumeKg: null,
+      bests: null,
+    });
   });
 });
 

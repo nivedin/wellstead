@@ -1,5 +1,4 @@
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
-import * as Haptics from 'expo-haptics';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
@@ -14,10 +13,10 @@ import { Icon } from '@/components/icon';
 import { Menu } from '@/components/menu';
 import { tapTarget } from '@/components/tap-target';
 import { TemplateRail } from '@/components/template-rail';
-import { TemplateSheet } from '@/components/template-sheet';
+import { useTemplateSheet } from '@/components/template-sheet';
 import { WorkoutHero } from '@/components/workout-hero';
 import { spacing, useColors } from '@/constants/theme';
-import { deleteFolder, duplicateTemplate, listFolders, listTemplates, type TemplateSummary } from '@/db/templates';
+import { deleteFolder, listFolders, listTemplates } from '@/db/templates';
 import { useActiveWorkout, useQuery, useSettings, workoutTables } from '@/db/use-query';
 import { listHistory, startWorkout, type WorkoutSummary } from '@/db/workouts';
 
@@ -40,15 +39,7 @@ export default function WorkoutTab() {
   const { covered, scrolledPast, onLayout, onPillLayout, onScroll } = useScrolledPast();
   const pagePadding = useTabPagePadding();
   const [folderId, setFolderId] = useState<string | null>(null);
-  const [opened, setOpened] = useState<TemplateSummary | null>(null);
-  const [sheetOpen, setSheetOpen] = useState(false);
-  // Runs once the sheet has gone, so navigation never overlaps it.
-  const afterSheet = useRef<(() => void) | undefined>(undefined);
-
-  const closeSheet = (then?: () => void) => {
-    afterSheet.current = then;
-    setSheetOpen(false);
-  };
+  const [openTemplate, templateSheet] = useTemplateSheet();
 
   const start = async (templateId: string | null) => {
     if (active) return router.push('/workout');
@@ -77,11 +68,6 @@ export default function WorkoutTab() {
 
   const newTemplate = () =>
     router.push({ pathname: '/template/[id]', params: { id: 'new', ...(folder && { folder: folder.id }) } });
-
-  const duplicate = async (templateId: string) => {
-    const copy = await duplicateTemplate(db, templateId);
-    if (copy) router.push({ pathname: '/template/[id]', params: { id: copy } });
-  };
 
   return (
     <>
@@ -217,10 +203,7 @@ export default function WorkoutTab() {
                 <TemplateRail
                   key={folder?.id ?? 'all'}
                   templates={shown}
-                  onOpen={(template) => {
-                    setOpened(template);
-                    setSheetOpen(true);
-                  }}
+                  onOpen={openTemplate}
                   onNew={newTemplate}
                 />
               </View>
@@ -229,24 +212,7 @@ export default function WorkoutTab() {
         }
       />
 
-      <TemplateSheet
-        template={opened}
-        visible={sheetOpen}
-        onClose={() => closeSheet()}
-        onClosed={() => {
-          const then = afterSheet.current;
-          afterSheet.current = undefined;
-          setOpened(null);
-          then?.();
-        }}
-        onStart={() => closeSheet(() => opened && start(opened.id))}
-        onEdit={() => closeSheet(() => opened && router.push({ pathname: '/template/[id]', params: { id: opened.id } }))}
-        onDuplicate={() => {
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-          closeSheet(() => opened && duplicate(opened.id));
-        }}
-        startDisabled={!!active}
-      />
+      {templateSheet}
       {confirmSheet}
       <StatusBarCover shown={covered} />
     </>

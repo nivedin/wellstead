@@ -70,7 +70,7 @@ const data = (over: Partial<WidgetData['upNext']> = {}, steps?: number[] | null)
     start: startOfWeek(today),
     days: Array(7).fill(false),
     count: 0,
-    streak: 0,
+    planned: 0,
     stepGoal: 0,
     ...(steps !== undefined && { steps }),
   },

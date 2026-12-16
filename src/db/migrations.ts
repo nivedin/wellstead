@@ -434,6 +434,24 @@ export const migrations: ((db: Db) => Promise<void>)[] = [
       );
     `);
   },
+  // The workout chosen for today stays on the phone it was chosen on: it doesn't sync.
+  async (db) => {
+    await db.execAsync(`
+      DROP TRIGGER IF EXISTS setting_insert_sync;
+      DROP TRIGGER IF EXISTS setting_update_sync;
+    `);
+    const local = [
+      'onboarded',
+      'health_connected',
+      'background_steps_asked',
+      'health_write',
+      'health_write_since',
+      'health_heart',
+      'voice_logging',
+      'today_choice',
+    ];
+    await recordChanges(db, 'setting', 'key', `NEW.key NOT IN (${local.map((key) => `'${key}'`).join(', ')})`);
+  },
 ];
 
 export async function migrate(db: Db): Promise<void> {

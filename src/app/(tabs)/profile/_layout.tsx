@@ -15,7 +15,7 @@ export default function ProfileLayout() {
         name="calendar"
         options={{
           title: 'Calendar',
-          // Its streak and weekday rows sit under the header and don't scroll.
+          // The year under it is the page's big title, so the header stays small and solid.
           headerLargeTitleEnabled: false,
           headerTransparent: false,
           headerStyle: { backgroundColor: c.background },

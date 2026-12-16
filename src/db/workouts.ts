@@ -766,24 +766,7 @@ export async function getFinishSummary(db: Db, id: string): Promise<FinishSummar
   let volume = 0;
   for (const s of sets) if (s.tag !== 'warmup') volume += Math.max(s.weight_kg ?? 0, 0) * (s.reps ?? 0);
 
-  const records: FinishRecord[] = [];
-  for (const exercise of new Map(workout.exercises.map((e) => [e.exercise_id, e.exercise])).values()) {
-    const mine = workout.exercises.filter((e) => e.exercise_id === exercise.id).flatMap((e) => e.sets);
-    const before = await getEarlierBestSet(db, exercise.id, id);
-    const record = recordSetId(mine, before?.score ?? null, exercise.kind);
-    const set = mine.find((s) => s.id === record);
-    if (set && before) {
-      records.push({
-        set_id: set.id,
-        exercise_id: exercise.id,
-        name: exercise.name,
-        kind: exercise.kind,
-        unit: exercise.unit,
-        set: { weight_kg: set.weight_kg, reps: set.reps, seconds: set.seconds },
-        before: { weight_kg: before.weight_kg, reps: before.reps, seconds: before.seconds },
-      });
-    }
-  }
+  const records = await workoutRecords(db, workout);
   const recordIds = new Set(records.map((r) => r.set_id));
 
   const exercises: FinishExercise[] = [];
@@ -821,6 +804,59 @@ export async function getFinishSummary(db: Db, id: string): Promise<FinishSummar
     exercises,
     strongest: volume > 0 && (await isStrongest(db, workout, volume)),
   };
+}
+
+/** The workout's new bests: for each exercise, its best set where that beat every earlier workout's. */
+async function workoutRecords(db: Db, workout: WorkoutDetail): Promise<FinishRecord[]> {
+  const records: FinishRecord[] = [];
+  for (const exercise of new Map(workout.exercises.map((e) => [e.exercise_id, e.exercise])).values()) {
+    const mine = workout.exercises.filter((e) => e.exercise_id === exercise.id).flatMap((e) => e.sets);
+    const before = await getEarlierBestSet(db, exercise.id, workout.id);
+    const record = recordSetId(mine, before?.score ?? null, exercise.kind);
+    const set = mine.find((s) => s.id === record);
+    if (set && before) {
+      records.push({
+        set_id: set.id,
+        exercise_id: exercise.id,
+        name: exercise.name,
+        kind: exercise.kind,
+        unit: exercise.unit,
+        set: { weight_kg: set.weight_kg, reps: set.reps, seconds: set.seconds },
+        before: { weight_kg: before.weight_kg, reps: before.reps, seconds: before.seconds },
+      });
+    }
+  }
+  return records;
+}
+
+/** The new bests of every workout finished since `since`, newest workout first, each with when it was. */
+export async function listRecordsSince(db: Db, since: number): Promise<(FinishRecord & { at: number })[]> {
+  const ids = await db.getAllAsync<{ id: string }>(
+    `SELECT id FROM workout WHERE ended_at IS NOT NULL AND ${live} AND started_at >= ?
+     ORDER BY started_at DESC, rowid DESC`,
+    since,
+  );
+  const records: (FinishRecord & { at: number })[] = [];
+  for (const { id } of ids) {
+    const workout = await getWorkoutDetail(db, id);
+    if (workout) for (const record of await workoutRecords(db, workout)) records.push({ ...record, at: workout.started_at });
+  }
+  return records;
+}
+
+/** The finished workout before this one from the same template, or of the same name without one. */
+export async function getPreviousWorkout(db: Db, id: string): Promise<WorkoutDetail | null> {
+  const row = await db.getFirstAsync<{ id: string }>(
+    `SELECT w.id FROM workout w, workout this
+     WHERE this.id = ?1 AND w.ended_at IS NOT NULL AND w.deleted_at IS NULL AND w.id != this.id
+       AND (w.started_at, w.rowid) < (this.started_at, this.rowid)
+       AND (CASE WHEN this.template_id IS NULL THEN w.template_id IS NULL AND w.name = this.name
+            ELSE w.template_id = this.template_id END)
+     ORDER BY w.started_at DESC, w.rowid DESC
+     LIMIT 1`,
+    id,
+  );
+  return row ? getWorkoutDetail(db, row.id) : null;
 }
 
 /** Whether `volume` beats every earlier finished workout from the same template, or of the same name without one. */
@@ -872,6 +908,48 @@ export async function countWorkouts(db: Db, dayStart: number): Promise<{ today: 
     addDays(dayStart, 1),
   );
   return { today: row?.today ?? 0, week: row?.week ?? 0 };
+}
+
+/** The latest finished workout, by when it began: null before the first. */
+export async function getLastWorkout(db: Db): Promise<Pick<Workout, 'id' | 'name' | 'started_at'> | null> {
+  return db.getFirstAsync<Pick<Workout, 'id' | 'name' | 'started_at'>>(
+    `SELECT id, name, started_at FROM workout WHERE ended_at IS NOT NULL AND ${live}
+     ORDER BY started_at DESC, rowid DESC LIMIT 1`,
+  );
+}
+
+/** When the latest finished workout that began before `at` began, leaving out `except`: null if none did. */
+export async function getLastStartBefore(db: Db, at: number, except: string | null): Promise<number | null> {
+  const row = await db.getFirstAsync<{ started_at: number }>(
+    `SELECT started_at FROM workout
+     WHERE ended_at IS NOT NULL AND ${live} AND started_at < ? AND id IS NOT ?
+     ORDER BY started_at DESC, rowid DESC LIMIT 1`,
+    at,
+    except,
+  );
+  return row?.started_at ?? null;
+}
+
+/** How long the template's latest finished workout took, in seconds: null before it's been done. */
+export async function getLastTemplateSeconds(db: Db, templateId: string): Promise<number | null> {
+  const row = await db.getFirstAsync<{ seconds: number }>(
+    `SELECT (ended_at - started_at) / 1000 AS seconds FROM workout
+     WHERE template_id = ? AND ended_at IS NOT NULL AND ${live}
+     ORDER BY started_at DESC, rowid DESC LIMIT 1`,
+    templateId,
+  );
+  return row?.seconds ?? null;
+}
+
+/** How long each template's latest finished workout took, in seconds. */
+export async function lastSecondsByTemplate(db: Db): Promise<Map<string, number>> {
+  // With MAX, SQLite takes the row's other columns from the latest workout.
+  const rows = await db.getAllAsync<{ template_id: string; seconds: number }>(
+    `SELECT template_id, MAX(started_at), (ended_at - started_at) / 1000 AS seconds FROM workout
+     WHERE template_id IS NOT NULL AND ended_at IS NOT NULL AND ${live}
+     GROUP BY template_id`,
+  );
+  return new Map(rows.map((row) => [row.template_id, row.seconds]));
 }
 
 /** Every finished workout with its totals, for stats and the calendar. Warm-ups don't count. */

@@ -1,5 +1,5 @@
 import { startOfDay } from '../lib/days';
-import { suggestTarget, usualJump, type Suggestion } from '../lib/progression';
+import { endsBreak, suggestTarget, usualJump, type Suggestion } from '../lib/progression';
 import type { PlannedWorkout } from '../lib/recommend';
 import { WATCH_VERSION, watchWorkout, type WatchPlan, type WatchWorkout } from '../lib/watch-sync';
 import { getExerciseSessions } from './recommend';
@@ -11,6 +11,7 @@ import {
   dissolveLoneSupersets,
   finishWorkout,
   getActiveWorkout,
+  getLastStartBefore,
   getPreviousSets,
   getWorkoutDetail,
   lastTimeFirst,
@@ -80,6 +81,8 @@ export async function getWatchPlan(
 
   const targets = new Map<string, Suggestion | null>();
   const previous = new Map<string, Awaited<ReturnType<typeof getPreviousSets>>>();
+  // A workout begun now: if it ends a break, its targets ease back, as the phone's card says.
+  const afterBreak = endsBreak(await getLastStartBefore(db, now, null), startOfDay(now));
   const exercises = recent.flatMap(({ detail }) =>
     detail.exercises.map(({ exercise, exercise_id }) => ({ ...exercise, exercise_id })),
   );
@@ -87,7 +90,10 @@ export async function getWatchPlan(
   for (const entry of [...entries, ...exercises, ...fromPlan]) {
     if (targets.has(entry.exercise_id)) continue;
     const sessions = await getExerciseSessions(db, entry.exercise_id, null);
-    targets.set(entry.exercise_id, suggestTarget({ sessions, exercise: entry, goal, unit: entry.unit ?? unit, now }));
+    targets.set(
+      entry.exercise_id,
+      suggestTarget({ sessions, exercise: entry, goal, unit: entry.unit ?? unit, now, afterBreak }),
+    );
     previous.set(entry.exercise_id, await getPreviousSets(db, entry.exercise_id, null));
   }
 
@@ -212,14 +218,17 @@ export async function getWatchWorkout(db: Db, id: string): Promise<WatchWorkout 
   if (past?.key !== key) past = { key, exercises: new Map() };
   const targets = new Map<string, Suggestion | null>();
   const previous = new Map<string, SetValues>();
+  // Asked once, and only when some target isn't known yet.
+  let afterBreak: boolean | undefined;
   for (const { exercise_id, exercise, sets } of detail.exercises) {
     // Its target is rounded to its own unit, so a change of that asks again.
     const own = exercise.unit ?? unit;
     let known = past.exercises.get(`${exercise_id}|${own}`);
     if (!known) {
       const sessions = await getExerciseSessions(db, exercise_id, id);
+      afterBreak ??= endsBreak(await getLastStartBefore(db, detail.started_at, id), startOfDay(detail.started_at));
       known = {
-        target: suggestTarget({ sessions, exercise, goal, unit: own, now: detail.started_at }),
+        target: suggestTarget({ sessions, exercise, goal, unit: own, now: detail.started_at, afterBreak }),
         previous: await getPreviousSets(db, exercise_id, id),
       };
       past.exercises.set(`${exercise_id}|${own}`, known);

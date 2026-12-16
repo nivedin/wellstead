@@ -46,10 +46,12 @@ import {
   finishWorkout,
   getActiveWorkout,
   getFinishSummary,
+  getPreviousWorkout,
   getPreviousSets,
   getTrainingDays,
   getWorkoutDetail,
   listHistory,
+  listRecordsSince,
   listTrainingLog,
   fillFromPrevious,
   matchPrevious,
@@ -108,6 +110,7 @@ describe('migrations', () => {
       onboarded: false,
       ai_consent: false,
       voice_logging: false,
+      today_choice: '',
     });
   });
 
@@ -279,6 +282,7 @@ describe('settings', () => {
       onboarded: false,
       ai_consent: false,
       voice_logging: false,
+      today_choice: '',
     });
   });
 });
@@ -767,6 +771,64 @@ describe('workouts', () => {
     assert.equal(b?.record_count, 1);
     const heavy = (await getWorkoutDetail(db, second))!.exercises[0].sets[1];
     assert.deepEqual(b?.record_set_ids, [heavy.id]);
+  });
+
+  it('finds the workout before from the same template, or of the same name without one', async () => {
+    const db = await openTestDb();
+    const draft = { ...newTemplateDraft(), name: 'Pull B' };
+    await saveTemplate(db, draft);
+    const fromTemplate = async () => {
+      const id = await logWorkout(db, 'pull-up', [{ weight: 0, reps: 8 }]);
+      await db.runAsync("UPDATE workout SET template_id = ?, name = 'Pull B' WHERE id = ?", draft.id, id);
+      return id;
+    };
+    const named = async (name: string) => {
+      const id = await logWorkout(db, 'bench-press-barbell', [{ weight: 80, reps: 5 }]);
+      await db.runAsync('UPDATE workout SET name = ? WHERE id = ?', name, id);
+      return id;
+    };
+
+    const first = await fromTemplate();
+    const other = await named('Pull B');
+    const second = await fromTemplate();
+    // A workout of the same name without the template isn't the one before.
+    assert.equal((await getPreviousWorkout(db, second))?.id, first);
+    assert.equal(await getPreviousWorkout(db, first), null);
+
+    const a = await named('Arms');
+    await named('Legs');
+    const b = await named('Arms');
+    assert.equal((await getPreviousWorkout(db, b))?.id, a);
+    assert.equal((await getPreviousWorkout(db, a))?.id ?? null, null);
+    await deleteWorkout(db, a);
+    assert.equal(await getPreviousWorkout(db, b), null);
+    assert.equal((await getPreviousWorkout(db, other))?.id ?? null, null);
+  });
+
+  it('lists the new bests of the workouts since a time, newest first', async () => {
+    const db = await openTestDb();
+    const week = startOfWeek(Date.now());
+    const at = async (id: string, time: number) => {
+      await db.runAsync('UPDATE workout SET started_at = ? WHERE id = ?', time, id);
+      return id;
+    };
+    await at(await logWorkout(db, 'bench-press-barbell', [{ weight: 80, reps: 5 }]), addDays(week, -14));
+    await at(await logWorkout(db, 'bench-press-barbell', [{ weight: 82.5, reps: 5 }]), addDays(week, -3));
+    await at(await logWorkout(db, 'bench-press-barbell', [{ weight: 85, reps: 5 }]), week + 3_600_000);
+    await at(await logWorkout(db, 'squat-barbell', [{ weight: 100, reps: 5 }]), week + 2 * 3_600_000);
+    const latest = await at(await logWorkout(db, 'bench-press-barbell', [{ weight: 87.5, reps: 5 }]), week + 3 * 3_600_000);
+
+    const records = await listRecordsSince(db, week);
+    // A first squat beats nothing, and last week's best is before the week.
+    assert.deepEqual(
+      records.map((r) => [r.set.weight_kg, r.before.weight_kg, r.at]),
+      [
+        [87.5, 85, week + 3 * 3_600_000],
+        [85, 82.5, week + 3_600_000],
+      ],
+    );
+    await deleteWorkout(db, latest);
+    assert.deepEqual((await listRecordsSince(db, week)).map((r) => r.set.weight_kg), [85]);
   });
 
   it('names each record with the best it beat, and lists every exercise with its best set', async () => {

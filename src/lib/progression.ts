@@ -1,5 +1,6 @@
 import type { Equipment, Exercise, ExerciseKind, SetTag, TrainingGoal, Unit } from '@/db/types';
 
+import { addDays } from './days';
 import { isCompound } from './muscle-work';
 import { setScore } from './progress';
 import { fromDisplayWeight, toDisplayWeight } from './units';
@@ -22,6 +23,8 @@ const BACK_OFF = 0.9;
 /** How far best performance falls over three sessions before backing off. */
 const SLIPPING = 0.97;
 const LONG_GAP = 28 * DAY;
+/** More than this many days without training is a break, which the next workout eases back from. */
+const BREAK_DAYS = 7;
 const SECONDS_STEP = 5;
 
 export type PastSet = {
@@ -89,12 +92,21 @@ function lightest({ name, equipment }: Pick<Exercise, 'name' | 'equipment'>, see
 
 const toStep = (value: number, step: number) => Math.round(value / step) * step;
 
+/**
+ * Whether a workout on `day` (the start of a day) ends a break: the one before it began more than a week
+ * earlier. Never before the first workout, which has nothing to ease back from.
+ */
+export function endsBreak(last: number | null, day: number): boolean {
+  return last !== null && last < addDays(day, -BREAK_DAYS);
+}
+
 export function suggestTarget({
   sessions,
   exercise,
   goal,
   unit,
   now,
+  afterBreak = false,
 }: {
   /** Newest first. */
   sessions: PastSession[];
@@ -102,6 +114,8 @@ export function suggestTarget({
   goal: TrainingGoal;
   unit: Unit;
   now: number;
+  /** The workout ends a break (`endsBreak`): every target eases back, however recent its own last time. */
+  afterBreak?: boolean;
 }): Suggestion | null {
   const { kind } = exercise;
   const history = sessions
@@ -112,7 +126,7 @@ export function suggestTarget({
 
   const best = (sets: PastSet[]) => Math.max(...sets.map((s) => setScore(s, kind)));
   const slipping = history.length >= 3 && best(last.sets) < best(history[2].sets) * SLIPPING;
-  const easeBack = slipping || now - last.at > LONG_GAP;
+  const easeBack = afterBreak || slipping || now - last.at > LONG_GAP;
 
   if (kind === 'duration') {
     const seconds = Math.max(...last.sets.map((s) => s.seconds ?? 0));

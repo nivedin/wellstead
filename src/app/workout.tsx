@@ -30,6 +30,7 @@ import {
   addExercisesToWorkout,
   deleteWorkout,
   finishWorkout,
+  getLastStartBefore,
   getPreviousSets,
   getWorkoutDetail,
   moveWorkoutExercise,
@@ -40,7 +41,8 @@ import { DIAL_STEP } from '@/lib/dial';
 import { pickExercises } from '@/lib/exercise-pick';
 import { exerciseTimes } from '@/lib/exercise-time';
 import { fadeIn } from '@/lib/motion';
-import { suggestTarget, type Suggestion } from '@/lib/progression';
+import { startOfDay } from '@/lib/days';
+import { endsBreak, suggestTarget, type Suggestion } from '@/lib/progression';
 import { cancelRestAlert, scheduleRestAlert } from '@/lib/rest-alert';
 import { stopStopwatch } from '@/lib/stopwatch';
 import { setFields, supersetLabels } from '@/lib/set-format';
@@ -98,6 +100,7 @@ export default function WorkoutScreen() {
     past,
   );
   const live = workout?.ended_at == null;
+  const started = workout?.started_at;
   const { width } = useWindowDimensions();
   const goal = settings?.training_goal;
   const unit = settings?.unit;
@@ -107,16 +110,20 @@ export default function WorkoutScreen() {
   const targets = useQuery(
     async (db) => {
       const map = new Map<string, Suggestion | null>();
-      if (!id || !live || !goal || !unit) return map;
+      if (!id || !live || !goal || !unit || started === undefined) return map;
+      const afterBreak = endsBreak(await getLastStartBefore(db, started, id), startOfDay(started));
       for (const exerciseId of new Set(exerciseIds.split(',').filter(Boolean))) {
         const exercise = await getExercise(db, exerciseId);
         if (!exercise) continue;
         const sessions = await getExerciseSessions(db, exerciseId, id);
-        map.set(exerciseId, suggestTarget({ sessions, exercise, goal, unit: exercise.unit ?? unit, now: Date.now() }));
+        map.set(
+          exerciseId,
+          suggestTarget({ sessions, exercise, goal, unit: exercise.unit ?? unit, now: Date.now(), afterBreak }),
+        );
       }
       return map;
     },
-    [id, exerciseIds, live, goal, unit, ownUnits],
+    [id, exerciseIds, live, goal, unit, ownUnits, started],
     past,
   );
   const [confirm, confirmSheet] = useConfirm();

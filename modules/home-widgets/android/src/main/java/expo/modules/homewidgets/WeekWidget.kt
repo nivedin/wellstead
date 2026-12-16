@@ -20,7 +20,7 @@ import java.text.NumberFormat
 private val MUTED = Color.parseColor("#8E8E93")
 private val PAST_STEPS = Color.argb(140, 142, 142, 147)
 
-/** This week's workouts and the week streak. Tapping it opens Profile. */
+/** The days trained this week against the plan, and steps. Tapping it opens Profile. */
 class WeekWidget : AppWidgetProvider() {
   override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
     manager.updateAppWidget(ids, views(context))
@@ -63,9 +63,13 @@ class WeekWidget : AppWidgetProvider() {
       val current = week?.takeIf { it.optLong("start") == monday.timeInMillis }
       val trained = current?.optJSONArray("days")
 
-      views.setTextViewText(R.id.home_widget_count, (current?.optInt("count") ?: 0).toString())
-      val streak = week?.let { streakOn(monday, it.optLong("start"), it.optInt("count"), it.optInt("streak")) } ?: 0
-      views.setTextViewText(R.id.home_widget_streak, streak.toString())
+      val count = current?.optInt("count") ?: 0
+      // Every week has the same plan, so a new one reads "0 of 4".
+      val planned = week?.optInt("planned") ?: 0
+      views.setTextViewText(
+        R.id.home_widget_count,
+        if (planned > 0) context.getString(R.string.home_widget_week_count, count, planned) else count.toString(),
+      )
       val fill = data?.optJSONObject("colors")?.color("fill") ?: MUTED
       val read = WidgetStore.steps(context)
       val steps = read?.takeIf { it.start == monday.timeInMillis }?.days

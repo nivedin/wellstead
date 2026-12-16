@@ -33,6 +33,8 @@ export type Settings = {
   ai_consent: boolean;
   /** Whether "Log 80 kilos for 8" is heard during a workout. This phone's own: its microphone was allowed here. */
   voice_logging: boolean;
+  /** The workout chosen for today with Choose Another, as `choiceSetting` writes it; empty without one. This phone's own. */
+  today_choice: string;
 };
 
 export async function getSettings(db: Db): Promise<Settings> {
@@ -59,6 +61,7 @@ export async function getSettings(db: Db): Promise<Settings> {
     onboarded: map.onboarded === 'true',
     ai_consent: map.ai_consent === 'true',
     voice_logging: map.voice_logging === 'true',
+    today_choice: map.today_choice ?? '',
   };
 }
 

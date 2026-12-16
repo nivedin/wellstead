@@ -176,6 +176,8 @@ export function SheetGroup({ children }: { children: ReactNode }) {
 
 type SheetRowProps = {
   title: string;
+  /** A line under the title. */
+  detail?: string;
   value?: string;
   icon?: IconName;
   destructive?: boolean;
@@ -187,7 +189,7 @@ type SheetRowProps = {
   onPress?: () => void;
 };
 
-export function SheetRow({ title, value, icon, destructive, selected, nested, separator, onPress }: SheetRowProps) {
+export function SheetRow({ title, detail, value, icon, destructive, selected, nested, separator, onPress }: SheetRowProps) {
   const c = useColors();
   const color = destructive ? c.destructive : c.text;
   return (
@@ -203,9 +205,20 @@ export function SheetRow({ title, value, icon, destructive, selected, nested, se
           styles.rowBody,
           separator && { borderTopColor: c.separator, borderTopWidth: StyleSheet.hairlineWidth },
         ]}>
-        <Text style={[styles.rowTitle, { color }]} numberOfLines={1}>
-          {title}
-        </Text>
+        {detail === undefined ? (
+          <Text style={[styles.rowTitle, { color }]} numberOfLines={1}>
+            {title}
+          </Text>
+        ) : (
+          <View style={styles.rowText}>
+            <Text style={[styles.rowName, { color }]} numberOfLines={1}>
+              {title}
+            </Text>
+            <Text style={[styles.rowDetail, { color: c.textSecondary }]} numberOfLines={1}>
+              {detail}
+            </Text>
+          </View>
+        )}
         {value !== undefined && (
           <Text style={[styles.rowValue, { color: c.textSecondary }]} numberOfLines={1}>
             {value}
@@ -293,6 +306,9 @@ const styles = StyleSheet.create({
     paddingRight: spacing.md,
   },
   rowTitle: { flex: 1, fontSize: 17 },
+  rowText: { flex: 1, gap: 2, paddingVertical: 10 },
+  rowName: { fontSize: 17 },
+  rowDetail: { fontSize: 15, fontVariant: ['tabular-nums'] },
   rowValue: { flexShrink: 1, maxWidth: '55%', fontSize: 17, fontVariant: ['tabular-nums'] },
   button: {
     height: 52,

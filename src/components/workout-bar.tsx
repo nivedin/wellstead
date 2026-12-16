@@ -1,5 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
+import { useSyncExternalStore } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import Animated from 'react-native-reanimated';
 
@@ -18,6 +19,23 @@ const MAX_SCALE = 2;
 // The rest controls, which are taller than the pill.
 const ROOM = 80 + spacing.md;
 
+// Whether a page showing the workout itself, Today's card in progress, has asked for the bar to step aside.
+let hidden = false;
+const listeners = new Set<() => void>();
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
+
+/** Hides the bar, not the rest controls, while a page already shows the workout; false brings it back. */
+export function hideWorkoutBar(hide: boolean) {
+  if (hidden === hide) return;
+  hidden = hide;
+  for (const listener of listeners) listener();
+}
+
 /** The extra room a page needs at its end, so the bar never covers its last row. */
 export function useWorkoutBarPadding() {
   const active = useActiveWorkout();
@@ -33,12 +51,13 @@ export function WorkoutBar({ tabBarHeight }: { tabBarHeight?: number }) {
   const c = useColors();
   const active = useActiveWorkout();
   const keypadOpen = useKeypadOpen();
+  const stepAside = useSyncExternalStore(subscribe, () => hidden);
   const now = useNow(!!active);
 
   if (!active) return null;
   if (active.rest_ends_at != null) return <RestBar workout={active} tabBarHeight={tabBarHeight} />;
   // The workout page has its own clock, and its own way out.
-  if (keypadOpen || tabBarHeight == null) return null;
+  if (keypadOpen || tabBarHeight == null || stepAside) return null;
 
   return (
     <Animated.View

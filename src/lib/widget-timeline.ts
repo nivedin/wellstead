@@ -27,8 +27,8 @@ export type WeekDay = {
 };
 
 export type ThisWeekProps = {
-  count: number;
-  streak: number;
+  /** The days trained so far: "2 of 4" against the plan, or "2" without one. */
+  count: string;
   /** "6,420", or "–" until read today. Left out with steps off. */
   steps?: string;
   /** Whether the bars' row shows: steps are on and read this week. */
@@ -85,8 +85,8 @@ export function upNextAt(data: WidgetData, at: number, key: string): UpNextProps
 const formatSteps = (value: number) => Math.round(value).toLocaleString();
 
 /**
- * This Week as it should read at `at`. A new week starts empty, and the streak ends once a week
- * passes with nothing in it. `last` stays on screen after the timeline ends, so it marks no today.
+ * This Week as it should read at `at`. A new week starts empty against the same plan: "0 of 4".
+ * `last` stays on screen after the timeline ends, so it marks no today.
  */
 export function thisWeekAt(data: WidgetData, steps: StepsReading | null, at: number, last: boolean): ThisWeekProps {
   const { week } = data;
@@ -94,9 +94,8 @@ export function thisWeekAt(data: WidgetData, steps: StepsReading | null, at: num
   const monday = startOfWeek(today);
   const index = (new Date(today).getDay() + 6) % 7;
   const current = week.start === monday;
-  // The week written was counted, and this one is still under way, as `weekStreak` has it.
-  const streak = current || (monday === addDays(week.start, 7) && week.count > 0) ? week.streak : 0;
   const trained = current ? week.days : Array<boolean>(7).fill(false);
+  const count = current ? week.count : 0;
   const days = steps?.start === monday ? steps.days : null;
   const most = Math.max(...(days ?? []), week.stepGoal, 1);
   const letters = weekdayNames('narrow');
@@ -109,8 +108,7 @@ export function thisWeekAt(data: WidgetData, steps: StepsReading | null, at: num
   const label = [done.length ? `Trained ${done.join(', ')}` : 'No workouts this week', ...walked].join('. ');
 
   return {
-    count: current ? week.count : 0,
-    streak,
+    count: week.planned > 0 ? `${count} of ${week.planned}` : String(count),
     ...(steps && {
       steps: days && steps.at >= today ? formatSteps(days[index] ?? 0) : '–',
     }),

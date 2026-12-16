@@ -103,6 +103,8 @@ const withAccent = (id: AccentId) => {
       accentFill: onLight,
       accentBright: onDark,
       accentTint: tint(onLight, 0.12),
+      /** Lighter than `accent` and apart from it: a mark past where it should stop. */
+      accentPale: onDark,
       /** Accent text on `accentTint`. In dark mode the tint lifts the background, so the text lifts with it to stay readable. */
       onTint: onLight,
       gradient,
@@ -113,6 +115,7 @@ const withAccent = (id: AccentId) => {
       accentFill: onLight,
       accentBright: onDark,
       accentTint: tint(onDark, 0.18),
+      accentPale: lighten(onDark, 0.55),
       onTint: lighten(onDark, 0.25),
       gradient,
     },

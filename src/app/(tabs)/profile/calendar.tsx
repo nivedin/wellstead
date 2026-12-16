@@ -1,180 +1,268 @@
-import { FlashList } from '@shopify/flash-list';
-import { router, useIsFocused } from 'expo-router';
-import { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { LayoutAnimationConfig } from 'react-native-reanimated';
 
 import { useTabPagePadding } from '@/components/gradient-header';
 import { Icon } from '@/components/icon';
-import { Menu } from '@/components/menu';
+import { DayLead, ListGroup, ListRow } from '@/components/list-row';
+import { SectionHeading } from '@/components/section-heading';
+import { YearGrid } from '@/components/year-grid';
 import { radius, spacing, useColors } from '@/constants/theme';
-import { useQuery, workoutTables } from '@/db/use-query';
-import { listTrainingLog } from '@/db/workouts';
-import { startOfDay, weekdayNames } from '@/lib/days';
-import {
-  monthsBetween,
-  monthWeeks,
-  restDays,
-  weekStreak,
-  workoutsByDay,
-  type TrainingEntry,
-} from '@/lib/training';
+import { getPlannedNames } from '@/db/schedule';
+import type { Unit } from '@/db/types';
+import { useQuery, useSettings, workoutTables } from '@/db/use-query';
+import { listHistory, type WorkoutSummary } from '@/db/workouts';
+import { startOfDay } from '@/lib/days';
+import { fadeIn } from '@/lib/motion';
+import { addMonths, countByMonth, monthGains, monthTotals, plannedAhead, startOfMonth, yearMonths } from '@/lib/training';
+import { formatHoursMinutes, toDisplayWeight } from '@/lib/units';
 import { useNow } from '@/lib/use-now';
 
-/** The size of a workout's name under its day. */
-const NAME = 10;
+const seconds = (w: WorkoutSummary) => ((w.ended_at ?? w.started_at) - w.started_at) / 1000;
 
-const openWorkout = (id: string) => router.push({ pathname: '/profile/workout/[id]', params: { id } });
+const plus = (gain: number | null, show: (n: number) => string) => (gain === null ? null : `+${show(gain)}`);
 
-/** Every month since the first workout, ending on this one. */
+/** A year of months, and the chosen month's totals and workouts. */
 export default function CalendarScreen() {
   const c = useColors();
   const today = startOfDay(useNow(true, 60_000));
-  const log = useQuery(listTrainingLog, [], { tables: workoutTables, paused: !useIsFocused() });
+  const focused = useIsFocused();
+  const settings = useSettings();
+  const history = useQuery(listHistory, [], { tables: workoutTables, paused: !focused });
+  const planned = useQuery(getPlannedNames, [], { tables: ['schedule', 'template'], paused: !focused });
+  // Profile's year opens on the month tapped there.
+  const { month } = useLocalSearchParams<{ month?: string }>();
+  const [picked, setPicked] = useState(() => startOfMonth(Number(month) || today));
   const pagePadding = useTabPagePadding();
-  const byDay = useMemo(() => workoutsByDay(log ?? []), [log]);
-  const months = useMemo(() => monthsBetween(log?.[0]?.started_at ?? today, today), [log, today]);
-  // In the language the months are in.
-  const weekdays = useMemo(() => weekdayNames(), []);
+  const trained = useMemo(() => new Set((history ?? []).map((w) => startOfDay(w.started_at))), [history]);
+  const ahead = useMemo(() => plannedAhead(planned ?? new Map(), trained, today), [planned, trained, today]);
+  const counts = useMemo(() => countByMonth(history ?? []), [history]);
+  const pick = useCallback((to: number) => {
+    Haptics.selectionAsync();
+    setPicked(to);
+  }, []);
 
-  if (!log) return null;
+  if (!settings || !history || !planned) return null;
 
-  const rest = restDays(log, today);
+  const thisMonth = startOfMonth(today);
+  // Newest first, so the first workout is last.
+  const first = startOfMonth(history.length > 0 ? history[history.length - 1].started_at : today);
+  // A month that can't be chosen, from before the first workout or since deleted, gives way to the nearest that can.
+  const chosen = Math.min(Math.max(picked, first), thisMonth);
+  const year = new Date(chosen).getFullYear();
+  const firstYear = new Date(first).getFullYear();
+  const thisYear = new Date(today).getFullYear();
+
+  const inYear = history.filter((w) => new Date(w.started_at).getFullYear() === year);
+  const yearSeconds = inYear.reduce((sum, w) => sum + seconds(w), 0);
+  const summary = [
+    `${inYear.length} ${inYear.length === 1 ? 'workout' : 'workouts'}`,
+    yearSeconds > 0 && formatHoursMinutes(yearSeconds),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  // This month in this year; another year opens on its last month with a workout.
+  const goToYear = (to: number) => {
+    Haptics.selectionAsync();
+    const months = yearMonths(new Date(to, 0, 1).getTime()).filter((m) => m >= first && m <= thisMonth);
+    if (months.length === 0) return;
+    const trainedIn = months.filter((m) => counts.has(m));
+    setPicked(to === thisYear ? thisMonth : (trainedIn[trainedIn.length - 1] ?? months[months.length - 1]));
+  };
+
+  const unit = settings.unit;
+  const volume = (kg: number) => `${Math.round(toDisplayWeight(kg, unit)).toLocaleString()} ${unit}`;
+  const totals = monthTotals(history, chosen);
+  const gains = monthGains(totals, monthTotals(history, addMonths(chosen, -1)));
+  const workouts = history.filter((w) => w.started_at >= chosen && w.started_at < addMonths(chosen, 1));
 
   return (
-    <View style={[styles.page, { backgroundColor: c.background }]}>
-      {rest !== null && (
-        <View style={styles.summary}>
-          <View style={styles.fact}>
-            <Icon ios="flame.fill" android="local_fire_department" size={18} color={c.accent} />
-            <Text style={[styles.factText, { color: c.text }]}>{weekStreak(log, today)} week streak</Text>
-          </View>
-          <View style={styles.fact}>
-            <Icon ios="moon.fill" android="bedtime" size={18} color={c.accent} />
-            <Text style={[styles.factText, { color: c.text }]}>
-              {rest} rest {rest === 1 ? 'day' : 'days'}
-            </Text>
-          </View>
+    <ScrollView style={{ backgroundColor: c.background }} contentContainerStyle={{ paddingBottom: pagePadding }}>
+      <View style={styles.year}>
+        <View style={styles.yearText}>
+          <Text style={[styles.yearTitle, { color: c.text }]}>{String(year)}</Text>
+          <Text style={[styles.summary, { color: c.textSecondary }]}>{summary}</Text>
         </View>
-      )}
-      <View style={[styles.weekdays, { borderBottomColor: c.separator }]}>
-        {weekdays.map((day) => (
-          <Text key={day} style={[styles.weekday, { color: c.textSecondary }]}>
-            {day}
-          </Text>
-        ))}
+        {firstYear < thisYear && (
+          <View style={styles.yearButtons}>
+            <YearButton to={year - 1} back enabled={year > firstYear} onPress={goToYear} />
+            <YearButton to={year + 1} enabled={year < thisYear} onPress={goToYear} />
+          </View>
+        )}
       </View>
-      <FlashList
-        data={months}
-        extraData={byDay}
-        keyExtractor={String}
-        maintainVisibleContentPosition={{ startRenderingFromBottom: true }}
-        contentContainerStyle={{ paddingBottom: pagePadding }}
-        renderItem={({ item }) => <Month month={item} today={today} byDay={byDay} />}
-      />
-    </View>
-  );
-}
 
-function Month({ month, today, byDay }: { month: number; today: number; byDay: Map<number, TrainingEntry[]> }) {
-  const c = useColors();
-  const { fontScale } = useWindowDimensions();
-  // Already as small as text goes: a smaller text size leaves the names at 10pt.
-  const nameSize = NAME / Math.min(fontScale, 1);
-  return (
-    <View style={styles.month}>
-      <Text style={[styles.monthTitle, { color: c.text }]}>
-        {new Date(month).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
-      </Text>
-      {monthWeeks(month).map((week, i) => (
-        <View key={i} style={styles.week}>
-          {week.map((day, j) => (
-            <View key={j} style={styles.cell}>
-              {day !== null && (
-                <Day day={day} isToday={day === today} workouts={byDay.get(day) ?? []} nameSize={nameSize} />
-              )}
+      <View style={styles.grid}>
+        <YearGrid
+          months={yearMonths(chosen)}
+          columns={3}
+          today={today}
+          trained={trained}
+          planned={ahead}
+          counts={counts}
+          first={first}
+          chosen={chosen}
+          onPick={pick}
+        />
+      </View>
+
+      <LayoutAnimationConfig skipEntering>
+        <Animated.View key={chosen} entering={fadeIn(150)} style={styles.month}>
+          <SectionHeading title={new Date(chosen).toLocaleDateString(undefined, { month: 'long' })} />
+          <View style={styles.totals}>
+            <View style={styles.totalsRow}>
+              <Total label="Workouts" value={String(totals.workouts)} gain={plus(gains.workouts, String)} />
+              <Total
+                label="Time"
+                value={formatHoursMinutes(totals.seconds)}
+                gain={plus(gains.seconds, formatHoursMinutes)}
+              />
             </View>
-          ))}
-        </View>
-      ))}
-    </View>
+            <View style={styles.totalsRow}>
+              <Total label="Volume" value={volume(totals.volumeKg)} gain={plus(gains.volumeKg, volume)} />
+              <Total label="New Bests" value={String(totals.bests)} gain={plus(gains.bests, String)} />
+            </View>
+          </View>
+          {workouts.length > 0 && (
+            <ListGroup style={styles.list}>
+              {workouts.map((w, i) => (
+                <WorkoutRow key={w.id} workout={w} unit={unit} first={i === 0} />
+              ))}
+            </ListGroup>
+          )}
+        </Animated.View>
+      </LayoutAnimationConfig>
+    </ScrollView>
   );
 }
 
-function Day({
-  day,
-  isToday,
-  workouts,
-  nameSize,
+function YearButton({
+  to,
+  back = false,
+  enabled,
+  onPress,
 }: {
-  day: number;
-  isToday: boolean;
-  workouts: TrainingEntry[];
-  nameSize: number;
+  to: number;
+  back?: boolean;
+  enabled: boolean;
+  onPress: (year: number) => void;
 }) {
   const c = useColors();
-  const date = new Date(day);
-  const trained = workouts.length > 0;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={String(to)}
+      accessibilityState={{ disabled: !enabled }}
+      disabled={!enabled}
+      onPress={() => onPress(to)}
+      style={({ pressed }) => [
+        styles.yearButton,
+        { backgroundColor: c.surface, opacity: enabled ? (pressed ? 0.6 : 1) : 0.4 },
+      ]}>
+      <Icon
+        ios={back ? 'chevron.left' : 'chevron.right'}
+        android={back ? 'chevron_left' : 'chevron_right'}
+        size={17}
+        weight="semibold"
+        color={c.text}
+      />
+    </Pressable>
+  );
+}
 
-  const face = (
-    <View style={styles.day}>
-      <View style={[styles.circle, trained && { backgroundColor: c.accentFill }]}>
-        <Text
-          // It sits in a circle that stays its size.
-          maxFontSizeMultiplier={1.4}
-          style={[
-            styles.date,
-            { color: trained ? c.onAccent : isToday ? c.accent : c.text },
-            isToday && styles.today,
-          ]}>
-          {date.getDate()}
+/** One of the month's totals, with what it gained on the month before. */
+function Total({ label, value, gain }: { label: string; value: string; gain: string | null }) {
+  const c = useColors();
+  return (
+    <View
+      accessible
+      accessibilityLabel={gain ? `${label}, ${value}, ${gain}` : `${label}, ${value}`}
+      style={[styles.total, { backgroundColor: c.surface }]}>
+      <View style={styles.totalTop}>
+        <Text style={[styles.totalLabel, { color: c.textSecondary }]} numberOfLines={1}>
+          {label}
         </Text>
+        {gain && (
+          <Text style={[styles.gain, { color: c.onTint }]} numberOfLines={1}>
+            {gain}
+          </Text>
+        )}
       </View>
-      {trained && (
-        <Text
-          style={[styles.name, { color: c.textSecondary, fontSize: nameSize }]}
-          numberOfLines={1}>
-          {workouts.length > 1 ? `×${workouts.length}` : workouts[0].name}
-        </Text>
-      )}
+      <Text style={[styles.totalValue, { color: c.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+        {value}
+      </Text>
     </View>
   );
+}
 
-  if (!trained) return face;
-  if (workouts.length === 1) {
-    return (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${date.toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}, ${workouts[0].name}`}
-        onPress={() => openWorkout(workouts[0].id)}>
-        {face}
-      </Pressable>
-    );
-  }
+function WorkoutRow({ workout: w, unit, first }: { workout: WorkoutSummary; unit: Unit; first: boolean }) {
+  const c = useColors();
+  const time = formatHoursMinutes(seconds(w));
+  const detail = w.volume_kg > 0 ? `${time} · ${Math.round(toDisplayWeight(w.volume_kg, unit)).toLocaleString()} ${unit}` : time;
+  const bests = w.record_count === 0 ? null : w.record_count === 1 ? 'New Best' : `${w.record_count} New Bests`;
+  const day = new Date(w.started_at).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   return (
-    <Menu
-      fill
-      title={date.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
-      actions={workouts.map((w) => ({ title: w.name, onPress: () => openWorkout(w.id) }))}>
-      {face}
-    </Menu>
+    <ListRow
+      lead={<DayLead at={w.started_at} />}
+      first={first}
+      label={[day, w.name, detail, bests].filter(Boolean).join(', ')}
+      onPress={() => router.push({ pathname: '/profile/workout/[id]', params: { id: w.id } })}>
+      <View style={styles.rowText}>
+        <Text style={[styles.rowName, { color: c.text }]} numberOfLines={1}>
+          {w.name}
+        </Text>
+        <Text style={[styles.rowDetail, { color: c.textSecondary }]} numberOfLines={1}>
+          {detail}
+        </Text>
+      </View>
+      {bests && (
+        <View style={[styles.chip, { backgroundColor: c.accentTint }]}>
+          <Text style={[styles.chipText, { color: c.onTint }]} numberOfLines={1}>
+            {bests}
+          </Text>
+        </View>
+      )}
+    </ListRow>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1 },
-  summary: { flexDirection: 'row', paddingVertical: spacing.sm, paddingHorizontal: spacing.md },
-  fact: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
-  factText: { fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  weekdays: { flexDirection: 'row', paddingHorizontal: spacing.sm, paddingVertical: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth },
-  weekday: { flex: 1, textAlign: 'center', fontSize: 13, fontWeight: '600' },
-  month: { paddingHorizontal: spacing.sm, paddingTop: spacing.lg },
-  monthTitle: { fontSize: 20, fontWeight: '700', paddingHorizontal: spacing.sm, paddingBottom: spacing.sm },
-  week: { flexDirection: 'row' },
-  // At least this tall, so a larger text size grows the row and the name isn't cut off.
-  cell: { flex: 1, minHeight: 62 },
-  day: { alignItems: 'center', paddingHorizontal: 2 },
-  circle: { width: 36, height: 36, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
-  date: { fontSize: 16, fontVariant: ['tabular-nums'] },
-  today: { fontWeight: '700' },
-  name: { marginTop: 2 },
+  year: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingTop: 14,
+    paddingBottom: spacing.md,
+  },
+  yearText: { flexShrink: 1, gap: 2 },
+  yearTitle: { fontSize: 34, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  summary: { fontSize: 15, fontVariant: ['tabular-nums'] },
+  yearButtons: { flexDirection: 'row', gap: spacing.xs },
+  yearButton: { width: 44, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  grid: { paddingHorizontal: 12 },
+  month: { paddingHorizontal: spacing.md, paddingTop: spacing.lg, gap: spacing.sm },
+  totals: { gap: spacing.sm },
+  totalsRow: { flexDirection: 'row', gap: spacing.sm },
+  total: {
+    flex: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    gap: 2,
+    borderRadius: radius.group,
+    borderCurve: 'continuous',
+  },
+  totalTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: spacing.xs },
+  totalLabel: { flexShrink: 1, fontSize: 13, fontWeight: '600' },
+  gain: { flexShrink: 1, fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  totalValue: { fontSize: 24, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  list: { marginTop: spacing.sm },
+  rowText: { flex: 1, minWidth: 0 },
+  rowName: { fontSize: 17, fontWeight: '600' },
+  rowDetail: { fontSize: 15, fontVariant: ['tabular-nums'] },
+  chip: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill },
+  chipText: { fontSize: 13, fontWeight: '600' },
 });

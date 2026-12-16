@@ -1,12 +1,12 @@
 import type { Accent } from '@/constants/accents';
 import type { ExerciseKind, SetTag, Unit } from '@/db/types';
 
-import { addDays, startOfDay, startOfWeek } from './days';
+import { addDays, startOfWeek } from './days';
 import { namesWithoutEquipment } from './labels';
 import { plannedDay } from './next-template';
 import type { UpNextPick } from './recommend';
 import { formatSetWithUnit } from './set-format';
-import { weekStreak, type TrainingEntry } from './training';
+import { daysTrained, type TrainingEntry } from './training';
 
 /** What the home screen widgets show, written by the app and read by the native widgets. */
 export type WidgetData = {
@@ -23,8 +23,10 @@ export type WidgetData = {
   week: {
     start: number;
     days: boolean[];
+    /** Days trained so far. */
     count: number;
-    streak: number;
+    /** Days a week the schedule plans a workout: 0 without a plan. */
+    planned: number;
     /** Monday first. Null with steps off, and left out until they've been read, so nothing flickers. */
     steps?: number[] | null;
     stepGoal: number;
@@ -71,6 +73,7 @@ export function widgetData({
   log,
   today,
   unit,
+  planned,
   steps,
   stepGoal = 0,
   colors,
@@ -80,13 +83,13 @@ export function widgetData({
   log: TrainingEntry[];
   today: number;
   unit: Unit;
+  planned: number;
   steps?: { day: number; value: number }[] | null;
   stepGoal?: number;
   colors: Pick<Accent, 'light' | 'gradient'>;
 }): WidgetData {
   const start = startOfWeek(today);
-  const thisWeek = log.filter((e) => e.started_at >= start && e.started_at < addDays(start, 7));
-  const trained = new Set(thisWeek.map((e) => startOfDay(e.started_at)));
+  const trained = daysTrained(log, start);
   const current = active && nextSet(active.exercises, unit);
 
   return {
@@ -115,8 +118,8 @@ export function widgetData({
     week: {
       start,
       days: Array.from({ length: 7 }, (_, i) => trained.has(addDays(start, i))),
-      count: thisWeek.length,
-      streak: weekStreak(log, today),
+      count: trained.size,
+      planned,
       stepGoal,
       ...(steps !== undefined && {
         steps: steps && Array.from({ length: 7 }, (_, i) => steps.find((s) => s.day === addDays(start, i))?.value ?? 0),

@@ -6,8 +6,8 @@ import {
   facingOf,
   facingWorked,
   muscleProgress,
+  rangePlace,
   roundSets,
-  weekDone,
   workedMuscles,
 } from './muscle-progress';
 import type { LoggedExercise } from './recommend';
@@ -67,10 +67,12 @@ describe('muscleProgress', () => {
   });
 });
 
-describe('weekDone', () => {
-  it('does not let one muscle make up for another', () => {
-    const progress = muscleProgress([logged('Pec Fly', 'chest', 60, 72)], 'muscle', now);
-    assert.equal(weekDone(progress), 1 / 12);
+describe('rangePlace', () => {
+  it('places sets under, in or over the range, its ends in it', () => {
+    assert.deepEqual(
+      [9.5, 10, 14, 14.5].map((sets) => rangePlace(sets, [10, 14])),
+      ['under', 'in', 'in', 'over'],
+    );
   });
 });
 

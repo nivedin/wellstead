@@ -23,7 +23,7 @@ import { weekdayNames } from '../lib/days';
 import type { ThisWeekProps } from '../lib/widget-timeline';
 
 /**
- * This week's workouts, the week streak, today's steps and a Monday-first row of days, with each
+ * The days trained this week against the plan, today's steps and a Monday-first row of days, with each
  * day's steps as a bar above its letter. Tapping it opens Profile. It runs in the widget extension's
  * own runtime: everything it uses comes in through its props, nothing from this file.
  */
@@ -37,26 +37,25 @@ function ThisWeek(props: ThisWeekProps, environment: WidgetEnvironment) {
   // The chart's height for the bars: 28 of Android's 36, to fit the smallest widget.
   const BARS = 28;
 
-  // Each figure takes half the width, as on Android. Infinity can't cross JSON, so a large width stands in.
-  const figure = (value: string, label: string, big: boolean) => (
+  // The week's figure, across the width as on Android. Infinity can't cross JSON, so a large width stands in.
+  const figure = (value: string, big: boolean) => (
     <VStack
       alignment="leading"
       spacing={0}
       modifiers={[frame({ maxWidth: 1000, alignment: 'leading' }), accessibilityElement('combine')]}>
-      <Text modifiers={[font({ size: big ? 34 : 26, weight: 'bold' }), foregroundStyle(primary), lineLimit(1)]}>
+      <Text
+        modifiers={[
+          font({ size: big ? 34 : 26, weight: 'bold' }),
+          foregroundStyle(primary),
+          lineLimit(1),
+          minimumScaleFactor(0.7),
+        ]}>
         {value}
       </Text>
       <Text modifiers={[font({ size: 12 }), foregroundStyle(secondary), lineLimit(1), minimumScaleFactor(0.7)]}>
-        {label}
+        This Week
       </Text>
     </VStack>
-  );
-
-  const header = (count: string, streak: string, big: boolean) => (
-    <HStack alignment="top" spacing={4}>
-      {figure(count, 'This Week', big)}
-      {figure(streak, 'Week Streak', big)}
-    </HStack>
   );
 
   // The app's card surface, as on Android.
@@ -105,7 +104,7 @@ function ThisWeek(props: ThisWeekProps, environment: WidgetEnvironment) {
     return (
       <VStack alignment="leading" spacing={4} modifiers={[surface, widgetURL('dailygoals://profile')]}>
         {/* Without the bars there's room to spare, so the figures take it. */}
-        {header(String(props.count), String(props.streak), !props.bars)}
+        {figure(String(props.count), !props.bars)}
         {props.steps ? (
           <HStack alignment="firstTextBaseline" spacing={4} modifiers={[accessibilityElement('combine')]}>
             <Text modifiers={[font({ size: 15, weight: 'bold' }), foregroundStyle(primary), lineLimit(1)]}>
@@ -131,7 +130,7 @@ function ThisWeek(props: ThisWeekProps, environment: WidgetEnvironment) {
     // What was stored won't draw: an empty week that still opens Profile, as on Android.
     return (
       <VStack alignment="leading" spacing={0} modifiers={[surface, widgetURL('dailygoals://profile')]}>
-        {header('0', '0', true)}
+        {figure('0', true)}
         <Spacer minLength={0} />
       </VStack>
     );
@@ -140,8 +139,7 @@ function ThisWeek(props: ThisWeekProps, environment: WidgetEnvironment) {
 
 /** Before the app first writes: an empty week. */
 const empty: ThisWeekProps = {
-  count: 0,
-  streak: 0,
+  count: '0',
   bars: false,
   days: weekdayNames('narrow').map((letter) => ({ letter, trained: false, today: false })),
   fill: accents.burgundy.light,

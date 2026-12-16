@@ -5,6 +5,7 @@ import { describe, it } from 'node:test';
 import {
   formatDuration,
   formatHoursMinutes,
+  formatWaterShort,
   formatWeight,
   fromDisplayWeight,
   toDisplayWeight,
@@ -45,6 +46,14 @@ describe('units', () => {
     assert.equal(toDisplayWater(glassMl('lb'), 'lb'), 8);
     assert.equal(glassMl('kg'), 250);
     assert.equal(Math.round(fromDisplayWater(16, 'lb')), 473);
+  });
+
+  it('shortens water to litres with kg, and keeps fl oz with lb', () => {
+    assert.equal(formatWaterShort(0, 'kg'), '0 L');
+    assert.equal(formatWaterShort(250, 'kg'), '0.25 L');
+    assert.equal(formatWaterShort(1200, 'kg'), '1.2 L');
+    assert.equal(formatWaterShort(2000, 'kg'), '2 L');
+    assert.equal(formatWaterShort(fromDisplayWater(40, 'lb'), 'lb'), '40 fl oz');
   });
 
   it('moves a water goal to the nearest one on offer in the new unit', () => {

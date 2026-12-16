@@ -7,9 +7,14 @@ import type { Muscle } from '@/db/types';
 import {
   muscleStates,
   pickUpNext,
+  rankTemplates,
   recommendExercises,
   recommendNext,
   recoveryNote,
+  rested,
+  restedAt,
+  restedMuscles,
+  templateReason,
   type Candidate,
   type LoggedExercise,
   type TemplateWork,
@@ -288,6 +293,44 @@ describe('recoveryNote', () => {
   });
 });
 
+describe('ranking templates for Choose Another', () => {
+  const legs = [work('legs', 'Squat', 'quads'), work('legs', 'Leg Curl', 'hamstrings')];
+  const all = [...push, ...pull, ...legs];
+  const rank = (log: LoggedExercise[], lastDone = new Map<string, number>(), list = [...templates, t('legs')]) =>
+    rankTemplates({ templates: list, lastDone, log, work: all, goal: 'muscle', now }).map((template) => template.id);
+
+  it('puts rested muscles first, then those furthest behind this week', () => {
+    // Chest worked hard half a day ago, back a little five days ago, legs not at all.
+    const log = [done(now - 12 * hour, 'Bench Press', 'chest', 10), done(now - 5 * day, 'Row', 'back', 6)];
+    assert.deepEqual(rank(log), ['legs', 'pull', 'push']);
+  });
+
+  it('puts templates out of rotation after those in it', () => {
+    const old = { id: 'legs', created_at: now - 90 * day };
+    assert.deepEqual(rank([], new Map(), [old, ...templates]), ['push', 'pull', 'legs']);
+  });
+
+  it('takes the longest undone first when two tie', () => {
+    const pushFirst = new Map([
+      ['push', now - 9 * day],
+      ['pull', now - 8 * day],
+    ]);
+    assert.deepEqual(rank([], pushFirst, templates), ['push', 'pull']);
+    const pullFirst = new Map([
+      ['push', now - 8 * day],
+      ['pull', now - 9 * day],
+    ]);
+    assert.deepEqual(rank([], pullFirst, templates), ['pull', 'push']);
+  });
+
+  it('says of each what the card would', () => {
+    const log = [done(now - 12 * hour, 'Bench Press', 'chest', 10)];
+    assert.equal(templateReason('push', { log, work: all, goal: 'muscle', now }), 'Chest still recovering');
+    assert.equal(templateReason('legs', { log, work: all, goal: 'muscle', now }), 'Quads 0 of 12 sets this week');
+    assert.equal(templateReason('push', { log: [], work: all, goal: 'muscle', now }), undefined);
+  });
+});
+
 describe('recommendExercises', () => {
   const ex = (name: string, muscle: Muscle): Candidate => ({ id: name, name, muscle });
   const library = [
@@ -328,5 +371,35 @@ describe('recommendExercises', () => {
   it('starts an empty workout on the split furthest behind and rested', () => {
     const log = [done(now - 1 * day, 'Bench Press', 'chest', 12), done(now - 1 * day, 'Row', 'back', 12)];
     assert.equal(library.find((e) => e.id === recommend([], log)[0])?.muscle, 'quads');
+  });
+});
+
+describe('restedAt', () => {
+  it('says when each recovering muscle is rested, soonest first', () => {
+    const log = [done(now - 20 * hour, 'Squat', 'quads', 6, 6), done(now - 40 * hour, 'Bench Press', 'chest')];
+    const times = restedAt(log, now);
+    assert.ok(times.some((m) => m.muscle === 'quads') && times.some((m) => m.muscle === 'chest'));
+    for (const { muscle, at } of times) {
+      assert.equal(rested(muscleStates(log, at).get(muscle)), true, muscle);
+      assert.equal(rested(muscleStates(log, at - hour).get(muscle)), false, muscle);
+    }
+    assert.ok(times.every((m, i) => i === 0 || times[i - 1].at <= m.at));
+    // Two days' rest at the least.
+    assert.ok(times.find((m) => m.muscle === 'quads')!.at >= now + 28 * hour);
+  });
+
+  it('is empty when everything is rested', () => {
+    assert.deepEqual(restedAt([done(now - 10 * day, 'Squat', 'quads')], now), []);
+  });
+});
+
+describe('restedMuscles', () => {
+  it('lists the muscles trained that are rested now, in the usual order', () => {
+    const log = [
+      done(now - 10 * day, 'Squat', 'quads'),
+      done(now - 9 * day, 'Bench Press', 'chest'),
+      done(now - 5 * hour, 'Barbell Row', 'back'),
+    ];
+    assert.deepEqual(restedMuscles(log, now), ['chest', 'quads']);
   });
 });

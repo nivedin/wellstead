@@ -126,6 +126,46 @@ export async function getExerciseSessions(
   );
 }
 
+/** Each exercise's last three finished sessions before `workoutId`, newest first, by exercise. */
+export async function getSessionsByExercise(
+  db: Db,
+  exerciseIds: string[],
+  workoutId: string | null,
+): Promise<Map<string, PastSession[]>> {
+  const ids = [...new Set(exerciseIds)];
+  return new Map(await Promise.all(ids.map(async (id) => [id, await getExerciseSessions(db, id, workoutId)] as const)));
+}
+
+/** An exercise of the workout Today puts forward, with its working sets. */
+export type PlannedExercise = Pick<Exercise, 'id' | 'name' | 'muscle' | 'kind' | 'equipment' | 'unit'> & {
+  sets: number;
+};
+
+/** A template's exercises in order, each with its working sets. */
+export async function getTemplateExercises(db: Db, templateId: string): Promise<PlannedExercise[]> {
+  return db.getAllAsync<PlannedExercise>(
+    `SELECT e.id, e.name, e.muscle, e.kind, e.equipment, e.unit, COUNT(ts.id) AS sets
+     FROM template_exercise te
+     JOIN exercise e ON e.id = te.exercise_id
+     LEFT JOIN template_set ts ON ts.template_exercise_id = te.id AND ts.deleted_at IS NULL AND ts.tag != 'warmup'
+     WHERE te.template_id = ? AND te.deleted_at IS NULL
+     GROUP BY te.id
+     ORDER BY te.position`,
+    templateId,
+  );
+}
+
+/** The exercises with these ids, in the order given: a planned workout's, with no sets, as those come from last time once it starts. */
+export async function getExercisesInOrder(db: Db, ids: string[]): Promise<PlannedExercise[]> {
+  if (ids.length === 0) return [];
+  const rows = await db.getAllAsync<PlannedExercise>(
+    `SELECT id, name, muscle, kind, equipment, unit, 0 AS sets FROM exercise WHERE id IN (${ids.map(() => '?').join(', ')})`,
+    ...ids,
+  );
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
 /** Writes a suggested target to sets in one go. */
 export async function fillSets(db: Db, ids: string[], target: Target): Promise<void> {
   await db.runAsync(

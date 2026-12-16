@@ -57,9 +57,10 @@ export function GradientHeader({ title, actions, children, pressed, still, onLay
 
 /**
  * Light status bar icons over the gradient. Once they'd sit on something pale, default icons on a
- * strip of page colour with a soft lower edge, so what's under them doesn't show through.
+ * strip of page colour with a soft lower edge, so what's under them doesn't show through. A `plain`
+ * page, with no gradient at its top, has default icons throughout.
  */
-export function StatusBarCover({ shown }: { shown: boolean }) {
+export function StatusBarCover({ shown, plain = false }: { shown: boolean; plain?: boolean }) {
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
@@ -67,7 +68,7 @@ export function StatusBarCover({ shown }: { shown: boolean }) {
 
   return (
     <>
-      {focused && <StatusBar style={shown ? 'auto' : 'light'} />}
+      {focused && <StatusBar style={shown || plain ? 'auto' : 'light'} />}
       {shown && (
         <Animated.View entering={fadeIn(150)} exiting={fadeOut(150)} pointerEvents="none" style={styles.cover}>
           <View style={{ height: insets.top, backgroundColor: page }} />

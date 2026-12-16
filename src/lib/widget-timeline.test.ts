@@ -31,7 +31,7 @@ const data = (
     start: startOfWeek(today()),
     days: [true, false, false, true, false, false, false],
     count: 2,
-    streak: 5,
+    planned: 4,
     stepGoal: 8000,
     ...over.week,
   },
@@ -103,8 +103,7 @@ describe('upNextAt', () => {
 describe('thisWeekAt', () => {
   it('shows the week as written', () => {
     const props = thisWeekAt(data(), null, now(), false);
-    assert.equal(props.count, 2);
-    assert.equal(props.streak, 5);
+    assert.equal(props.count, '2 of 4');
     assert.deepEqual(
       props.days.map((d) => d.trained),
       [true, false, false, true, false, false, false],
@@ -120,20 +119,20 @@ describe('thisWeekAt', () => {
     assert.equal(props.fill, '#8C1D40');
   });
 
-  it('starts a new week empty, and keeps the streak only for a week with workouts', () => {
+  it('starts a new week empty, against the same plan', () => {
     const monday = addDays(startOfWeek(today()), 7);
     const props = thisWeekAt(data(), reading([1, 2, 3, 4, 0, 0, 0]), monday, false);
-    assert.equal(props.count, 0);
-    assert.equal(props.streak, 5);
+    assert.equal(props.count, '0 of 4');
     assert.equal(props.bars, false);
     assert.equal(props.steps, '–');
     assert.ok(props.days.every((d) => !d.trained && d.bar === undefined));
     assert.equal(props.days[0].today, true);
+  });
 
-    const idle = data({ week: { count: 0, days: Array(7).fill(false), streak: 3 } });
-    assert.equal(thisWeekAt(idle, null, now(), false).streak, 3);
-    assert.equal(thisWeekAt(idle, null, monday, false).streak, 0);
-    assert.equal(thisWeekAt(data(), null, addDays(monday, 7), false).streak, 0);
+  it('counts the days alone without a plan', () => {
+    const unplanned = data({ week: { planned: 0 } });
+    assert.equal(thisWeekAt(unplanned, null, now(), false).count, '2');
+    assert.equal(thisWeekAt(unplanned, null, addDays(startOfWeek(today()), 7), false).count, '0');
   });
 
   it("shows today's steps once read today", () => {

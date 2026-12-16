@@ -46,6 +46,7 @@ import { accents } from '@/constants/accents';
 import { spacing, useColors } from '@/constants/theme';
 import { listBodyWeight, logBodyWeight } from '@/db/body-weight';
 import { setUnit, updateSetting } from '@/db/settings';
+import { addStarter } from '@/db/starter';
 import { trainingGoals, type Unit } from '@/db/types';
 import { getAccount } from '@/db/sync';
 import { accountTables, useQuery, useSettings } from '@/db/use-query';
@@ -58,6 +59,7 @@ import {
   signInProviders,
   type PendingSignIn,
 } from '@/lib/account';
+import { startOfDay } from '@/lib/days';
 import { liftSplash, splash, splashUp } from '@/lib/splash';
 import { hasData, type DataSummary, type Provider } from '@/lib/sync-protocol';
 import { trainingGoalLabel } from '@/lib/labels';
@@ -281,6 +283,8 @@ export default function OnboardingScreen() {
 
   const start = async () => {
     await Promise.all([save(), leave()]);
+    // Someone new arrives at a workout planned for today, not an empty one.
+    await addStarter(db, startOfDay(Date.now()));
     await updateSetting(db, 'onboarded', true);
   };
 

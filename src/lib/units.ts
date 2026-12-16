@@ -53,6 +53,12 @@ export function fromDisplayWater(value: number, unit: Unit): number {
   return unit === 'lb' ? value * ML_PER_FL_OZ : value;
 }
 
+/** Water in a few characters, for a chip: litres with kg ("1.25 L"), fl oz with lb ("40 fl oz"). */
+export function formatWaterShort(ml: number, unit: Unit): string {
+  if (unit === 'lb') return `${toDisplayWater(ml, unit).toLocaleString()} fl oz`;
+  return `${Math.round(ml / 10) / 100} L`;
+}
+
 /** One glass: 250 ml, or 8 fl oz. */
 export function glassMl(unit: Unit): number {
   return unit === 'lb' ? fromDisplayWater(8, unit) : 250;

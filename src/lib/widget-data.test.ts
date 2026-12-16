@@ -28,7 +28,7 @@ const entry = (name: string, sets: ReturnType<typeof set>[], superset_id: string
 
 const logged = (at: number) => ({ id: String(at), name: 'Push', started_at: at + 3_600_000, ended_at: at + 7_200_000 }) as TrainingEntry;
 const data = (over: Partial<Parameters<typeof widgetData>[0]> = {}) =>
-  widgetData({ next: { template: push }, active: null, log: [], today, unit: 'kg', colors, ...over });
+  widgetData({ next: { template: push }, active: null, log: [], today, unit: 'kg', planned: 4, colors, ...over });
 
 describe('widgetData', () => {
   it('points Up Next at starting the template', () => {
@@ -131,13 +131,14 @@ describe('widgetData', () => {
     assert.equal(upNext.reason, null);
   });
 
-  it('marks the days trained this week, Monday first', () => {
+  it('marks the days trained this week, Monday first, against the plan', () => {
     const log = [logged(addDays(monday, -7)), logged(monday), logged(monday), logged(addDays(monday, 3))];
     const { week } = data({ log });
     assert.equal(week.start, monday);
     assert.deepEqual(week.days, [true, false, false, true, false, false, false]);
-    assert.equal(week.count, 3);
-    assert.equal(week.streak, 2);
+    // Two workouts on Monday are one day.
+    assert.equal(week.count, 2);
+    assert.equal(week.planned, 4);
   });
 
   it('lines steps up with the week, Monday first', () => {

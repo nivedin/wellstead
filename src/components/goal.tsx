@@ -10,39 +10,6 @@ import { radius, spacing, useColors } from '@/constants/theme';
 type Day = { day: number; value: number };
 type Format = (value: number) => string;
 
-type ProgressProps = {
-  /** The last 7 days, oldest first; the last is today. */
-  days: { day: number; value: number }[];
-  goal: number;
-  /** How a value reads, e.g. "1,250" for 1250 ml. */
-  format: (value: number) => string;
-  /** After the goal, e.g. "ml". */
-  unit?: string;
-  /** Nothing has been read yet: the ring reads "–" over days that are still empty. */
-  pending?: boolean;
-};
-
-/** Today against the goal as a ring, beside the week as bars. */
-export function GoalProgress({ days, goal, format, unit, pending }: ProgressProps) {
-  const c = useColors();
-  const today = days[days.length - 1].value;
-  return (
-    <View style={styles.progress}>
-      <Ring progress={today / goal} size={116} color={c.accent} track={c.accentTint}>
-        {/* Sized to the ring, so they don't grow with the text size. */}
-        <Text allowFontScaling={false} style={[styles.progressValue, { color: c.text }]}>
-          {pending ? '–' : format(today)}
-        </Text>
-        <Text allowFontScaling={false} style={[styles.progressGoal, { color: c.textSecondary }]}>
-          / {format(goal)}
-          {unit && ` ${unit}`}
-        </Text>
-      </Ring>
-      <DayBars days={days} goal={goal} />
-    </View>
-  );
-}
-
 /** Today's ring, large, with what it reads as. */
 export function GoalRing({
   today,
@@ -171,9 +138,6 @@ export function GoalDays({
 }
 
 const styles = StyleSheet.create({
-  progress: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
-  progressValue: { fontSize: 22, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  progressGoal: { fontSize: 13, fontVariant: ['tabular-nums'] },
   ringValue: { fontSize: 40, fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: -0.5 },
   ringGoal: { fontSize: 16, fontVariant: ['tabular-nums'] },
   ringGoalLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },

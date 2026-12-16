@@ -50,6 +50,14 @@ export function recentDay(at: number, today: number): string {
   return formatDay(at, today);
 }
 
+/** How long ago a day was: "Today", "Yesterday", "5 days ago", then its date. */
+export function daysAgo(at: number, today: number): string {
+  const days = Math.round((today - startOfDay(at)) / 86_400_000);
+  if (days <= 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  return days < 14 ? `${days} days ago` : formatDay(at, today);
+}
+
 /** The week's days as the locale names them, Monday first: "Mon", "M" or "Monday". */
 /** The name of a weekday numbered as `Date.getDay` does, 0 for Sunday. */
 export const weekdayName = (weekday: number, style: 'short' | 'narrow' | 'long' = 'short') =>

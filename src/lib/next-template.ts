@@ -38,3 +38,14 @@ export function plannedDay(daysAway: number, today: number): string {
   if (daysAway === 1) return 'Tomorrow';
   return new Date(addDays(today, daysAway)).toLocaleDateString(undefined, { weekday: 'long' });
 }
+
+/** The next `count` planned days after `today`, within a week: each day's local midnight and its template. */
+export function nextPlanned(schedule: Map<number, string>, today: number, count: number): { day: number; templateId: string }[] {
+  const days: { day: number; templateId: string }[] = [];
+  for (let ahead = 1; ahead <= 7 && days.length < count; ahead++) {
+    const day = addDays(today, ahead);
+    const templateId = schedule.get(new Date(day).getDay());
+    if (templateId) days.push({ day, templateId });
+  }
+  return days;
+}

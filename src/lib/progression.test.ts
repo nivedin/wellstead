@@ -4,7 +4,8 @@ import { describe, it } from 'node:test';
 
 import type { Equipment, ExerciseKind, SetTag, TrainingGoal, Unit } from '@/db/types';
 
-import { setsToFill, suggestTarget, type PastSet } from './progression';
+import { addDays, startOfDay } from './days';
+import { endsBreak, setsToFill, suggestTarget, type PastSet } from './progression';
 
 const day = 86_400_000;
 const lb = 0.45359237;
@@ -27,6 +28,7 @@ type Options = {
   goal?: TrainingGoal;
   unit?: Unit;
   at?: number;
+  afterBreak?: boolean;
 };
 
 function suggestion(
@@ -38,6 +40,7 @@ function suggestion(
     goal = 'muscle',
     unit = 'kg',
     at = now - 3 * day,
+    afterBreak,
   }: Options = {},
 ) {
   return suggestTarget({
@@ -46,6 +49,7 @@ function suggestion(
     goal,
     unit,
     now,
+    afterBreak,
   });
 }
 
@@ -225,6 +229,27 @@ describe('why', () => {
     const timed = [set(null, null, { seconds: 60 })];
     assert.equal(why([timed], { kind: 'duration', equipment: 'bodyweight' }), 'Add 5 seconds');
     assert.equal(why([timed], { kind: 'duration', equipment: 'bodyweight', at: now - 40 * day }), 'Ease back');
+  });
+});
+
+describe('a break', () => {
+  // Midday, so the hours either side of a day's start stay inside it.
+  const today = startOfDay(Date.UTC(2026, 11, 16, 12));
+
+  it('is more than a week since the last workout began', () => {
+    assert.equal(endsBreak(null, today), false);
+    assert.equal(endsBreak(addDays(today, -7), today), false);
+    assert.equal(endsBreak(addDays(today, -7) + 18 * 3_600_000, today), false);
+    assert.equal(endsBreak(addDays(today, -8) + 18 * 3_600_000, today), true);
+    assert.equal(endsBreak(addDays(today, -30), today), true);
+  });
+
+  it('eases back every lift in the workout that ends it, however recent its own last time', () => {
+    // Done three days ago, as far as this lift knows: 100 kg × 8 would usually add a rep.
+    assert.equal(why([sets(100, 8, 8)]), 'One more rep');
+    assert.deepEqual(target([sets(100, 8, 8)], { afterBreak: true }), { weight_kg: 90, reps: 8, seconds: null });
+    const timed = [set(null, null, { seconds: 60 })];
+    assert.equal(why([timed], { kind: 'duration', equipment: 'bodyweight', afterBreak: true }), 'Ease back');
   });
 });
 

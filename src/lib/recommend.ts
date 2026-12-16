@@ -111,6 +111,41 @@ const ready = (state?: MuscleState) => state?.readiness ?? 1;
 export const rested = (state?: MuscleState) =>
   !state || (state.readiness >= RECOVERED && state.hoursRested >= MIN_REST_HOURS);
 
+/** The muscles not yet rested, most tired first, each with how tired: 1 just trained, towards 0 as it recovers. */
+export function recovering(log: LoggedExercise[], now: number): { muscle: Muscle; tiredness: number }[] {
+  return [...muscleStates(log, now)]
+    .filter(([, state]) => !rested(state))
+    .map(([muscle, state]) => ({ muscle, tiredness: 1 - state.readiness }))
+    .sort((a, b) => b.tiredness - a.tiredness);
+}
+
+/**
+ * The muscles not yet rested, each with when it will be, soonest first: found an hour at a time,
+ * up to a week ahead.
+ */
+export function restedAt(log: LoggedExercise[], now: number): { muscle: Muscle; at: number }[] {
+  const waiting = new Set(recovering(log, now).map((m) => m.muscle));
+  const found: { muscle: Muscle; at: number }[] = [];
+  for (let at = now + HOUR; waiting.size > 0 && at <= now + 7 * DAY; at += HOUR) {
+    const states = muscleStates(log, at);
+    for (const muscle of waiting) {
+      if (!rested(states.get(muscle))) continue;
+      found.push({ muscle, at });
+      waiting.delete(muscle);
+    }
+  }
+  return found;
+}
+
+/** The muscles trained directly in `log` that are rested now, in the usual order. */
+export function restedMuscles(log: LoggedExercise[], now: number): Muscle[] {
+  const states = muscleStates(log, now);
+  const trained = new Set(log.map((entry) => entry.muscle));
+  return (Object.keys(muscleLabel) as Muscle[]).filter(
+    (muscle) => trained.has(muscle) && muscle !== 'full_body' && muscle !== 'cardio' && rested(states.get(muscle)),
+  );
+}
+
 /** Sets per muscle, largest first. */
 export function setsPerMuscle(work: ExerciseWork[]): [Muscle, number][] {
   const sets = new Map<Muscle, number>();
@@ -277,6 +312,59 @@ export function recommendNext<T extends { id: string; created_at: number }>({
     template,
     reason: log.length > 0 ? reasonFor(mainMuscles(template.id, work), states, target) : undefined,
   };
+}
+
+/** What the card says of a template today, as `recommendNext` words it. Nothing before anything's logged. */
+export function templateReason(
+  templateId: string,
+  { log, work, goal, now }: { log: LoggedExercise[]; work: TemplateWork[]; goal: TrainingGoal; now: number },
+): string | undefined {
+  if (log.length === 0) return undefined;
+  return reasonFor(mainMuscles(templateId, work), muscleStates(log, now), weeklySets[goal]);
+}
+
+/**
+ * Every template, best for today first, as `recommendNext` weighs them: those in rotation before the
+ * rest, those whose muscles have rested before those still recovering, then by score, and the
+ * longest undone first when two tie.
+ */
+export function rankTemplates<T extends { id: string; created_at: number }>({
+  templates,
+  lastDone,
+  log,
+  work,
+  goal,
+  now,
+}: {
+  templates: T[];
+  lastDone: Map<string, number>;
+  log: LoggedExercise[];
+  work: TemplateWork[];
+  goal: TrainingGoal;
+  now: number;
+}): T[] {
+  const active = new Set(activeTemplates(templates, lastDone, now).map((template) => template.id));
+  const states = muscleStates(log, now);
+  const target = weeklySets[goal];
+  return templates
+    .map((template) => {
+      const done = lastDone.get(template.id) ?? 0;
+      return {
+        template,
+        active: active.has(template.id),
+        rested: mainMuscles(template.id, work).every((muscle) => rested(states.get(muscle))),
+        score: score(musclesOf(template.id, work), states, target, (now - done) / DAY),
+        done,
+      };
+    })
+    .sort(
+      (a, b) =>
+        Number(b.active) - Number(a.active) ||
+        Number(b.rested) - Number(a.rested) ||
+        b.score - a.score ||
+        a.done - b.done,
+    )
+    .map(({ template }) => template);
 }
 
 /** The schedule stays in charge, so a planned workout only gets a word if its muscles are tired. */

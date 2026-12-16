@@ -2,6 +2,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect } from 'react';
 
 import { accents } from '@/constants/accents';
+import { getPlannedNames } from '@/db/schedule';
 import { updateSetting } from '@/db/settings';
 import { useActiveWorkout, useQuery, useSettings, workoutTables } from '@/db/use-query';
 import { getWorkoutDetail, listTrainingLog } from '@/db/workouts';
@@ -24,6 +25,7 @@ export function WidgetSync() {
   const next = useUpNext(now, today, !!active);
   // The week's totals can't move during a workout, which would otherwise re-add them at every set.
   const log = useQuery(listTrainingLog, [], { tables: workoutTables, paused: !!active });
+  const planned = useQuery(getPlannedNames, [], { tables: ['schedule', 'template'] });
   const id = active?.id;
   const workout = useQuery((db) => (id ? getWorkoutDetail(db, id) : Promise.resolve(null)), [id], {
     tables: workoutTables,
@@ -37,7 +39,7 @@ export function WidgetSync() {
   const askForBackground = connected && settings?.background_steps_asked === false && active === null;
 
   const data =
-    next === undefined || !settings || active === undefined || !log || workout === undefined
+    next === undefined || !settings || active === undefined || !log || !planned || workout === undefined
       ? null
       : JSON.stringify(
           widgetData({
@@ -46,6 +48,7 @@ export function WidgetSync() {
             log,
             today,
             unit: settings.unit,
+            planned: planned.size,
             steps: stepsByDay,
             stepGoal: settings.step_goal,
             colors: accents[settings.accent],

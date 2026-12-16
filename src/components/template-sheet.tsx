@@ -1,10 +1,15 @@
+import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Sheet } from '@/components/sheet';
 import { spacing, useColors } from '@/constants/theme';
-import { getTemplatePreview, type TemplateSummary } from '@/db/templates';
-import { useQuery, useSettings } from '@/db/use-query';
+import { duplicateTemplate, getTemplatePreview, type TemplateSummary } from '@/db/templates';
+import { useActiveWorkout, useQuery, useSettings } from '@/db/use-query';
+import { startWorkout } from '@/db/workouts';
 import { formatSet, hasValues, supersetLabels } from '@/lib/set-format';
 
 type Props = {
@@ -19,6 +24,58 @@ type Props = {
   /** A workout is already in progress. */
   startDisabled: boolean;
 };
+
+/**
+ * A template's sheet, and what opens it. Start begins its workout, or opens the one already running;
+ * Edit and Duplicate open the template, or its copy. Each goes once the sheet has gone, so navigation
+ * never overlaps it.
+ */
+export function useTemplateSheet(): [open: (template: TemplateSummary) => void, sheet: ReactNode] {
+  const db = useSQLiteContext();
+  const active = useActiveWorkout();
+  const [opened, setOpened] = useState<TemplateSummary | null>(null);
+  const [visible, setVisible] = useState(false);
+  const afterSheet = useRef<(() => void) | undefined>(undefined);
+
+  const close = (then?: () => void) => {
+    afterSheet.current = then;
+    setVisible(false);
+  };
+  const start = async (id: string) => {
+    if (!active) await startWorkout(db, id);
+    router.push('/workout');
+  };
+  const duplicate = async (id: string) => {
+    const copy = await duplicateTemplate(db, id);
+    if (copy) router.push({ pathname: '/template/[id]', params: { id: copy } });
+  };
+
+  const sheet = (
+    <TemplateSheet
+      template={opened}
+      visible={visible}
+      onClose={() => close()}
+      onClosed={() => {
+        const then = afterSheet.current;
+        afterSheet.current = undefined;
+        setOpened(null);
+        then?.();
+      }}
+      onStart={() => close(() => opened && start(opened.id))}
+      onEdit={() => close(() => opened && router.push({ pathname: '/template/[id]', params: { id: opened.id } }))}
+      onDuplicate={() => {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        close(() => opened && duplicate(opened.id));
+      }}
+      startDisabled={!!active}
+    />
+  );
+  const open = (template: TemplateSummary) => {
+    setOpened(template);
+    setVisible(true);
+  };
+  return [open, sheet];
+}
 
 /** What a template contains, with Start, Edit and Duplicate. Its sets read as the workout would start them. */
 export function TemplateSheet({

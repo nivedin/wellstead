@@ -42,6 +42,7 @@ const localSettings = [
   'health_write_since',
   'health_heart',
   'voice_logging',
+  'today_choice',
 ];
 const notLocal = `key NOT IN (${localSettings.map((k) => `'${k}'`).join(', ')})`;
 

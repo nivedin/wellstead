@@ -52,11 +52,11 @@ export function muscleProgress(log: LoggedExercise[], goal: TrainingGoal, now: n
   });
 }
 
-/** The share of the whole week's target. Beating one muscle's doesn't make up for another's. */
-export function weekDone(progress: MuscleProgress[]): number {
-  if (progress.length === 0) return 0;
-  return progress.reduce((sum, p) => sum + Math.min(1, p.done), 0) / progress.length;
-}
+/** Where a muscle's sets sit against the goal's weekly range, low to high. */
+export type RangePlace = 'under' | 'in' | 'over';
+
+export const rangePlace = (sets: number, [low, high]: readonly [number, number]): RangePlace =>
+  sets < low ? 'under' : sets > high ? 'over' : 'in';
 
 /** A muscle a workout trained, with its sets. A helper's count at half. */
 export type WorkedMuscle = { muscle: BodyMuscle; sets: number };

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { addDays, formatDay, recentDay, sameTimeOn, startOfDay, startOfWeek, weekdayNames } from './days';
+import { addDays, daysAgo, formatDay, recentDay, sameTimeOn, startOfDay, startOfWeek, weekdayNames } from './days';
 
 describe('days', () => {
   it('finds midnight and the Monday of the week', () => {
@@ -45,5 +45,15 @@ describe('days', () => {
     assert.equal(new Set(names).size, 7);
     assert.equal(weekdayNames('narrow')[0], new Date(2026, 10, 2).toLocaleDateString(undefined, { weekday: 'narrow' }));
     assert.equal(weekdayNames('long')[6], new Date(2026, 10, 8).toLocaleDateString(undefined, { weekday: 'long' }));
+  });
+});
+
+describe('daysAgo', () => {
+  const today = new Date(2026, 11, 16).getTime();
+  it('counts recent days, then gives the date', () => {
+    assert.equal(daysAgo(today + 9 * 3_600_000, today), 'Today');
+    assert.equal(daysAgo(addDays(today, -1) + 20 * 3_600_000, today), 'Yesterday');
+    assert.equal(daysAgo(addDays(today, -5), today), '5 days ago');
+    assert.equal(daysAgo(addDays(today, -20), today), formatDay(addDays(today, -20), today));
   });
 });

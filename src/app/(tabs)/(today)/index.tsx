@@ -1,34 +1,35 @@
 import * as Haptics from 'expo-haptics';
 import { router, useIsFocused } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { useSharedValue } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button } from '@/components/button';
-import { GradientHeader, StatusBarCover, useScrolledPast, useTabPagePadding } from '@/components/gradient-header';
+import { ChooseWorkout } from '@/components/choose-workout';
+import { StatusBarCover, useTabPagePadding } from '@/components/gradient-header';
 import { Icon } from '@/components/icon';
-import { PressScale } from '@/components/press-scale';
-import { GoalProgress } from '@/components/goal';
-import { Stat } from '@/components/stat';
-import { UpNext } from '@/components/up-next';
+import { useTemplateSheet } from '@/components/template-sheet';
+import { TodayHero } from '@/components/today-hero';
+import { TodayRow } from '@/components/today-row';
+import { TodaySections } from '@/components/today-sections';
 import { useWaterLog } from '@/components/water-log';
+import { WeekPath } from '@/components/week-path';
+import { hideWorkoutBar } from '@/components/workout-bar';
 import { useWeightLog } from '@/components/weight-log';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { listBodyWeight } from '@/db/body-weight';
 import { getReviewCard } from '@/db/review';
-import { useActiveWorkout, useQuery, useSettings } from '@/db/use-query';
+import { useQuery, useSettings } from '@/db/use-query';
 import { waterByDay } from '@/db/water';
-import { countWorkouts, startPlannedWorkout, startWorkout } from '@/db/workouts';
-import { addDays, startOfDay, weekdayName } from '@/lib/days';
+import { startPlannedWorkout, startWorkout } from '@/db/workouts';
+import { startOfDay, weekdayName } from '@/lib/days';
 import { muscleLabel } from '@/lib/labels';
 import { fadeIn } from '@/lib/motion';
-import { plannedDay } from '@/lib/next-template';
-import { stepsSource } from '@/lib/steps';
-import { formatWeight, glassMl, toDisplayWater, waterUnit } from '@/lib/units';
+import { formatWaterShort, formatWeight, glassMl } from '@/lib/units';
 import { useNow } from '@/lib/use-now';
 import { useSteps } from '@/lib/use-steps';
-import { useUpNext } from '@/lib/use-up-next';
-import { formatWeightChange, weightChange } from '@/lib/weight-change';
+import { useToday } from '@/lib/use-today';
 
 function greeting(hour: number): string {
   if (hour >= 5 && hour < 12) return 'Good morning';
@@ -39,60 +40,88 @@ function greeting(hour: number): string {
 export default function TodayTab() {
   const db = useSQLiteContext();
   const c = useColors();
+  const insets = useSafeAreaInsets();
   // Once a minute is enough for the greeting and to roll over at midnight.
   const now = useNow(true, 60_000);
   const today = startOfDay(now);
+  const focused = useIsFocused();
   const settings = useSettings();
-  const week = useQuery((db) => waterByDay(db, today), [today], { tables: ['water'] });
-  const workouts = useQuery((db) => countWorkouts(db, today), [today], { tables: ['workout'] });
-  const active = useActiveWorkout();
-  const pick = useUpNext(now, today, !useIsFocused());
+  const { hero, pick, week, more } = useToday(now, today, !focused);
+  const water = useQuery((db) => waterByDay(db, today, 1), [today], { tables: ['water'] });
   const weights = useQuery(listBodyWeight, [], { tables: ['body_weight'] });
   const review = useQuery((db) => getReviewCard(db, today), [today], {
     tables: ['weekly_review', 'workout', 'schedule', 'template', 'template_exercise', 'template_set'],
   });
-  const steps = useSteps(today);
-  const { covered, scrolledPast, onLayout, onPillLayout, onScroll } = useScrolledPast();
+  const steps = useSteps(today, 1);
   const pagePadding = useTabPagePadding();
   const pressed = useSharedValue(0);
-  const water = useWaterLog(settings?.unit ?? 'kg');
+  const waterLog = useWaterLog(settings?.unit ?? 'kg');
   const weightLog = useWeightLog(settings?.unit ?? 'kg', weights?.[0]?.kg);
+  // The status bar's cover once anything scrolls under it; the lights stop once the hero has gone.
+  const [covered, setCovered] = useState(false);
+  const [heroGone, setHeroGone] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const [openTemplate, templateSheet] = useTemplateSheet();
+  const heroBottom = useRef(Infinity);
+  const starting = useRef(false);
 
-  // The page stands as soon as there's a name and a unit; each card fills in when its own data comes.
+  // The card already shows the workout in progress, so the floating bar waits until it scrolls away.
+  const showsWorkout = focused && hero?.state === 'progress' && !heroGone;
+  useEffect(() => {
+    hideWorkoutBar(showsWorkout);
+    return () => hideWorkoutBar(false);
+  }, [showsWorkout]);
+
+  // The page stands as soon as there's a name and a unit; each part fills in when its own data comes.
   if (!settings) return null;
 
   const unit = settings.unit;
-  const change = weights ? weightChange(weights, 30) : null;
-  const next = pick?.template ?? pick?.plan ?? null;
-  // A week with nothing in it, to draw the bars' places before they're read.
-  const emptyWeek = Array.from({ length: 7 }, (_, i) => ({ day: addDays(today, i - 6), value: 0 }));
-
-  const showWater = (ml: number) => toDisplayWater(ml, unit).toLocaleString();
-  const waterGoal = `${showWater(settings.water_goal_ml)} ${waterUnit(unit)}`;
-  // Whether steps are connected isn't known at first, or after a check that failed. The card keeps its
-  // place unless steps were turned off here, so nothing below it moves when they arrive.
-  const stepsCard =
+  // Whether steps are connected isn't known at first, or after a check that failed. The chip keeps its
+  // place unless steps were turned off here, so nothing beside it moves when they arrive.
+  const stepsToday = steps.days?.[steps.days.length - 1].value;
+  const stepsChip =
     steps.access === null
       ? null
       : steps.access === 'connected' || (steps.access === undefined && settings.health_connected)
-        ? 'steps'
-        : 'connect';
+        ? {
+            value: stepsToday?.toLocaleString(),
+            goal: { share: (stepsToday ?? 0) / settings.step_goal, of: `of ${settings.step_goal.toLocaleString()}` },
+            onPress: () => router.push('/steps'),
+          }
+        : { value: 'Connect', onPress: steps.connect };
 
-  const stepsToday = steps.days?.[steps.days.length - 1].value;
+  const begin = async (startIt: () => Promise<unknown>) => {
+    if (starting.current) return;
+    starting.current = true;
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      await startIt();
+      router.push('/workout');
+    } finally {
+      starting.current = false;
+    }
+  };
+  const start = () =>
+    begin(() => (pick?.plan ? startPlannedWorkout(db, pick.plan) : startWorkout(db, pick?.template?.id ?? null)));
 
-  const startNext = async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    if (pick?.plan) await startPlannedWorkout(db, pick.plan);
-    else await startWorkout(db, pick?.template?.id ?? null);
-    router.push('/workout');
+  const onButton = () => {
+    if (!hero) return;
+    if (hero.state === 'progress') router.push('/workout');
+    else if (hero.state === 'done' && hero.workoutId)
+      router.push({ pathname: '/history/[id]', params: { id: hero.workoutId } });
+    else start();
   };
 
   return (
     <>
       <ScrollView
-        contentContainerStyle={{ paddingBottom: pagePadding }}
+        contentContainerStyle={{ paddingTop: insets.top + spacing.sm, paddingBottom: pagePadding }}
         scrollEventThrottle={16}
-        onScroll={onScroll}
+        onScroll={(e) => {
+          const y = e.nativeEvent.contentOffset.y;
+          setCovered(y > 0);
+          setHeroGone(y > heroBottom.current);
+        }}
         refreshControl={
           <RefreshControl
             refreshing={steps.refreshing}
@@ -101,208 +130,114 @@ export default function TodayTab() {
             colors={[c.accentFill]}
           />
         }>
-        <GradientHeader
-          still={scrolledPast}
-          title={[greeting(new Date(now).getHours()), settings.name].filter(Boolean).join(', ')}
-          pressed={pressed}
-          onLayout={onLayout}>
-          <Text style={styles.date}>
+        <View style={styles.header}>
+          <Text accessibilityRole="header" style={[styles.greeting, { color: c.text }]} numberOfLines={2}>
+            {[greeting(new Date(now).getHours()), settings.name].filter(Boolean).join(', ')}
+          </Text>
+          <Text style={[styles.date, { color: c.textSecondary }]}>
             {new Date(today).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
           </Text>
-          <PressScale
+        </View>
+
+        <View onLayout={(e) => (heroBottom.current = e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
+          <TodayHero
+            hero={hero}
+            onButton={onButton}
+            onSwap={() => setChoosing(true)}
             pressed={pressed}
-            onPress={() => water.log(glassMl(unit))}
-            onLongPress={water.chooseAmount}
-            onLayout={onPillLayout}
-            {...water.otherAmounts}
-            style={[styles.pill, { backgroundColor: c.onAccent }]}>
-            <Text style={[styles.pillText, { color: c.accentFill }]}>+ Glass</Text>
-          </PressScale>
-        </GradientHeader>
+            still={heroGone}
+          />
+        </View>
 
         <View style={styles.below}>
-          <View style={[styles.card, { backgroundColor: c.surface }]}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => router.navigate('/train')}
-              style={({ pressed }) => [styles.workoutSummary, { opacity: pressed ? 0.6 : 1 }]}>
-              <CardHeading title="Workout" />
-              <View style={styles.stats}>
-                <Stat style={styles.stat} label="Today" value={workouts && workouts.today > 0 ? 'Done' : '–'} />
-                <Stat style={styles.stat} label="This Week" value={workouts ? String(workouts.week) : '–'} />
-              </View>
-            </Pressable>
-            {active === null && pick !== undefined && (
-              <UpNext
-                next={next}
-                when={pick?.daysAway == null ? undefined : plannedDay(pick.daysAway, today)}
-                reason={pick?.reason}
-                onPress={startNext}
-              />
-            )}
-            {/* Until it's known what's next, and whether a workout is running, Up Next's place is kept. */}
-            {(active === undefined || (active === null && pick === undefined)) && <UpNextPlace />}
-          </View>
+          <WeekPath
+            today={today}
+            days={week?.days}
+            count={week?.count}
+            progress={hero?.state === 'progress' ? hero.progress : undefined}
+          />
+
+          <TodayRow
+            water={
+              water && {
+                value: formatWaterShort(water[0].ml, unit),
+                goal: {
+                  share: water[0].ml / settings.water_goal_ml,
+                  of: `of ${formatWaterShort(settings.water_goal_ml, unit)}`,
+                },
+              }
+            }
+            onWater={() => router.push('/water')}
+            onGlass={() => waterLog.log(glassMl(unit))}
+            onGlassLong={waterLog.chooseAmount}
+            glassActions={waterLog.otherAmounts}
+            steps={stepsChip}
+            weight={
+              weights &&
+              (weights.length > 0
+                ? { value: `${formatWeight(weights[0].kg, unit)} ${unit}`, onPress: () => router.push('/weight') }
+                : { value: 'Log Weight', onPress: weightLog.open })
+            }
+          />
 
           {review && (
             <Animated.View entering={fadeIn(200)}>
               <Pressable
                 accessibilityRole="button"
                 onPress={() => router.push('/review')}
-                style={({ pressed }) => [styles.card, { backgroundColor: c.surface, opacity: pressed ? 0.6 : 1 }]}>
-                <CardHeading title="Weekly Review" />
-                <Text style={[styles.reviewLine, { color: review.flagged ? c.text : c.textSecondary }]} numberOfLines={1}>
-                  {review.flagged
-                    ? [
-                        ...review.off.map((m) => muscleLabel[m]),
-                        ...review.request.stalls.map((s) => review.request.exercises[s.exercise].name),
-                        ...review.request.missed.map((d) => weekdayName(d, 'long')),
-                      ].join(' · ')
-                    : 'On Track'}
-                </Text>
+                style={({ pressed: down }) => [styles.review, { backgroundColor: c.surface, opacity: down ? 0.6 : 1 }]}>
+                <View style={styles.reviewText}>
+                  <Text style={[styles.reviewTitle, { color: c.text }]}>Weekly Review</Text>
+                  <Text
+                    style={[styles.reviewLine, { color: review.flagged ? c.text : c.textSecondary }]}
+                    numberOfLines={1}>
+                    {review.flagged
+                      ? [
+                          ...review.off.map((m) => muscleLabel[m]),
+                          ...review.request.stalls.map((s) => review.request.exercises[s.exercise].name),
+                          ...review.request.missed.map((d) => weekdayName(d, 'long')),
+                        ].join(' · ')
+                      : 'On Track'}
+                  </Text>
+                </View>
+                <Icon ios="chevron.right" android="chevron_right" size={18} color={c.textSecondary} />
               </Pressable>
             </Animated.View>
           )}
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={week ? `Water, ${showWater(week[week.length - 1].ml)} of ${waterGoal}` : 'Water'}
-            onPress={() => router.push('/water')}
-            style={({ pressed }) => [styles.card, { backgroundColor: c.surface, opacity: pressed ? 0.6 : 1 }]}>
-            <CardHeading title="Water" />
-            <GoalProgress
-              days={week ? week.map((d) => ({ day: d.day, value: d.ml })) : emptyWeek}
-              pending={!week}
-              goal={settings.water_goal_ml}
-              format={showWater}
-              unit={waterUnit(unit)}
-            />
-          </Pressable>
-
-          {stepsCard === 'steps' && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={
-                stepsToday === undefined
-                  ? 'Steps'
-                  : `Steps, ${stepsToday.toLocaleString()} of ${settings.step_goal.toLocaleString()}`
-              }
-              onPress={() => router.push('/steps')}
-              style={({ pressed }) => [styles.card, { backgroundColor: c.surface, opacity: pressed ? 0.6 : 1 }]}>
-              <CardHeading title="Steps" />
-              <GoalProgress
-                days={steps.days ?? emptyWeek}
-                pending={!steps.days}
-                goal={settings.step_goal}
-                format={(n) => n.toLocaleString()}
-              />
-            </Pressable>
-          )}
-          {stepsCard === 'connect' && (
-            <View style={[styles.card, { backgroundColor: c.surface }]}>
-              <Text style={[styles.cardTitle, { color: c.text }]}>Steps</Text>
-              <Button title={`Connect ${stepsSource}`} variant="tinted" onPress={steps.connect} />
-            </View>
-          )}
-
-          {weights && weights.length > 0 ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => router.push('/weight')}
-              style={({ pressed }) => [styles.card, { backgroundColor: c.surface, opacity: pressed ? 0.6 : 1 }]}>
-              <CardHeading title="Body Weight" />
-              <View style={styles.stats}>
-                <Stat style={styles.stat} label="Latest" value={`${formatWeight(weights[0].kg, unit)} ${unit}`} />
-                <Stat
-                  style={styles.stat}
-                  label="30 Days"
-                  value={change == null ? '–' : formatWeightChange(change, unit)}
-                />
-              </View>
-            </Pressable>
-          ) : (
-            <View style={[styles.card, { backgroundColor: c.surface }]}>
-              <Text style={[styles.cardTitle, { color: c.text }]}>Body Weight</Text>
-              {/* The last card: it can take its shape late without moving another. */}
-              {weights ? (
-                <Button title="Log Weight" variant="tinted" onPress={weightLog.open} />
-              ) : (
-                <View style={styles.weightPlace} />
-              )}
-            </View>
+          {more && more.sections.length > 0 && (
+            <Animated.View key={hero?.state} entering={fadeIn(200)} style={styles.more}>
+              <TodaySections more={more} onTemplate={openTemplate} onEmpty={() => begin(() => startWorkout(db, null))} />
+            </Animated.View>
           )}
         </View>
       </ScrollView>
-      <StatusBarCover shown={covered} />
-      {water.amountSheet}
+      <StatusBarCover shown={covered} plain />
+      {waterLog.amountSheet}
       {weightLog.sheet}
+      <ChooseWorkout visible={choosing} onClose={() => setChoosing(false)} now={now} today={today} />
+      {templateSheet}
     </>
   );
 }
 
-/**
- * Where Up Next goes, before there's one to show: the accent's tint at the size of a template's
- * card, so the cards below don't move when it arrives. Its lines are `UpNext`'s, unseen.
- */
-function UpNextPlace() {
-  const c = useColors();
-  return (
-    <View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={[styles.upNextPlace, { backgroundColor: c.accentTint }]}>
-      <View style={styles.upNextLines}>
-        <Text style={styles.upNextLabel}> </Text>
-        <Text style={styles.upNextName}> </Text>
-        <Text style={styles.upNextExercises}> </Text>
-      </View>
-      <View style={styles.upNextStart} />
-    </View>
-  );
-}
-
-/** A card's title, with a chevron: the card opens its own page. */
-function CardHeading({ title }: { title: string }) {
-  const c = useColors();
-  return (
-    <View style={styles.cardHeading}>
-      <Text style={[styles.cardTitle, { color: c.text }]}>{title}</Text>
-      <Icon ios="chevron.right" android="chevron_right" size={18} color={c.textSecondary} />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  date: { color: 'rgba(255, 255, 255, 0.75)', fontSize: 17, fontWeight: '500', marginTop: 2 },
-  pill: {
-    marginTop: 64,
-    height: 58,
-    borderRadius: radius.pill,
-    borderCurve: 'continuous',
+  header: { paddingHorizontal: 20, paddingTop: spacing.xs, paddingBottom: 12 },
+  greeting: { fontSize: 32, lineHeight: 40, fontWeight: '700', letterSpacing: -0.32 },
+  date: { fontSize: 15, lineHeight: 20, marginTop: 2 },
+  below: { paddingHorizontal: spacing.md, paddingTop: 20, gap: 20 },
+  // Sections stand further apart than the rows above them.
+  more: { marginTop: spacing.xs },
+  review: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pillText: { fontSize: 18, fontWeight: '700' },
-  below: { paddingHorizontal: spacing.md, gap: spacing.md },
-  card: { borderRadius: radius.group, borderCurve: 'continuous', padding: spacing.md, gap: spacing.md },
-  cardHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  cardTitle: { fontSize: 20, fontWeight: '700' },
-  workoutSummary: { gap: spacing.md },
-  stats: { flexDirection: 'row' },
-  stat: { width: '50%' },
-  upNextPlace: {
-    minHeight: 132,
+    gap: spacing.md,
     borderRadius: radius.group,
     borderCurve: 'continuous',
-    padding: spacing.md,
-    justifyContent: 'space-between',
-    gap: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 12,
   },
-  upNextLines: { gap: 2 },
-  upNextLabel: { fontSize: 13, fontWeight: '600' },
-  upNextName: { fontSize: 22, fontWeight: '700' },
-  upNextExercises: { fontSize: 14 },
-  upNextStart: { height: 36 },
-  weightPlace: { height: 50 },
-  reviewLine: { fontSize: 17 },
+  reviewText: { flex: 1, gap: 2 },
+  reviewTitle: { fontSize: 17, fontWeight: '600' },
+  reviewLine: { fontSize: 15 },
 });

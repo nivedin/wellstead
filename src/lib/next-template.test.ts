@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { activeTemplates, plannedTemplate } from './next-template';
+import { activeTemplates, nextPlanned, plannedTemplate } from './next-template';
 
 const day = 86_400_000;
 const now = 100 * day;
@@ -86,5 +86,30 @@ describe('plannedTemplate', () => {
     ]);
     assert.deepEqual(plannedTemplate(templates, schedule, none, wednesday), { template: legs, daysAway: 2 });
     assert.equal(plannedTemplate(templates, new Map([[wed, 'gone']]), none, wednesday), null);
+  });
+});
+
+describe('nextPlanned', () => {
+  // Wednesday 16 December 2026.
+  const wednesday = new Date(2026, 11, 16).getTime();
+  const schedule = new Map([
+    [3, 'pull'],
+    [5, 'legs'],
+    [0, 'push'],
+  ]);
+
+  it('gives the planned days after today, nearest first', () => {
+    assert.deepEqual(nextPlanned(schedule, wednesday, 2), [
+      { day: new Date(2026, 11, 18).getTime(), templateId: 'legs' },
+      { day: new Date(2026, 11, 20).getTime(), templateId: 'push' },
+    ]);
+  });
+
+  it("reaches next week's same weekday, and no further", () => {
+    assert.deepEqual(
+      nextPlanned(new Map([[3, 'pull']]), wednesday, 2),
+      [{ day: new Date(2026, 11, 23).getTime(), templateId: 'pull' }],
+    );
+    assert.deepEqual(nextPlanned(new Map(), wednesday, 2), []);
   });
 });

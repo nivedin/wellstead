@@ -38,6 +38,7 @@ export function StopwatchButton({ running, onPress }: { running: boolean; onPres
       <Icon
         ios={running ? 'stop.fill' : 'play.fill'}
         android={running ? 'stop' : 'play_arrow'}
+        filled
         size={running ? 16 : 18}
         color={running ? c.onAccent : c.accent}
       />
