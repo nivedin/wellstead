@@ -1,8 +1,8 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
 
-import type { AdminAccount, AdminCalls, AdminStats } from '../../src/lib/admin-protocol';
+import type { AdminAccount, AdminAccountDetail, AdminCalls, AdminStats } from '../../src/lib/admin-protocol';
 
-import { adminAccounts, setAiBlocked } from './admin';
+import { adminAccountDetail, adminAccounts, setAiBlocked } from './admin';
 
 /**
  * The way in for the owner's admin dashboard, the `dailygoals-admin` Worker, which calls it over a service
@@ -14,6 +14,19 @@ export class AdminApi extends WorkerEntrypoint<Env> implements AdminCalls {
   async accounts(): Promise<AdminAccount[]> {
     const accounts = await adminAccounts(this.env.DB, Date.now());
     return Promise.all(accounts.map(async (account) => ({ ...account, stats: await this.stats(account.id) })));
+  }
+
+  /** Asks its Durable Object only once the account is known, so a made-up id doesn't create one. */
+  async account(accountId: string): Promise<AdminAccountDetail | null> {
+    const detail = await adminAccountDetail(this.env.DB, accountId, Date.now());
+    if (!detail) return null;
+    let tables: Record<string, number> | null = null;
+    try {
+      tables = await this.env.USER_DATA.getByName(accountId).adminTables();
+    } catch (e) {
+      console.error('Admin: no table counts for an account', e);
+    }
+    return { ...detail, tables };
   }
 
   async setAiBlocked(accountId: string, blocked: boolean): Promise<boolean> {

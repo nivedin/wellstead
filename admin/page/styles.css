@@ -1041,3 +1041,88 @@ h2 {
     white-space: nowrap;
   }
 }
+
+/* An account's details */
+
+.row > .third {
+  flex: 1 1 360px;
+}
+
+.row > .third.narrower {
+  flex: 1 1 320px;
+}
+
+.row > .third.wider {
+  flex: 1.4 1 440px;
+}
+
+.detail-head {
+  padding: 12px 0 6px;
+}
+
+.list.small-table {
+  min-width: 0;
+  table-layout: auto;
+}
+
+.list.small-table td {
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.list.small-table td.wrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.stored .ranked li {
+  grid-template-columns: 150px minmax(0, 1fr);
+}
+
+.details-card .list th:first-child,
+.details-card .list td:first-child {
+  padding-left: 0;
+}
+
+.details-card .list th:last-child,
+.details-card .list td:last-child {
+  padding-right: 0;
+}
+
+.reports {
+  padding-bottom: 4px;
+}
+
+.report {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.report:last-child {
+  border-bottom: 0;
+}
+
+.report-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.report-answer {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--raised);
+  color: var(--text);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.report-none {
+  padding: 4px 0 14px;
+}

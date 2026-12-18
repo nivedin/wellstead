@@ -3,7 +3,7 @@ import { DurableObject } from 'cloudflare:workers';
 import type { AdminStats } from '../../src/lib/admin-protocol';
 import type { DataSummary, SyncRequest, SyncResponse } from '../../src/lib/sync-protocol';
 
-import { clear, close, closeIfEmpty, isClosed, reopen, rowCount, schema, summary, sync, type Sql } from './store';
+import { clear, close, closeIfEmpty, isClosed, reopen, rowCount, schema, summary, sync, tableCounts, type Sql } from './store';
 
 /** Years of daily logging come to a few tens of megabytes; past this an account isn't someone's training. */
 const MAX_BYTES = 200 * 1024 * 1024;
@@ -39,6 +39,10 @@ export class UserData extends DurableObject<Env> {
   /** Counts for the owner's admin dashboard (admin-api.ts), never the rows. */
   adminStats(): AdminStats {
     return { summary: summary(this.sql), rows: rowCount(this.sql), bytes: this.ctx.storage.sql.databaseSize };
+  }
+
+  adminTables(): Record<string, number> {
+    return tableCounts(this.sql);
   }
 
   /** Closes the account for another to take its sign-in, unless it holds content (see store.ts). */

@@ -140,6 +140,14 @@ export function summary(sql: Sql): DataSummary {
 }
 
 /** Every row stored, live or deleted: what the account takes to keep. */
+/** Live rows of each table, for the admin dashboard: counts only. */
+export function tableCounts(sql: Sql): Record<string, number> {
+  const rows = sql.all<{ tbl: string; n: number }>(
+    `SELECT tbl, COUNT(*) AS n FROM row WHERE json_extract(data, '$.deleted_at') IS NULL GROUP BY tbl`,
+  );
+  return Object.fromEntries(rows.map((r) => [r.tbl, r.n]));
+}
+
 export function rowCount(sql: Sql): number {
   return sql.all<{ n: number }>('SELECT COUNT(*) AS n FROM row')[0].n;
 }

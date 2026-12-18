@@ -1,35 +1,80 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
-import type { AdminAccount } from '../../src/lib/admin-protocol';
+import type { AdminAccount, AdminAccountDetail, AiKind } from '../../src/lib/admin-protocol';
 import type { Usage } from '../worker/report';
-import { BarChart, Tile } from './charts';
-import { ago, bytes, day, grouped, initials } from './format';
+import { BarChart, Ranked, Tile } from './charts';
+import { ago, bytes, clock, day, grouped, initials } from './format';
 import { dailyChart, PlanBadge } from './Overview';
 import { Link } from './router';
 
 const PROVIDERS = { apple: 'Apple', google: 'Google' } as const;
 const STORES = { apple: 'App Store', google: 'Google Play' } as const;
+const KINDS: Record<AiKind, string> = {
+  review: 'Weekly Review',
+  program: 'Build My Program',
+  paste: 'Paste a Program',
+};
+const REASONS = { offensive: 'Offensive', unsafe: 'Unsafe', other: 'Other' } as const;
+/** What each synced table holds, as a person would say it. */
+const TABLES: Record<string, string> = {
+  workout_set: 'Sets',
+  water: 'Drinks',
+  exercise: 'Exercises',
+  workout_exercise: 'Workout exercises',
+  workout: 'Workouts',
+  template_set: 'Template sets',
+  template_exercise: 'Template exercises',
+  body_weight: 'Weigh-ins',
+  template: 'Templates',
+  template_folder: 'Folders',
+  schedule: 'Schedule',
+  setting: 'Settings',
+};
 
-export function AccountPage({ account, usage, now, onBlocked }: {
+export function AccountPage({
+  account,
+  usage,
+  now,
+  onBlocked,
+}: {
   account: AdminAccount;
   usage: Usage | null;
   now: number;
   onBlocked: (blocked: boolean) => Promise<boolean>;
 }) {
+  const [detail, setDetail] = useState<AdminAccountDetail | null>(null);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const blocked = account.aiBlockedAt !== null;
   const stats = account.stats;
   const series = usage?.accounts[account.id]?.days ?? usage?.days.map(() => 0) ?? [];
-  const chart = usage ? dailyChart(usage.days.map((d, i) => ({ date: d.date, value: series[i] ?? 0 })), now) : { bars: [], ticks: [] };
+  const chart = usage
+    ? dailyChart(
+        usage.days.map((d, i) => ({ date: d.date, value: series[i] ?? 0 })),
+        now,
+      )
+    : { bars: [], ticks: [] };
   const total = series.reduce((sum, n) => sum + n, 0);
   const seen = ago(account.seenAt, now);
   const subline = [
     account.name ? account.email : '',
     account.providers.map((p) => PROVIDERS[p]).join(' and '),
     `joined ${day(account.createdAt, now)}`,
-    account.seenAt === null ? 'never synced' : `synced ${seen === 'Just now' || seen === 'Yesterday' ? seen.toLowerCase() : seen}`,
+    account.seenAt === null
+      ? 'never synced'
+      : `synced ${seen === 'Just now' || seen === 'Yesterday' ? seen.toLowerCase() : seen}`,
   ].filter(Boolean);
+
+  useEffect(() => {
+    let current = true;
+    fetch(`/api/accounts/${encodeURIComponent(account.id)}`, { headers: { accept: 'application/json' } })
+      .then((response) => (response.ok ? (response.json() as Promise<AdminAccountDetail>) : null))
+      .then((body) => current && setDetail(body))
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [account.id]);
 
   const toggle = async () => {
     setSaving(true);
@@ -42,7 +87,16 @@ export function AccountPage({ account, usage, now, onBlocked }: {
   return (
     <main className="page">
       <Link to="/" className="back">
-        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <svg
+          aria-hidden="true"
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round">
           <path d="M15 6l-6 6 6 6" />
         </svg>
         Overview
@@ -120,6 +174,175 @@ export function AccountPage({ account, usage, now, onBlocked }: {
           </dl>
         </section>
       </div>
+      <div className="row">
+        <section className="card writers wide stored">
+          <div className="card-head">
+            <h2>Stored</h2>
+            <span>{stats ? `${grouped(stats.rows)} rows · ${bytes(stats.bytes)}` : '—'}</span>
+          </div>
+          {detail?.tables ? (
+            <Ranked
+              items={Object.entries(detail.tables)
+                .filter(([, n]) => n > 0)
+                .sort((a, b) => b[1] - a[1])
+                .map(([table, n]) => ({
+                  key: table,
+                  label: <span className="ranked-name">{TABLES[table] ?? table}</span>,
+                  value: n,
+                }))}
+            />
+          ) : (
+            <p className="muted">—</p>
+          )}
+        </section>
+        <section className="card narrow details-card">
+          <div className="card-head detail-head">
+            <h2>Sessions</h2>
+            <span>{detail ? grouped(detail.sessions.length) : '—'}</span>
+          </div>
+          <dl className="details">
+            {detail?.sessions.map((session, i) => (
+              <div key={i}>
+                <dt>Signed in {day(session.createdAt, now)}</dt>
+                <dd>used {usedAgo(session.usedAt, now)}</dd>
+              </div>
+            ))}
+            {detail && detail.sessions.length === 0 && (
+              <div>
+                <dt>None</dt>
+              </div>
+            )}
+          </dl>
+        </section>
+      </div>
+
+      <div className="row">
+        <section className="card details-card third wider">
+          <div className="card-head detail-head">
+            <h2>Sign-in</h2>
+          </div>
+          <div className="table-scroll">
+            <table className="list static small-table signin-table">
+              <thead>
+                <tr>
+                  <th scope="col">How</th>
+                  <th scope="col">Email</th>
+                  <th scope="col" className="num">
+                    Added
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {detail?.identities.map((identity) => (
+                  <tr key={identity.provider}>
+                    <td className="strong">{PROVIDERS[identity.provider]}</td>
+                    <td className="muted wrap">{identity.email || '—'}</td>
+                    <td className="num">{day(identity.createdAt, now)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <section className="card details-card third wider">
+          <div className="card-head detail-head">
+            <h2>Plus</h2>
+          </div>
+          <div className="table-scroll">
+            <table className="list static small-table plus-table">
+              <thead>
+                <tr>
+                  <th scope="col">Store</th>
+                  <th scope="col">Plan</th>
+                  <th scope="col">Until</th>
+                  <th scope="col" className="num">
+                    Checked
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {detail?.subscriptions.map((s, i) => (
+                  <tr key={i}>
+                    <td className="strong">
+                      {STORES[s.store]}
+                      {s.sandbox ? ' sandbox' : ''}
+                    </td>
+                    <td className="muted">{plan(s.productId)}</td>
+                    <td className="muted wrap">{`${s.activeUntil < now ? 'Ended' : s.renews ? 'Renews' : 'Ends'} ${day(s.activeUntil, now)}`}</td>
+                    <td className="num">{usedAgo(s.checkedAt, now)}</td>
+                  </tr>
+                ))}
+                {detail && detail.subscriptions.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="muted">
+                      Never
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <section className="card details-card third narrower">
+          <div className="card-head detail-head">
+            <h2>AI</h2>
+            <span>{detail?.lastAiAt ? `last ${day(detail.lastAiAt, now)}, ${clock(detail.lastAiAt)}` : ''}</span>
+          </div>
+          <table className="list static small-table">
+            <thead>
+              <tr>
+                <th scope="col">Kind</th>
+                <th scope="col" className="num">
+                  This month
+                </th>
+                <th scope="col" className="num">
+                  All time
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {detail?.ai.map((k) => (
+                <tr key={k.kind}>
+                  <td className="strong">{KINDS[k.kind]}</td>
+                  <td className="num">{grouped(k.thisMonth)}</td>
+                  <td className="num">{grouped(k.allTime)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      </div>
+
+      <section className="card details-card reports">
+        <div className="card-head detail-head">
+          <h2>Reported answers</h2>
+          <span>{detail ? grouped(detail.reports.length) : '—'}</span>
+        </div>
+        {detail?.reports.map((report, i) => (
+          <article key={i} className="report">
+            <div className="report-head">
+              <span className="chip">{REASONS[report.reason]}</span>
+              <span className="strong">{KINDS[report.kind]}</span>
+              <span className="muted">{`${day(report.createdAt, now)}, ${clock(report.createdAt)}`}</span>
+            </div>
+            <p className="report-answer">{report.answer}</p>
+          </article>
+        ))}
+        {detail && detail.reports.length === 0 && <p className="muted report-none">None</p>}
+      </section>
     </main>
   );
+}
+
+/** 2 h ago, Yesterday, Dec 9: in lower case where it follows a word. */
+function usedAgo(at: number, now: number): string {
+  const text = ago(at, now);
+  return text === 'Just now' || text === 'Yesterday' ? text.toLowerCase() : text;
+}
+
+/** Monthly or Yearly, from the store's product id. */
+function plan(productId: string): string {
+  if (/year|annual/i.test(productId)) return 'Yearly';
+  if (/month/i.test(productId)) return 'Monthly';
+  return productId;
 }

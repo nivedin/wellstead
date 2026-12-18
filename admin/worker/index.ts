@@ -41,6 +41,11 @@ async function api(request: Request, url: URL, env: Env): Promise<Response> {
     if (!RANGES.includes(range)) return new Response('Bad request', { status: 400 });
     return json(await readCloudflare(env as Env & CloudflareSecrets, range, Date.now()));
   }
+  const opened = /^\/api\/accounts\/([\w-]{1,64})$/.exec(url.pathname);
+  if (opened && request.method === 'GET') {
+    const detail = await admin.account(opened[1]);
+    return detail ? json(detail) : new Response('Not found', { status: 404 });
+  }
   const blocking = /^\/api\/accounts\/([\w-]{1,64})\/ai-blocked$/.exec(url.pathname);
   if (blocking && request.method === 'PUT') {
     // A page elsewhere can't make the browser send this with the Access cookie.

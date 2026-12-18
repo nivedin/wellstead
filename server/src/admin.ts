@@ -1,4 +1,4 @@
-import type { AdminAccount } from '../../src/lib/admin-protocol';
+import type { AdminAccount, AdminAccountDetail, AiKind } from '../../src/lib/admin-protocol';
 import { monthStart } from '../../src/lib/plus-protocol';
 import type { Provider } from '../../src/lib/sync-protocol';
 
@@ -78,6 +78,60 @@ export async function adminAccounts(db: Db, now: number): Promise<AdminProfile[]
     aiReports: row.ai_reports,
     aiBlockedAt: row.ai_blocked_at,
   }));
+}
+
+/** One account's details but for its Durable Object's counts; null if there's no such account. Never a session's token, a refresh token or a transaction id. */
+export async function adminAccountDetail(db: Db, accountId: string, now: number): Promise<Omit<AdminAccountDetail, 'tables'> | null> {
+  const [account, sessions, identities, subscriptions, ai, reports] = await Promise.all([
+    db.prepare('SELECT id FROM account WHERE id = ?').bind(accountId).all<{ id: string }>(),
+    db
+      .prepare('SELECT created_at, used_at FROM session WHERE account_id = ? ORDER BY used_at DESC')
+      .bind(accountId)
+      .all<{ created_at: number; used_at: number }>(),
+    db
+      .prepare('SELECT provider, email, created_at FROM identity WHERE account_id = ? ORDER BY created_at, provider')
+      .bind(accountId)
+      .all<{ provider: Provider; email: string; created_at: number }>(),
+    db
+      .prepare(
+        `SELECT store, product_id, environment, active_until, renews, checked_at FROM subscription
+         WHERE account_id = ? ORDER BY active_until DESC`,
+      )
+      .bind(accountId)
+      .all<{ store: 'apple' | 'google'; product_id: string; environment: string; active_until: number; renews: number; checked_at: number }>(),
+    db
+      .prepare(
+        `SELECT kind, SUM(created_at >= ?2) AS month, COUNT(*) AS total, MAX(created_at) AS last
+         FROM ai_request WHERE account_id = ?1 GROUP BY kind`,
+      )
+      .bind(accountId, monthStart(now))
+      .all<{ kind: AiKind; month: number; total: number; last: number }>(),
+    db
+      .prepare('SELECT kind, reason, answer, created_at FROM ai_report WHERE account_id = ? ORDER BY created_at DESC')
+      .bind(accountId)
+      .all<{ kind: AiKind; reason: 'offensive' | 'unsafe' | 'other'; answer: string; created_at: number }>(),
+  ]);
+  if (account.results.length === 0) return null;
+  const kinds = ai.results;
+  const order: AiKind[] = ['review', 'program', 'paste'];
+  return {
+    sessions: sessions.results.map((r) => ({ createdAt: r.created_at, usedAt: r.used_at })),
+    identities: identities.results.map((r) => ({ provider: r.provider, email: r.email, createdAt: r.created_at })),
+    subscriptions: subscriptions.results.map((r) => ({
+      store: r.store,
+      productId: r.product_id,
+      sandbox: r.environment === 'Sandbox',
+      activeUntil: r.active_until,
+      renews: r.renews === 1,
+      checkedAt: r.checked_at,
+    })),
+    ai: order.map((kind) => {
+      const row = kinds.find((k) => k.kind === kind);
+      return { kind, thisMonth: row?.month ?? 0, allTime: row?.total ?? 0 };
+    }),
+    lastAiAt: kinds.reduce<number | null>((last, k) => (last === null || k.last > last ? k.last : last), null),
+    reports: reports.results.map((r) => ({ kind: r.kind, reason: r.reason, answer: r.answer, createdAt: r.created_at })),
+  };
 }
 
 /** Turns Claude off for an account, keeping when it was first turned off, or back on; whether the account exists. */

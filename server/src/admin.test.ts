@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { adminAccounts, setAiBlocked } from './admin';
+import { adminAccountDetail, adminAccounts, setAiBlocked } from './admin';
 import { migratedD1 } from './test-d1';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -76,4 +76,38 @@ test('turns Claude off for an account, keeping when it was first turned off, and
   assert.equal(await setAiBlocked(db, 'a', false, NOW + 2000), true);
   assert.equal(await blockedAt(), null);
   assert.equal(await setAiBlocked(db, 'nobody', true, NOW), false);
+});
+
+test("an account's details: phones, sign-ins, every subscription, AI by kind and its reports", async () => {
+  assert.deepEqual(await adminAccountDetail(twoAccounts(), 'a', NOW), {
+    sessions: [
+      { createdAt: NOW - 2 * DAY, usedAt: NOW - 60_000 },
+      { createdAt: NOW - 30 * DAY, usedAt: NOW - 3 * DAY },
+    ],
+    identities: [
+      { provider: 'google', email: 'ann@example.com', createdAt: NOW - 30 * DAY },
+      { provider: 'apple', email: 'ann@example.com', createdAt: NOW - 2 * DAY },
+    ],
+    subscriptions: [
+      { store: 'google', productId: 'plus.monthly', sandbox: false, activeUntil: NOW + 20 * DAY, renews: true, checkedAt: NOW - DAY },
+      { store: 'apple', productId: 'plus.monthly', sandbox: false, activeUntil: NOW - DAY, renews: false, checkedAt: NOW - 2 * DAY },
+    ],
+    ai: [
+      { kind: 'review', thisMonth: 1, allTime: 1 },
+      { kind: 'program', thisMonth: 0, allTime: 1 },
+      { kind: 'paste', thisMonth: 1, allTime: 1 },
+    ],
+    lastAiAt: NOW - 1000,
+    reports: [{ kind: 'review', reason: 'other', answer: 'An answer', createdAt: NOW - 500 }],
+  });
+});
+
+test('no details for an account that does not exist', async () => {
+  assert.equal(await adminAccountDetail(twoAccounts(), 'nobody', NOW), null);
+});
+
+test('an account with nothing but itself has empty details', async () => {
+  const detail = await adminAccountDetail(twoAccounts(), 'b', NOW);
+  assert.deepEqual([detail?.sessions, detail?.reports, detail?.lastAiAt], [[], [], null]);
+  assert.deepEqual(detail?.ai.map((k) => k.allTime), [0, 0, 0]);
 });

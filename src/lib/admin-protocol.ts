@@ -27,10 +27,30 @@ export type AdminAccount = {
   stats: AdminStats | null;
 };
 
+export type AiKind = 'program' | 'review' | 'paste';
+
+/** More about one account, for its page: how it runs, still never what it logged. */
+export type AdminAccountDetail = {
+  /** Live rows of each kind it syncs, by table. Null when its Durable Object didn't answer. */
+  tables: Record<string, number> | null;
+  /** Its signed-in phones, the most recently used first. */
+  sessions: { createdAt: number; usedAt: number }[];
+  /** How it signs in, in the order each was added, with the email each gave. */
+  identities: { provider: Provider; email: string; createdAt: number }[];
+  /** Every subscription it has had, the latest first. */
+  subscriptions: { store: 'apple' | 'google'; productId: string; sandbox: boolean; activeUntil: number; renews: boolean; checkedAt: number }[];
+  ai: { kind: AiKind; thisMonth: number; allTime: number }[];
+  lastAiAt: number | null;
+  /** The answers it reported, the latest first: the privacy policy says we read these. */
+  reports: { kind: AiKind; reason: 'offensive' | 'unsafe' | 'other'; answer: string; createdAt: number }[];
+};
+
 /** The calls `AdminApi` answers. */
 export type AdminCalls = {
   /** Every account, oldest first. */
   accounts(): Promise<AdminAccount[]>;
+  /** One account's details; null if there's no such account. */
+  account(accountId: string): Promise<AdminAccountDetail | null>;
   /** Turns Claude off or back on for an account; whether the account exists. */
   setAiBlocked(accountId: string, blocked: boolean): Promise<boolean>;
 };
