@@ -2,10 +2,11 @@ import { makeImageFromView } from '@shopify/react-native-skia';
 import { File, Paths } from 'expo-file-system';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
 import * as Sharing from 'expo-sharing';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useRef, useState, type ComponentRef, type RefObject } from 'react';
-import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -13,17 +14,19 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { FinishCard, MARK_OPEN } from '@/components/finish-card';
 import { HeartRateCard } from '@/components/heart-rate-card';
 import { Icon } from '@/components/icon';
+import { Menu } from '@/components/menu';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { getWorkoutWork } from '@/db/recommend';
 import type { Unit } from '@/db/types';
 import { useQuery, useSettings } from '@/db/use-query';
-import { getFinishSummary, getTrainingDays, type FinishExercise, type FinishRecord, type FinishSummary } from '@/db/workouts';
+import { getFinishSummary, getTrainingDays, getWorkoutDetail, type FinishExercise, type FinishRecord, type FinishSummary } from '@/db/workouts';
 import { addDays, startOfDay, startOfWeek } from '@/lib/days';
 import { riseIn } from '@/lib/motion';
 import { workedMuscles, type WorkedMuscle } from '@/lib/muscle-progress';
 import { formatSetWithUnit } from '@/lib/set-format';
 import { toDisplayWeight } from '@/lib/units';
 import { useWorkoutHeart } from '@/lib/use-workout-heart';
+import { workoutText } from '@/lib/workout-text';
 
 /** Lands on the workout in History, with the list underneath to go back to. */
 function leave(id: string) {
@@ -78,6 +81,7 @@ function Summary({ id, summary, worked, unit, settings }: SummaryProps) {
   const reduceMotion = useReducedMotion();
   const card = useRef<ComponentRef<typeof View>>(null);
   const drawn = useSharedValue(reduceMotion ? 1 : MARK_OPEN);
+  const db = useSQLiteContext();
   const [sharing, setSharing] = useState(false);
   const heart = useWorkoutHeart(
     { id, started_at: summary.started_at, ended_at: summary.ended_at },
@@ -106,6 +110,11 @@ function Summary({ id, summary, worked, unit, settings }: SummaryProps) {
   const seconds = useCountUp(summary.seconds, !reduceMotion);
   const volume = useCountUp(toDisplayWeight(summary.volume_kg, unit), !reduceMotion);
   const sets = useCountUp(summary.set_count, !reduceMotion);
+
+  const shareText = async () => {
+    const workout = await getWorkoutDetail(db, id);
+    if (workout) Share.share({ message: workoutText(workout, unit) });
+  };
 
   const share = async () => {
     if (sharing) return;
@@ -197,14 +206,19 @@ function Summary({ id, summary, worked, unit, settings }: SummaryProps) {
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.md, backgroundColor: c.background }]}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={share}
-          disabled={sharing}
-          style={({ pressed }) => [styles.button, { backgroundColor: c.surface, opacity: pressed || sharing ? 0.7 : 1 }]}>
-          <Icon ios="square.and.arrow.up" android="share" size={18} color={c.text} weight="semibold" />
-          <Text style={[styles.buttonText, { color: c.text }]}>Share</Text>
-        </Pressable>
+        <View style={styles.half}>
+          <Menu
+            fill
+            actions={[
+              { title: 'Share Image', icon: { ios: 'photo', android: 'image' }, onPress: share },
+              { title: 'Share Text', icon: { ios: 'text.alignleft', android: 'notes' }, onPress: shareText },
+            ]}>
+            <View style={[styles.button, { backgroundColor: c.surface, opacity: sharing ? 0.7 : 1 }]}>
+              <Icon ios="square.and.arrow.up" android="share" size={18} color={c.text} weight="semibold" />
+              <Text style={[styles.buttonText, { color: c.text }]}>Share</Text>
+            </View>
+          </Menu>
+        </View>
         <Pressable
           accessibilityRole="button"
           onPress={() => leave(id)}
@@ -376,6 +390,7 @@ const styles = StyleSheet.create({
   fill: { height: 6, borderRadius: 3 },
   best: { minWidth: 96, textAlign: 'right', fontSize: 14, fontVariant: ['tabular-nums'] },
   footer: { flexDirection: 'row', gap: 12, paddingHorizontal: spacing.md, paddingTop: spacing.sm },
+  half: { flex: 1 },
   button: {
     flex: 1,
     height: 54,
