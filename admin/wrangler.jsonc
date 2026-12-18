@@ -1,0 +1,24 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "dailygoals-admin",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-18",
+  "observability": { "enabled": true },
+  // Only the workers.dev address, which Cloudflare Access guards.
+  "preview_urls": false,
+  // The Worker runs first for every path, so not even the page is served without Access.
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": true
+  },
+  "build": { "command": "node build.mjs", "watch_dir": "page" },
+  // The sync server's admin entrypoint, which has no URL of its own.
+  "services": [{ "binding": "API", "service": "dailygoals-api", "entrypoint": "AdminApi" }],
+  // Secrets, set with `wrangler secret put`: ACCESS_TEAM_DOMAIN, ACCESS_AUD, CF_ACCOUNT_ID, CF_API_TOKEN.
+  "vars": {
+    // The day of the month the Workers Paid plan renews, when its included usage starts again.
+    "BILLING_DAY": "18"
+  }
+}

@@ -139,6 +139,11 @@ export function summary(sql: Sql): DataSummary {
   };
 }
 
+/** Every row stored, live or deleted: what the account takes to keep. */
+export function rowCount(sql: Sql): number {
+  return sql.all<{ n: number }>('SELECT COUNT(*) AS n FROM row')[0].n;
+}
+
 /**
  * Whether the account holds something a person would miss, so another account mustn't take its sign-in:
  * what the summary counts, or a custom exercise, a folder or a schedule. Settings and edited library

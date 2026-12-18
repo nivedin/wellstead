@@ -1,0 +1,9 @@
+{
+  // The tests and what they import, on Node.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["worker/**/*.test.ts", "page/**/*.test.ts"],
+  "exclude": []
+}

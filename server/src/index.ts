@@ -1,6 +1,12 @@
 import { createRemoteJWKSet } from 'jose';
 
-import { AI_BYTES, isPasteRequest, isProgramRequest, isReportRequest, isReviewRequest } from '../../src/lib/ai-protocol';
+import {
+  AI_BYTES,
+  isPasteRequest,
+  isProgramRequest,
+  isReportRequest,
+  isReviewRequest,
+} from '../../src/lib/ai-protocol';
 import { isAppleClaim, isGoogleClaim, type StoreName } from '../../src/lib/plus-protocol';
 import {
   isAppleProof,
@@ -22,6 +28,7 @@ import { sha256Hex, verifyApple, verifyGoogle, type Proven } from './proof';
 import { keepReport } from './report';
 import { parseSync } from './store';
 
+export { AdminApi } from './admin-api';
 export { UserData } from './user-data';
 
 type Account = { id: string; email: string; name: string; given_name: string; photo: string | null };
@@ -414,7 +421,13 @@ async function report(request: Request, env: Env, accountId: string): Promise<Re
 async function claimPurchase(request: Request, env: Env, accountId: string, store: StoreName): Promise<Response> {
   const body = await readJson(request, CLAIM_BYTES);
   const id =
-    store === 'google' ? (isGoogleClaim(body) ? body.purchaseToken : null) : isAppleClaim(body) ? body.transactionId : null;
+    store === 'google'
+      ? isGoogleClaim(body)
+        ? body.purchaseToken
+        : null
+      : isAppleClaim(body)
+        ? body.transactionId
+        : null;
   if (id === null) return error(400, 'Malformed request');
   const billing = stores(env)[store];
   if (!billing) return error(503, 'Not available');
@@ -437,7 +450,8 @@ async function notified(request: Request, env: Env): Promise<Response> {
   // Apple tries again later.
   if (!config) return error(503, 'Not available');
   const transaction = notifiedTransaction(await readJson(request, NOTIFICATION_BYTES), config.bundleId);
-  if (transaction && !(await refresh(env.DB, appleBilling(config), transaction, Date.now()))) return error(503, 'Try again');
+  if (transaction && !(await refresh(env.DB, appleBilling(config), transaction, Date.now())))
+    return error(503, 'Try again');
   return new Response(null, { status: 200 });
 }
 

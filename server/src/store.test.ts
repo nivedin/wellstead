@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
-import { clear, closeIfEmpty, hasContent, isClosed, reopen, schema, sync, type Sql } from './store';
+import { clear, closeIfEmpty, hasContent, isClosed, reopen, rowCount, schema, sync, type Sql } from './store';
 
 /** A store in memory, counting the rows its writes change. */
 function openStore(): Sql & { changes: number } {
@@ -188,4 +188,15 @@ test('a new phone gets every row once, a page at a time', () => {
     got,
     rows.map((r) => r.id),
   );
+});
+
+test('counts every row stored, deleted ones too', () => {
+  const sql = openStore();
+  sync(sql, { cursor: 0, changes: [water('a', 1), water('b', 1)], epoch: null });
+  sync(sql, {
+    cursor: 2,
+    changes: [{ tbl: 'water', id: 'b', updated_at: 2, data: { id: 'b', ml: 250, deleted_at: 2 } }],
+    epoch: null,
+  });
+  assert.equal(rowCount(sql), 2);
 });
