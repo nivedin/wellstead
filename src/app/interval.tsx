@@ -1,4 +1,3 @@
-import { createAudioPlayer } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import { useKeepAwake } from 'expo-keep-awake';
 import { router, Stack, usePreventRemove } from 'expo-router';
@@ -19,6 +18,7 @@ import { useSettings } from '@/db/use-query';
 import { DIAL_STEP } from '@/lib/dial';
 import { intervalAt, type IntervalPlan } from '@/lib/interval';
 import { cancelIntervalAlerts, scheduleIntervalAlerts } from '@/lib/interval-alerts';
+import { playBeep } from '@/lib/sounds';
 import { formatDuration } from '@/lib/units';
 import { useNow } from '@/lib/use-now';
 
@@ -26,8 +26,6 @@ const roundChoices = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30];
 /** Under the dial: an interval's times are shorter than a rest between sets. */
 const workPresets = [20, 30, 40, 45, 60];
 const restPresets = [10, 15, 20, 30, 60];
-
-const beep = createAudioPlayer(require('../../assets/sounds/beep.wav'));
 
 /** Work and rest in rounds, chosen here and then run on one screen. */
 export default function IntervalScreen() {
@@ -137,8 +135,7 @@ function Running({
   useEffect(() => {
     if (change === lastChange.current) return;
     lastChange.current = change;
-    beep.seekTo(0);
-    beep.play();
+    playBeep();
     if (done) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
   }, [change, done]);
