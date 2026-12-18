@@ -628,7 +628,9 @@ h2 {
 }
 
 .table-scroll {
-  overflow-x: auto;
+  max-height: min(640px, 70vh);
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .list {
@@ -658,6 +660,10 @@ h2 {
 }
 
 .list thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
   font-size: 12px;
   font-weight: 500;
   color: var(--muted);
