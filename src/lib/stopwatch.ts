@@ -4,7 +4,7 @@ import * as Notifications from 'expo-notifications';
 import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
-import { ringRestOver } from './rest-alert';
+import { ringRestOver } from './sounds';
 import { formatDuration } from './units';
 
 /** The one timed set being counted. It's kept as when it started, so it reads right after time away from the page. */

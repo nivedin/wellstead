@@ -26,6 +26,7 @@ import { migrate } from '@/db/migrations';
 import { useSettings } from '@/db/use-query';
 import { setRestCountdownColor } from '@/lib/rest-countdown';
 import { opensAsSheet } from '@/lib/sheet-route';
+import { setUpSounds } from '@/lib/sounds';
 import { liftSplash, splash } from '@/lib/splash';
 import { canBuy } from '@/lib/store';
 import { scheduleWaterReminders } from '@/lib/water-reminders';
@@ -33,6 +34,8 @@ import { scheduleWaterReminders } from '@/lib/water-reminders';
 SplashScreen.preventAutoHideAsync();
 // iOS cuts from the splash screen without it; Android's already fades.
 SplashScreen.setOptions({ fade: true });
+// Before anything plays or listens.
+setUpSounds();
 
 // A widget opens the workout straight away: this puts the tabs beneath it to close back to.
 export const unstable_settings = { anchor: '(tabs)' };

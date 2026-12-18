@@ -153,6 +153,8 @@ final class VoiceListener {
     // switching them to the call microphone, which would turn the music down to call quality.
     let session = AVAudioSession.sharedInstance()
     try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .allowBluetoothA2DP, .defaultToSpeaker])
+    // iOS keeps haptics off while an app records, and this records the whole workout: every tap would go unfelt.
+    try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
     try session.setActive(true)
 
     let analyzer = SpeechAnalyzer(

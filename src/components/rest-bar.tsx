@@ -20,7 +20,8 @@ import type { Workout } from '@/db/types';
 import { useActiveWorkout } from '@/db/use-query';
 import { adjustRest, endRest } from '@/db/workouts';
 import { fadeIn, fadeOut } from '@/lib/motion';
-import { cancelRestAlert, ringRestOver, scheduleRestAlert } from '@/lib/rest-alert';
+import { cancelRestAlert, scheduleRestAlert } from '@/lib/rest-alert';
+import { ringRestOver } from '@/lib/sounds';
 import { formatDuration } from '@/lib/units';
 import { useNow } from '@/lib/use-now';
 

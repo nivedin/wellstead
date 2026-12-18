@@ -55,6 +55,7 @@ import { recordSetId } from '@/lib/progress';
 import { setsToFill, type Suggestion } from '@/lib/progression';
 import { scheduleRestAlert } from '@/lib/rest-alert';
 import { sheetParams } from '@/lib/sheet-route';
+import { playTick } from '@/lib/sounds';
 import {
   formatSet,
   formatSetWithUnit,
@@ -420,6 +421,19 @@ export function WorkoutExercise({
   );
 }
 
+/** A set ticked off: a firm tap and the tick, as its check fills. */
+function ticked() {
+  if (process.env.EXPO_OS === 'android') {
+    // Android's own confirm tap, made for each phone: an app's vibration is far fainter. Before Android 11 there's none.
+    Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Confirm).catch(() =>
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid),
+    );
+  } else {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid);
+  }
+  playTick();
+}
+
 function SetRow({
   set,
   label,
@@ -500,7 +514,7 @@ function SetRow({
     const seconds = stopStopwatch(set.id);
     if (seconds == null) return;
     keypad.close();
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid);
+    ticked();
     await updateSet(db, set.id, { seconds });
     await completeSet(db, set.id, filled);
     onCompleted();
@@ -521,7 +535,7 @@ function SetRow({
       return;
     }
     Keyboard.dismiss();
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid);
+    ticked();
     await completeSet(db, set.id, filled);
     onCompleted();
   };

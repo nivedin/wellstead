@@ -1,4 +1,4 @@
-import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
+import { createAudioPlayer } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import { useKeepAwake } from 'expo-keep-awake';
 import { router, Stack, usePreventRemove } from 'expo-router';
@@ -104,7 +104,6 @@ export default function IntervalScreen() {
         onPress={() => {
           const now = Date.now();
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-          setAudioModeAsync({ playsInSilentMode: true, interruptionMode: 'mixWithOthers' });
           setStartedAt(now);
           scheduleIntervalAlerts(plan, now);
         }}

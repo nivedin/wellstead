@@ -1,4 +1,3 @@
-import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import * as Notifications from 'expo-notifications';
 
 import { timerAlertsAllowed } from './exact-alarms';
@@ -27,19 +26,6 @@ function inTurn(task: () => Promise<void>): Promise<void> {
   // Notifications may be unavailable (for example in Expo Go); the in-app timer still works.
   queue = queue.then(task).catch(() => {});
   return queue;
-}
-
-const ring = createAudioPlayer(require('../../assets/sounds/beep.wav'));
-
-/** The sound of rest ending with the app open. In the background, the notification rings instead. */
-export async function ringRestOver(): Promise<void> {
-  await setAudioModeAsync({ playsInSilentMode: true, interruptionMode: 'mixWithOthers' });
-  for (const delay of [0, 320]) {
-    setTimeout(() => {
-      ring.seekTo(0);
-      ring.play();
-    }, delay);
-  }
 }
 
 /**
