@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { ago, bytes, clock, day, initials, short, tick } from './format';
+import { ago, bytes, clock, day, initials, ms, seconds, short, tick } from './format';
 
 const NOW = Date.parse('2026-12-18T17:15:00Z');
 
@@ -39,4 +39,14 @@ test('initials come from the name, or the email when there is none', () => {
   assert.equal(initials('Cher', 'cher@example.com'), 'C');
   assert.equal(initials('', 'hana.sato@example.com'), 'HS');
   assert.equal(initials('', ''), '?');
+});
+
+test('times keep two figures that matter', () => {
+  assert.equal(ms(0.183), '0.18 ms');
+  assert.equal(ms(7.377), '7.4 ms');
+  assert.equal(ms(37.8), '38 ms');
+  assert.equal(ms(2316.5), '2.3 s');
+  assert.equal(seconds(32.16), '32 s');
+  assert.equal(seconds(297.25), '5 min');
+  assert.equal(seconds(7560), '2.1 h');
 });

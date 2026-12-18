@@ -46,3 +46,18 @@ export function initials(name: string, email: string): string {
   const first = (word: string | undefined) => (word ? Array.from(word)[0] : '');
   return (first(words[0]) + (words.length > 1 ? first(words[words.length - 1]) : '')).toUpperCase() || '?';
 }
+
+/** 0.18 ms, 7.4 ms, 38 ms, 2.3 s */
+export function ms(n: number): string {
+  if (n >= 1000) return `${Number((n / 1000).toFixed(1))} s`;
+  if (n >= 10) return `${Math.round(n)} ms`;
+  if (n >= 1) return `${Number(n.toFixed(1))} ms`;
+  return `${Number(n.toFixed(2))} ms`;
+}
+
+/** 32 s, 4.8 min, 2.1 h */
+export function seconds(n: number): string {
+  if (n >= 3600) return `${Number((n / 3600).toFixed(1))} h`;
+  if (n >= 60) return `${Number((n / 60).toFixed(1))} min`;
+  return `${Math.round(n)} s`;
+}

@@ -56,7 +56,15 @@ export function OverviewPage({ overview }: { overview: Overview }) {
       </header>
 
       <section className="card plan" aria-label="Plan">
-        <h2 className="plan-title">{usage ? `Plan · since ${day(Date.parse(usage.plan.since), now)}` : 'Plan'}</h2>
+        <div className="card-head">
+          <h2 className="plan-title">{usage ? `Plan · since ${day(Date.parse(usage.plan.since), now)}` : 'Plan'}</h2>
+          <Link to="/cloudflare" className="more">
+            Cloudflare
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M9 6l6 6-6 6" />
+            </svg>
+          </Link>
+        </div>
         <div className="meters">
           <Meter label="Rows written" used={plan?.rowsWritten ?? null} included={INCLUDED.rowsWritten} text={short} />
           <Meter label="Rows read" used={plan?.rowsRead ?? null} included={INCLUDED.rowsRead} text={short} />
@@ -233,7 +241,7 @@ export function dailyChart(days: { date: string; value: number }[], now: number)
   };
 }
 
-function hourTicks(hours: number[]): Tick[] {
+export function hourTicks(hours: number[]): Tick[] {
   const n = hours.length;
   const marks = [0, ...hours.flatMap((at, i) => (new Date(at).getUTCHours() % 6 === 0 && i >= 2 && i <= n - 3 ? [i] : [])), n - 1];
   return marks.map((i) => ({ at: i, text: clock(hours[i]) }));

@@ -155,7 +155,7 @@ export function lastHours(now: number, count: number): number[] {
   return Array.from({ length: count }, (_, i) => hour - (count - 1 - i) * HOUR);
 }
 
-async function graphql<T>(token: string, query: string, variables: object, fetcher: Fetcher): Promise<T> {
+export async function graphql<T>(token: string, query: string, variables: object, fetcher: Fetcher): Promise<T> {
   const response = await fetcher('https://api.cloudflare.com/client/v4/graphql', {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },

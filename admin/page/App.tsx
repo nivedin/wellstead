@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import type { Overview } from '../worker/report';
 import { AccountPage } from './Account';
+import { CloudflarePage } from './Cloudflare';
 import { OverviewPage } from './Overview';
 import { Link, usePath } from './router';
 
@@ -45,6 +46,8 @@ export function App() {
     );
   }
   if (!overview) return <Loading />;
+
+  if (/^\/cloudflare\/?$/.test(path)) return <CloudflarePage plan={overview.usage?.plan ?? null} now={overview.now} />;
 
   const opened = /^\/accounts\/([^/]+)\/?$/.exec(path);
   if (opened) {

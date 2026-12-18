@@ -2,6 +2,7 @@ import type { AdminCalls } from '../../src/lib/admin-protocol';
 
 import { passedAccess, type AccessSecrets } from './access';
 import { readUsage, type CloudflareSecrets } from './analytics';
+import { RANGES, readCloudflare, type Range } from './cloudflare';
 import type { Overview } from './report';
 
 type Secrets = AccessSecrets & CloudflareSecrets & { DEV_LOCAL?: string };
@@ -34,6 +35,11 @@ async function api(request: Request, url: URL, env: Env): Promise<Response> {
     const now = Date.now();
     const [accounts, usage] = await Promise.all([admin.accounts(), usageOrNull(env, now)]);
     return json({ now, accounts, usage } satisfies Overview);
+  }
+  if (url.pathname === '/api/cloudflare' && request.method === 'GET') {
+    const range = url.searchParams.get('range') as Range;
+    if (!RANGES.includes(range)) return new Response('Bad request', { status: 400 });
+    return json(await readCloudflare(env as Env & CloudflareSecrets, range, Date.now()));
   }
   const blocking = /^\/api\/accounts\/([\w-]{1,64})\/ai-blocked$/.exec(url.pathname);
   if (blocking && request.method === 'PUT') {
