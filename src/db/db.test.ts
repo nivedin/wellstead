@@ -38,6 +38,7 @@ import {
   addExercisesToWorkout,
   addSet,
   adjustRest,
+  carryDown,
   completeSet,
   copyWorkout,
   countWorkouts,
@@ -62,6 +63,7 @@ import {
   deleteSet,
   startRest,
   startWorkout,
+  uncompleteSet,
   updateSet,
   updateWorkout,
   updateWorkoutExercise,
@@ -1073,6 +1075,65 @@ describe('workouts', () => {
     assert.equal(await adjustRest(db, id, -200), null);
     w = (await getActiveWorkout(db))!;
     assert.equal(w.rest_ends_at, null);
+  });
+
+  it('unchecking the last set checked ends the rest it started', async () => {
+    const db = await openTestDb();
+    const id = await startWorkout(db);
+    await addExercisesToWorkout(db, id, ['squat-barbell']);
+    await addSet(db, (await getWorkoutDetail(db, id))!.exercises[0].id);
+    const [first, second] = (await getWorkoutDetail(db, id))!.exercises[0].sets;
+    await completeSet(db, first.id);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await completeSet(db, second.id);
+    await startRest(db, id, 90);
+    // An earlier set didn't start it.
+    assert.equal(await uncompleteSet(db, first.id), false);
+    assert.notEqual((await getActiveWorkout(db))!.rest_ends_at, null);
+    assert.equal(await uncompleteSet(db, second.id), true);
+    assert.equal((await getActiveWorkout(db))!.rest_ends_at, null);
+    assert.equal((await getWorkoutDetail(db, id))!.exercises[0].sets[1].completed_at, null);
+  });
+
+  it('a change to a set carries down to the unchecked sets below that held the same', async () => {
+    const db = await openTestDb();
+    const id = await startWorkout(db);
+    await addExercisesToWorkout(db, id, ['squat-barbell']);
+    const we = (await getWorkoutDetail(db, id))!.exercises[0];
+    for (let i = 0; i < 5; i++) await addSet(db, we.id);
+    const sets = (await getWorkoutDetail(db, id))!.exercises[0].sets;
+    const plan: [WorkoutSet['tag'], number | null, number | null][] = [
+      ['normal', 35, 10],
+      ['warmup', 20, 10],
+      ['normal', 35, 10],
+      ['normal', 35, null],
+      ['normal', 37.5, 10],
+      ['normal', 35, 10],
+    ];
+    for (const [i, [tag, weight_kg, reps]] of plan.entries()) await updateSet(db, sets[i].id, { tag, weight_kg, reps });
+    await updateSet(db, sets[0].id, { weight_kg: 40, reps: 8 });
+    await carryDown(db, sets[0].id, { weight_kg: 35, reps: 10, seconds: null });
+    const after = (await getWorkoutDetail(db, id))!.exercises[0].sets.map((s) => [s.weight_kg, s.reps]);
+    // The warm-up has another tag; weight stops at 37.5, reps at the empty field.
+    assert.deepEqual(after, [[40, 8], [20, 10], [40, 8], [40, null], [37.5, 10], [35, 10]]);
+
+    // A checked set stays as logged, and so do the sets past it.
+    await completeSet(db, sets[2].id);
+    await updateSet(db, sets[0].id, { weight_kg: 45 });
+    await carryDown(db, sets[0].id, { weight_kg: 40, reps: 8, seconds: null });
+    assert.deepEqual((await getWorkoutDetail(db, id))!.exercises[0].sets.map((s) => s.weight_kg), [45, 20, 40, 40, 37.5, 35]);
+  });
+
+  it('an empty set below takes what is typed into the one above', async () => {
+    const db = await openTestDb();
+    const id = await startWorkout(db);
+    await addExercisesToWorkout(db, id, ['squat-barbell']);
+    const we = (await getWorkoutDetail(db, id))!.exercises[0];
+    await addSet(db, we.id);
+    const [first] = (await getWorkoutDetail(db, id))!.exercises[0].sets;
+    await updateSet(db, first.id, { weight_kg: 35 });
+    await carryDown(db, first.id, { weight_kg: null, reps: null, seconds: null });
+    assert.deepEqual((await getWorkoutDetail(db, id))!.exercises[0].sets.map((s) => s.weight_kg), [35, 35]);
   });
 
   it('two quick rest adjustments each build on the other', async () => {

@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 
@@ -26,10 +26,11 @@ import { radius, spacing, useColors } from '@/constants/theme';
 import { fillSets } from '@/db/recommend';
 import type { Settings } from '@/db/settings';
 import { updateExercise } from '@/db/exercises';
-import type { SetTag, Unit, WorkoutSet } from '@/db/types';
+import type { SetTag, SetValues, Unit, WorkoutSet } from '@/db/types';
 import {
   addSet,
   addWarmupSets,
+  carryDown,
   completeSet,
   createSuperset,
   deleteSet,
@@ -53,7 +54,7 @@ import { platesLine, warmupSets } from '@/lib/plates';
 import { exerciseMuscles } from '@/lib/muscle-progress';
 import { recordSetId } from '@/lib/progress';
 import { setsToFill, type Suggestion } from '@/lib/progression';
-import { scheduleRestAlert } from '@/lib/rest-alert';
+import { cancelRestAlert, scheduleRestAlert } from '@/lib/rest-alert';
 import { sheetParams } from '@/lib/sheet-route';
 import { playTick } from '@/lib/sounds';
 import {
@@ -476,6 +477,20 @@ function SetRow({
   };
   const name = `Set ${label}`;
 
+  // What the set held when typing into it began. Once the keypad leaves the set, the sets below
+  // that held the same take what was typed (`carryDown`): typed key by key, the values on the way
+  // would match sets they shouldn't.
+  const typedFrom = useRef<SetValues | null>(null);
+  const typing = keypad.active?.id.startsWith(`${set.id}:`) ?? false;
+  const startTyping = () => {
+    typedFrom.current ??= { weight_kg: set.weight_kg, reps: set.reps, seconds: set.seconds };
+  };
+  useEffect(() => {
+    if (typing || !typedFrom.current) return;
+    carryDown(db, set.id, typedFrom.current);
+    typedFrom.current = null;
+  }, [typing, db, set.id]);
+
   // Gone at once, with a few seconds to take it back.
   const remove = () => {
     stopStopwatch(set.id);
@@ -531,7 +546,7 @@ function SetRow({
     keypad.close();
     if (done) {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      await uncompleteSet(db, set.id);
+      if (await uncompleteSet(db, set.id)) cancelRestAlert();
       return;
     }
     Keyboard.dismiss();
@@ -595,11 +610,13 @@ function SetRow({
           disabled={!previous || done}
           accessibilityRole="button"
           accessibilityLabel={`Previous, ${previous ? formatSetWithUnit(previous, kind, unit) : 'none'}`}
-          onPress={() => {
+          onPress={async () => {
             if (!previous) return;
             // It writes over what's typed, so it's felt.
             Haptics.selectionAsync();
-            updateSet(db, set.id, { weight_kg: previous.weight_kg, reps: previous.reps, seconds: previous.seconds });
+            const before = { weight_kg: set.weight_kg, reps: set.reps, seconds: set.seconds };
+            await updateSet(db, set.id, { weight_kg: previous.weight_kg, reps: previous.reps, seconds: previous.seconds });
+            carryDown(db, set.id, before);
           }}>
           <Text
             maxFontSizeMultiplier={MAX_TEXT_SCALE}
@@ -621,7 +638,10 @@ function SetRow({
                 value={set.seconds == null ? '' : formatDuration(set.seconds)}
                 placeholder={previous?.seconds != null ? formatDuration(previous.seconds) : ''}
                 done={done}
-                onChange={(t) => updateSet(db, set.id, { seconds: parseDuration(t) })}
+                onChange={(t) => {
+                  startTyping();
+                  updateSet(db, set.id, { seconds: parseDuration(t) });
+                }}
                 style={[styles.time, styles.field, field]}
               />
             )}
@@ -652,7 +672,10 @@ function SetRow({
                   platesLine(exercise, parseNumber(text || weightText(previous?.weight_kg ?? null)), unit)
                 }
                 done={done}
-                onChange={(t) => updateSet(db, set.id, { weight_kg: weightFromField(t, unit, assisted) })}
+                onChange={(t) => {
+                  startTyping();
+                  updateSet(db, set.id, { weight_kg: weightFromField(t, unit, assisted) });
+                }}
                 style={[styles.valueCol, styles.field, field]}
               />
             )}
@@ -664,6 +687,7 @@ function SetRow({
               placeholder={previous?.reps != null ? String(previous.reps) : ''}
               done={done}
               onChange={(t) => {
+                startTyping();
                 const value = parseNumber(t);
                 updateSet(db, set.id, { reps: value == null ? null : Math.round(value) });
               }}

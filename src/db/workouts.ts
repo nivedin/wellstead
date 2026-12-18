@@ -449,8 +449,57 @@ export async function completeSet(db: Db, id: string, fill: SetValues = empty): 
   );
 }
 
-export async function uncompleteSet(db: Db, id: string): Promise<void> {
-  await db.runAsync('UPDATE workout_set SET completed_at = NULL, updated_at = ? WHERE id = ?', Date.now(), id);
+/**
+ * Unchecks a set. A rest still running goes with it if it was the last one checked, which is what
+ * started it (as on the watch): returns whether it went.
+ */
+export async function uncompleteSet(db: Db, id: string): Promise<boolean> {
+  const now = Date.now();
+  let restEnded = false;
+  await transaction(db, async () => {
+    const { changes } = await db.runAsync(
+      `UPDATE workout SET rest_ends_at = NULL, rest_seconds = NULL, updated_at = ?
+       WHERE rest_ends_at > ?
+         AND id = (SELECT we.workout_id FROM workout_set s JOIN workout_exercise we ON we.id = s.workout_exercise_id WHERE s.id = ?)
+         AND (SELECT completed_at FROM workout_set WHERE id = ?) = (
+           SELECT MAX(s.completed_at) FROM workout_set s JOIN workout_exercise we ON we.id = s.workout_exercise_id
+           WHERE we.workout_id = workout.id AND s.deleted_at IS NULL AND we.deleted_at IS NULL
+         )`,
+      now,
+      now,
+      id,
+      id,
+    );
+    restEnded = changes > 0;
+    await db.runAsync('UPDATE workout_set SET completed_at = NULL, updated_at = ? WHERE id = ?', now, id);
+  });
+  return restEnded;
+}
+
+/**
+ * Carries a change to a set down: each value it changed from `before` goes to the unchecked sets
+ * below with its tag that still held what it held, down to the first that didn't. So a new weight
+ * on the first set reaches the sets still to do, and a set given its own weight keeps it.
+ */
+export async function carryDown(db: Db, id: string, before: SetValues): Promise<void> {
+  await transaction(db, async () => {
+    const set = await db.getFirstAsync<WorkoutSet>('SELECT * FROM workout_set WHERE id = ?', id);
+    if (!set) return;
+    const below = await db.getAllAsync<WorkoutSet>(
+      `SELECT * FROM workout_set WHERE workout_exercise_id = ? AND tag = ? AND position > ? AND ${live} ORDER BY position`,
+      set.workout_exercise_id,
+      set.tag,
+      set.position,
+    );
+    const now = Date.now();
+    for (const field of ['weight_kg', 'reps', 'seconds'] as const) {
+      if (set[field] === before[field]) continue;
+      for (const next of below) {
+        if (next.completed_at != null || next[field] !== before[field]) break;
+        await db.runAsync(`UPDATE workout_set SET ${field} = ?, updated_at = ? WHERE id = ?`, set[field], now, next.id);
+      }
+    }
+  });
 }
 
 export async function deleteSet(db: Db, id: string): Promise<void> {
