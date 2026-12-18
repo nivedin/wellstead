@@ -1,5 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -57,6 +58,8 @@ import { finishAskedSince, pauseOf, setVoicePause, useVoiceState } from '@/lib/v
 const past = { live: false, keep: true };
 
 /** The workout in progress, or a finished workout when opened with `?id=`. */
+const KEEP_AWAKE = 'workout';
+
 export default function WorkoutScreen() {
   const db = useSQLiteContext();
   const c = useColors();
@@ -70,6 +73,15 @@ export default function WorkoutScreen() {
   const [held, setHeld] = useState(found);
   if (found && found !== held) setHeld(found);
   const workout = found ?? held;
+  // The screen stays on while the workout is running, as a phone set down between sets shouldn't lock.
+  const running = !!id && active?.id === id;
+  useEffect(() => {
+    if (!running) return;
+    activateKeepAwakeAsync(KEEP_AWAKE).catch(() => {});
+    return () => {
+      deactivateKeepAwake(KEEP_AWAKE).catch(() => {});
+    };
+  }, [running]);
   const settings = useSettings();
   const exerciseIds = workout?.exercises.map((e) => e.exercise_id).join(',') ?? '';
   const previous = useQuery(
