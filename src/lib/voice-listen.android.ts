@@ -13,6 +13,27 @@ import { quietDetector } from './voice-quiet';
 const SERVICE = 'com.google.android.as';
 const LANG = 'en-US';
 
+/** Whether a language the recognizer lists is the one it's asked to hear. */
+const isLang = (locale: string) => locale.replace('_', '-').toLowerCase() === LANG.toLowerCase();
+
+/** Asks Android for the offline model, in its own dialog: true once it's there. Android 13 only opens the dialog. */
+async function downloadModel(): Promise<boolean> {
+  try {
+    const { status } = await Speech.androidTriggerOfflineModelDownload({ locale: LANG });
+    return status === 'download_success';
+  } catch {
+    return false;
+  }
+}
+
+/** Whether a missing model was asked for in this run, so a refused download isn't asked again at every start. */
+let modelAsked = false;
+/**
+ * That download while it runs. Android's dialog for it sends the app behind, which stops listening; on coming back,
+ * listening waits for it.
+ */
+let modelDownload: Promise<boolean> | null = null;
+
 export async function voiceAvailable(): Promise<boolean> {
   return (
     typeof Platform.Version === 'number' &&
@@ -26,15 +47,12 @@ export async function prepareVoice(): Promise<boolean | 'denied'> {
   if (!(await voiceAvailable())) return false;
   const permission = await Speech.requestPermissionsAsync();
   if (!permission.granted) return permission.canAskAgain ? false : 'denied';
-  const { installedLocales } = await Speech.getSupportedLocales({ androidRecognitionServicePackage: SERVICE });
-  if (installedLocales.some((locale) => locale.toLowerCase().startsWith('en'))) return true;
+  // Asked of the phone's on-device recognizer, the one `listen` uses, and for its very language: another English
+  // model, such as the phone's own English (India), doesn't hear en-US.
+  const { installedLocales } = await Speech.getSupportedLocales({}).catch(() => ({ installedLocales: [] }));
+  if (installedLocales.some(isLang)) return true;
   // Android shows its own dialog for the download; it can finish later, and then turning it on works.
-  try {
-    const { status } = await Speech.androidTriggerOfflineModelDownload({ locale: LANG });
-    return status === 'download_success';
-  } catch {
-    return false;
-  }
+  return downloadModel();
 }
 
 export function listen(on: Listening): () => void {
@@ -42,6 +60,8 @@ export function listen(on: Listening): () => void {
   // Android's loudness runs from -2 to 10; speech is a few steps over the room.
   const level = quietDetector(3, { speech: on.speech, quiet: on.quiet, level: on.level });
   let restart: ReturnType<typeof setTimeout> | undefined;
+  // While a missing model downloads, an ended session doesn't start again: it starts once the model is there.
+  let downloading = false;
   const start = () =>
     Speech.start({
       lang: LANG,
@@ -54,6 +74,21 @@ export function listen(on: Listening): () => void {
       volumeChangeEventOptions: { enabled: true, intervalMillis: 50 },
       contextualStrings: ['log', 'just log', 'skip', 'skip rest', 'next exercise', 'undo', 'RPE', 'kg', 'kilos', 'reps'],
     });
+  // Starts now, or once a missing model's download is done.
+  const begin = () => {
+    const download = modelDownload;
+    if (!download) return start();
+    downloading = true;
+    download.then((ready) => {
+      downloading = false;
+      if (!wanted) return;
+      if (ready) start();
+      else {
+        wanted = false;
+        on.stopped();
+      }
+    });
+  };
   const subscriptions = [
     Speech.addListener('result', (event) => {
       // Not what the phone itself says back.
@@ -61,19 +96,31 @@ export function listen(on: Listening): () => void {
       const text = event.results[0]?.transcript?.trim();
       if (text) on.heard(text, event.isFinal);
     }),
-    // It stops by itself now and then, after a long silence or an error: it starts again while wanted.
     Speech.addListener('volumechange', (event) => level(event.value, Date.now())),
+    // It stops by itself now and then, after a long silence or an error: it starts again while wanted.
     Speech.addListener('end', () => {
-      if (wanted) restart = setTimeout(start, 500);
+      if (wanted && !downloading) restart = setTimeout(start, 500);
     }),
     Speech.addListener('error', (event) => {
+      // The model isn't on the phone, or went: Android asks to download it, and then this listens.
+      if (event.error === 'language-not-supported' && !modelAsked) {
+        modelAsked = true;
+        // Asked once the session that failed has let go of the recognizer: asked while it closes, Android refuses.
+        modelDownload = new Promise((resolve) => setTimeout(resolve, 1000))
+          .then(downloadModel)
+          .finally(() => {
+            modelDownload = null;
+          });
+        begin();
+        return;
+      }
       if (event.error === 'not-allowed' || event.error === 'language-not-supported' || event.error === 'audio-capture') {
         wanted = false;
         on.stopped();
       }
     }),
   ];
-  start();
+  begin();
   return () => {
     wanted = false;
     clearTimeout(restart);
