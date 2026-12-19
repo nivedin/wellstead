@@ -6,6 +6,39 @@ import { BarChart, Meter, Ranked, Segmented, Tile, type Bar, type Tick } from '.
 import { bytes, clock, day, grouped, ms, seconds, short } from './format';
 import { dailyChart, hourTicks } from './Overview';
 import { Link } from './router';
+import { SortTh, useSort } from './sort';
+
+type Report = CloudflareReport;
+type Host = NonNullable<Report['metrics']>['api']['hosts'][number];
+type Query = NonNullable<Report['metrics']>['d1']['queries'][number];
+type Deploy = NonNullable<Report['deploys']>[number];
+type LoggedError = NonNullable<Report['errors']>[number];
+
+const HOST_KEYS = {
+  host: (h: Host) => h.host,
+  calls: (h: Host) => h.calls,
+  median: (h: Host) => h.median,
+  p99: (h: Host) => h.p99,
+};
+const DEPLOY_KEYS = {
+  at: (d: Deploy) => d.at,
+  version: (d: Deploy) => d.version,
+  change: (d: Deploy) => d.change,
+  requests: (d: Deploy) => d.requests,
+};
+const QUERY_KEYS = {
+  sql: (q: Query) => q.sql,
+  calls: (q: Query) => q.calls,
+  rowsRead: (q: Query) => q.rowsRead,
+  rowsWritten: (q: Query) => q.rowsWritten,
+  median: (q: Query) => q.median,
+};
+const ERROR_KEYS = {
+  last: (e: LoggedError) => e.last,
+  where: (e: LoggedError) => e.where,
+  message: (e: LoggedError) => e.message,
+  count: (e: LoggedError) => e.count,
+};
 
 const RANGES: [Range, string][] = [
   ['24h', '24 hours'],
@@ -51,6 +84,10 @@ export function CloudflarePage({ plan, now }: { plan: Plan | null; now: number }
   }, [range]);
 
   const m = report?.metrics ?? null;
+  const hosts = useSort(m?.api.hosts, HOST_KEYS, { key: 'calls', desc: true });
+  const deploys = useSort(report?.deploys, DEPLOY_KEYS, { key: 'at', desc: true });
+  const queries = useSort(m?.d1.queries, QUERY_KEYS, { key: 'rowsRead', desc: true });
+  const errors = useSort(report?.errors, ERROR_KEYS, { key: 'last', desc: true });
   const chart = (values: number[] | undefined) => (report && values ? bars(report, values) : { bars: [], ticks: [] });
   const total = (values: number[] | undefined) => (values ? grouped(values.reduce((a, b) => a + b, 0)) : '—');
   const rangeName = RANGES.find(([r]) => r === range)?.[1] ?? '';
@@ -58,7 +95,16 @@ export function CloudflarePage({ plan, now }: { plan: Plan | null; now: number }
   return (
     <main className="page">
       <Link to="/" className="back">
-        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <svg
+          aria-hidden="true"
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round">
           <path d="M15 6l-6 6 6 6" />
         </svg>
         Overview
@@ -98,7 +144,8 @@ export function CloudflarePage({ plan, now }: { plan: Plan | null; now: number }
                 key: String(s.code),
                 label: (
                   <span className="ranked-name">
-                    <span className="strong num-inline">{s.code}</span> <span className="muted">{STATUS[s.code] ?? ''}</span>
+                    <span className="strong num-inline">{s.code}</span>{' '}
+                    <span className="muted">{STATUS[s.code] ?? ''}</span>
                   </span>
                 ),
                 value: s.requests,
@@ -116,27 +163,35 @@ export function CloudflarePage({ plan, now }: { plan: Plan | null; now: number }
             <h2>Calls out</h2>
           </div>
           <div className="table-scroll">
-          <table className="list static fit">
-            <thead>
-              <tr>
-                <th scope="col" style={{ width: '52%' }}>Host</th>
-                <th scope="col" className="num" style={{ width: '16%' }}>Calls</th>
-                <th scope="col" className="num" style={{ width: '16%' }}>Median</th>
-                <th scope="col" className="num" style={{ width: '16%' }}>p99</th>
-              </tr>
-            </thead>
-            <tbody>
-              {m?.api.hosts.map((h) => (
-                <tr key={h.host}>
-                  <td className="strong">{h.host}</td>
-                  <td className="num">{grouped(h.calls)}</td>
-                  <td className="num muted">{h.median === null ? '—' : ms(h.median)}</td>
-                  <td className="num muted">{h.p99 === null ? '—' : ms(h.p99)}</td>
+            <table className="list static fit">
+              <thead>
+                <tr>
+                  <SortTh column="host" sort={hosts.sort} by={hosts.by} style={{ width: '52%' }}>
+                    Host
+                  </SortTh>
+                  <SortTh column="calls" sort={hosts.sort} by={hosts.by} num style={{ width: '16%' }}>
+                    Calls
+                  </SortTh>
+                  <SortTh column="median" sort={hosts.sort} by={hosts.by} num style={{ width: '16%' }}>
+                    Median
+                  </SortTh>
+                  <SortTh column="p99" sort={hosts.sort} by={hosts.by} num style={{ width: '16%' }}>
+                    p99
+                  </SortTh>
                 </tr>
-              ))}
-              {(!m || m.api.hosts.length === 0) && <EmptyRow span={4} text={m ? 'None' : '—'} />}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {hosts.sorted.map((h) => (
+                  <tr key={h.host}>
+                    <td className="strong">{h.host}</td>
+                    <td className="num">{grouped(h.calls)}</td>
+                    <td className="num muted">{h.median === null ? '—' : ms(h.median)}</td>
+                    <td className="num muted">{h.p99 === null ? '—' : ms(h.p99)}</td>
+                  </tr>
+                ))}
+                {(!m || m.api.hosts.length === 0) && <EmptyRow span={4} text={m ? 'None' : '—'} />}
+              </tbody>
+            </table>
           </div>
         </section>
 
@@ -145,29 +200,39 @@ export function CloudflarePage({ plan, now }: { plan: Plan | null; now: number }
             <h2>Deploys</h2>
           </div>
           <div className="table-scroll">
-          <table className="list static fit">
-            <thead>
-              <tr>
-                <th scope="col" style={{ width: '26%' }}>When</th>
-                <th scope="col" style={{ width: '12%' }}>Version</th>
-                <th scope="col" style={{ width: '44%' }}>Change</th>
-                <th scope="col" className="num" style={{ width: '18%' }}>Requests</th>
-              </tr>
-            </thead>
-            <tbody>
-              {report?.deploys?.map((d) => (
-                <tr key={d.version}>
-                  <td className="muted">{`${day(d.at, now)}, ${clock(d.at)}`}</td>
-                  <td className="num-inline">{d.version}</td>
-                  <td className={d.change === 'Deploy' || d.change === 'Secret changed' ? 'muted' : 'strong'} title={d.change}>
-                    {d.change}
-                  </td>
-                  <td className="num">{grouped(d.requests)}</td>
+            <table className="list static fit">
+              <thead>
+                <tr>
+                  <SortTh column="at" sort={deploys.sort} by={deploys.by} style={{ width: '26%' }}>
+                    When
+                  </SortTh>
+                  <SortTh column="version" sort={deploys.sort} by={deploys.by} style={{ width: '12%' }}>
+                    Version
+                  </SortTh>
+                  <SortTh column="change" sort={deploys.sort} by={deploys.by} style={{ width: '44%' }}>
+                    Change
+                  </SortTh>
+                  <SortTh column="requests" sort={deploys.sort} by={deploys.by} num style={{ width: '18%' }}>
+                    Requests
+                  </SortTh>
                 </tr>
-              ))}
-              {!report?.deploys?.length && <EmptyRow span={4} text={report?.deploys ? 'None' : '—'} />}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {deploys.sorted.map((d) => (
+                  <tr key={d.version}>
+                    <td className="muted">{`${day(d.at, now)}, ${clock(d.at)}`}</td>
+                    <td className="num-inline">{d.version}</td>
+                    <td
+                      className={d.change === 'Deploy' || d.change === 'Secret changed' ? 'muted' : 'strong'}
+                      title={d.change}>
+                      {d.change}
+                    </td>
+                    <td className="num">{grouped(d.requests)}</td>
+                  </tr>
+                ))}
+                {!report?.deploys?.length && <EmptyRow span={4} text={report?.deploys ? 'None' : '—'} />}
+              </tbody>
+            </table>
           </div>
         </section>
       </div>
@@ -178,7 +243,11 @@ export function CloudflarePage({ plan, now }: { plan: Plan | null; now: number }
         <Tile label="Errors" value={m ? grouped(m.objects.errors) : '—'} />
         <SpreadTile label="Response time" spread={m?.objects.response} />
         <SpreadTile label="CPU time" spread={m?.objects.cpu} />
-        <Tile label="Active time" value={m ? seconds(m.objects.activeSeconds) : '—'} note={m ? `${gbs(m.objects.gbSeconds)} billed` : undefined} />
+        <Tile
+          label="Active time"
+          value={m ? seconds(m.objects.activeSeconds) : '—'}
+          note={m ? `${gbs(m.objects.gbSeconds)} billed` : undefined}
+        />
         <Tile label="Peak memory" value={m ? bytes(m.objects.peakMemory) : '—'} />
       </div>
 
@@ -215,23 +284,34 @@ export function CloudflarePage({ plan, now }: { plan: Plan | null; now: number }
       <section className="card accounts">
         <div className="accounts-head">
           <h2>Queries</h2>
-          <span className="muted small">by rows read</span>
         </div>
         <div className="table-scroll">
           <table className="list static">
             <thead>
               <tr>
-                <th scope="col" style={{ width: '58%' }}>Query</th>
-                <th scope="col" className="num" style={{ width: '10%' }}>Calls</th>
-                <th scope="col" className="num" style={{ width: '11%' }}>Rows read</th>
-                <th scope="col" className="num" style={{ width: '11%' }}>Rows written</th>
-                <th scope="col" className="num" style={{ width: '10%' }}>Median</th>
+                <SortTh column="sql" sort={queries.sort} by={queries.by} style={{ width: '58%' }}>
+                  Query
+                </SortTh>
+                <SortTh column="calls" sort={queries.sort} by={queries.by} num style={{ width: '10%' }}>
+                  Calls
+                </SortTh>
+                <SortTh column="rowsRead" sort={queries.sort} by={queries.by} num style={{ width: '11%' }}>
+                  Rows read
+                </SortTh>
+                <SortTh column="rowsWritten" sort={queries.sort} by={queries.by} num style={{ width: '11%' }}>
+                  Rows written
+                </SortTh>
+                <SortTh column="median" sort={queries.sort} by={queries.by} num style={{ width: '10%' }}>
+                  Median
+                </SortTh>
               </tr>
             </thead>
             <tbody>
-              {m?.d1.queries.map((q) => (
+              {queries.sorted.map((q) => (
                 <tr key={q.sql}>
-                  <td className="sql" title={q.sql}>{q.sql}</td>
+                  <td className="sql" title={q.sql}>
+                    {q.sql}
+                  </td>
                   <td className="num">{grouped(q.calls)}</td>
                   <td className="num">{grouped(q.rowsRead)}</td>
                   <td className="num">{grouped(q.rowsWritten)}</td>
@@ -250,18 +330,28 @@ export function CloudflarePage({ plan, now }: { plan: Plan | null; now: number }
           <table className="list static">
             <thead>
               <tr>
-                <th scope="col" style={{ width: '16%' }}>Last</th>
-                <th scope="col" style={{ width: '16%' }}>Where</th>
-                <th scope="col" style={{ width: '58%' }}>Message</th>
-                <th scope="col" className="num" style={{ width: '10%' }}>Count</th>
+                <SortTh column="last" sort={errors.sort} by={errors.by} style={{ width: '16%' }}>
+                  Last
+                </SortTh>
+                <SortTh column="where" sort={errors.sort} by={errors.by} style={{ width: '16%' }}>
+                  Where
+                </SortTh>
+                <SortTh column="message" sort={errors.sort} by={errors.by} style={{ width: '58%' }}>
+                  Message
+                </SortTh>
+                <SortTh column="count" sort={errors.sort} by={errors.by} num style={{ width: '10%' }}>
+                  Count
+                </SortTh>
               </tr>
             </thead>
             <tbody>
-              {report?.errors?.map((e) => (
+              {errors.sorted.map((e) => (
                 <tr key={`${e.where}\n${e.message}`}>
                   <td className="muted">{`${day(e.last, now)}, ${clock(e.last)}`}</td>
                   <td title={e.where}>{e.where}</td>
-                  <td className="strong" title={e.message}>{e.message}</td>
+                  <td className="strong" title={e.message}>
+                    {e.message}
+                  </td>
                   <td className="num">{grouped(e.count)}</td>
                 </tr>
               ))}
@@ -292,21 +382,61 @@ function PlanCard({ plan, now }: { plan: Plan | null; now: number }) {
       <div className="plan-groups">
         <div className="plan-group">
           <h3>Workers</h3>
-          <Meter label="Requests" used={used((p) => p.workers.requests)} included={PLAN.workers.requests} text={short} />
-          <Meter label="CPU time" used={used((p) => p.workers.cpuMs)} included={PLAN.workers.cpuMs} text={(n) => `${short(n)} ms`} />
+          <Meter
+            label="Requests"
+            used={used((p) => p.workers.requests)}
+            included={PLAN.workers.requests}
+            text={short}
+          />
+          <Meter
+            label="CPU time"
+            used={used((p) => p.workers.cpuMs)}
+            included={PLAN.workers.cpuMs}
+            text={(n) => `${short(n)} ms`}
+          />
         </div>
         <div className="plan-group">
           <h3>Durable Objects</h3>
-          <Meter label="Requests" used={used((p) => p.durableObjects.requests)} included={PLAN.durableObjects.requests} text={short} />
-          <Meter label="Duration" used={used((p) => p.durableObjects.gbSeconds)} included={PLAN.durableObjects.gbSeconds} text={gbs} />
-          <Meter label="Rows read" used={used((p) => p.durableObjects.rowsRead)} included={PLAN.durableObjects.rowsRead} text={short} />
-          <Meter label="Rows written" used={used((p) => p.durableObjects.rowsWritten)} included={PLAN.durableObjects.rowsWritten} text={short} />
-          <Meter label="Storage" used={used((p) => p.durableObjects.storedBytes)} included={PLAN.durableObjects.storedBytes} text={bytes} />
+          <Meter
+            label="Requests"
+            used={used((p) => p.durableObjects.requests)}
+            included={PLAN.durableObjects.requests}
+            text={short}
+          />
+          <Meter
+            label="Duration"
+            used={used((p) => p.durableObjects.gbSeconds)}
+            included={PLAN.durableObjects.gbSeconds}
+            text={gbs}
+          />
+          <Meter
+            label="Rows read"
+            used={used((p) => p.durableObjects.rowsRead)}
+            included={PLAN.durableObjects.rowsRead}
+            text={short}
+          />
+          <Meter
+            label="Rows written"
+            used={used((p) => p.durableObjects.rowsWritten)}
+            included={PLAN.durableObjects.rowsWritten}
+            text={short}
+          />
+          <Meter
+            label="Storage"
+            used={used((p) => p.durableObjects.storedBytes)}
+            included={PLAN.durableObjects.storedBytes}
+            text={bytes}
+          />
         </div>
         <div className="plan-group">
           <h3>D1</h3>
           <Meter label="Rows read" used={used((p) => p.d1.rowsRead)} included={PLAN.d1.rowsRead} text={short} />
-          <Meter label="Rows written" used={used((p) => p.d1.rowsWritten)} included={PLAN.d1.rowsWritten} text={short} />
+          <Meter
+            label="Rows written"
+            used={used((p) => p.d1.rowsWritten)}
+            included={PLAN.d1.rowsWritten}
+            text={short}
+          />
           <Meter label="Storage" used={used((p) => p.d1.storedBytes)} included={PLAN.d1.storedBytes} text={bytes} />
         </div>
       </div>
@@ -324,7 +454,13 @@ function SectionHead({ title, note }: { title: string; note: string }) {
 }
 
 function SpreadTile({ label, spread }: { label: string; spread: Spread | undefined }) {
-  return <Tile label={label} value={spread ? ms(spread.median) : '—'} note={spread ? `median · p99 ${ms(spread.p99)}` : undefined} />;
+  return (
+    <Tile
+      label={label}
+      value={spread ? ms(spread.median) : '—'}
+      note={spread ? `median · p99 ${ms(spread.p99)}` : undefined}
+    />
+  );
 }
 
 function EmptyRow({ span, text }: { span: number; text: string }) {

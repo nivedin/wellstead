@@ -6,6 +6,7 @@ import { BarChart, Meter, Ranked, Segmented, Tile, type Bar, type Tick } from '.
 import { Constellation, type Star } from './Constellation';
 import { ago, bytes, clock, day, grouped, initials, short, startOfDay } from './format';
 import { go, Link } from './router';
+import { SortTh, useSort } from './sort';
 
 type Range = '24h' | '7d' | '30d';
 const RANGES: [Range, string][] = [
@@ -60,7 +61,16 @@ export function OverviewPage({ overview }: { overview: Overview }) {
           <h2 className="plan-title">{usage ? `Plan · since ${day(Date.parse(usage.plan.since), now)}` : 'Plan'}</h2>
           <Link to="/cloudflare" className="more">
             Cloudflare
-            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <svg
+              aria-hidden="true"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round">
               <path d="M9 6l6 6-6 6" />
             </svg>
           </Link>
@@ -81,7 +91,10 @@ export function OverviewPage({ overview }: { overview: Overview }) {
       />
 
       <div className="tiles">
-        <Tile label="Active today" value={grouped(accounts.filter((a) => a.seenAt !== null && a.seenAt >= today).length)} />
+        <Tile
+          label="Active today"
+          value={grouped(accounts.filter((a) => a.seenAt !== null && a.seenAt >= today).length)}
+        />
         <Tile label="Requests today" value={usage ? grouped(usage.today.requests) : '—'} />
         <Tile label="Plus" value={grouped(accounts.filter((a) => a.plus !== null && !a.plus.sandbox).length)} />
         <Tile label="Errors today" value={usage ? grouped(usage.today.errors) : '—'} />
@@ -95,7 +108,11 @@ export function OverviewPage({ overview }: { overview: Overview }) {
             <h2>Rows written</h2>
             <span>{usage ? grouped(total) : '—'}</span>
           </div>
-          <BarChart bars={chart.bars} ticks={chart.ticks} label={`Rows written, ${RANGES.find(([r]) => r === range)?.[1]}`} />
+          <BarChart
+            bars={chart.bars}
+            ticks={chart.ticks}
+            label={`Rows written, ${RANGES.find(([r]) => r === range)?.[1]}`}
+          />
         </section>
         <section className="card writers narrow">
           <h2>Top writers</h2>
@@ -103,7 +120,11 @@ export function OverviewPage({ overview }: { overview: Overview }) {
             <Ranked
               items={writers.map((a) => ({
                 key: a.id,
-                label: <Link to={`/accounts/${encodeURIComponent(a.id)}`} className="ranked-name">{a.name || a.email}</Link>,
+                label: (
+                  <Link to={`/accounts/${encodeURIComponent(a.id)}`} className="ranked-name">
+                    {a.name || a.email}
+                  </Link>
+                ),
                 value: written.get(a.id) ?? 0,
               }))}
             />
@@ -118,20 +139,49 @@ export function OverviewPage({ overview }: { overview: Overview }) {
   );
 }
 
-function AccountsTable({ accounts, written, now }: { accounts: AdminAccount[]; written: Map<string, number> | null; now: number }) {
+function AccountsTable({
+  accounts,
+  written,
+  now,
+}: {
+  accounts: AdminAccount[];
+  written: Map<string, number> | null;
+  now: number;
+}) {
   const [query, setQuery] = useState('');
-  const rows = useMemo(() => {
+  const found = useMemo(() => {
     const q = query.trim().toLowerCase();
     return accounts
       .filter((a) => !q || a.name.toLowerCase().includes(q) || a.email.toLowerCase().includes(q))
-      .sort((a, b) => (written?.get(b.id) ?? 0) - (written?.get(a.id) ?? 0) || b.createdAt - a.createdAt);
-  }, [accounts, written, query]);
+      .sort((a, b) => b.createdAt - a.createdAt);
+  }, [accounts, query]);
+  const keys = useMemo(
+    () => ({
+      account: (a: AdminAccount) => a.name || a.email,
+      signIn: (a: AdminAccount) => a.providers.map((p) => PROVIDERS[p]).join(' '),
+      joined: (a: AdminAccount) => a.createdAt,
+      synced: (a: AdminAccount) => a.seenAt,
+      workouts: (a: AdminAccount) => a.stats?.summary.workouts ?? null,
+      written: (a: AdminAccount) => (written ? (written.get(a.id) ?? 0) : null),
+      plan: (a: AdminAccount) => (a.plus ? (a.plus.sandbox ? 'Sandbox' : 'Plus') : 'Free'),
+    }),
+    [written],
+  );
+  const { sorted: rows, sort, by } = useSort(found, keys, { key: 'written', desc: true });
   return (
     <section className="card accounts" aria-label="Accounts">
       <div className="accounts-head">
         <h2>Accounts</h2>
         <label className="search">
-          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round">
             <circle cx="11" cy="11" r="7" />
             <path d="M20 20l-3.5-3.5" />
           </svg>
@@ -142,18 +192,27 @@ function AccountsTable({ accounts, written, now }: { accounts: AdminAccount[]; w
         <table className="list">
           <thead>
             <tr>
-              <th scope="col" style={{ width: '28%' }}>Account</th>
-              <th scope="col" style={{ width: '15%' }}>Sign-in</th>
-              <th scope="col" style={{ width: '10%' }}>Joined</th>
-              <th scope="col" style={{ width: '12%' }}>Last sync</th>
-              <th scope="col" className="num" style={{ width: '10%' }}>Workouts</th>
-              <th scope="col" className="num sorted" style={{ width: '14%' }} aria-sort="descending">
+              <SortTh column="account" sort={sort} by={by} style={{ width: '28%' }}>
+                Account
+              </SortTh>
+              <SortTh column="signIn" sort={sort} by={by} style={{ width: '15%' }}>
+                Sign-in
+              </SortTh>
+              <SortTh column="joined" sort={sort} by={by} style={{ width: '10%' }}>
+                Joined
+              </SortTh>
+              <SortTh column="synced" sort={sort} by={by} style={{ width: '12%' }}>
+                Last sync
+              </SortTh>
+              <SortTh column="workouts" sort={sort} by={by} num style={{ width: '10%' }}>
+                Workouts
+              </SortTh>
+              <SortTh column="written" sort={sort} by={by} num style={{ width: '14%' }}>
                 Rows written
-                <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M6 9l6 6 6-6" />
-                </svg>
-              </th>
-              <th scope="col" style={{ width: '11%' }}>Plan</th>
+              </SortTh>
+              <SortTh column="plan" sort={sort} by={by} style={{ width: '11%' }}>
+                Plan
+              </SortTh>
             </tr>
           </thead>
           <tbody>
@@ -227,14 +286,20 @@ function rowsChart(usage: Usage | null, range: Range, now: number): { bars: Bar[
     };
   }
   const days = range === '7d' ? usage.days.slice(-7) : usage.days;
-  return dailyChart(days.map((d) => ({ date: d.date, value: d.rowsWritten })), now);
+  return dailyChart(
+    days.map((d) => ({ date: d.date, value: d.rowsWritten })),
+    now,
+  );
 }
 
 export function dailyChart(days: { date: string; value: number }[], now: number): { bars: Bar[]; ticks: Tick[] } {
   const when = (date: string) => day(Date.parse(date), now);
   const n = days.length;
   // A week has room for every day; a month gets its ends and the first of a month between.
-  const marks = n <= 7 ? days.map((_, i) => i) : [0, ...days.flatMap((d, i) => (d.date.endsWith('-01') && i >= 3 && i <= n - 4 ? [i] : [])), n - 1];
+  const marks =
+    n <= 7
+      ? days.map((_, i) => i)
+      : [0, ...days.flatMap((d, i) => (d.date.endsWith('-01') && i >= 3 && i <= n - 4 ? [i] : [])), n - 1];
   return {
     bars: days.map((d) => ({ value: d.value, when: when(d.date) })),
     ticks: n ? marks.map((i) => ({ at: i, text: when(days[i].date) })) : [],
@@ -243,6 +308,10 @@ export function dailyChart(days: { date: string; value: number }[], now: number)
 
 export function hourTicks(hours: number[]): Tick[] {
   const n = hours.length;
-  const marks = [0, ...hours.flatMap((at, i) => (new Date(at).getUTCHours() % 6 === 0 && i >= 2 && i <= n - 3 ? [i] : [])), n - 1];
+  const marks = [
+    0,
+    ...hours.flatMap((at, i) => (new Date(at).getUTCHours() % 6 === 0 && i >= 2 && i <= n - 3 ? [i] : [])),
+    n - 1,
+  ];
   return marks.map((i) => ({ at: i, text: clock(hours[i]) }));
 }

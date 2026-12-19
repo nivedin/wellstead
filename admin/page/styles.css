@@ -682,9 +682,31 @@ h2 {
   color: var(--text);
 }
 
-.list thead th.sorted svg {
-  margin-left: 4px;
-  vertical-align: -1px;
+.list thead th .sort {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.list thead th .sort:hover {
+  color: var(--text);
+}
+
+.list thead th .sort:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.list thead th .sort svg {
+  opacity: 0;
+}
+
+.list thead th.sorted .sort svg,
+.list thead th .sort:hover svg {
+  opacity: 1;
 }
 
 .list tbody tr:last-child th,
