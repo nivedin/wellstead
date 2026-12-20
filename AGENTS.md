@@ -23,6 +23,7 @@ npx expo install --fix      # fix incompatible package versions
 npm test                    # data-layer tests (real SQL on node:sqlite)
 cd watch && ./gradlew testDebugUnitTest assembleRelease  # the watch app's tests and APK
 cd server && npm test && npm run typecheck   # the sync server's tests (node:sqlite) and types; npm run dev serves it locally
+cd admin && npm test && npm run typecheck    # the admin dashboard's tests and types; npm run dev serves it with the sync server
 ```
 
 Run tests, lint and typecheck before declaring any task done.
@@ -35,6 +36,7 @@ Run tests, lint and typecheck before declaring any task done.
 - Schema changes go in a new entry in `src/db/migrations.ts`; never edit a shipped migration.
 - Rows are soft-deleted (`deleted_at`) and keyed by UUID, and every write sets `updated_at`: sync keeps the newer row. Weights are stored in kg.
 - `server/` is the Cloudflare Worker that signs in with Google and syncs, a separate npm package. `src/lib/sync-protocol.ts` defines what it and the phone exchange, and `src/db/sync.ts` is the phone's side. A new table that should sync needs `recordChanges` in its migration and an entry in `syncedTables`.
+- `admin/` is the owner's dashboard, another npm package: the Worker `dailygoals-admin` and its page (React, Three.js for the accounts' Constellation), bundled by `build.mjs`. Cloudflare Access guards it, and the Worker checks Access's signed assertion on every request, the page included; `DEV_LOCAL=1` in its `.dev.vars` lets only localhost in. It reaches the sync server through a service binding to `AdminApi` (`server/src/admin-api.ts`), which has no URL; `src/lib/admin-protocol.ts` defines what they exchange. It shows counts, never what a workout holds and never heart rate. Cloudflare's own numbers come from its GraphQL analytics with a read-only token, the secret `CF_API_TOKEN`; the plan's included usage starts again on `BILLING_DAY`.
 - `workout_heart` holds heart rate, which is health data: it never syncs (no `recordChanges`, not in `syncedTables`) and is never exported or logged. A soft delete of its workout removes it by trigger; hard deletes are handled in `sync.ts` (`endAccount` empties it, `dropCopies` moves it, `dropOrphanHearts` runs once a sync catches up and after a replace). Never add an `AFTER DELETE` trigger: signing in deletes and re-inserts every workout. It's local bookkeeping like `health_change`, without `updated_at` or `deleted_at`, stored cleaned and clipped to the workout's times when read.
 - Screens read with `useQuery` (`src/db/use-query.ts`), which re-runs when the database changes, once any open transaction is done: pass `tables` for a query that's costly, and use `useSettings()` and `useActiveWorkout()` for those two. There is no other state store.
 - A write of more than one statement goes through `transaction` (`src/db/transaction.ts`), never `db.withTransactionAsync`: it queues them, as two at once on the one connection undo each other. It isn't re-entrant, so nothing called inside one may open another.

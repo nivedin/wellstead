@@ -59,6 +59,11 @@ export function sync(sql: Sql, { cursor, changes, epoch }: SyncRequest): SyncRes
   // The account was replaced since this phone last looked: its rows belong to what was there before.
   if (typeof epoch === 'number' && epoch !== current) return { cursor, changes: [], more: false, epoch: current };
 
+  // The last number given: the counter's, or past it if a sync ever stopped part way outside a transaction
+  // and left rows numbered past it. Either way no number is given twice.
+  let seq = sql.all<{ seq: number }>(
+    'SELECT MAX((SELECT seq FROM counter), COALESCE((SELECT MAX(seq) FROM row), 0)) AS seq',
+  )[0].seq;
   let firstWritten = Infinity;
   for (const row of changes) {
     let data = JSON.stringify(row.data);
@@ -70,8 +75,7 @@ export function sync(sql: Sql, { cursor, changes, epoch }: SyncRequest): SyncRes
       row.id,
     );
     if (old && old.updated_at >= row.updated_at) continue;
-    sql.run('UPDATE counter SET seq = seq + 1');
-    const seq = latestSeq(sql);
+    seq += 1;
     if (old) {
       // A phone on an older version doesn't send columns it doesn't know; they stay as a newer one left
       // them, unless that takes the row past its limit.
@@ -89,6 +93,8 @@ export function sync(sql: Sql, { cursor, changes, epoch }: SyncRequest): SyncRes
     );
     firstWritten = Math.min(firstWritten, seq);
   }
+  // Written once, after the rows, as Cloudflare bills every row written.
+  if (Number.isFinite(firstWritten)) sql.run('UPDATE counter SET seq = ?', seq);
 
   // What this phone just wrote comes last, so leaving it out is leaving out the end.
   const rows = sql.all<{ tbl: string; id: string; updated_at: number; data: string; seq: number }>(
@@ -105,7 +111,7 @@ export function sync(sql: Sql, { cursor, changes, epoch }: SyncRequest): SyncRes
   }
   const more = rows.length > size;
   const page = rows.slice(0, size);
-  const last = more ? page[page.length - 1].seq : latestSeq(sql);
+  const last = more ? page[page.length - 1].seq : seq;
   return {
     cursor: Math.max(cursor, last),
     more,
@@ -116,10 +122,6 @@ export function sync(sql: Sql, { cursor, changes, epoch }: SyncRequest): SyncRes
 
 function currentEpoch(sql: Sql): number {
   return sql.all<{ n: number }>('SELECT n FROM epoch')[0].n;
-}
-
-function latestSeq(sql: Sql): number {
-  return sql.all<{ seq: number }>('SELECT seq FROM counter')[0].seq;
 }
 
 export function summary(sql: Sql): DataSummary {
@@ -135,6 +137,19 @@ export function summary(sql: Sql): DataSummary {
     weigh_ins: count(summaryTables.weigh_ins),
     drinks: count(summaryTables.drinks),
   };
+}
+
+/** Every row stored, live or deleted: what the account takes to keep. */
+/** Live rows of each table, for the admin dashboard: counts only. */
+export function tableCounts(sql: Sql): Record<string, number> {
+  const rows = sql.all<{ tbl: string; n: number }>(
+    `SELECT tbl, COUNT(*) AS n FROM row WHERE json_extract(data, '$.deleted_at') IS NULL GROUP BY tbl`,
+  );
+  return Object.fromEntries(rows.map((r) => [r.tbl, r.n]));
+}
+
+export function rowCount(sql: Sql): number {
+  return sql.all<{ n: number }>('SELECT COUNT(*) AS n FROM row')[0].n;
 }
 
 /**
@@ -176,6 +191,8 @@ export function reopen(sql: Sql): void {
  * Other phones see the epoch has moved and start over from what the account holds then.
  */
 export function clear(sql: Sql): number {
+  // Rows a sync left numbered past the counter (see sync) hand their numbers to it before they go.
+  sql.run('UPDATE counter SET seq = (SELECT MAX(seq) FROM row) WHERE seq < (SELECT COALESCE(MAX(seq), 0) FROM row)');
   sql.run('DELETE FROM row');
   sql.run('UPDATE epoch SET n = n + 1');
   return currentEpoch(sql);
