@@ -225,6 +225,10 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
             options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }}
           />
           <Stack.Screen
+            name="workout-share"
+            options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }}
+          />
+          <Stack.Screen
             name="folder"
             options={{
               presentation: 'formSheet',

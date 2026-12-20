@@ -947,6 +947,30 @@ export async function getTrainingDays(db: Db, weekStart: number): Promise<number
   return [...days].sort((a, b) => a - b);
 }
 
+/** A finished workout of a week, for the Week card: its day, 0 for Monday, and what it added up to. */
+export type WeekWorkout = Pick<FinishSummary, 'name' | 'seconds' | 'volume_kg' | 'set_count'> & { day: number };
+
+/** The finished workouts begun in the week beginning `weekStart`, in order, counted as the finish screen counts them. */
+export async function getWeekWorkouts(db: Db, weekStart: number): Promise<WeekWorkout[]> {
+  const rows = await db.getAllAsync<{ id: string; started_at: number }>(
+    `SELECT id, started_at FROM workout
+     WHERE ended_at IS NOT NULL AND ${live} AND started_at >= ? AND started_at < ?
+     ORDER BY started_at`,
+    weekStart,
+    addDays(weekStart, 7),
+  );
+  const week: WeekWorkout[] = [];
+  for (const { id, started_at } of rows) {
+    const summary = await getFinishSummary(db, id);
+    if (!summary) continue;
+    let day = 6;
+    while (day > 0 && started_at < addDays(weekStart, day)) day--;
+    const { name, seconds, volume_kg, set_count } = summary;
+    week.push({ day, name, seconds, volume_kg, set_count });
+  }
+  return week;
+}
+
 /** Finished workouts started on the day beginning `dayStart`, and since that week's Monday. */
 export async function countWorkouts(db: Db, dayStart: number): Promise<{ today: number; week: number }> {
   const row = await db.getFirstAsync<{ today: number | null; week: number }>(

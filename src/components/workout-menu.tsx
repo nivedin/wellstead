@@ -1,14 +1,11 @@
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import type { ReactElement } from 'react';
-import { Share } from 'react-native';
 
 import { useConfirm } from '@/components/confirm';
 import { Menu } from '@/components/menu';
-import { getSettings } from '@/db/settings';
 import { saveWorkoutAsTemplate } from '@/db/templates';
-import { copyWorkout, deleteWorkout, getWorkoutDetail } from '@/db/workouts';
-import { workoutText } from '@/lib/workout-text';
+import { copyWorkout, deleteWorkout } from '@/db/workouts';
 
 type Props = {
   workoutId: string;
@@ -31,10 +28,7 @@ export function WorkoutMenu({ workoutId, canCopy, children }: Props) {
           {
             title: 'Share Workout',
             icon: { ios: 'square.and.arrow.up', android: 'share' },
-            onPress: async () => {
-              const [workout, settings] = await Promise.all([getWorkoutDetail(db, workoutId), getSettings(db)]);
-              if (workout) Share.share({ message: workoutText(workout, settings.unit) });
-            },
+            onPress: () => router.push({ pathname: '/workout-share', params: { id: workoutId } }),
           },
           {
             title: 'Save as Template',

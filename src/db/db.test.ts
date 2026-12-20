@@ -50,6 +50,7 @@ import {
   getPreviousWorkout,
   getPreviousSets,
   getTrainingDays,
+  getWeekWorkouts,
   getWorkoutDetail,
   listHistory,
   listRecordsSince,
@@ -113,6 +114,7 @@ describe('migrations', () => {
       ai_consent: false,
       voice_logging: false,
       today_choice: '',
+      share_card: '',
     });
   });
 
@@ -285,6 +287,7 @@ describe('settings', () => {
       ai_consent: false,
       voice_logging: false,
       today_choice: '',
+      share_card: '',
     });
   });
 });
@@ -885,6 +888,35 @@ describe('workouts', () => {
     }
     await startWorkout(db);
     assert.deepEqual(await getTrainingDays(db, startOfWeek(thursday)), [0, 3]);
+  });
+
+  it("lists a week's finished workouts with their day and totals", async () => {
+    const db = await openTestDb();
+    const thursday = startOfDay(new Date(2026, 10, 5, 12).getTime());
+    const monday = await logWorkout(db, 'squat-barbell', [{ weight: 100, reps: 5 }]);
+    const lastWeek = await logWorkout(db, 'squat-barbell', [{ weight: 90, reps: 5 }]);
+    const today = await logWorkout(db, 'squat-barbell', [
+      { weight: 60, reps: 5, tag: 'warmup' },
+      { weight: 100, reps: 5 },
+      { weight: 100, reps: 4 },
+    ]);
+    for (const [id, day] of [
+      [monday, -3],
+      [lastWeek, -4],
+      [today, 0],
+    ] as const) {
+      await db.runAsync('UPDATE workout SET started_at = ? WHERE id = ?', addDays(thursday, day) + 3_600_000, id);
+    }
+    await startWorkout(db);
+    const week = await getWeekWorkouts(db, startOfWeek(thursday));
+    const todays = (await getFinishSummary(db, today))!;
+    assert.deepEqual(
+      week.map(({ day, volume_kg, set_count }) => ({ day, volume_kg, set_count })),
+      [
+        { day: 0, volume_kg: 500, set_count: 1 },
+        { day: 3, volume_kg: 900, set_count: todays.set_count },
+      ],
+    );
   });
 
   it('copies a past workout as a new one in progress, sets unchecked', async () => {

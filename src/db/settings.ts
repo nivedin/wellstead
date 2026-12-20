@@ -35,6 +35,8 @@ export type Settings = {
   voice_logging: boolean;
   /** The workout chosen for today with Choose Another, as `choiceSetting` writes it; empty without one. This phone's own. */
   today_choice: string;
+  /** The share card last saved or sent, which the share screen opens on next; empty before any. */
+  share_card: string;
 };
 
 export async function getSettings(db: Db): Promise<Settings> {
@@ -62,6 +64,7 @@ export async function getSettings(db: Db): Promise<Settings> {
     ai_consent: map.ai_consent === 'true',
     voice_logging: map.voice_logging === 'true',
     today_choice: map.today_choice ?? '',
+    share_card: map.share_card ?? '',
   };
 }
 

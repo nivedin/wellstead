@@ -1,5 +1,4 @@
 import { Canvas, Path, Skia } from '@shopify/react-native-skia';
-import type { ComponentRef, RefObject } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { SharedValue } from 'react-native-reanimated';
 
@@ -46,37 +45,16 @@ type Props = {
   /** How far the mark is drawn, from `MARK_OPEN` to 1. */
   drawn: SharedValue<number>;
   onBody: () => void;
-  /** Being drawn into a picture: no control on it. */
-  picture: boolean;
-  /** The card's view, to draw it into a picture. */
-  cardRef: RefObject<ComponentRef<typeof View> | null>;
 };
 
-/**
- * The finished workout as a card on the accent's lights, the same in either theme: what Share sends as
- * a picture. Its body opens full screen.
- */
-export function FinishCard({
-  name,
-  number,
-  startedAt,
-  seconds,
-  volume,
-  sets,
-  unit,
-  worked,
-  drawn,
-  onBody,
-  picture,
-  cardRef,
-}: Props) {
+/** The finished workout as a card on the accent's lights, the same in either theme. Its body opens full screen. */
+export function FinishCard({ name, number, startedAt, seconds, volume, sets, unit, worked, drawn, onBody }: Props) {
   const c = useColors();
   const look = useGradientBodyLook();
   const date = new Date(startedAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 
   return (
-    // Unflattened, so it can be drawn into a picture.
-    <View ref={cardRef} collapsable={false} style={[styles.card, { backgroundColor: c.gradient.base }]}>
+    <View style={[styles.card, { backgroundColor: c.gradient.base }]}>
       <GrainyGradient deep />
       <View style={styles.top}>
         <View style={styles.brand}>
@@ -112,7 +90,7 @@ export function FinishCard({
             onPress={onBody}
             style={({ pressed }) => [styles.body, { opacity: pressed ? 0.7 : 1 }]}>
             <BodyFigure worked={worked} width={BODY_WIDTH} height={BODY_HEIGHT} look={look} />
-            <View style={[styles.expand, picture && styles.hidden]}>
+            <View style={styles.expand}>
               <Icon
                 ios="arrow.up.left.and.arrow.down.right"
                 android="open_in_full"
@@ -178,7 +156,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  hidden: { opacity: 0 },
   stats: {
     flexDirection: 'row',
     paddingTop: 14,

@@ -1,10 +1,7 @@
-import { makeImageFromView } from '@shopify/react-native-skia';
-import { File, Paths } from 'expo-file-system';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as Sharing from 'expo-sharing';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useMemo, useRef, useState, type ComponentRef, type RefObject } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -76,9 +73,7 @@ function Summary({ id, summary, worked, unit, settings }: SummaryProps) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
-  const card = useRef<ComponentRef<typeof View>>(null);
   const drawn = useSharedValue(reduceMotion ? 1 : MARK_OPEN);
-  const [sharing, setSharing] = useState(false);
   const heart = useWorkoutHeart(
     { id, started_at: summary.started_at, ended_at: summary.ended_at },
     settings,
@@ -107,25 +102,9 @@ function Summary({ id, summary, worked, unit, settings }: SummaryProps) {
   const volume = useCountUp(toDisplayWeight(summary.volume_kg, unit), !reduceMotion);
   const sets = useCountUp(summary.set_count, !reduceMotion);
 
-  const share = async () => {
-    if (sharing) return;
+  const share = () => {
     Haptics.selectionAsync();
-    setSharing(true);
-    try {
-      // Once the card has drawn without its control.
-      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-      // Skia's types still take a class component's ref; a view's works the same.
-      const image = await makeImageFromView(card as unknown as RefObject<null>);
-      if (!image) return;
-      const file = new File(Paths.cache, `wellstead-workout-${summary.number}.png`);
-      file.create({ overwrite: true });
-      await file.write(image.encodeToBytes());
-      await Sharing.shareAsync(file.uri, { mimeType: 'image/png', UTI: 'public.png' });
-    } catch {
-      // Closed, or not shared: nothing to say.
-    } finally {
-      setSharing(false);
-    }
+    router.push({ pathname: '/workout-share', params: { id } });
   };
 
   const headline =
@@ -145,7 +124,6 @@ function Summary({ id, summary, worked, unit, settings }: SummaryProps) {
         showsVerticalScrollIndicator={false}>
         <Animated.View entering={riseIn(24, reduceMotion).duration(400)}>
           <FinishCard
-            cardRef={card}
             name={summary.name}
             number={summary.number}
             startedAt={summary.started_at}
@@ -155,7 +133,6 @@ function Summary({ id, summary, worked, unit, settings }: SummaryProps) {
             unit={unit}
             worked={worked}
             drawn={drawn}
-            picture={sharing}
             onBody={() => {
               Haptics.selectionAsync();
               router.push({ pathname: '/workout-body', params: { id, name: summary.name } });
@@ -200,8 +177,7 @@ function Summary({ id, summary, worked, unit, settings }: SummaryProps) {
         <Pressable
           accessibilityRole="button"
           onPress={share}
-          disabled={sharing}
-          style={({ pressed }) => [styles.button, { backgroundColor: c.surface, opacity: pressed || sharing ? 0.7 : 1 }]}>
+          style={({ pressed }) => [styles.button, { backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 }]}>
           <Icon ios="square.and.arrow.up" android="share" size={18} color={c.text} weight="semibold" />
           <Text style={[styles.buttonText, { color: c.text }]}>Share</Text>
         </Pressable>

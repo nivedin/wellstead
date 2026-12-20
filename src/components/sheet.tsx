@@ -52,10 +52,24 @@ export function Sheet({ visible, onClose, onClosed, title, message, onBack, fixe
   const translateY = useSharedValue(screenHeight);
   const atTop = useSharedValue(true);
 
-  // An effect event, so a parent re-rendering mid-animation never restarts it.
-  const finish = useEffectEvent(() => {
+  // On iOS the modal is hidden, not dropped, and says when it has gone: a picker or screen opened before then would
+  // sit on it and leave with it.
+  const [leaving, setLeaving] = useState(false);
+  const closed = () => {
+    setLeaving(false);
     setMounted(false);
     onClosed?.();
+  };
+  // An effect event, so a parent re-rendering mid-animation never restarts it.
+  const finish = useEffectEvent(() => {
+    if (process.env.EXPO_OS === 'ios') {
+      setLeaving(true);
+      return;
+    }
+    setMounted(false);
+    // Two frames on, once the modal's views are gone: an app started next (the photo picker) walks this window's
+    // views from another thread, and a view half removed breaks it.
+    requestAnimationFrame(() => requestAnimationFrame(() => onClosed?.()));
   });
 
   useEffect(() => {
@@ -100,7 +114,8 @@ export function Sheet({ visible, onClose, onClosed, title, message, onBack, fixe
   return (
     <Modal
       transparent
-      visible
+      visible={!leaving}
+      onDismiss={closed}
       animationType="none"
       statusBarTranslucent
       navigationBarTranslucent
