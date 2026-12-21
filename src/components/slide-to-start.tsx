@@ -1,5 +1,6 @@
 import { Canvas, Path, Skia } from '@shopify/react-native-skia';
 import * as Haptics from 'expo-haptics';
+import { useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
@@ -63,6 +64,14 @@ export function SlideToStart({
   const scale = useSharedValue(1);
   const passed = useSharedValue(0);
   const closed = useSharedValue(false);
+  const started = useRef(false);
+
+  // The slide and VoiceOver's activate both end here, so whatever it starts runs only once.
+  const start = () => {
+    if (started.current) return;
+    started.current = true;
+    onStart();
+  };
 
   const close = () => {
     'worklet';
@@ -73,7 +82,7 @@ export function SlideToStart({
       withSequence(
         withTiming(1.08, { duration: 120 }),
         withTiming(1, { duration: 160 }, (finished) => {
-          if (finished) scheduleOnRN(onStart);
+          if (finished) scheduleOnRN(start);
         }),
       ),
     );
@@ -145,7 +154,7 @@ export function SlideToStart({
       accessibilityRole="button"
       accessibilityLabel="Start"
       accessibilityActions={[{ name: 'activate' }]}
-      onAccessibilityAction={onStart}
+      onAccessibilityAction={start}
       style={[styles.track, { width, backgroundColor: TRACK }]}>
       <Text style={[styles.label, { color: LABEL }]}>Slide to start</Text>
 

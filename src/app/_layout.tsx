@@ -1,11 +1,11 @@
 import '@/lib/polyfills';
 
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { SQLiteProvider } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
-import { StyleSheet, useColorScheme } from 'react-native';
+import { Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -21,7 +21,7 @@ import { VoiceHeard, VoiceLogging } from '@/components/voice-logging';
 import { WatchSync } from '@/components/watch-sync';
 import { WidgetSync } from '@/components/widget-sync';
 import { accents } from '@/constants/accents';
-import { AccentProvider, hex, radius, useColors } from '@/constants/theme';
+import { AccentProvider, hex, radius, spacing, useColors } from '@/constants/theme';
 import { migrate } from '@/db/migrations';
 import { useSettings } from '@/db/use-query';
 import { setRestCountdownColor } from '@/lib/rest-countdown';
@@ -55,6 +55,33 @@ export default function RootLayout() {
         <Accented />
       </SQLiteProvider>
     </GestureHandlerRootView>
+  );
+}
+
+/**
+ * What shows when a screen throws while drawing, instead of the app closing. The error's first line
+ * is on it, so a screenshot says what broke.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  const c = useColors();
+
+  useEffect(() => {
+    SplashScreen.hideAsync().catch(() => {});
+  }, []);
+
+  return (
+    <View style={[styles.failed, { backgroundColor: c.background }]}>
+      <StatusBar style="auto" />
+      <Text selectable numberOfLines={4} style={[styles.failure, { color: c.textSecondary }]}>
+        {String(error).split('\n')[0]}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        onPress={retry}
+        style={({ pressed }) => [styles.retry, { borderColor: c.separator, opacity: pressed ? 0.6 : 1 }]}>
+        <Text style={[styles.retryLabel, { color: c.text }]}>Try again</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -284,4 +311,14 @@ const page = {
 
 const styles = StyleSheet.create({
   cover: { alignItems: 'center', justifyContent: 'center' },
+  failed: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg, padding: spacing.xl },
+  failure: { fontSize: 13, textAlign: 'center' },
+  retry: {
+    borderWidth: 1,
+    borderRadius: radius.pill,
+    borderCurve: 'continuous',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 12,
+  },
+  retryLabel: { fontSize: 17, fontWeight: '600' },
 });
