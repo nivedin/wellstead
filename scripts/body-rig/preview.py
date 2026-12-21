@@ -1,0 +1,103 @@
+"""Draws a clip as the app solves it, for a look while writing one.
+
+    npx tsx scripts/body-motion.ts <clip> [poses] > frames.json
+    Blender -b --factory-startup --python scripts/body-rig/preview.py -- <muscles.glb> frames.json <out dir>
+
+Renders one image per pose into the folder. VIEW picks the camera (a view id of the clip); CLOSE=hand.L
+looks closely at one bone instead.
+"""
+import json
+import math
+import os
+import sys
+
+import bpy
+from mathutils import Matrix, Vector
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rig as rig_defs  # noqa: E402
+from common import material  # noqa: E402
+
+
+def matrix(elements):
+    """A three.js matrix, column-major, as Blender's."""
+    return Matrix([elements[0:4], elements[4:8], elements[8:12], elements[12:16]]).transposed()
+
+
+def build_prop(shapes, mats, place):
+    parts = []
+    for part in shapes:
+        at = Matrix.Translation(part['at'])
+        if part['kind'] == 'cylinder':
+            r, length = part['size']
+            bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=length, vertices=part['sides'])
+            at = at @ Matrix.Rotation(math.pi / 2, 4, 'Y')
+        else:
+            bpy.ops.mesh.primitive_cube_add(size=1)
+            at = at @ Matrix.Diagonal((*part['size'], 1))
+        o = bpy.context.object
+        o.data.materials.append(mats[part['material']])
+        o.matrix_world = place @ at
+        parts.append(o)
+    return parts
+
+
+def main():
+    args = sys.argv[sys.argv.index('--') + 1:]
+    glb, frames, out_dir = args[0], args[1], args[2]
+    data = json.load(open(frames))
+    body, rig = rig_defs.build(glb)
+
+    # The rig here and the app's must agree, or a pose would mean something else.
+    drift = max(max(abs(a - b) for a, b in zip(sum(map(list, matrix(r)), []), sum(map(list, rig.data.bones[bone['name']].matrix_local), [])))
+                for r, bone in zip(data['rest'], rig_defs.bones()))
+    print(f'REST frames differ by {drift:.6f}')
+
+    mats = {k: material(k, c, use_vcol=False) for k, c in data['colors'].items()}
+    for fixed in data['fixed']:
+        build_prop(data['props'][fixed['prop']], mats, matrix(fixed['matrix']))
+    holders = []
+    for name in data['heldProps']:
+        holder = rig_defs.empty(name, (0, 0, 0))
+        for o in build_prop(data['props'][name], mats, Matrix()):
+            o.parent = holder
+        holders.append(holder)
+
+    s = bpy.context.scene
+    s.render.engine = 'BLENDER_WORKBENCH'
+    s.display.shading.light = 'STUDIO'
+    s.display.shading.color_type = 'MATERIAL'
+    s.display.shading.show_shadows = True
+    s.render.resolution_x = s.render.resolution_y = 560
+    view = os.environ.get('VIEW', data['views'][0]['id'])
+    direction = Vector(next(v['dir'] for v in data['views'] if v['id'] == view)).normalized()
+    centre, radius = Vector(data['centre']), data['radius'] + 0.05
+    cam = bpy.data.cameras.new('cam'); cam.lens = 50
+    cam_obj = bpy.data.objects.new('cam', cam); s.collection.objects.link(cam_obj); s.camera = cam_obj
+
+    names = [b['name'] for b in rig_defs.bones()]
+    for pb in rig.pose.bones:
+        pb.rotation_mode = 'QUATERNION'
+    os.makedirs(out_dir, exist_ok=True)
+    worst = 0
+    for i, pose in enumerate(data['poses']):
+        for name, basis in zip(names, pose['basis']):
+            rig.pose.bones[name].matrix_basis = matrix(basis)
+        for holder, m in zip(holders, pose['held']):
+            holder.matrix_world = matrix(m)
+        bpy.context.view_layer.update()
+        for name, posed in zip(names, pose['posed']):
+            got = rig.pose.bones[name].matrix
+            worst = max(worst, max(abs(a - b) for a, b in zip(sum(map(list, got), []), sum(map(list, matrix(posed)), []))))
+        if os.environ.get('CLOSE'):
+            look, reach = rig.pose.bones[os.environ['CLOSE']].tail, 0.14
+        else:
+            look, reach = centre, radius
+        cam_obj.location = look + direction * reach / math.tan(math.radians(20))
+        cam_obj.rotation_euler = (look - cam_obj.location).to_track_quat('-Z', 'Y').to_euler()
+        s.render.filepath = os.path.join(out_dir, f"{data['clip']}-{view}-{i:02d}.png")
+        bpy.ops.render.render(write_still=True)
+    print(f'POSED frames differ by {worst:.6f}; hands and feet short by up to {max(p["miss"] for p in data["poses"]) * 100:.1f} cm')
+
+
+main()

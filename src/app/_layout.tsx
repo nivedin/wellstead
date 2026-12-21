@@ -237,6 +237,10 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
             name="history/[id]"
             options={({ route }) => (opensAsSheet(route) ? { presentation: 'modal' } : page)}
           />
+          <Stack.Screen
+            name="exercise-sessions/[id]"
+            options={({ route }) => (opensAsSheet(route) ? { presentation: 'modal' } : page)}
+          />
           <Stack.Screen name="interval" options={{ title: 'Interval Timer' }} />
           <Stack.Screen
             name="workout-finish"

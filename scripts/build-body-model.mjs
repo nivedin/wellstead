@@ -5,13 +5,17 @@
 //
 //   node scripts/build-body-model.mjs path/to/muscles.glb
 //
+// The bones and weighting rules in assets/body/rig.json skin the mesh, so the app can move it.
+//
 // Layout, little-endian, 4-byte aligned:
 //   uint32 vertexCount, uint32 indexCount
 //   float32 scale, float32[3] center    position = stored / 32767 * scale + center
 //   int16[4]  position per vertex       the last is padding
 //   int8[4]   normal per vertex         the last is the muscle id
 //   uint8[4]  colour per vertex         baked shading, then opacity
-//   uint16[]  indices
+//   uint16[]  indices, padded to 4 bytes
+//   uint8[4]  bones per vertex          indices into rig.json's bones
+//   uint8[4]  weights per vertex        out of 255, summing to 255
 import { readFileSync, writeFileSync } from 'node:fs';
 
 /** Order matches `bodyMuscles` in src/lib/muscle-progress.ts. Id 0 is everything else. */
@@ -66,6 +70,8 @@ function read(index) {
 }
 
 const positions = [];
+/** The model region each vertex came from, which decides the bones that may move it. */
+const regions = [];
 const normals = [];
 const colors = [];
 const indices = [];
@@ -83,6 +89,7 @@ for (const node of gltf.nodes) {
     const color = read(primitive.attributes.COLOR_0);
     const count = position.values.length / 3;
     positions.push(...position.values);
+    for (let i = 0; i < count; i++) regions.push(node.name);
     for (let i = 0; i < count; i++) {
       normals.push(normal.values[i * 3], normal.values[i * 3 + 1], normal.values[i * 3 + 2], id);
       for (let c = 0; c < 4; c++) {
@@ -98,6 +105,7 @@ for (const region of muscleId.keys()) {
 }
 
 addCore();
+const skin = weigh(JSON.parse(readFileSync(new URL('../assets/body/rig.json', import.meta.url), 'utf8')));
 
 const vertexCount = positions.length / 3;
 const low = [Infinity, Infinity, Infinity];
@@ -112,7 +120,8 @@ const scale = Math.max(...low.map((value, axis) => (high[axis] - value) / 2));
 if (vertexCount > 65535) throw new Error(`${vertexCount} vertices is too many for 16-bit indices`);
 
 const header = 24;
-const out = Buffer.alloc(header + vertexCount * 16 + indices.length * 2);
+const skinAt = header + vertexCount * 16 + Math.ceil((indices.length * 2) / 4) * 4;
+const out = Buffer.alloc(skinAt + vertexCount * 8);
 out.writeUInt32LE(vertexCount, 0);
 out.writeUInt32LE(indices.length, 4);
 out.writeFloatLE(scale, 8);
@@ -130,6 +139,57 @@ for (let v = 0; v < vertexCount; v++) {
   }
 }
 indices.forEach((index, i) => out.writeUInt16LE(index, header + vertexCount * 16 + i * 2));
+out.set(skin.bones, skinAt);
+out.set(skin.weights, skinAt + vertexCount * 4);
+
+/**
+ * Each vertex's three nearest bones it may move with, by distance from the bone's surface with a
+ * Gaussian falloff, as `scripts/body-rig/rig.py` weighs the same body in Blender. Blender is Z up and
+ * faces -Y; this model is Y up and faces +Z.
+ */
+function weigh(rig) {
+  const toModel = ([x, y, z]) => [x, z, -y];
+  const bones = rig.bones.map((b) => ({ ...b, base: b.name.split('.')[0], side: b.name.split('.')[1], head: toModel(b.head), tail: toModel(b.tail) }));
+  const allowedFor = (region) => rig.rules.find(([prefixes]) => prefixes.some((p) => region.startsWith(p)))?.[1] ?? rig.all;
+  const count = positions.length / 3;
+  const boneOut = new Uint8Array(count * 4);
+  const weightOut = new Uint8Array(count * 4);
+  const cache = new Map();
+  for (let v = 0; v < count; v++) {
+    const region = regions[v] ?? 'core';
+    if (!cache.has(region)) cache.set(region, new Set(allowedFor(region)));
+    const allowed = cache.get(region);
+    const p = [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]];
+    const side = p[0] >= 0 ? 'L' : 'R';
+    const found = [];
+    for (let j = 0; j < bones.length; j++) {
+      const b = bones[j];
+      if (!allowed.has(b.base) || (b.side && b.side !== side)) continue;
+      const ab = b.tail.map((t, i) => t - b.head[i]);
+      const ap = p.map((x, i) => x - b.head[i]);
+      const t = Math.max(0, Math.min(1, (ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / (ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2)));
+      const d = Math.max(0, Math.hypot(...ap.map((x, i) => x - t * ab[i])) - rig.radius[b.base]);
+      const sigma = rig.sigma[b.base] ?? rig.defaultSigma;
+      found.push({ j, d, w: Math.exp(-((d / sigma) ** 2)) });
+    }
+    found.sort((a, b) => b.w - a.w || a.d - b.d);
+    let top = found.slice(0, 3);
+    let total = top.reduce((s, f) => s + f.w, 0);
+    if (total < 1e-6) {
+      // Nothing near: wholly the nearest allowed bone.
+      const nearest = found.reduce((a, b) => (b.d < a.d ? b : a));
+      top = [{ ...nearest, w: 1 }];
+      total = 1;
+    }
+    const bytes = top.map((f) => Math.round((f.w / total) * 255));
+    bytes[0] += 255 - bytes.reduce((s, x) => s + x, 0);
+    top.forEach((f, k) => {
+      boneOut[v * 4 + k] = f.j;
+      weightOut[v * 4 + k] = bytes[k];
+    });
+  }
+  return { bones: boneOut, weights: weightOut };
+}
 
 /** Fills the body with voxels and adds their smoothed surface, as one more shaded piece of mesh. */
 function addCore() {

@@ -90,7 +90,8 @@ Tabs: **Today · Workout**. History is a section of the Workout tab. Tabs keep t
 | `(tabs)/train/history/[id]` | push | Workout detail: date, start and end times, name, notes; Time, Volume, Sets and Records; Heart Rate, when a watch measured the workout (Average and Max over every reading within its times, and a line of them from its start, broken wherever readings are more than a minute apart; shown only with at least two readings in a row a minute or less apart); Muscle Split (each main muscle's share of the working sets, three shown, then Show N more); each exercise as a table of sets with units, warm-ups in gold, a trophy on the set that set a record, by its name the time it took, and under it when it ran, beside a line for the whole workout with its stretch marked (a superset's exercises share theirs); none when its sets were all checked at once, as an import's are, and a set added after the finish has no time of its own. Its ⋯ and each History card's open the workout menu: Share Workout (as text), Save as Template, Copy Workout (starts it again with the same sets, unchecked; hidden while a workout is in progress), Edit Workout, Delete Workout |
 | `(tabs)/profile/index` | tab root | The Profile tab: Workouts, This Week and Hours on the gradient; the last seven days on a 3D body with the six main muscles' sets beside it; Lifts, the main lifts' estimated 1RM over four weeks; this year; Body Weight |
 | `(tabs)/profile/calendar` | push | A year at a time: its workouts and hours, then its twelve months small, three to a row, Monday first, each with its count. A training day is filled with the accent, a day without one is a small dot, today is ringed and this week's planned days still to come are ringed fainter. Months before the first workout and after this one are faint and can't be picked. ‹ and › go to the years between the first workout and this one, an earlier year opening on its last month with a workout. Under the year, the chosen month (this one, or the one tapped on Profile): Workouts, Time, Volume and New Bests, each with what it gained on the month before when the month before had workouts and it went up, then the month's workouts newest first, each with its time, volume and new bests, opening the workout |
-| `exercise/[id]` | push | The muscles it trains on the 3D body, then Progress and History; opened from an exercise's menu in a workout, or its name in a finished one |
+| `exercise/[id]` | push | How-To: one rep on our 3D body (or the body with its muscles lit), the cues, then the exercise's progress; opened in a workout from **How To** in an exercise's ⋯ menu or by tapping its body figure, or from its name in a finished one |
+| `exercise-sessions/[id]` | push | Every workout with the exercise, newest first |
 | `workout` | modal, swipe down to minimize | Active workout |
 | `workout-finish` | replace (one-way) | Summary: the shareable card, records, heart rate, the week and each exercise's best set → lands on history detail |
 | `workout-body` | full-screen modal | The finished workout's muscles on the 3D body, to turn and pick from |
@@ -223,18 +224,18 @@ The icon is a white open ring on burgundy with a level dumbbell inside it, so th
 
 ### Progress and import
 
-**Exercise screen.** Two tabs: Progress and History (the session list, 20 at a time with **Show More**). A custom exercise's ⋯ has **Edit Exercise**. The rest bar shows here during rest.
+**Exercise screen (How-To).** One page, top to bottom. A custom exercise's ⋯ has **Edit Exercise**. The rest bar shows here during rest. The name moves into the bar once its heading scrolls under it.
 
-Progress shows one measure at a time, picked from a menu:
-- weight exercises: Est. 1RM (default), Heaviest Weight, Volume
-- bodyweight: Most Reps (default), Total Reps
-- timed: Longest Hold (default), Total Time
+- **The rep.** Exercises with a clip show one rep on our body, looping at the lift's tempo (about two seconds down, one up), with the muscles it works lit (main ones full, helpers lighter). 3/4, Side and Top (Front for standing lifts) views glide the camera; pause; ½× speed. It draws at most 30 frames a second and stops when paused, scrolled off, behind another page or with the app in the background. With Reduce Motion the start and end of the rep fade into each other instead. Exercises without a clip show the turnable body with their muscles lit.
+- **Name, muscles and cues.** The name, a chip per muscle (dot full for the main one, lighter for helpers), and three numbered cues for every library exercise. A custom exercise has no cues and shows its equipment and measure instead.
+- **Progress.** One measure at a time from a segmented control: Est. 1RM, Heaviest, Volume (weight exercises); Most Reps, Total Reps (bodyweight); Longest, Total Time (timed). The headline is the best in the window with its change on the window before (or since the window's first workout when there's none before); a rise has an accent triangle, a drop a grey one, never red. A Skia line over a soft fill, the best workout ringed and the latest a dot, drawing in on change; drag to scrub (value and date in the headline), tap a point to open its workout. 1M, 6M (default) and 1Y below.
+- **Bests.** Tiles for the bests of all time with their dates, each opening its workout: Est. 1RM, Heaviest, Biggest Set (weight × reps), Most Volume; Most Reps, Total Reps, Most Added for bodyweight; Longest Hold, Most Time for timed. **New** marks one set in the last 7 days that beat every session before it (never on a first session).
+- **Body Weight Ratio** (weight exercises with a weigh-in): best Est. 1RM ÷ latest body weight, as a bar to 2× (further when beaten), marked with the first month's ratio (that month's best against the nearest weigh-in) and "from 0.95× in July".
+- **Rep Records** (weight exercises): the heaviest weight for at least 1, 3, 5, 8, 10 and 12 reps, as bars against the heaviest, dated or marked New.
+- **History.** The last four workouts, each a line of its working sets ("82.5 kg × 6, 5 · 80 kg × 6"), with a trophy where the workout set a record; **All Sessions** opens the full list.
+- **All Time.** Sessions, Sets, Reps (Time for timed), Volume, First and Per Week.
 
-Under the picker:
-- The big number is the best in the window, with a green or red change against the window before.
-- 1M / 6M / 1Y switch, with arrows to step back by whole windows.
-- A Skia bar chart, one gradient bar per workout, growing in on change. Drag to scrub: the bar lights up, the headline shows its value and date, and each bar gives a selection tick. Tapping a bar opens that workout.
-- Personal Records: the top 3 workouts by their best working set (Est. 1RM; reps for bodyweight; seconds for timed), with gold, silver and bronze medals and the date. A record expands to link its workout.
+Clips exist for Bench Press (Barbell and Dumbbell), Squat (Barbell), Deadlift (Barbell), Romanian Deadlift (Barbell and Dumbbell), Overhead Press (Barbell), Bent-Over Row (Barbell), Lateral Raise (Dumbbell) and Bicep Curl (Dumbbell). Each is a few hundred bytes of pose code (`src/lib/motion/clips.ts`) that the app solves into the whole body every frame; nothing is baked. A barbell or dumbbell the arms can't reach comes to the hands, as one hangs from straight arms.
 
 A custom exercise's ⋯ also has **Merge Into…**, for one made twice or imported under another name: pick the exercise to keep from those logged the same way (weight and reps, bodyweight or time), confirm "Merge into Bench Press (Barbell)?", and every workout and template that used this one uses that one instead. This one is deleted.
 

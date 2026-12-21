@@ -1,28 +1,31 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated from 'react-native-reanimated';
 
 import { ExerciseBody } from '@/components/body/exercise-body';
-import { Button } from '@/components/button';
+import { ExerciseDemo } from '@/components/body/exercise-demo';
 import { useConfirm } from '@/components/confirm';
-import { ExerciseProgress } from '@/components/exercise-progress';
+import { ExerciseIntro } from '@/components/exercise/exercise-intro';
+import { AllTimeSection, HistorySection } from '@/components/exercise/history-section';
+import { ProgressSection } from '@/components/exercise/progress-section';
+import { BestsSection, RepRecordsSection } from '@/components/exercise/records-section';
 import { Icon } from '@/components/icon';
 import { Menu } from '@/components/menu';
-import { Segmented } from '@/components/segmented';
 import { headerIcon } from '@/components/tap-target';
 import { unitAction } from '@/components/unit-action';
 import { useWorkoutBarPadding, WorkoutBar } from '@/components/workout-bar';
 import { OwnRestDial, restTitle } from '@/components/rest-dial';
-import { radius, spacing, useColors } from '@/constants/theme';
+import { spacing, useColors } from '@/constants/theme';
+import { listBodyWeight } from '@/db/body-weight';
 import { deleteExercise, getExercise, getExerciseHistory, mergeExercise, updateExercise } from '@/db/exercises';
 import { useQuery, useSettings } from '@/db/use-query';
+import { exerciseClip } from '@/lib/exercise-clips';
+import { exerciseCues } from '@/lib/exercise-cues';
 import { pickExercises } from '@/lib/exercise-pick';
-import { equipmentLabel, kindLabel, muscleLabel } from '@/lib/labels';
-import { fadeIn } from '@/lib/motion';
+import { allTime, bodyWeightRatio, exerciseBests, recordSessions, repRecords } from '@/lib/exercise-stats';
+import { equipmentLabel, kindLabel } from '@/lib/labels';
 import { exerciseMuscles } from '@/lib/muscle-progress';
-import { formatSet, setLabels } from '@/lib/set-format';
 import { useSheetParams } from '@/lib/sheet-route';
 
 export default function ExerciseDetail() {
@@ -35,12 +38,30 @@ export default function ExerciseDetail() {
   const history = useQuery((db) => getExerciseHistory(db, id), [id]);
   const settings = useSettings();
   const [confirm, confirmSheet] = useConfirm();
-  const [tab, setTab] = useState<'progress' | 'history'>('progress');
-  // Every session at once is a long wait on a lift done for years.
-  const [sessionsShown, setSessionsShown] = useState(SESSIONS);
+  const weighIns = useQuery((db) => listBodyWeight(db), []);
   const [restOpen, setRestOpen] = useState(false);
   const worked = useMemo(() => (exercise ? exerciseMuscles(exercise.name, exercise.muscle) : []), [exercise]);
   const barPadding = useWorkoutBarPadding();
+  // The name shows in the bar once its heading has scrolled under it.
+  const nameBottom = useRef(Infinity);
+  const [titled, setTitled] = useState(false);
+  // The clip plays only while its page is in front and the clip is on screen.
+  const focused = useIsFocused();
+  const [heroShown, setHeroShown] = useState(true);
+  const [now] = useState(Date.now);
+
+  const stats = useMemo(() => {
+    if (!exercise || !history) return null;
+    const sessions = history.map((s) => ({ ...s, at: s.ended_at }));
+    return {
+      sessions,
+      bests: exerciseBests(sessions, exercise.kind, now),
+      reps: exercise.kind === 'weight_reps' ? repRecords(sessions, now) : [],
+      ratio: exercise.kind === 'weight_reps' && weighIns ? bodyWeightRatio(sessions, weighIns, now) : null,
+      records: recordSessions(sessions, exercise.kind),
+      totals: allTime(sessions, now),
+    };
+  }, [exercise, history, weighIns, now]);
 
   // No such exercise: nothing to show.
   const gone = exercise === null;
@@ -48,16 +69,28 @@ export default function ExerciseDetail() {
     if (gone && router.canGoBack()) router.back();
   }, [gone]);
 
-  if (!exercise || !history || !settings) return null;
+  if (!exercise || !history || !settings || !stats) return null;
+  const unit = exercise.unit ?? settings.unit;
+  const clip = exerciseClip(exercise.name);
 
   return (
     <View style={styles.page}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={[styles.content, { paddingBottom: spacing.xl + barPadding }]}>
+        scrollEventThrottle={32}
+        onScroll={(e) => {
+          const { contentOffset, contentInset } = e.nativeEvent;
+          const scrolled = contentOffset.y + contentInset.top;
+          const under = scrolled > nameBottom.current;
+          if (under !== titled) setTitled(under);
+          const shown = scrolled < BODY_HEIGHT;
+          if (shown !== heroShown) setHeroShown(shown);
+        }}
+        contentContainerStyle={{ paddingBottom: spacing.xl + barPadding }}>
         <Stack.Screen
           options={{
             title: exercise.name,
+            headerTitle: titled ? exercise.name : '',
             headerLargeTitleEnabled: false,
             headerRight: () => (
               <Menu
@@ -111,60 +144,51 @@ export default function ExerciseDetail() {
           }}
         />
 
-        <Text style={[styles.meta, { color: c.textSecondary }]}>
-          {[
-            ...new Set([muscleLabel[exercise.muscle], equipmentLabel[exercise.equipment], kindLabel[exercise.kind]]),
-          ].join(' · ')}
-        </Text>
-
-        {worked.length > 0 && <ExerciseBody worked={worked} height={BODY_HEIGHT} />}
-
-        <Segmented
-          options={[
-            { value: 'progress', title: 'Progress' },
-            { value: 'history', title: 'History' },
-          ]}
-          value={tab}
-          onChange={setTab}
-        />
-
-        {tab === 'progress' ? (
-          <ExerciseProgress kind={exercise.kind} history={history} unit={exercise.unit ?? settings.unit} />
+        {clip ? (
+          <ExerciseDemo
+            clip={clip}
+            worked={worked}
+            height={BODY_HEIGHT}
+            active={focused && heroShown}
+            label={`${exercise.name}, one rep, looping`}
+          />
         ) : (
-          <Animated.View entering={fadeIn(200)} style={styles.history}>
-            {history.length === 0 && <Text style={[styles.empty, { color: c.textSecondary }]}>No workouts</Text>}
-            {history.slice(0, sessionsShown).map((session) => {
-              const labels = setLabels(session.sets);
-              return (
-                <View key={session.workout_id} style={[styles.card, { backgroundColor: c.surface }]}>
-                  <Text
-                    style={[styles.session, { color: c.text }]}
-                    onPress={() =>
-                      router.push({ pathname: '/history/[id]', params: { id: session.workout_id, ...sheet } })
-                    }>
-                    {session.workout_name}
-                    <Text style={{ color: c.textSecondary }}>
-                      {'  '}
-                      {new Date(session.ended_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
-                    </Text>
-                  </Text>
-                  {session.sets.map((set, i) => (
-                    <View key={set.id} style={styles.setRow}>
-                      <Text style={[styles.setLabel, { color: c.textSecondary }]}>{labels[i]}</Text>
-                      <Text style={[styles.setValue, { color: c.text }]}>
-                        {formatSet(set, exercise.kind, exercise.unit ?? settings.unit)}
-                      </Text>
-                      {set.rpe != null && <Text style={{ color: c.textSecondary }}>@{set.rpe}</Text>}
-                    </View>
-                  ))}
-                </View>
-              );
-            })}
-            {history.length > sessionsShown && (
-              <Button title="Show More" variant="plain" onPress={() => setSessionsShown(sessionsShown + SESSIONS)} />
-            )}
-          </Animated.View>
+          worked.length > 0 && <ExerciseBody worked={worked} height={BODY_HEIGHT} />
         )}
+
+        <View style={styles.content}>
+          <View
+            onLayout={(e) => {
+              const { y } = e.nativeEvent.layout;
+              // Its heading is the first line, about 34 points.
+              nameBottom.current = y + 34;
+            }}>
+            <ExerciseIntro
+              name={exercise.name}
+              worked={worked}
+              cues={exerciseCues(exercise.name)}
+              detail={[...new Set([equipmentLabel[exercise.equipment], kindLabel[exercise.kind]])].join(' · ')}
+            />
+          </View>
+
+          {stats.sessions.length === 0 ? (
+            <Text style={[styles.empty, { color: c.textSecondary }]}>No workouts</Text>
+          ) : (
+            <>
+              <ProgressSection kind={exercise.kind} sessions={stats.sessions} unit={unit} />
+              <BestsSection bests={stats.bests} ratio={stats.ratio} kind={exercise.kind} unit={unit} />
+              <RepRecordsSection records={stats.reps} unit={unit} />
+              <HistorySection
+                exerciseId={exercise.id}
+                sessions={stats.sessions}
+                records={stats.records}
+                kind={exercise.kind}
+                unit={unit}
+              />
+              {stats.totals && <AllTimeSection totals={stats.totals} kind={exercise.kind} unit={unit} />}
+            </>
+          )}
+        </View>
         <OwnRestDial
           visible={restOpen}
           onClose={() => setRestOpen(false)}
@@ -180,19 +204,10 @@ export default function ExerciseDetail() {
   );
 }
 
-const BODY_HEIGHT = 300;
-/** Sessions the History tab shows at first, and adds with each Show More. */
-const SESSIONS = 20;
+const BODY_HEIGHT = 400;
 
 const styles = StyleSheet.create({
   page: { flex: 1 },
-  content: { padding: spacing.md, gap: spacing.md },
-  meta: { fontSize: 15 },
-  history: { gap: spacing.md },
-  empty: { fontSize: 15, textAlign: 'center', paddingVertical: spacing.xl },
-  card: { borderRadius: radius.group, borderCurve: 'continuous', padding: spacing.md, gap: spacing.sm },
-  session: { fontSize: 17, fontWeight: '600' },
-  setRow: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.md },
-  setLabel: { width: 20, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  setValue: { fontSize: 17, fontVariant: ['tabular-nums'] },
+  content: { paddingHorizontal: 20, paddingTop: 18, gap: 40 },
+  empty: { fontSize: 15, textAlign: 'center' },
 });

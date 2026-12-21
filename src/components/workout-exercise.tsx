@@ -169,12 +169,14 @@ export function WorkoutExercise({
     removeWorkoutExercise(db, entry.id);
   };
 
+  // On iOS the workout is a sheet, and a page pushed as a card would open behind it: it comes up as one too.
+  const openHowTo = () => router.push({ pathname: '/exercise/[id]', params: { id: entry.exercise_id, ...sheetParams } });
+
   const actions: MenuProps['actions'] = [
     {
-      title: 'Progress',
-      icon: { ios: 'chart.bar', android: 'bar_chart' },
-      // On iOS the workout is a sheet, and a page pushed as a card would open behind it: it comes up as one too.
-      onPress: () => router.push({ pathname: '/exercise/[id]', params: { id: entry.exercise_id, ...sheetParams } }),
+      title: 'How To',
+      icon: { ios: 'figure.strengthtraining.traditional', android: 'fitness_center' },
+      onPress: openHowTo,
     },
     warmups.length > 0 && {
       title: 'Add Warm-up Sets',
@@ -307,7 +309,16 @@ export function WorkoutExercise({
             />
           )}
           {live && worked.length > 0 && (
-            <BodyFigure worked={worked} width={FIGURE_WIDTH} height={FIGURE_HEIGHT} style={styles.figure} />
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel={`How To, ${entry.exercise.name}`}
+              // The figure is narrow; this makes it a 44-point target.
+              hitSlop={{ left: 8, right: 8 }}
+              scale={0.92}
+              onPress={openHowTo}
+              style={styles.figure}>
+              <BodyFigure worked={worked} width={FIGURE_WIDTH} height={FIGURE_HEIGHT} />
+            </PressScale>
           )}
         </View>
       )}

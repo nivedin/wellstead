@@ -7,6 +7,7 @@ import {
   GLSL3,
   Group,
   LinearFilter,
+  Matrix4,
   Mesh,
   OrthographicCamera,
   PerspectiveCamera,
@@ -18,7 +19,11 @@ import {
   WebGLRenderTarget,
 } from 'three';
 
+import { BONE_COUNT } from '@/lib/motion/solver';
+
 const MUSCLE_IDS = 13;
+/** The rig's bones, as `assets/body/rig.json` numbers them. */
+const BONES = BONE_COUNT;
 const FOV = 20;
 const HALF_HEIGHT = 0.98;
 /** How quickly a flick dies away, per second. */
@@ -46,6 +51,34 @@ out vec4 vBaked;
 void main() {
   vec4 view = modelViewMatrix * vec4(position, 1.0);
   vNormal = normalMatrix * normal.xyz;
+  vView = -view.xyz;
+  vTint = tints[int(normal.w * 127.0 + 0.5)];
+  vBaked = color;
+  gl_Position = projectionMatrix * view;
+}`;
+
+/** The same body moved by a clip's bones: each vertex follows up to four of them, by its weights. */
+const skinnedVertexShader = /* glsl */ `
+precision highp float;
+uniform mat4 viewMatrix;
+uniform mat4 projectionMatrix;
+uniform vec3 tints[${MUSCLE_IDS}];
+uniform mat4 bones[${BONES}];
+in vec3 position;
+in vec4 normal;
+in vec4 color;
+in vec4 skinIndex;
+in vec4 skinWeight;
+out vec3 vNormal;
+out vec3 vView;
+out vec3 vTint;
+out vec4 vBaked;
+
+void main() {
+  mat4 skin = bones[int(skinIndex.x)] * skinWeight.x + bones[int(skinIndex.y)] * skinWeight.y
+    + bones[int(skinIndex.z)] * skinWeight.z + bones[int(skinIndex.w)] * skinWeight.w;
+  vec4 view = viewMatrix * skin * vec4(position, 1.0);
+  vNormal = mat3(viewMatrix) * mat3(skin) * normal.xyz;
   vView = -view.xyz;
   vTint = tints[int(normal.w * 127.0 + 0.5)];
   vBaked = color;
@@ -105,9 +138,9 @@ void main() {
  * Android's GLView has no multisampling, so edges would stair-step. This draws at twice the size
  * and filters down. iOS multisamples already.
  */
-function createSmoothing(renderer: WebGLRenderer, width: number, height: number) {
+export function createSmoothing(renderer: WebGLRenderer, width: number, height: number, factor = 2) {
   if (process.env.EXPO_OS !== 'android') return null;
-  const target = new WebGLRenderTarget(width * 2, height * 2, {
+  const target = new WebGLRenderTarget(Math.round(width * factor), Math.round(height * factor), {
     minFilter: LinearFilter,
     magFilter: LinearFilter,
     generateMipmaps: false,
@@ -167,11 +200,16 @@ function readModel(data: ArrayBuffer) {
   geometry.setAttribute('normal', new BufferAttribute(new Int8Array(data, header + vertices * 8, vertices * 4), 4, true));
   geometry.setAttribute('color', new BufferAttribute(new Uint8Array(data, header + vertices * 12, vertices * 4), 4, true));
   geometry.setIndex(new BufferAttribute(new Uint16Array(data, header + vertices * 16, indices), 1));
+  const skinAt = header + vertices * 16 + Math.ceil((indices * 2) / 4) * 4;
+  if (data.byteLength >= skinAt + vertices * 8) {
+    geometry.setAttribute('skinIndex', new BufferAttribute(new Uint8Array(data, skinAt, vertices * 4), 4, false));
+    geometry.setAttribute('skinWeight', new BufferAttribute(new Uint8Array(data, skinAt + vertices * 4, vertices * 4), 4, true));
+  }
   return { geometry, scale, center };
 }
 
 /** Stands in for the canvas three.js expects; expo-gl has none. */
-function canvasOf(width: number, height: number) {
+export function canvasOf(width: number, height: number) {
   return {
     width,
     height,
@@ -181,22 +219,30 @@ function canvasOf(width: number, height: number) {
   } as unknown as HTMLCanvasElement;
 }
 
-/** The mesh, its material and a camera framing it, shared by the live body and its stills. */
-function createBody(data: ArrayBuffer, aspect: number) {
+/**
+ * The mesh, its material and a camera framing it, shared by the live body, its stills and the clips.
+ * A `skinned` body is moved by `bones`, each taking the model's stored positions to where they are.
+ */
+export function createBody(data: ArrayBuffer, aspect: number, skinned = false) {
   const { geometry, scale, center } = readModel(data);
   const tints = Array.from({ length: MUSCLE_IDS }, () => new Color());
   const targets = Array.from({ length: MUSCLE_IDS }, () => new Color());
+  const bones = Array.from({ length: BONES }, () => new Matrix4());
   const material = new RawShaderMaterial({
-    vertexShader,
+    vertexShader: skinned ? skinnedVertexShader : vertexShader,
     fragmentShader,
     glslVersion: GLSL3,
     side: DoubleSide,
-    uniforms: { tints: { value: tints }, lift: { value: 0 } },
+    uniforms: { tints: { value: tints }, lift: { value: 0 }, ...(skinned && { bones: { value: bones } }) },
   });
   const mesh = new Mesh(geometry, material);
-  mesh.scale.setScalar(scale);
-  mesh.position.fromArray(center);
+  if (!skinned) {
+    mesh.scale.setScalar(scale);
+    mesh.position.fromArray(center);
+  }
   mesh.frustumCulled = false;
+  /** Takes stored positions to the model's space, for the bones to start from. */
+  const stored = new Matrix4().makeScale(scale, scale, scale).setPosition(center[0], center[1], center[2]);
 
   const turntable = new Group();
   turntable.add(mesh);
@@ -210,6 +256,8 @@ function createBody(data: ArrayBuffer, aspect: number) {
     geometry,
     material,
     mesh,
+    bones,
+    stored,
     turntable,
     scene,
     camera,
