@@ -1,4 +1,4 @@
-import { Canvas, Group, Path } from '@shopify/react-native-skia';
+import { Canvas, Group, Paint, Path, Shadow } from '@shopify/react-native-skia';
 import { PixelRatio } from 'react-native';
 import { useDerivedValue, type SharedValue } from 'react-native-reanimated';
 
@@ -35,29 +35,57 @@ type Props = {
   color: string;
   /** 0 to 1: the slabs come up from faint one after another, the reps in order. Whole when left out. */
   reps?: SharedValue<number>;
+  /** A soft shadow under it, as text has one, so it reads over a light photo: `blur` and `dy` in points. */
+  shadow?: { color: string; blur: number; dy: number };
 };
 
 /** The app's mark at any size, in one colour. */
-export function BrandMark({ size, color, reps }: Props) {
+export function BrandMark({ size, color, reps, shadow }: Props) {
   const height = size / MARK_ASPECT;
   const pixels = PixelRatio.get();
   const slabs = height * pixels >= SMALL_BELOW ? MAIN : SMALL;
   // The slabs reach the box's top and bottom: a pixel to spare all round, so the canvas's edges landing on
-  // whole pixels never shave the points. The margin takes it back out of the layout.
-  const bleed = 1 / pixels;
+  // whole pixels never shave the points; with a shadow, room for all of it. The margin takes it back out of
+  // the layout.
+  const bleed = shadow ? Math.ceil(shadow.blur * 3 + Math.abs(shadow.dy)) : 1 / pixels;
+  const drawing = (
+    <Group transform={[{ translateX: bleed }, { translateY: bleed }, { scale: size / WIDTH }]}>
+      {slabs.map((path, index) => (
+        <Slab key={index} path={path} index={index} color={color} reps={reps} />
+      ))}
+    </Group>
+  );
   return (
     <Canvas style={{ width: size + bleed * 2, height: height + bleed * 2, margin: -bleed }}>
-      <Group transform={[{ translateX: bleed }, { translateY: bleed }, { scale: size / WIDTH }]}>
-        {slabs.map((path, index) => (
-          <Slab key={index} path={path} index={index} color={color} reps={reps} />
-        ))}
-      </Group>
+      {shadow ? (
+        // Drawn as a layer, so the shadow is measured in points, not in the drawing's own units.
+        <Group
+          layer={
+            <Paint>
+              <Shadow dx={0} dy={shadow.dy} blur={shadow.blur} color={shadow.color} />
+            </Paint>
+          }>
+          {drawing}
+        </Group>
+      ) : (
+        drawing
+      )}
     </Canvas>
   );
 }
 
 /** One slab: each takes the 0.4 of `reps` from 0.2 after the one before, so they overlap as they come up. */
-function Slab({ path, index, color, reps }: { path: string; index: number; color: string; reps?: SharedValue<number> }) {
+function Slab({
+  path,
+  index,
+  color,
+  reps,
+}: {
+  path: string;
+  index: number;
+  color: string;
+  reps?: SharedValue<number>;
+}) {
   const opacity = useDerivedValue(() => {
     if (!reps) return 1;
     const up = Math.min(1, Math.max(0, (reps.get() - index * 0.2) / 0.4));

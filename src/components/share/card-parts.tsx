@@ -44,13 +44,27 @@ export function CardText(props: TextProps) {
 /** The brand's 12 pt name. */
 const BRAND = 12;
 
-/** The mark as tall as the name's capitals (Inter's are 0.727 of the size), and the name. */
-export function Lockup({ color }: { color: string }) {
+/** A soft dark shadow, for white over a photo the person picked, which may be light. */
+const SHADOW = { color: 'rgba(0, 0, 0, 0.4)', radius: 16, dy: 1 };
+/** The shadow as text casts it. */
+export const textShadow: TextStyle = {
+  textShadowColor: SHADOW.color,
+  textShadowRadius: SHADOW.radius,
+  textShadowOffset: { width: 0, height: SHADOW.dy },
+};
+/** And as the mark casts it: tighter, as it's small and its strokes thin, so it's as dark as the name's. */
+const markShadow = { color: SHADOW.color, blur: SHADOW.radius / 4, dy: SHADOW.dy };
+
+/**
+ * The mark as tall as the name's capitals (Inter's are 0.727 of the size), and the name. `shadow` for one over
+ * a photo, as the Sticker is.
+ */
+export function Lockup({ color, shadow = false }: { color: string; shadow?: boolean }) {
   return (
     <View style={styles.lockup}>
       {/* A card is captured at the screen's density, then resampled to the story's: the cut follows the screen's. */}
-      <BrandMark size={BRAND * 0.727 * MARK_ASPECT} color={color} />
-      <CardText style={[inter('700'), styles.brand, { color }]}>Wellstead</CardText>
+      <BrandMark size={BRAND * 0.727 * MARK_ASPECT} color={color} shadow={shadow ? markShadow : undefined} />
+      <CardText style={[inter('700'), styles.brand, { color }, shadow && textShadow]}>Wellstead</CardText>
     </View>
   );
 }
