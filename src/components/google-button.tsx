@@ -61,6 +61,7 @@ export function GoogleButton({
   dark = false,
   style,
   onLayout,
+  maxFontSizeMultiplier,
 }: {
   onPress: () => void;
   busy?: boolean;
@@ -68,6 +69,8 @@ export function GoogleButton({
   style?: StyleProp<ViewStyle>;
   /** Its size as laid out, which grows with the text size: Apple's button beside it matches its height. */
   onLayout?: (event: LayoutChangeEvent) => void;
+  /** How far its title follows the text size. */
+  maxFontSizeMultiplier?: number;
 }) {
   const scheme = useColorScheme();
   const theme = themes[dark || scheme === 'dark' ? 'dark' : 'light'];
@@ -81,7 +84,9 @@ export function GoogleButton({
       scale={0.96}
       style={[styles.button, { backgroundColor: theme.background, borderColor: theme.border }, style]}>
       <View style={styles.mark}>{busy ? <ActivityIndicator color={theme.text} /> : <GoogleMark size={20} />}</View>
-      <Text style={[styles.title, { color: theme.text }]}>Continue with Google</Text>
+      <Text maxFontSizeMultiplier={maxFontSizeMultiplier} style={[styles.title, { color: theme.text }]}>
+        Continue with Google
+      </Text>
     </PressScale>
   );
 }

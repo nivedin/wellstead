@@ -16,9 +16,20 @@ type Props = {
    */
   header?: boolean;
   style?: StyleProp<ViewStyle>;
+  /** How far its title follows the text size. */
+  maxFontSizeMultiplier?: number;
 };
 
-export function Button({ title, onPress, variant = 'primary', size = 'large', disabled, header, style }: Props) {
+export function Button({
+  title,
+  onPress,
+  variant = 'primary',
+  size = 'large',
+  disabled,
+  header,
+  style,
+  maxFontSizeMultiplier,
+}: Props) {
   const c = useColors();
   const background = {
     primary: c.accentFill,
@@ -45,7 +56,13 @@ export function Button({ title, onPress, variant = 'primary', size = 'large', di
     { backgroundColor: background, opacity: disabled ? 0.4 : 1 },
     style,
   ];
-  const label = <Text style={[styles.title, size === 'small' && styles.smallTitle, { color }]}>{title}</Text>;
+  const label = (
+    <Text
+      maxFontSizeMultiplier={maxFontSizeMultiplier}
+      style={[styles.title, size === 'small' && styles.smallTitle, { color }]}>
+      {title}
+    </Text>
+  );
 
   if (header) {
     return (

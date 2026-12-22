@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { durationParts, formatVolume } from '@/lib/share-cards';
 import { formatHoursMinutes } from '@/lib/units';
 
-import { CardText, Figure, fitSize, inter, Lockup, type CardData } from './card-parts';
+import { CardText, Figure, fitSize, inter, Lockup, textShadow, type CardData } from './card-parts';
 
 /** The workout's numbers on nothing, to lay over a photo of the person's own. */
 export function StickerCard({ data }: { data: CardData }) {
@@ -36,7 +36,7 @@ export function StickerCard({ data }: { data: CardData }) {
         ))}
       </View>
       <View style={styles.brand}>
-        <Lockup color="#FFFFFF" />
+        <Lockup color="#FFFFFF" shadow />
       </View>
     </View>
   );
@@ -45,7 +45,7 @@ export function StickerCard({ data }: { data: CardData }) {
 const styles = StyleSheet.create({
   card: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },
   name: { fontSize: 11, letterSpacing: 3.5, color: '#FFFFFF', marginBottom: 12 },
-  shadow: { textShadowColor: 'rgba(0, 0, 0, 0.4)', textShadowRadius: 16, textShadowOffset: { width: 0, height: 1 } },
+  shadow: textShadow,
   shadowBox: { alignItems: 'center' },
   line: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 16 },
   rule: { width: 1, height: 14, backgroundColor: 'rgba(255, 255, 255, 0.6)' },

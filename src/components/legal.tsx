@@ -20,21 +20,27 @@ import { legal } from '@/lib/account';
 export function LegalNotice({
   style,
   colors,
+  maxFontSizeMultiplier,
 }: {
   style?: StyleProp<TextStyle>;
   colors?: { text: ColorValue; link: ColorValue };
+  /** How far it follows the text size. */
+  maxFontSizeMultiplier?: number;
 }) {
   const c = useColors();
   const link = (title: string, url: string) => (
     <Text
       accessibilityRole="link"
+      maxFontSizeMultiplier={maxFontSizeMultiplier}
       onPress={() => Linking.openURL(url)}
       style={[styles.link, { color: colors?.link ?? c.text }]}>
       {title}
     </Text>
   );
   return (
-    <Text style={[styles.notice, { color: colors?.text ?? c.textSecondary }, style]}>
+    <Text
+      maxFontSizeMultiplier={maxFontSizeMultiplier}
+      style={[styles.notice, { color: colors?.text ?? c.textSecondary }, style]}>
       By continuing, you agree to the {link('Terms', legal.terms)} and {link('Privacy Policy', legal.privacy)}.
     </Text>
   );

@@ -2,16 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { useSQLiteContext } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import {
-  BackHandler,
-  Keyboard,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { BackHandler, Keyboard, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import Animated, {
   Easing,
   interpolate,
@@ -102,7 +93,7 @@ const features: { title: string; icon: IconName }[] = [
 
 /** The bar holding Back and the step bars. */
 const TOP_BAR = 44;
-/** The mark's room is square, as large as the page allows, up to this. */
+/** How wide the mark's room is, as large as the page allows, up to this. */
 const MARK = 208;
 /** What the mark's room leaves of the space for it above and below. */
 const MARK_FILLS = 0.8;
@@ -119,6 +110,12 @@ const OPENS = 450;
 const LEAVES = 400;
 const ease = Easing.bezier(0.23, 1, 0.32, 1);
 const glide = { duration: 360, easing: ease };
+
+/**
+ * How far the foot's buttons and Terms line follow the text size. Unbounded, at the largest sizes they'd
+ * take the middle of the screen, where the splash screen's W hands over to the page.
+ */
+const FOOT_GROWS = 1.3;
 
 /** How far words and controls come up as they arrive. */
 const RISE = 14;
@@ -283,7 +280,11 @@ export default function OnboardingScreen() {
         // Fades, with Reduce Motion too: only the W's travel is left out then.
         lit.set(withTiming(1, { duration: LIGHTS_UP, reduceMotion: ReduceMotion.Never }));
         opened.set(
-          withDelay(OPENS, withTiming(1, { duration: 600, easing: ease, reduceMotion: ReduceMotion.Never }), ReduceMotion.Never),
+          withDelay(
+            OPENS,
+            withTiming(1, { duration: 600, easing: ease, reduceMotion: ReduceMotion.Never }),
+            ReduceMotion.Never,
+          ),
         );
       }),
     );
@@ -291,7 +292,9 @@ export default function OnboardingScreen() {
 
   /** Everything but the mark goes, and the mark gathers to where the way home picks it up. */
   const leave = () => {
-    opened.set(withTiming(0, { duration: LEAVES, easing: Easing.inOut(Easing.cubic), reduceMotion: ReduceMotion.Never }));
+    opened.set(
+      withTiming(0, { duration: LEAVES, easing: Easing.inOut(Easing.cubic), reduceMotion: ReduceMotion.Never }),
+    );
     return new Promise((done) => setTimeout(done, LEAVES));
   };
 
@@ -513,7 +516,8 @@ export default function OnboardingScreen() {
           <Animated.View layout={glides}>
             {/* What's there first is the splash screen's W, already in place: it doesn't fade in. */}
             <LayoutAnimationConfig skipEntering>
-              <Animated.View style={[markStyle, { width: markSize, height: markSize }]}>
+              {/* Only as tall as what it holds, so a short screen's step isn't pushed past its foot. */}
+              <Animated.View style={[markStyle, { width: markSize, height: markSize * MARK_TALL }]}>
                 {/* Steps crossfade. Within one, a change (a letter typed, a goal picked) only fades in: an exit
                     there could start from a half-faded view, and Reanimated starts every fade-out from whole. */}
                 <Animated.View
@@ -675,17 +679,22 @@ export default function OnboardingScreen() {
                       dark
                       onPress={() => continueWith('google')}
                       onLayout={(event) => setGoogleHeight(event.nativeEvent.layout.height)}
+                      maxFontSizeMultiplier={FOOT_GROWS}
                       busy={signingIn && via === 'google'}
                       style={styles.action}
                     />
                   )}
-                  <LegalNotice colors={{ text: onGradient.secondary, link: white }} />
+                  <LegalNotice
+                    colors={{ text: onGradient.secondary, link: white }}
+                    maxFontSizeMultiplier={FOOT_GROWS}
+                  />
                 </Animated.View>
               )}
               {/* Not Now goes on without an account; from Name it's Continue, in the same place. */}
               <Animated.View key={atSignIn ? 'not-now' : 'continue'} entering={fadeIn(200)}>
                 <Button
                   title={atSignIn ? 'Not Now' : 'Continue'}
+                  maxFontSizeMultiplier={FOOT_GROWS}
                   variant={atSignIn ? 'ghost' : 'white'}
                   onPress={next}
                   disabled={signingIn}
