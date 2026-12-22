@@ -60,13 +60,19 @@ describe('pose solver', () => {
         poser.solve(clip, pose);
         near(poser.short[0] + poser.short[1], 0, 1e-6, `${clip.id} feet reach at ${p}`);
         for (const [s, k] of [['L', 1], ['R', -1]] as const) {
+          // Each side's own ankle where it has one, as the solver reads it.
+          const ankle = (s === 'R' && pose.ankleR) || pose.ankle;
+          if (!ankle || !pose.knee) continue;
           const foot = bone(`foot.${s}`);
-          assert.ok(head(foot).distanceTo(new Vector3(pose.ankle![0] * k, pose.ankle![1], pose.ankle![2])) < 1e-6, `${clip.id} ankle`);
-          near(column(poser.posed[foot], 1).dot(column(poser.rest[foot], 1)), 1, 1e-9, `${clip.id} foot flat`);
+          assert.ok(head(foot).distanceTo(new Vector3(ankle[0] * k, ankle[1], ankle[2])) < 1e-6, `${clip.id} ${s} ankle`);
+          const heel = (s === 'R' ? pose.heelR : undefined) ?? pose.heel;
+          if (!heel) near(column(poser.posed[foot], 1).dot(column(poser.rest[foot], 1)), 1, 1e-9, `${clip.id} foot flat`);
         }
-        heldProps(clip).forEach((_, h) => {
+        heldProps(clip).forEach(({ at: h }) => {
           const handle = poser.held[h];
-          const sides = clip.held === 'barbell' ? (['L', 'R'] as const) : ([h === 0 ? 'L' : 'R'] as const);
+          const sides = (clip.held === 'barbell' ? (['L', 'R'] as const) : ([h === 0 ? 'L' : 'R'] as const)).filter(
+            (s) => poser.gripped[s === 'L' ? 0 : 1],
+          );
           for (const s of sides) {
             const x = clip.held === 'barbell' ? (clip.grip?.width ?? 0) * (s === 'L' ? 1 : -1) : 0;
             // In the handle's own space: round it within a millimetre, along it within a centimetre, as a hand slides on a bar.
@@ -74,6 +80,22 @@ describe('pose solver', () => {
             assert.ok(Math.hypot(at.y, at.z) < 1e-3, `${clip.id} ${s} hand round the handle at ${p}`);
             assert.ok(Math.abs(at.x - x) < 0.01, `${clip.id} ${s} hand along the handle at ${p}: ${at.x}`);
           }
+        });
+      }
+    }
+  });
+
+  it('keeps every hand that holds something on it, all through every rep', () => {
+    for (const clip of clips) {
+      if (!clip.held || !clip.grip) continue;
+      for (let n = 0; n <= 10; n++) {
+        poser.solve(clip, poseAt(clip, n / 10));
+        const expected = clip.oneHand ? [clip.oneHand === 'L', clip.oneHand === 'R'] : [true, true];
+        const pose = poseAt(clip, n / 10);
+        // A hand planted on a surface instead of holding is fine.
+        const planted = [!!pose.plant, !!(pose.plantR ?? pose.plant)];
+        expected.forEach((holds, i) => {
+          if (holds && !planted[i]) assert.ok(poser.gripped[i], `${clip.id}: the ${i ? 'right' : 'left'} hand lets go at ${n / 10}`);
         });
       }
     }

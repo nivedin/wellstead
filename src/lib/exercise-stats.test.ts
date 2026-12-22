@@ -128,5 +128,6 @@ describe('exercise stats', () => {
     assert.equal(setsLine([set(null, 12), set(0, 10), set(10, 8)], 'bodyweight_reps', 'kg'), '12, 10 reps · +10 kg × 8');
     assert.equal(setsLine([set(-20, 8)], 'bodyweight_reps', 'kg'), '−20 kg × 8');
     assert.equal(setsLine([set(null, null, 'normal', 90)], 'duration', 'kg'), '1:30');
+    assert.equal(setsLine([set(40, 8, 'warmup'), set(40, 6, 'warmup')], 'weight_reps', 'kg'), '40 kg × 8, 6');
   });
 });

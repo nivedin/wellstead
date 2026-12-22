@@ -2,14 +2,14 @@ import { Matrix4, Vector3 } from 'three';
 
 import rigFile from '../../../assets/body/rig.json';
 
-import type { Clip, Pose, Vec3 } from './clips';
-import { poseAt } from './clips';
-import { props } from './props';
+import { poseAt, type Clip, type Pose, type Vec3 } from './pose';
+import { props, type PropName } from './props';
 
 /**
  * Turns a clip's pose into the whole body, each frame: the spine by its turns (forward kinematics),
- * each arm and leg by closed-form two-bone inverse kinematics to where its hand or foot must be, the
- * hands set round the handle, the feet flat. All in Blender's space, as the clips and the rig are.
+ * each arm and leg by closed-form two-bone inverse kinematics to where its hand or foot must be, or by
+ * its own turns when it reaches for nothing; the hands round a handle or flat on a surface, the feet
+ * flat. All in Blender's space, as the clips and the rig are.
  */
 
 export type RigBone = { name: string; head: number[]; tail: number[]; parent: string | null; connect: boolean; z: number[] };
@@ -27,13 +27,21 @@ const DEG = Math.PI / 180;
 /** The palm closes round a handle this far along the hand from the wrist, and this far in front of it. */
 const PALM_ALONG = 0.08;
 const PALM_IN = 0.022;
-/** Degrees the fingers, their tips and the thumb close round a handle. */
+/** A flat hand's palm middle is this far along it from the wrist, and the wrist this high off the surface. */
+const PALM_MIDDLE = 0.05;
+const WRIST_UP = 0.03;
+/** Degrees the fingers, their tips and the thumb close round a handle, lie flat, or hang loose. */
 const HELD_CURL: Vec3 = [80, 95, 35];
+const FLAT: Vec3 = [0, 0, 0];
+const LOOSE_CURL: Vec3 = [15, 20, 8];
 const STANDING: Vec3 = [0, 0, 0.907];
+const ZERO: Vec3 = [0, 0, 0];
 const SIDES = [
   ['L', 1],
   ['R', -1],
 ] as const;
+/** A rope's ends meet this far from the handles, towards the pulley. */
+const ROPE_REACH = 0.14;
 
 /** A bone's frame at rest: at its head, Y along it, Z where the rig file's `z` points, X = Y × Z. */
 export function restFrame(b: RigBone, out = new Matrix4()) {
@@ -59,6 +67,17 @@ export function eulerMatrix(degrees: Vec3, out = new Matrix4()) {
 
 /** Mirrors across the body's middle, X to -X. */
 const MIRROR = new Matrix4().makeScale(-1, 1, 1);
+/** A left-side turn as the right makes it. */
+const mirrorTurn = ([x, y, z]: Vec3): Vec3 => [x, -y, -z];
+
+/** A pose's value for one side: the right's own when it has one. Both are written as if for the left. */
+function sided<K extends keyof Pose>(pose: Pose, key: K, s: 'L' | 'R'): Pose[K] {
+  if (s === 'R') {
+    const own = (pose as Record<string, unknown>)[`${key}R`];
+    if (own !== undefined) return own as Pose[K];
+  }
+  return pose[key];
+}
 
 export type Poser = ReturnType<typeof createPoser>;
 
@@ -70,17 +89,30 @@ export function createPoser() {
   // Where each bone sits on its parent: the parent's rest frame to its own.
   const offset = rigBones.map((_, i) => (parent[i] < 0 ? rest[i].clone() : restInverse[parent[i]].clone().multiply(rest[i])));
   const lengths = rigBones.map((b) => Math.hypot(b.tail[0] - b.head[0], b.tail[1] - b.head[1], b.tail[2] - b.head[2]));
-  const restFoot = rigBones.map((_, i) => new Matrix4().extractRotation(rest[i]));
+  const restTurn = rigBones.map((_, i) => new Matrix4().extractRotation(rest[i]));
 
   /** Each bone's posed frame in the world. */
   const posed = rigBones.map(() => new Matrix4());
-  /** Each held thing's place in the world: the barbell, or the left then the right dumbbell. */
+  /** Each held thing's place in the world: the shared handle, or the left then the right hand's. */
   const held = [new Matrix4(), new Matrix4()];
+  /** Where the pad or plate that goes with the feet is. */
+  const feet = new Matrix4();
+  /** The cables drawn this frame, from their pulleys to what they pull, and how thick: `cables.count` of them. */
+  const cables = Object.assign(
+    Array.from({ length: 3 }, () => ({ from: new Vector3(), to: new Vector3(), r: 0.004 })),
+    { count: 0 },
+  );
   /** How far each limb fell short in the last pose, in metres: left leg, right leg, left arm, right arm. */
   const short = [0, 0, 0, 0];
+  /** Which hands held their handle in the last pose: left, right. */
+  const gripped = [false, false];
+  /** Where each hand ended up against where it reached for: left, right. */
+  const slip = [new Vector3(), new Vector3()];
+
   const root = new Matrix4();
   const local = new Matrix4();
   const spare = new Matrix4();
+  const shift = new Matrix4();
   const from = new Vector3();
   const target = new Vector3();
   const pole = new Vector3();
@@ -96,14 +128,17 @@ export function createPoser() {
   const across = new Vector3();
   const palm = new Vector3();
   const point = new Vector3();
-  /** Where each hand ended up against where it reached for: left, right. */
-  const slip = [new Vector3(), new Vector3()];
+  const knot = new Vector3();
+  const down = new Vector3(0, 0, -1);
 
   /** Puts bone `i` on its parent as the parent is now, turned by `turn` about its head. */
   function place(i: number, turn?: Matrix4) {
     posed[i].multiplyMatrices(parent[i] < 0 ? root : posed[parent[i]], offset[i]);
     if (turn) posed[i].multiply(turn);
   }
+
+  /** A limb's own turn for side `k`, mirrored for the right, or none. */
+  const limbTurn = (turn: Vec3 | undefined, k: number) => (turn ? eulerMatrix(k > 0 ? turn : mirrorTurn(turn), local) : undefined);
 
   /** Where bone `i` starts as its parent is now, before it turns itself. */
   function start(i: number, out: Vector3) {
@@ -171,86 +206,164 @@ export function createPoser() {
     return out.makeBasis(across, along, palm);
   }
 
+  /** A hand flat on a surface, palm down, its middle at `at`, its fingers along `fingers`. Sets `target` to the wrist. */
+  function plantFrame(at: Vector3, fingers: Vector3, out: Matrix4) {
+    along.copy(fingers).addScaledVector(down, -fingers.dot(down)).normalize();
+    across.crossVectors(along, down).normalize();
+    target.copy(at).addScaledVector(along, -PALM_MIDDLE).addScaledVector(down, -WRIST_UP);
+    return out.makeBasis(across, along, down);
+  }
+
   /** Sets every bone, and the held things, for one pose of a clip. Returns how far the hands and feet fall short. */
   function solve(clip: Clip, pose: Pose) {
-    root.makeTranslation(...(clip.rootAt ?? STANDING));
-    if (clip.rootTurn) root.multiply(eulerMatrix(clip.rootTurn, local));
+    root.makeTranslation(...(pose.rootAt ?? clip.rootAt ?? STANDING));
+    const turn = pose.rootTurn ?? clip.rootTurn;
+    if (turn) root.multiply(eulerMatrix(turn, local));
+    if (pose.bodyTurn) {
+      const [px, py, pz] = pose.bodyPivot ?? ZERO;
+      shift.makeTranslation(px, py, pz).multiply(eulerMatrix(pose.bodyTurn, local)).multiply(spare.makeTranslation(-px, -py, -pz));
+      root.premultiply(shift);
+    }
 
-    local.makeTranslation(...(pose.pelvisLoc ?? [0, 0, 0])).multiply(eulerMatrix(pose.pelvisRot ?? [0, 0, 0], spare));
+    local.makeTranslation(...(pose.pelvisLoc ?? ZERO)).multiply(eulerMatrix(pose.pelvisRot ?? ZERO, spare));
     place(bone('pelvis'), local);
-    place(bone('spine'), eulerMatrix(pose.spineRot ?? [0, 0, 0], local));
-    place(bone('chest'), eulerMatrix(pose.chestRot ?? [0, 0, 0], local));
-    place(bone('neck'), eulerMatrix(pose.neckRot ?? [0, 0, 0], local));
-    place(bone('head'), eulerMatrix(pose.headRot ?? [0, 0, 0], local));
+    place(bone('spine'), eulerMatrix(pose.spineRot ?? ZERO, local));
+    place(bone('chest'), eulerMatrix(pose.chestRot ?? ZERO, local));
+    place(bone('neck'), eulerMatrix(pose.neckRot ?? ZERO, local));
+    place(bone('head'), eulerMatrix(pose.headRot ?? ZERO, local));
 
     let miss = 0;
     short.fill(0);
     for (const [s, k] of SIDES) {
-      place(bone(`clavicle.${s}`));
+      place(bone(`clavicle.${s}`), limbTurn(sided(pose, 'clavicleRot', s), k));
       const thigh = bone(`thigh.${s}`);
       const shin = bone(`shin.${s}`);
       const foot = bone(`foot.${s}`);
-      if (pose.ankle && pose.knee) {
+      const ankle = sided(pose, 'ankle', s);
+      const knee = sided(pose, 'knee', s);
+      if (ankle && knee) {
         start(thigh, from);
-        target.set(pose.ankle[0] * k, pose.ankle[1], pose.ankle[2]);
-        pole.set(pose.knee[0] * k, pose.knee[1], pose.knee[2]);
+        target.set(ankle[0] * k, ankle[1], ankle[2]);
+        pole.set(knee[0] * k, knee[1], knee[2]);
         short[k > 0 ? 0 : 1] = reach(thigh, shin);
         miss = Math.max(miss, short[k > 0 ? 0 : 1]);
         // Flat on the floor however the body lies, tipped by `heel`.
-        posed[foot].copy(restFoot[foot]);
-        if (pose.heel) posed[foot].premultiply(eulerMatrix([pose.heel, 0, 0], local));
+        posed[foot].copy(restTurn[foot]);
+        const heel = sided(pose, 'heel', s);
+        if (heel) posed[foot].premultiply(eulerMatrix([heel, 0, 0], local));
         posed[foot].setPosition(tip);
       } else {
-        place(thigh);
-        place(shin);
-        place(foot);
+        place(thigh, limbTurn(sided(pose, 'thighRot', s), k));
+        place(shin, limbTurn(sided(pose, 'shinRot', s), k));
+        place(foot, limbTurn(sided(pose, 'footRot', s), k));
       }
     }
 
     if (clip.held === 'barbell') {
       if (clip.barOn) {
-        point.set(...clip.barOn).applyMatrix4(posed[bone('chest')]);
+        point.set(...clip.barOn.at).applyMatrix4(posed[bone(clip.barOn.bone)]);
         held[0].makeTranslation(point.x, point.y, point.z);
       } else {
-        held[0].makeTranslation(...(pose.bar ?? [0, 0, 0])).multiply(eulerMatrix(pose.barRot ?? [0, 0, 0], local));
+        held[0].makeTranslation(...(pose.bar ?? ZERO)).multiply(eulerMatrix(pose.barRot ?? ZERO, local));
       }
     } else if (clip.held === 'dumbbells') {
-      held[0].makeTranslation(...(pose.db ?? [0, 0, 0])).multiply(eulerMatrix(pose.dbRot ?? [0, 0, 0], local));
-      held[1].multiplyMatrices(MIRROR, held[0]).multiply(MIRROR);
+      held[0].makeTranslation(...(pose.db ?? ZERO)).multiply(eulerMatrix(pose.dbRot ?? ZERO, local));
+      if (pose.dbR) {
+        spare.makeTranslation(...pose.dbR).multiply(eulerMatrix(pose.dbRotR ?? pose.dbRot ?? ZERO, local));
+        held[1].multiplyMatrices(MIRROR, spare).multiply(MIRROR);
+      } else held[1].multiplyMatrices(MIRROR, held[0]).multiply(MIRROR);
     }
 
-    const curl = clip.held ? (clip.curl ?? HELD_CURL) : ([0, 0, 0] as Vec3);
+    const holdCurl = clip.curl ?? HELD_CURL;
     for (const [s, k] of SIDES) {
+      const i = k > 0 ? 0 : 1;
       const upper = bone(`upper_arm.${s}`);
       const fore = bone(`forearm.${s}`);
       const hand = bone(`hand.${s}`);
-      if (clip.held && clip.grip && pose.elbow && pose.gripAngle !== undefined) {
-        const handle = clip.held === 'barbell' ? held[0] : held[s === 'L' ? 0 : 1];
-        const x = clip.held === 'barbell' ? (clip.grip.width ?? 0) * k : 0;
-        gripFrame(handle, x, pose.gripAngle, clip.grip.thumb * k, s === 'L', posed[hand]);
+      const elbow = sided(pose, 'elbow', s);
+      const angle = sided(pose, 'gripAngle', s);
+      const plant = sided(pose, 'plant', s);
+      const holds = !plant && !!clip.held && !!clip.grip && !!elbow && angle !== undefined && (!clip.oneHand || clip.oneHand === s);
+      gripped[i] = holds;
+      let curl = LOOSE_CURL;
+      if (plant && elbow) {
+        const fingers = sided(pose, 'plantFingers', s) ?? [0, -1, 0];
+        plantFrame(point.set(plant[0] * k, plant[1], plant[2]), knot.set(fingers[0] * k, fingers[1], fingers[2]), posed[hand]);
         start(upper, from);
-        pole.set(pose.elbow[0] * k, pose.elbow[1], pose.elbow[2]);
-        short[k > 0 ? 2 : 3] = reach(upper, fore);
-        miss = Math.max(miss, short[k > 0 ? 2 : 3]);
-        slip[k > 0 ? 0 : 1].subVectors(tip, target);
+        pole.set(elbow[0] * k, elbow[1], elbow[2]);
+        short[2 + i] = reach(upper, fore);
+        miss = Math.max(miss, short[2 + i]);
         posed[hand].setPosition(tip);
+        curl = FLAT;
+      } else if (holds) {
+        const handle = clip.held === 'barbell' ? held[0] : held[i];
+        const x = clip.held === 'barbell' ? (clip.grip!.width ?? 0) * k : 0;
+        gripFrame(handle, x, angle!, clip.grip!.thumb * k, s === 'L', posed[hand]);
+        start(upper, from);
+        pole.set(elbow![0] * k, elbow![1], elbow![2]);
+        short[2 + i] = reach(upper, fore);
+        miss = Math.max(miss, short[2 + i]);
+        slip[i].subVectors(tip, target);
+        posed[hand].setPosition(tip);
+        curl = holdCurl;
       } else {
-        place(upper);
-        place(fore);
+        place(upper, limbTurn(sided(pose, 'upperArmRot', s), k));
+        place(fore, limbTurn(sided(pose, 'forearmRot', s), k));
         place(hand);
       }
       place(bone(`fingers.${s}`), local.makeRotationX(curl[0] * DEG));
       place(bone(`fingertips.${s}`), local.makeRotationX(curl[1] * DEG));
       place(bone(`thumb.${s}`), local.makeRotationX(curl[2] * DEG));
     }
-    // What's out of reach comes to the hands, as a bar hangs from straight arms; one on the back stays put.
-    if (clip.held && clip.grip && pose.elbow && pose.gripAngle !== undefined && !clip.barOn) {
+
+    // What's out of reach comes to the hands, as a bar hangs from straight arms; one on the body or
+    // fixed in the world stays put.
+    if (clip.held && !clip.barOn && !clip.fixedHold) {
       if (clip.held === 'barbell') {
-        point.addVectors(slip[0], slip[1]).multiplyScalar(0.5);
-        held[0].premultiply(local.makeTranslation(point.x, point.y, point.z));
+        const hands = gripped.filter(Boolean).length;
+        if (hands > 0) {
+          point.set(0, 0, 0);
+          gripped.forEach((g, i) => g && point.add(slip[i]));
+          point.divideScalar(hands);
+          held[0].premultiply(local.makeTranslation(point.x, point.y, point.z));
+        }
       } else {
-        held[0].premultiply(local.makeTranslation(slip[0].x, slip[0].y, slip[0].z));
-        held[1].premultiply(local.makeTranslation(slip[1].x, slip[1].y, slip[1].z));
+        gripped.forEach((g, i) => g && held[i].premultiply(local.makeTranslation(slip[i].x, slip[i].y, slip[i].z)));
+      }
+    }
+
+    if (clip.feetProp) {
+      point.setFromMatrixPosition(posed[bone('foot.L')]).add(knot.setFromMatrixPosition(posed[bone('foot.R')])).multiplyScalar(0.5);
+      const [ax, ay, az] = clip.feetProp.at ?? ZERO;
+      feet.makeTranslation(point.x + ax, point.y + ay, point.z + az).multiply(eulerMatrix(clip.feetProp.turn ?? ZERO, local));
+    }
+
+    cables.count = 0;
+    const pulleys = clip.cables;
+    if (pulleys?.length) {
+      const add = (a: Vector3, b: Vector3, r: number) => {
+        const c = cables[cables.count++];
+        c.from.copy(a);
+        c.to.copy(b);
+        c.r = r;
+      };
+      const pulley = (n: number) => {
+        const p = pulleys[Math.min(n, pulleys.length - 1)];
+        return point.set(n === 1 ? -p[0] : p[0], p[1], p[2]);
+      };
+      if (clip.held === 'barbell') add(pulley(0), knot.setFromMatrixPosition(held[0]), 0.004);
+      else if (clip.rope) {
+        // One cable to where the rope's ends meet, then the rope down to each hand.
+        joint.setFromMatrixPosition(held[0]).add(tip.setFromMatrixPosition(held[1])).multiplyScalar(0.5);
+        knot.copy(pulley(0)).sub(joint).normalize().multiplyScalar(ROPE_REACH).add(joint);
+        add(pulley(0), knot, 0.004);
+        add(knot, joint.setFromMatrixPosition(held[0]), 0.011);
+        add(knot, joint.setFromMatrixPosition(held[1]), 0.011);
+      } else {
+        for (const i of [0, 1]) {
+          if (clip.oneHand && clip.oneHand !== (i === 0 ? 'L' : 'R')) continue;
+          add(pulley(i), knot.setFromMatrixPosition(held[i]), 0.004);
+        }
       }
     }
     return miss;
@@ -259,7 +372,10 @@ export function createPoser() {
   return {
     posed,
     held,
+    feet,
+    cables,
     short,
+    gripped,
     rest,
     restInverse,
     lengths,
@@ -273,14 +389,33 @@ export function createPoser() {
   };
 }
 
-/** The bench or other fixed equipment of a clip, each with its place. */
-export function fixedProps(clip: Clip) {
-  return clip.bench ? [{ prop: 'bench' as const, matrix: new Matrix4().makeTranslation(...clip.bench) }] : [];
+/** A part's place in its piece: at its middle, turned. */
+export function partMatrix(part: { at: Vec3; turn?: Vec3 }, out = new Matrix4()) {
+  out.makeTranslation(...part.at);
+  if (part.turn) out.multiply(eulerMatrix(part.turn, new Matrix4()));
+  return out;
 }
 
-/** What the clip holds, one entry per held thing, in the order `solve` places them. */
-export function heldProps(clip: Clip) {
-  return clip.held === 'barbell' ? (['barbell'] as const) : clip.held === 'dumbbells' ? (['dumbbell', 'dumbbell'] as const) : [];
+/** The benches, racks and machines of a clip, each with its place. */
+export function fixedProps(clip: Clip) {
+  return (clip.fixed ?? []).map((f) => ({
+    prop: f.prop,
+    matrix: new Matrix4().makeTranslation(...f.at).multiply(eulerMatrix(f.turn ?? ZERO, new Matrix4())),
+  }));
+}
+
+/** What the clip holds: each thing drawn, and which of the poser's `held` places it takes. */
+export function heldProps(clip: Clip): { prop: PropName; at: number }[] {
+  if (clip.held === 'barbell') return [{ prop: clip.barProp ?? 'barbell', at: 0 }];
+  if (clip.held === 'dumbbells') {
+    const prop = clip.dumbbellProp ?? 'dumbbell';
+    if (clip.oneHand) return [{ prop, at: clip.oneHand === 'L' ? 0 : 1 }];
+    return [
+      { prop, at: 0 },
+      { prop, at: 1 },
+    ];
+  }
+  return [];
 }
 
 /** Every point the body and its bench reach over the rep, from `samples` poses: for framing a camera. */

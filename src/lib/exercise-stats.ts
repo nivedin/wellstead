@@ -231,7 +231,8 @@ export function allTime(sessions: StatSession[], now: number): AllTime | null {
  * "77.5 kg × 8, 8, 7", "82.5 kg × 6, 5 · 80 kg × 6", "12, 10, 8 reps", "+10 kg × 8", "1:30, 1:15".
  */
 export function setsLine(sets: LoggedSet[], kind: ExerciseKind, unit: Unit): string {
-  const s = working(sets);
+  // A session of warm-ups only still says what was done.
+  const s = working(sets).length > 0 ? working(sets) : sets;
   if (kind === 'duration') return s.map((x) => formatDuration(x.seconds ?? 0)).join(', ');
   const runs: { weight: number; reps: number[] }[] = [];
   for (const x of s) {

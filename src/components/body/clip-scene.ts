@@ -14,8 +14,9 @@ import {
 } from 'three';
 
 import { phase, poseAt, type Clip } from '@/lib/motion/clips';
+import { anglesOf, bandShift, clipReach, directionOf, orbitFraming, type Band } from '@/lib/motion/framing';
 import { propColors, props, type PropName } from '@/lib/motion/props';
-import { BONE_COUNT, clipBounds, createPoser, fixedProps, heldProps } from '@/lib/motion/solver';
+import { BONE_COUNT, createPoser, fixedProps, heldProps, partMatrix } from '@/lib/motion/solver';
 
 import { canvasOf, createBody, createSmoothing, type BodyLook, type BodyTint } from './body-scene';
 
@@ -23,11 +24,9 @@ import { canvasOf, createBody, createSmoothing, type BodyLook, type BodyTint } f
 const MAX_FPS = 30;
 /** How much of the way the camera moves to a new view, per second. */
 const GLIDE = 6;
+/** How quickly a flick's turn dies away, per second. */
+const FRICTION = 3.2;
 const FOV = 26;
-/** Room round the body's reach, as a share of it. */
-const MARGIN = 0.96;
-/** How far up the picture sits, as a share of its height, to clear the controls along the bottom. */
-const RAISE = 0.09;
 
 /** Blender's space, Z up, to the model's, Y up: the clips and the rig are in the first, the body in the second. */
 const TO_MODEL = new Matrix4().set(1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1);
@@ -85,7 +84,8 @@ function buildProp(name: PropName, materials: Record<string, RawShaderMaterial>)
       geometry = new BoxGeometry(part.size[0], part.size[1], part.size[2]);
     }
     const mesh = new Mesh(geometry, materials[part.material]);
-    mesh.position.fromArray(part.at);
+    mesh.matrixAutoUpdate = false;
+    partMatrix(part, mesh.matrix);
     mesh.frustumCulled = false;
     group.add(mesh);
   }
@@ -93,12 +93,26 @@ function buildProp(name: PropName, materials: Record<string, RawShaderMaterial>)
   return group;
 }
 
+/** A cable or a rope from one point to another: a unit cylinder along Y, stretched and turned to fit. */
+function placeLine(mesh: Mesh, from: Vector3, to: Vector3, radius: number) {
+  const along = new Vector3().subVectors(to, from);
+  const length = along.length();
+  mesh.visible = length > 1e-4;
+  if (!mesh.visible) return;
+  const y = along.divideScalar(length);
+  const x = Math.abs(y.x) < 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
+  const z = new Vector3().crossVectors(x, y).normalize();
+  x.crossVectors(y, z);
+  mesh.matrix.makeBasis(x.multiplyScalar(radius), y.multiplyScalar(length), z.multiplyScalar(radius));
+  mesh.matrix.setPosition(from.clone().add(to).multiplyScalar(0.5));
+}
+
 /**
  * One exercise's clip on our body, looping one rep, posed live by the solver from the clip's few poses.
  * It draws at most `MAX_FPS` frames a second and only while playing, so a paused clip, or one off
  * screen, costs nothing.
  */
-export function createClipScene(gl: ExpoWebGLRenderingContext, bodyData: ArrayBuffer, clip: Clip) {
+export function createClipScene(gl: ExpoWebGLRenderingContext, bodyData: ArrayBuffer, clip: Clip, band: Band) {
   const width = gl.drawingBufferWidth;
   const height = gl.drawingBufferHeight;
   const renderer = new WebGLRenderer({ canvas: canvasOf(width, height), context: gl as unknown as WebGL2RenderingContext });
@@ -107,11 +121,12 @@ export function createClipScene(gl: ExpoWebGLRenderingContext, bodyData: ArrayBu
   const smoothing = createSmoothing(renderer, width, height, 1.5);
 
   const body = createBody(bodyData, width / height, true);
-  const { scene, camera, bones, stored, tints, targets, aim, material } = body;
+  const { scene, camera, bones, stored, tints, targets, aim: aimLook, material } = body;
   camera.fov = FOV;
   camera.near = 0.1;
   camera.far = 20;
-  camera.setViewOffset(width, height, 0, height * RAISE, width, height);
+  // The picture sits in the band the controls and edges leave clear.
+  camera.setViewOffset(width, height, 0, height * bandShift(band), width, height);
   camera.updateProjectionMatrix();
 
   const materials = Object.fromEntries(
@@ -129,10 +144,26 @@ export function createClipScene(gl: ExpoWebGLRenderingContext, bodyData: ArrayBu
       }),
     ]),
   );
-  const held = heldProps(clip).map((name) => {
+  const held = heldProps(clip).map(({ prop: name, at }) => {
     const prop = buildProp(name, materials);
     scene.add(prop);
-    return prop;
+    return { prop, at };
+  });
+  const feetProp = clip.feetProp && buildProp(clip.feetProp.prop, materials);
+  if (feetProp) scene.add(feetProp);
+  // Up to three cables, each with its pulley's wheel where it starts.
+  const lineGeometry = new CylinderGeometry(1, 1, 1, 10);
+  const wheelGeometry = new CylinderGeometry(0.06, 0.06, 0.035, 24).rotateZ(Math.PI / 2);
+  const lines = Array.from({ length: clip.cables ? 3 : 0 }, (_, i) => {
+    const line = new Mesh(lineGeometry, materials[i > 0 && clip.rope ? 'pad' : 'steel']);
+    const wheel = new Mesh(wheelGeometry, materials.steel);
+    for (const m of [line, wheel]) {
+      m.matrixAutoUpdate = false;
+      m.frustumCulled = false;
+      m.visible = false;
+      scene.add(m);
+    }
+    return { line, wheel };
   });
   for (const fixed of fixedProps(clip)) {
     const prop = buildProp(fixed.prop, materials);
@@ -144,28 +175,56 @@ export function createClipScene(gl: ExpoWebGLRenderingContext, bodyData: ArrayBu
   // Each bone's transform is TO_MODEL · posed · (rest⁻¹ · FROM_MODEL · stored); the last part never changes.
   const fromStored = poser.restInverse.map((inverse) => inverse.clone().multiply(FROM_MODEL).multiply(stored));
 
-  // The views, each framing everything the rep reaches.
-  const bounds = clipBounds(clip, poser);
-  const a = bounds.low.clone().applyMatrix4(TO_MODEL);
-  const b = bounds.high.clone().applyMatrix4(TO_MODEL);
-  const low = a.clone().min(b);
-  const high = a.clone().max(b);
-  const centre = low.clone().add(high).multiplyScalar(0.5);
-  const reach = high.clone().sub(low).length() / 2;
-  const fit = Math.min(FOV, (2 * Math.atan(Math.tan((FOV * Math.PI) / 360) * camera.aspect) * 180) / Math.PI);
-  const distance = (reach * MARGIN) / Math.sin((fit * Math.PI) / 360);
-  const viewAt = (id: ClipView) => {
-    const view = clip.views.find((v) => v.id === id) ?? clip.views[0];
-    return centre.clone().add(new Vector3(...view.dir).applyMatrix4(TO_MODEL).normalize().multiplyScalar(distance));
-  };
-  const eye = viewAt(clip.views[0].id);
-  let eyeTo = eye.clone();
+  // Each view is a camera height and a turn; a finger turns the camera round at that height. Every turn
+  // frames everything the rep reaches, the equipment included, inside the band.
+  const reach = clipReach(clip, poser).map((b) => ({ at: b.at.applyMatrix4(TO_MODEL), r: b.r }));
+  const presets = new Map(
+    clip.views.map((view) => {
+      const { yaw, pitch } = anglesOf(new Vector3(...view.dir).applyMatrix4(TO_MODEL));
+      return [view.id, { yaw, orbit: orbitFraming(reach, yaw, pitch, FOV, width / height, band) }];
+    }),
+  );
+  const presetOf = (id: ClipView) => presets.get(id) ?? presets.get(clip.views[0].id)!;
+  let orbit = presetOf(clip.views[0].id).orbit;
+  let yaw = presetOf(clip.views[0].id).yaw;
+  let spin = 0;
+  let dragging = false;
+  const framed = { target: new Vector3(), distance: 0 };
+  const way = new Vector3();
+  /** Where the camera sits, and what it looks at, for the current turn. */
+  function aim(eyeOut: Vector3, lookOut: Vector3) {
+    orbit.at(yaw, framed);
+    lookOut.copy(framed.target);
+    eyeOut.copy(framed.target).addScaledVector(directionOf(yaw, orbit.pitch, way), framed.distance);
+  }
+  const eye = new Vector3();
+  const look = new Vector3();
+  aim(eye, look);
+  const eyeTo = eye.clone();
+  const lookTo = look.clone();
+  /** Follows the turn at once, as under a finger. */
+  function follow() {
+    aim(eyeTo, lookTo);
+    eye.copy(eyeTo);
+    look.copy(lookTo);
+  }
 
   /** Poses the body and its equipment a share `p` of the way through the movement. */
   function pose(p: number) {
     poser.solve(clip, poseAt(clip, p));
     for (let i = 0; i < BONE_COUNT; i++) bones[i].multiplyMatrices(TO_MODEL, poser.posed[i]).multiply(fromStored[i]);
-    held.forEach((prop, i) => prop.matrix.multiplyMatrices(TO_MODEL, poser.held[i]));
+    for (const { prop, at } of held) prop.matrix.multiplyMatrices(TO_MODEL, poser.held[at]);
+    if (feetProp) feetProp.matrix.multiplyMatrices(TO_MODEL, poser.feet);
+    lines.forEach(({ line, wheel }, i) => {
+      const cable = poser.cables[i];
+      const shown = i < poser.cables.count;
+      line.visible = shown;
+      // A pulley's wheel only where a cable leaves one, not where a rope leaves the knot.
+      wheel.visible = shown && !(clip.rope && i > 0);
+      if (!shown) return;
+      placeLine(line, cable.from.clone().applyMatrix4(TO_MODEL), cable.to.clone().applyMatrix4(TO_MODEL), cable.r);
+      wheel.matrix.makeTranslation(cable.from.x, cable.from.y, cable.from.z).premultiply(TO_MODEL);
+    });
   }
 
   let playing = false;
@@ -179,7 +238,7 @@ export function createClipScene(gl: ExpoWebGLRenderingContext, bodyData: ArrayBu
 
   function render() {
     camera.position.copy(eye);
-    camera.lookAt(centre);
+    camera.lookAt(look);
     if (smoothing) smoothing.render(scene, camera);
     else renderer.render(scene, camera);
     gl.endFrameEXP();
@@ -195,10 +254,20 @@ export function createClipScene(gl: ExpoWebGLRenderingContext, bodyData: ArrayBu
       time += seconds * speed;
       moving = true;
     }
-    if (eye.distanceToSquared(eyeTo) > 1e-6) {
-      eye.lerp(eyeTo, 1 - Math.exp(-GLIDE * seconds));
+    if (!dragging && Math.abs(spin) > 0.02) {
+      yaw += spin * seconds;
+      spin *= Math.exp(-FRICTION * seconds);
+      follow();
       moving = true;
-    } else eye.copy(eyeTo);
+    }
+    if (eye.distanceToSquared(eyeTo) > 1e-6 || look.distanceToSquared(lookTo) > 1e-6) {
+      eye.lerp(eyeTo, 1 - Math.exp(-GLIDE * seconds));
+      look.lerp(lookTo, 1 - Math.exp(-GLIDE * seconds));
+      moving = true;
+    } else {
+      eye.copy(eyeTo);
+      look.copy(lookTo);
+    }
     tints.forEach((tint, i) => {
       const target = targets[i];
       if (Math.abs(target.r - tint.r) + Math.abs(target.g - tint.g) + Math.abs(target.b - tint.b) < 0.003) tint.copy(target);
@@ -224,7 +293,7 @@ export function createClipScene(gl: ExpoWebGLRenderingContext, bodyData: ArrayBu
 
   return {
     setLook(look: BodyLook, muscles: BodyTint[], atOnce = false) {
-      const backgroundMix = aim(look, muscles);
+      const backgroundMix = aimLook(look, muscles);
       if (atOnce) tints.forEach((tint, i) => tint.copy(targets[i]));
       for (const m of Object.values(materials)) m.uniforms.lift.value = look.lift;
       material.uniforms.lift.value = look.lift;
@@ -241,8 +310,29 @@ export function createClipScene(gl: ExpoWebGLRenderingContext, bodyData: ArrayBu
     },
     /** Moves the camera to a view, gliding unless `atOnce`. */
     setView(id: ClipView, atOnce = false) {
-      eyeTo = viewAt(id);
-      if (atOnce) eye.copy(eyeTo);
+      const preset = presetOf(id);
+      spin = 0;
+      orbit = preset.orbit;
+      yaw = preset.yaw;
+      aim(eyeTo, lookTo);
+      if (atOnce) {
+        eye.copy(eyeTo);
+        look.copy(lookTo);
+      }
+      draw();
+    },
+    /** Turns the lift under a finger, by `radians`: to the right is positive. */
+    drag(radians: number) {
+      dragging = true;
+      spin = 0;
+      yaw -= radians;
+      follow();
+      draw();
+    },
+    /** Lets go, the lift turning on at this many radians a second and slowing. */
+    release(radiansPerSecond: number) {
+      dragging = false;
+      spin = -radiansPerSecond;
       draw();
     },
     /** Holds the start or the far end of the rep; null plays on. */
@@ -259,6 +349,8 @@ export function createClipScene(gl: ExpoWebGLRenderingContext, bodyData: ArrayBu
       scene.traverse((o) => {
         if (o instanceof Mesh && o.geometry !== body.geometry) o.geometry.dispose();
       });
+      lineGeometry.dispose();
+      wheelGeometry.dispose();
       renderer.dispose();
     },
   };

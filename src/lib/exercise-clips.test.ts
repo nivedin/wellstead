@@ -13,7 +13,7 @@ describe('exercise clips', () => {
     assert.deepEqual(clipNames.filter((n) => !names.has(n)), []);
     assert.deepEqual(clipNames.filter((n) => !exerciseClip(n)), []);
     assert.equal(exerciseClip('bench press barbell')?.id, 'bench_press');
-    assert.equal(exerciseClip('Leg Press (Machine)'), null);
+    assert.equal(exerciseClip('Hack Squat (Machine)'), null);
   });
 
   it('shows every clip on some exercise', () => {

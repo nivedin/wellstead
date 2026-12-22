@@ -3,7 +3,8 @@
     npx tsx scripts/body-motion.ts <clip> [poses] > frames.json
     Blender -b --factory-startup --python scripts/body-rig/preview.py -- <muscles.glb> frames.json <out dir>
 
-Renders one image per pose into the folder. VIEW picks the camera (a view id of the clip); CLOSE=hand.L
+Renders one image per pose into the folder. VIEW picks the camera (a view id of the clip); APP=1 draws
+through the app's own camera for that view, framing and all, on a 428 × 400 point How-To; CLOSE=hand.L
 looks closely at one bone instead.
 """
 import json
@@ -28,6 +29,9 @@ def build_prop(shapes, mats, place):
     parts = []
     for part in shapes:
         at = Matrix.Translation(part['at'])
+        if part.get('turn'):
+            from mathutils import Euler
+            at = at @ Euler([math.radians(v) for v in part['turn']], 'XYZ').to_matrix().to_4x4()
         if part['kind'] == 'cylinder':
             r, length = part['size']
             bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=length, vertices=part['sides'])
@@ -40,6 +44,16 @@ def build_prop(shapes, mats, place):
         o.matrix_world = place @ at
         parts.append(o)
     return parts
+
+
+def line(a, b, r, mat):
+    """A cable from a to b."""
+    a, b = Vector(a), Vector(b)
+    bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=max((b - a).length, 1e-4), vertices=10, location=(a + b) / 2)
+    o = bpy.context.object
+    o.rotation_euler = (b - a).to_track_quat('Z', 'Y').to_euler()
+    o.data.materials.append(mat)
+    return o
 
 
 def main():
@@ -56,6 +70,11 @@ def main():
     mats = {k: material(k, c, use_vcol=False) for k, c in data['colors'].items()}
     for fixed in data['fixed']:
         build_prop(data['props'][fixed['prop']], mats, matrix(fixed['matrix']))
+    feet = None
+    if data.get('feetProp'):
+        feet = rig_defs.empty('feet', (0, 0, 0))
+        for o in build_prop(data['props'][data['feetProp']], mats, Matrix()):
+            o.parent = feet
     holders = []
     for name in data['heldProps']:
         holder = rig_defs.empty(name, (0, 0, 0))
@@ -85,15 +104,31 @@ def main():
             rig.pose.bones[name].matrix_basis = matrix(basis)
         for holder, m in zip(holders, pose['held']):
             holder.matrix_world = matrix(m)
+        if feet is not None and pose.get('feet'):
+            feet.matrix_world = matrix(pose['feet'])
+        for o in [o for o in bpy.data.objects if o.name.startswith('cableLine')]:
+            bpy.data.objects.remove(o)
+        for c in pose.get('cables', []):
+            line(c['from'], c['to'], c['r'], mats['pad' if c['r'] > 0.005 else 'steel']).name = 'cableLine'
         bpy.context.view_layer.update()
         for name, posed in zip(names, pose['posed']):
             got = rig.pose.bones[name].matrix
             worst = max(worst, max(abs(a - b) for a, b in zip(sum(map(list, got), []), sum(map(list, matrix(posed)), []))))
-        if os.environ.get('CLOSE'):
+        if os.environ.get('APP'):
+            # Exactly the app's camera for this view: its lens, its picture's shape, its shift above the controls.
+            app = data['app']
+            s.render.resolution_x, s.render.resolution_y = app['width'] * 2, app['height'] * 2
+            cam.sensor_fit = 'VERTICAL'
+            cam.angle_y = math.radians(app['fov'])
+            cam.shift_y = -app['shift'] * app['height'] / max(app['width'], app['height'])
+            cam_obj.location = Vector(app['cameras'][view]['eye'])
+            look = Vector(app['cameras'][view]['target'])
+        elif os.environ.get('CLOSE'):
             look, reach = rig.pose.bones[os.environ['CLOSE']].tail, 0.14
+            cam_obj.location = look + direction * reach / math.tan(math.radians(20))
         else:
             look, reach = centre, radius
-        cam_obj.location = look + direction * reach / math.tan(math.radians(20))
+            cam_obj.location = look + direction * reach / math.tan(math.radians(20))
         cam_obj.rotation_euler = (look - cam_obj.location).to_track_quat('-Z', 'Y').to_euler()
         s.render.filepath = os.path.join(out_dir, f"{data['clip']}-{view}-{i:02d}.png")
         bpy.ops.render.render(write_still=True)
