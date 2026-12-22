@@ -24,7 +24,7 @@ const PAD = 6;
 const HEIGHT = THUMB + PAD * 2;
 const RING = 34;
 const STROKE = 4;
-/** The ring starts as the app's mark, a little short of closed. */
+/** The ring starts a little short of closed. */
 const OPEN = 0.86;
 const RIDGES = 12;
 /** Released this far along, or flicked there, the thumb carries on to the end. */
@@ -46,7 +46,7 @@ const land = () => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Su
 
 /**
  * Roll the ring along the ridges until it closes. `width` is the whole track. `progress` follows the
- * thumb from 0 to 1, for things that close with it.
+ * thumb from 0 to 1, for what answers it, as onboarding's lights press down with it.
  */
 export function SlideToStart({
   width,

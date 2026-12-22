@@ -2,7 +2,7 @@ import { Canvas, Fill, LinearGradient, Path, Rect, Skia, vec } from '@shopify/re
 import { Fragment, useMemo, type ReactNode } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 
-import { BrandMark } from '@/components/brand-mark';
+import { BrandMark, MARK_ASPECT } from '@/components/brand-mark';
 import type { Accent } from '@/constants/accents';
 import type { Unit } from '@/db/types';
 import type { FinishRecord, FinishSummary, WorkoutDetail } from '@/db/workouts';
@@ -41,10 +41,15 @@ export function CardText(props: TextProps) {
   return <Text allowFontScaling={false} {...props} />;
 }
 
+/** The brand's 12 pt name. */
+const BRAND = 12;
+
+/** The mark as tall as the name's capitals (Inter's are 0.727 of the size), and the name. */
 export function Lockup({ color }: { color: string }) {
   return (
     <View style={styles.lockup}>
-      <BrandMark size={15} color={color} />
+      {/* A card is captured at the screen's density, then resampled to the story's: the cut follows the screen's. */}
+      <BrandMark size={BRAND * 0.727 * MARK_ASPECT} color={color} />
       <CardText style={[inter('700'), styles.brand, { color }]}>Wellstead</CardText>
     </View>
   );
@@ -158,7 +163,7 @@ export function Checkerboard() {
 
 const styles = StyleSheet.create({
   lockup: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  brand: { fontSize: 12, letterSpacing: -0.1 },
+  brand: { fontSize: BRAND, letterSpacing: -0.1 },
   label: { fontSize: 10, letterSpacing: 1.2, textTransform: 'uppercase' },
   numbers: { fontVariant: ['tabular-nums'] },
   shade: { position: 'absolute', left: 0, right: 0 },

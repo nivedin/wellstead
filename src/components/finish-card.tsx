@@ -1,9 +1,9 @@
-import { Canvas, Path, Skia } from '@shopify/react-native-skia';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { SharedValue } from 'react-native-reanimated';
 
 import { BodyFigure } from '@/components/body/body-figure';
 import { useGradientBodyLook } from '@/components/body/body-look';
+import { BrandMark, MARK_ASPECT } from '@/components/brand-mark';
 import { GrainyGradient } from '@/components/grainy-gradient';
 import { Icon } from '@/components/icon';
 import { spacing, useColors } from '@/constants/theme';
@@ -12,19 +12,10 @@ import { muscleLabel } from '@/lib/labels';
 import type { WorkedMuscle } from '@/lib/muscle-progress';
 import { formatDuration } from '@/lib/units';
 
-// The app icon's mark, small: stroke 13% of the diameter, 86% drawn, the gap centred at 40° past 12 o'clock.
-const MARK = 22;
-const MARK_STROKE = Math.max(2, Math.round(MARK * 0.16));
-export const MARK_OPEN = 0.86;
-const GAP_AT = 40;
-// From just past the gap, just under a full turn: from an angle off the quarter marks, Skia can reduce 360° to a point.
-const mark = Skia.PathBuilder.Make()
-  .addArc(
-    { x: MARK_STROKE / 2, y: MARK_STROKE / 2, width: MARK - MARK_STROKE, height: MARK - MARK_STROKE },
-    GAP_AT - 90 + 180 * (1 - MARK_OPEN),
-    359.9,
-  )
-  .build();
+/** The brand's name beside the mark, which is as tall as its capitals (the system font's are 0.705 of the size). */
+const NAME = 14;
+/** How far the name follows the text size, and the mark with it. */
+const NAME_GROWS = 1.3;
 
 const BODY_WIDTH = 104;
 const BODY_HEIGHT = 190;
@@ -42,15 +33,17 @@ type Props = {
   sets: number;
   unit: Unit;
   worked: WorkedMuscle[];
-  /** How far the mark is drawn, from `MARK_OPEN` to 1. */
-  drawn: SharedValue<number>;
+  /** 0 to 1: the mark's slabs come up, the reps in order. */
+  reps: SharedValue<number>;
   onBody: () => void;
 };
 
 /** The finished workout as a card on the accent's lights, the same in either theme. Its body opens full screen. */
-export function FinishCard({ name, number, startedAt, seconds, volume, sets, unit, worked, drawn, onBody }: Props) {
+export function FinishCard({ name, number, startedAt, seconds, volume, sets, unit, worked, reps, onBody }: Props) {
   const c = useColors();
   const look = useGradientBodyLook();
+  const { fontScale } = useWindowDimensions();
+  const mark = NAME * Math.min(fontScale, NAME_GROWS) * 0.705 * MARK_ASPECT;
   const date = new Date(startedAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 
   return (
@@ -58,12 +51,14 @@ export function FinishCard({ name, number, startedAt, seconds, volume, sets, uni
       <GrainyGradient deep />
       <View style={styles.top}>
         <View style={styles.brand}>
-          <Canvas style={styles.mark}>
-            <Path path={mark} style="stroke" strokeWidth={MARK_STROKE} strokeCap="round" color="#FFFFFF" end={drawn} />
-          </Canvas>
-          <Text style={styles.brandName}>Wellstead</Text>
+          <BrandMark size={mark} color="#FFFFFF" reps={reps} />
+          <Text style={styles.brandName} maxFontSizeMultiplier={NAME_GROWS}>
+            Wellstead
+          </Text>
         </View>
-        <Text style={styles.date}>{date}</Text>
+        <Text style={styles.date} maxFontSizeMultiplier={NAME_GROWS}>
+          {date}
+        </Text>
       </View>
 
       <View style={styles.middle}>
@@ -129,8 +124,7 @@ const styles = StyleSheet.create({
   card: { borderRadius: 28, borderCurve: 'continuous', overflow: 'hidden', padding: 20, gap: spacing.md },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   brand: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  mark: { width: MARK, height: MARK },
-  brandName: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  brandName: { color: '#FFFFFF', fontSize: NAME, fontWeight: '700' },
   date: { color: MUTED, fontSize: 13 },
   middle: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: BODY_HEIGHT + 16 },
   title: { flex: 1, gap: 4 },

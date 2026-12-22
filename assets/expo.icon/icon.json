@@ -1,15 +1,263 @@
 {
-  "fill": {
-    "solid": "srgb:0.54902,0.11373,0.25098,1.00000"
-  },
+  "fill-specializations": [
+    {
+      "value": {
+        "solid": "srgb:0.03137,0.00784,0.01569,1.00000"
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "solid": "srgb:0.01961,0.00392,0.00784,1.00000"
+      }
+    }
+  ],
   "groups": [
     {
+      "name": "p4",
       "layers": [
         {
-          "image-name": "mark.svg",
-          "name": "mark"
+          "image-name": "p4-p4.svg",
+          "name": "p4",
+          "glass": true,
+          "position-specializations": [
+            {
+              "value": {
+                "scale": 0.9651162790697675,
+                "translation-in-points": [
+                  0,
+                  -33.03036321507025
+                ]
+              }
+            },
+            {
+              "idiom": "watchOS",
+              "value": {
+                "scale": 0.8438103710548601,
+                "translation-in-points": [
+                  0,
+                  -30.387047211586918
+                ]
+              }
+            }
+          ],
+          "opacity-specializations": [
+            {
+              "value": 0.97
+            },
+            {
+              "appearance": "dark",
+              "value": 0.98
+            }
+          ],
+          "fill-specializations": [
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            }
+          ]
         }
-      ]
+      ],
+      "specular": true,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.36
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.42
+      }
+    },
+    {
+      "name": "p32",
+      "layers": [
+        {
+          "image-name": "p32-p3.svg",
+          "name": "p3",
+          "glass": true,
+          "position-specializations": [
+            {
+              "value": {
+                "scale": 0.9651162790697675,
+                "translation-in-points": [
+                  0,
+                  -33.03036321507025
+                ]
+              }
+            },
+            {
+              "idiom": "watchOS",
+              "value": {
+                "scale": 0.8438103710548601,
+                "translation-in-points": [
+                  0,
+                  -30.387047211586918
+                ]
+              }
+            }
+          ],
+          "opacity-specializations": [
+            {
+              "value": 1
+            },
+            {
+              "appearance": "dark",
+              "value": 0.98
+            }
+          ]
+        },
+        {
+          "image-name": "p32-p2.svg",
+          "name": "p2",
+          "glass": true,
+          "position-specializations": [
+            {
+              "value": {
+                "scale": 0.9651162790697675,
+                "translation-in-points": [
+                  0,
+                  -33.03036321507025
+                ]
+              }
+            },
+            {
+              "idiom": "watchOS",
+              "value": {
+                "scale": 0.8438103710548601,
+                "translation-in-points": [
+                  0,
+                  -30.387047211586918
+                ]
+              }
+            }
+          ],
+          "opacity-specializations": [
+            {
+              "value": 0.94
+            },
+            {
+              "appearance": "dark",
+              "value": 0.92
+            }
+          ],
+          "fill-specializations": [
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            }
+          ]
+        }
+      ],
+      "specular": true,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.32
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.35
+      }
+    },
+    {
+      "name": "p1",
+      "layers": [
+        {
+          "image-name": "p1-p1.svg",
+          "name": "p1",
+          "glass": true,
+          "position-specializations": [
+            {
+              "value": {
+                "scale": 0.9651162790697675,
+                "translation-in-points": [
+                  0,
+                  -33.03036321507025
+                ]
+              }
+            },
+            {
+              "idiom": "watchOS",
+              "value": {
+                "scale": 0.8438103710548601,
+                "translation-in-points": [
+                  0,
+                  -30.387047211586918
+                ]
+              }
+            }
+          ],
+          "opacity-specializations": [
+            {
+              "value": 1
+            },
+            {
+              "appearance": "dark",
+              "value": 0.95
+            }
+          ]
+        }
+      ],
+      "specular": true,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.27
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.2
+      }
+    },
+    {
+      "name": "light",
+      "layers": [
+        {
+          "name": "light",
+          "glass": false,
+          "image-name-specializations": [
+            {
+              "value": "light.png"
+            },
+            {
+              "appearance": "dark",
+              "value": "light-dark.png"
+            },
+            {
+              "idiom": "watchOS",
+              "value": "light-watch.png"
+            }
+          ],
+          "position-specializations": [
+            {
+              "value": {
+                "scale": 1,
+                "translation-in-points": [
+                  0,
+                  0
+                ]
+              }
+            },
+            {
+              "idiom": "watchOS",
+              "value": {
+                "scale": 1.12,
+                "translation-in-points": [
+                  0,
+                  0
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "specular": false,
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      }
     }
   ],
   "supported-platforms": {

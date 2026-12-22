@@ -7,7 +7,7 @@ import Animated, { Easing, useReducedMotion, useSharedValue, withDelay, withTimi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { FinishCard, MARK_OPEN } from '@/components/finish-card';
+import { FinishCard } from '@/components/finish-card';
 import { HeartRateCard } from '@/components/heart-rate-card';
 import { Icon } from '@/components/icon';
 import { radius, spacing, useColors } from '@/constants/theme';
@@ -73,7 +73,7 @@ function Summary({ id, summary, worked, unit, settings }: SummaryProps) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
-  const drawn = useSharedValue(reduceMotion ? 1 : MARK_OPEN);
+  const reps = useSharedValue(reduceMotion ? 1 : 0);
   const heart = useWorkoutHeart(
     { id, started_at: summary.started_at, ended_at: summary.ended_at },
     settings,
@@ -81,14 +81,14 @@ function Summary({ id, summary, worked, unit, settings }: SummaryProps) {
   const weekStart = startOfWeek(startOfDay(summary.started_at));
   const days = useQuery((db) => getTrainingDays(db, weekStart), [weekStart]);
 
-  // The mark closes, and the buzz says it's done.
+  // The mark's reps come up, and the buzz says it's done.
   useEffect(() => {
     const success = () => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     if (reduceMotion) {
       success();
       return;
     }
-    drawn.set(
+    reps.set(
       withDelay(
         350,
         withTiming(1, { duration: 600, easing: Easing.inOut(Easing.cubic) }, (finished) => {
@@ -96,7 +96,7 @@ function Summary({ id, summary, worked, unit, settings }: SummaryProps) {
         }),
       ),
     );
-  }, [drawn, reduceMotion]);
+  }, [reps, reduceMotion]);
 
   const seconds = useCountUp(summary.seconds, !reduceMotion);
   const volume = useCountUp(toDisplayWeight(summary.volume_kg, unit), !reduceMotion);
@@ -132,7 +132,7 @@ function Summary({ id, summary, worked, unit, settings }: SummaryProps) {
             sets={sets}
             unit={unit}
             worked={worked}
-            drawn={drawn}
+            reps={reps}
             onBody={() => {
               Haptics.selectionAsync();
               router.push({ pathname: '/workout-body', params: { id, name: summary.name } });

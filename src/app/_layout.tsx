@@ -7,7 +7,7 @@ import { SQLiteProvider } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { AccountSync } from '@/components/account-sync';
@@ -132,7 +132,8 @@ function Home({ onboarded }: { onboarded: boolean }) {
   const [home, setHome] = useState(onboarded);
   const [lifting, setLifting] = useState(false);
   const cover = useSharedValue(0);
-  const closed = useSharedValue(1);
+  // Pressed down, as onboarding leaves them.
+  const pressed = useSharedValue(1);
   // Signed out, which clears the phone: straight back to onboarding.
   if (!onboarded && home) setHome(false);
   const covering = onboarded && !home;
@@ -143,14 +144,17 @@ function Home({ onboarded }: { onboarded: boolean }) {
       setHome(true);
       setLifting(true);
     };
-    cover.set(withTiming(1, { duration: 150 }, () => scheduleOnRN(arrive)));
+    // Fades, with Reduce Motion too: it's the W crossing over, nothing moves.
+    cover.set(withTiming(1, { duration: 150, reduceMotion: ReduceMotion.Never }, () => scheduleOnRN(arrive)));
   }, [covering, cover]);
 
   useEffect(() => {
     if (!lifting) return;
     const lift = setTimeout(() => {
       cover.set(
-        withTiming(0, { duration: 450, easing: Easing.inOut(Easing.cubic) }, () => scheduleOnRN(setLifting, false)),
+        withTiming(0, { duration: 450, easing: Easing.inOut(Easing.cubic), reduceMotion: ReduceMotion.Never }, () =>
+          scheduleOnRN(setLifting, false),
+        ),
       );
     }, COVERED);
     return () => clearTimeout(lift);
@@ -169,8 +173,8 @@ function Home({ onboarded }: { onboarded: boolean }) {
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
           style={[StyleSheet.absoluteFill, styles.cover, coverStyle]}>
-          <Lights deep pressed={closed} still={!covering && !lifting} />
-          <BrandMark size={splash.mark} color="#FFFFFF" close={closed} />
+          <Lights deep pressed={pressed} still={!covering && !lifting} />
+          <BrandMark size={splash.mark} color="#FFFFFF" />
         </Animated.View>
       )}
     </>
