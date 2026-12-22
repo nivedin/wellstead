@@ -64,7 +64,16 @@ describe('pose solver', () => {
           const ankle = (s === 'R' && pose.ankleR) || pose.ankle;
           if (!ankle || !pose.knee) continue;
           const foot = bone(`foot.${s}`);
-          assert.ok(head(foot).distanceTo(new Vector3(ankle[0] * k, ankle[1], ankle[2])) < 1e-6, `${clip.id} ${s} ankle`);
+          const want = new Vector3(ankle[0] * k, ankle[1], ankle[2]);
+          if (clip.arc) {
+            // On a machine's arc: as far round as the pose says, as far out as the first pose.
+            const [, py, pz] = clip.arc;
+            const first = (s === 'R' && clip.poses[0].ankleR) || clip.poses[0].ankle!;
+            const radius = Math.hypot(first[1] - py, first[2] - pz);
+            const out = Math.hypot(want.y - py, want.z - pz);
+            want.set(want.x, py + ((want.y - py) / out) * radius, pz + ((want.z - pz) / out) * radius);
+          }
+          assert.ok(head(foot).distanceTo(want) < 1e-6, `${clip.id} ${s} ankle`);
           const heel = (s === 'R' ? pose.heelR : undefined) ?? pose.heel;
           if (!heel) near(column(poser.posed[foot], 1).dot(column(poser.rest[foot], 1)), 1, 1e-9, `${clip.id} foot flat`);
         }

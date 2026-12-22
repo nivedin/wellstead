@@ -85,6 +85,11 @@ export type Clip = {
   barOn?: { bone: 'chest' | 'pelvis'; at: Vec3 };
   /** Benches, racks and machines, each where it stands, turned in degrees. */
   fixed?: readonly { prop: PropName; at: Vec3; turn?: Vec3 }[];
+  /**
+   * A machine's pivot beside the knee: the ankles swing round it on an arc, and the feet's pad goes round
+   * with them as if on the machine's arm.
+   */
+  arc?: Vec3;
   /** A pad or plate that goes where the feet go: placed this far from between the ankles, turned. */
   feetProp?: { prop: PropName; at?: Vec3; turn?: Vec3 };
   /** Cables: where each runs from (its pulley), to the shared handle or to each hand's, mirrored. */

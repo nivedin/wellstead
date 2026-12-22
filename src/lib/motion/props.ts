@@ -1,17 +1,27 @@
 import type { Vec3 } from './pose';
 
 /**
- * The equipment, each piece a list of simple shapes in its own space (Blender's: Z up): a cylinder
- * along X of `[radius, length]` with `sides` round it, or a box of `[x, y, z]`, each turned by `turn`
- * degrees (XYZ) about its own middle.
+ * The equipment, each piece a list of simple shapes in its own space (Blender's: Z up): a cylinder along
+ * X of `[radius, length]` with `sides` round it; a box of `[x, y, z]`, its edges rounded by `round`; or a
+ * lathe, an outline of `[x, radius]` points turned round X. Each is turned by `turn` degrees (XYZ) about
+ * its own middle.
+ *
+ * A part that `moves` is a machine's moving part: a weight stack rises with the cable or the lever, and an
+ * arm swings about the clip's `arc` with the pad at its end. The rest stand still.
  */
-export type PropPart =
-  | { kind: 'cylinder'; size: readonly [number, number]; at: Vec3; material: PropMaterial; sides: number; turn?: Vec3 }
-  | { kind: 'box'; size: Vec3; at: Vec3; material: PropMaterial; turn?: Vec3 };
+export type PropPart = (
+  | { kind: 'cylinder'; size: readonly [number, number]; sides: number }
+  | { kind: 'box'; size: Vec3; round?: number }
+  | { kind: 'lathe'; outline: readonly (readonly [number, number])[]; sides: number; closed?: boolean }
+) & { at: Vec3; material: PropMaterial; turn?: Vec3; moves?: PropMotion };
 
-export type PropMaterial = 'steel' | 'iron' | 'pad';
+/** Powder-coated frames, bright steel (bars, rods, pins), cast iron (plates, the stack) and upholstery. */
+export type PropMaterial = 'frame' | 'steel' | 'iron' | 'pad';
+export type PropMotion = 'stack' | 'arm';
 
-const cylinder = (r: number, length: number, at: Vec3 = [0, 0, 0], material: PropMaterial = 'steel', sides = 32, turn?: Vec3): PropPart => ({
+const DEG = 180 / Math.PI;
+
+const cylinder = (r: number, length: number, at: Vec3 = [0, 0, 0], material: PropMaterial = 'steel', sides = 24, turn?: Vec3): PropPart => ({
   kind: 'cylinder',
   size: [r, length],
   at,
@@ -20,128 +30,490 @@ const cylinder = (r: number, length: number, at: Vec3 = [0, 0, 0], material: Pro
   ...(turn && { turn }),
 });
 
-const box = (size: Vec3, at: Vec3, material: PropMaterial, turn?: Vec3): PropPart => ({ kind: 'box', size, at, material, ...(turn && { turn }) });
+const box = (size: Vec3, at: Vec3, material: PropMaterial = 'frame', turn?: Vec3): PropPart => ({ kind: 'box', size, at, material, ...(turn && { turn }) });
 
-function barbell(plate = 0.225, half = 1.1, sleeve = 0.42, plateAt = [0.74, 0.795]): PropPart[] {
-  const parts = [cylinder(0.014, half * 2)];
-  for (const k of [1, -1]) {
-    parts.push(cylinder(0.025, sleeve, [(half - sleeve / 2) * k, 0, 0]));
-    parts.push(cylinder(0.035, 0.03, [(plateAt[0] - 0.05) * k, 0, 0]));
-    for (const x of plateAt) parts.push(cylinder(plate, 0.045, [x * k, 0, 0], 'iron', 48));
-  }
-  return parts;
+/** Upholstery: a box with its edges rounded. */
+const cushion = (size: Vec3, at: Vec3, turn?: Vec3, round = 0.025): PropPart => ({ kind: 'box', size, at, material: 'pad', round, ...(turn && { turn }) });
+
+const mid = (a: Vec3, b: Vec3): Vec3 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+
+/** A rod of radius `r` from one point to another, in any direction. */
+function rod(from: Vec3, to: Vec3, r: number, material: PropMaterial = 'steel', sides = 16): PropPart {
+  const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+  const length = Math.hypot(d[0], d[1], d[2]);
+  // X turned up about Y, then round about Z, comes to the rod's direction.
+  const turn: Vec3 = [0, -Math.asin(d[2] / length) * DEG, Math.atan2(d[1], d[0]) * DEG];
+  return cylinder(r, length, mid(from, to), material, sides, turn);
 }
 
-function dumbbell(): PropPart[] {
-  return [cylinder(0.016, 0.15), ...[1, -1].map((k) => cylinder(0.058, 0.06, [0.105 * k, 0, 0], 'iron', 6))];
+/** A square tube `w` wide (X) and `t` thick from one point to another in the YZ plane: a frame member. */
+function beam(from: Vec3, to: Vec3, w = 0.07, t = w, material: PropMaterial = 'frame'): PropPart {
+  const dy = to[1] - from[1];
+  const dz = to[2] - from[2];
+  return box([w, Math.hypot(dy, dz), t], mid(from, to), material, [Math.atan2(dz, dy) * DEG, 0, 0]);
 }
+
+/** A tube standing from `from` (the floor) up to `top`. */
+const post = (x: number, y: number, top: number, w = 0.07, from = 0): PropPart => box([w, w, top - from], [x, y, (top + from) / 2]);
+
+const lathe = (outline: readonly (readonly [number, number])[], at: Vec3, material: PropMaterial, sides = 32, closed = false): PropPart => ({
+  kind: 'lathe',
+  outline,
+  at,
+  material,
+  sides,
+  ...(closed && { closed }),
+});
+
+/** A flat ring round X, `r` inside and `R` outside, `w` wide: a collar, a clip's ring. */
+const ring = (r: number, R: number, w: number, at: Vec3, material: PropMaterial = 'steel', sides = 16): PropPart =>
+  lathe(
+    [
+      [-w / 2, r],
+      [-w / 2, R],
+      [w / 2, R],
+      [w / 2, r],
+    ],
+    at,
+    material,
+    sides,
+    true,
+  );
+
+/** A point given in a frame turned `deg` about X, from `origin`. */
+function inFrame(deg: number, [x, y, z]: Vec3, origin: Vec3 = [0, 0, 0]): Vec3 {
+  const a = deg / DEG;
+  return [origin[0] + x, origin[1] + y * Math.cos(a) - z * Math.sin(a), origin[2] + y * Math.sin(a) + z * Math.cos(a)];
+}
+
+const moving = (motion: PropMotion, parts: PropPart[]): PropPart[] => parts.map((p) => ({ ...p, moves: motion }));
+
+/** A piece's parts on both sides, `k` 1 for +X and -1 for -X. */
+const both = (make: (k: 1 | -1) => PropPart[]): PropPart[] => [...make(1), ...make(-1)];
+
+/** A rubber foot at the end of a floor bar. */
+const foot = (x: number, y: number): PropPart => box([0.06, 0.075, 0.045], [x, y, 0.0225], 'pad');
 
 /**
- * A bench with its seat towards -Y and its back pad hinged at the seat's end, raised `back` degrees:
- * 0 is flat. Pads are 0.08 thick, their tops 0.45 up.
+ * A cast plate of radius `r` across X at `x`, `width` at its rim: a raised rim and hub with a thinner web
+ * between, round a bore that fits the sleeve.
  */
-function bench(back = 0): PropPart[] {
-  if (back === 0) {
-    const parts = [box([0.3, 1.2, 0.08], [0, 0, 0.41], 'pad'), box([0.08, 1.0, 0.04], [0, 0, 0.35], 'steel')];
-    for (const y of [-0.51, 0.51]) {
-      parts.push(box([0.06, 0.06, 0.33], [0, y, 0.17], 'steel'));
-      parts.push(box([0.4, 0.06, 0.03], [0, y, 0.015], 'steel'));
-    }
-    return parts;
-  }
-  const a = (back * Math.PI) / 180;
-  const pad = 0.8;
-  const hinge: Vec3 = [0, -0.08, 0.45];
-  // The back pad's middle, half its length up the slope from the hinge, its top surface on the slope.
-  const middle: Vec3 = [0, hinge[1] + (pad / 2) * Math.cos(a) + 0.04 * Math.sin(a), hinge[2] + (pad / 2) * Math.sin(a) - 0.04 * Math.cos(a)];
+function plate(r: number, width: number, at: Vec3): PropPart {
+  const h = width / 2;
+  const web = h * 0.55;
+  const hub = Math.min(0.085, r * 0.42);
+  return lathe(
+    [
+      [-h * 0.8, 0.027],
+      [-h, 0.036],
+      [-h, hub - 0.012],
+      [-web, hub],
+      [-web, r - 0.038],
+      [-h, r - 0.026],
+      [-h, r - 0.01],
+      [-h * 0.75, r],
+      [h * 0.75, r],
+      [h, r - 0.01],
+      [h, r - 0.026],
+      [web, r - 0.038],
+      [web, hub],
+      [h, hub - 0.012],
+      [h, 0.036],
+      [h * 0.8, 0.027],
+    ],
+    at,
+    'iron',
+    32,
+    true,
+  );
+}
+
+/** An Olympic bar `half` long each side, its sleeves `sleeve` long, loaded at `plateAt`. */
+function barbell(plateR = 0.225, half = 1.1, sleeve = 0.42, plateAt = [0.74, 0.795], plateWidth = 0.045): PropPart[] {
+  const inner = half - sleeve;
   return [
-    box([0.3, 0.42, 0.08], [0, -0.3, 0.41], 'pad'),
-    box([0.3, pad, 0.08], middle, 'pad', [back, 0, 0]),
-    box([0.08, 1.1, 0.04], [0, 0.0, 0.02], 'steel'),
-    box([0.06, 0.06, 0.37], [0, -0.3, 0.185], 'steel'),
-    // A strut from the floor to under the back pad's middle.
-    box([0.05, 0.05, middle[2] - 0.05], [0, middle[1], (middle[2] - 0.05) / 2], 'steel'),
-    box([0.4, 0.06, 0.03], [0, -0.5, 0.015], 'steel'),
-    box([0.4, 0.06, 0.03], [0, 0.5, 0.015], 'steel'),
+    cylinder(0.014, inner * 2, [0, 0, 0], 'steel', 16),
+    ...both((k) => [
+      cylinder(0.025, sleeve, [(half - sleeve / 2) * k, 0, 0], 'steel', 20),
+      // The collar where the sleeve meets the shaft.
+      lathe(
+        [
+          [-0.012 * k, 0.014],
+          [-0.01 * k, 0.034],
+          [0.01 * k, 0.034],
+          [0.014 * k, 0.025],
+        ],
+        [inner * k, 0, 0],
+        'steel',
+        20,
+      ),
+      ...plateAt.map((x) => plate(plateR, plateWidth, [x * k, 0, 0])),
+      ring(0.025, 0.036, 0.024, [(plateAt[plateAt.length - 1] + plateWidth / 2 + 0.014) * k, 0, 0]),
+    ]),
   ];
 }
 
-/** An EZ bar: shorter, lighter plates. Its bends aren't drawn. */
-const ezBar = () => barbell(0.16, 0.65, 0.24, [0.44, 0.48]);
+/** A round dumbbell: iron heads with rounded edges on a steel handle. */
+function dumbbell(): PropPart[] {
+  const head = (k: 1 | -1) =>
+    lathe(
+      (
+        [
+          [0.066, 0.016],
+          [0.068, 0.029],
+          [0.076, 0.031],
+          [0.077, 0.052],
+          [0.082, 0.058],
+          [0.13, 0.058],
+          [0.136, 0.052],
+          [0.137, 0.02],
+          [0.137, 0],
+        ] as const
+      ).map(([x, r]) => [x * k, r] as const),
+      [0, 0, 0],
+      'iron',
+      28,
+    );
+  return [cylinder(0.016, 0.134, [0, 0, 0], 'steel', 16), head(1), head(-1)];
+}
 
-/** A straight cable bar, the cable meeting its middle. */
-const cableBar = (): PropPart[] => [cylinder(0.014, 0.5), cylinder(0.022, 0.04), ...[1, -1].map((k) => cylinder(0.02, 0.12, [0.19 * k, 0, 0], 'pad'))];
+/**
+ * A flat bench, its pad along Y with its top 0.45 up: a spine under the pad on an upright at each end,
+ * each on a floor bar with rubber feet.
+ */
+function bench(): PropPart[] {
+  return [
+    cushion([0.29, 1.18, 0.07], [0, 0, 0.415]),
+    box([0.25, 1.1, 0.014], [0, 0, 0.373]),
+    box([0.07, 1.0, 0.05], [0, 0, 0.341]),
+    ...[-0.47, 0.47].flatMap((y) => [post(0, y, 0.316, 0.065, 0.07), box([0.44, 0.065, 0.05], [0, y, 0.045]), foot(0.2, y), foot(-0.2, y)]),
+  ];
+}
 
-/** A wide lat bar, its ends padded. */
-const latBar = (): PropPart[] => [cylinder(0.014, 1.2), cylinder(0.022, 0.04), ...[1, -1].map((k) => cylinder(0.02, 0.2, [0.46 * k, 0, 0], 'pad'))];
+/**
+ * An adjustable bench: the seat towards -Y, the back pad hinged at the seat's end and raised `back`
+ * degrees, its top on the slope; a strut from the ladder on the spine holds it.
+ */
+function adjustableBench(back: number): PropPart[] {
+  const a = back / DEG;
+  const pad = 0.8;
+  const hinge: Vec3 = [0, -0.08, 0.45];
+  /** A point `s` up the back pad's slope from the hinge and `below` under its top. */
+  const along = (s: number, below: number): Vec3 => [0, hinge[1] + s * Math.cos(a) + below * Math.sin(a), hinge[2] + s * Math.sin(a) - below * Math.cos(a)];
+  const middle = along(pad / 2, 0.0375);
+  const strutTop = along(pad * 0.42, 0.1);
+  const strutFoot: Vec3 = [0, Math.min(0.46, strutTop[1] + 0.22), 0.11];
+  return [
+    cushion([0.29, 0.4, 0.075], [0, -0.3, 0.4125]),
+    cushion([0.29, pad, 0.075], middle, [back, 0, 0]),
+    box([0.25, pad - 0.06, 0.014], along(pad / 2, 0.082), 'frame', [back, 0, 0]),
+    box([0.25, 0.36, 0.014], [0, -0.3, 0.368]),
+    // The spine along the floor, the seat's post, the hinge and the back's strut.
+    box([0.08, 1.16, 0.055], [0, 0, 0.0725]),
+    post(0, -0.3, 0.361, 0.065, 0.1),
+    beam([0, -0.22, 0.36], [0, -0.06, 0.42], 0.06, 0.04),
+    beam(strutFoot, strutTop, 0.055, 0.04),
+    beam(along(pad * 0.2, 0.1), along(pad * 0.75, 0.1), 0.06, 0.04),
+    // The ladder the strut's foot stands in.
+    ...[0.1, 0.18, 0.26, 0.34, 0.42].map((y) => box([0.1, 0.018, 0.03], [0, y, 0.115], 'steel')),
+    // Floor bars: wheels at the front, feet at the back, a handle to pull it by.
+    box([0.46, 0.065, 0.05], [0, -0.56, 0.045]),
+    box([0.46, 0.065, 0.05], [0, 0.56, 0.045]),
+    ...both((k) => [cylinder(0.038, 0.03, [0.25 * k, -0.6, 0.038], 'pad', 20), foot(0.2 * k, 0.56)]),
+    beam([0, 0.58, 0.07], [0, 0.7, 0.2], 0.05, 0.035),
+    cylinder(0.016, 0.2, [0, 0.71, 0.21], 'pad', 16),
+  ];
+}
 
-/** A rope's end, or a short grip: one per hand, along its own X. */
-const ropeEnd = (): PropPart[] => [cylinder(0.017, 0.13, [0, 0, 0], 'pad', 12), cylinder(0.026, 0.03, [0.075, 0, 0], 'pad', 12)];
-const handle = (): PropPart[] => [cylinder(0.016, 0.14, [0, 0, 0], 'pad', 16), ...[1, -1].map((k) => box([0.012, 0.03, 0.09], [0.075 * k, 0, 0.035], 'steel'))];
+/** An EZ bar: shorter, with lighter plates. Its bends aren't drawn: the hands hold its straight parts. */
+const ezBar = () => barbell(0.16, 0.65, 0.24, [0.44, 0.48], 0.035);
 
-/** A pull-up bar at its middle, posts to the floor. */
+/** The swivel and ring a cable clips to, above a handle's middle. */
+const swivel = (): PropPart[] => [rod([0, 0, 0.012], [0, 0, 0.05], 0.009, 'steel', 12), ring(0.014, 0.022, 0.01, [0, 0, 0.066], 'steel', 16)];
+
+/** A straight cable bar, rubber grips towards its ends. */
+const cableBar = (): PropPart[] => [
+  cylinder(0.014, 0.5, [0, 0, 0], 'steel', 16),
+  cylinder(0.022, 0.05, [0, 0, 0], 'steel', 16),
+  ...both((k) => [cylinder(0.019, 0.13, [0.18 * k, 0, 0], 'pad', 16), cylinder(0.02, 0.012, [0.252 * k, 0, 0], 'steel', 16)]),
+  ...swivel(),
+];
+
+/** A wide lat bar, its ends padded and turned down past the hands. */
+const latBar = (): PropPart[] => [
+  cylinder(0.014, 1.04, [0, 0, 0], 'steel', 16),
+  cylinder(0.022, 0.05, [0, 0, 0], 'steel', 16),
+  ...both((k) => [cylinder(0.02, 0.2, [0.44 * k, 0, 0], 'pad', 16), rod([0.515 * k, 0, 0], [0.6 * k, 0, -0.045], 0.014, 'steel', 16)]),
+  ...swivel(),
+];
+
+/** A rope's end in the fist, its stopper beyond the hand: one per hand, along its own X. */
+const ropeEnd = (): PropPart[] => [
+  cylinder(0.016, 0.13, [0, 0, 0], 'pad', 12),
+  lathe(
+    [
+      [0.06, 0],
+      [0.06, 0.02],
+      [0.068, 0.028],
+      [0.09, 0.028],
+      [0.098, 0.018],
+      [0.098, 0],
+    ],
+    [0, 0, 0],
+    'pad',
+    16,
+  ),
+];
+
+/** A D-handle: a rubber grip, steel straps from its ends meeting at a ring above. */
+const handle = (): PropPart[] => [
+  cylinder(0.017, 0.12, [0, 0, 0], 'pad', 16),
+  ...both((k) => [cylinder(0.02, 0.01, [0.065 * k, 0, 0], 'steel', 16), rod([0.068 * k, 0, 0], [0.012 * k, 0, 0.095], 0.006, 'steel', 10)]),
+  ring(0.012, 0.02, 0.012, [0, 0, 0.105]),
+];
+
+/** A pull-up bar at its middle, posts to the floor standing on long feet. */
 const pullupBar = (height = 2.3): PropPart[] => [
-  cylinder(0.016, 1.4),
-  ...[1, -1].flatMap((k) => [box([0.06, 0.06, height], [0.72 * k, 0, -height / 2], 'steel'), box([0.06, 0.6, 0.04], [0.72 * k, 0, -height + 0.02], 'steel')]),
+  cylinder(0.016, 1.5, [0, 0, 0], 'steel', 16),
+  ...both((k) => [
+    box([0.075, 0.075, height + 0.06], [0.72 * k, 0, -height / 2 + 0.03]),
+    box([0.075, 0.9, 0.05], [0.72 * k, 0, -height + 0.025]),
+    box([0.075, 0.06, 0.04], [0.72 * k, 0.45, -height + 0.02], 'pad'),
+    box([0.075, 0.06, 0.04], [0.72 * k, -0.45, -height + 0.02], 'pad'),
+  ]),
 ];
 
-/** One parallel dip bar along its X, at its middle, standing on two posts. */
-const dipBar = (height = 1.25): PropPart[] => [cylinder(0.02, 0.62), ...[1, -1].map((k) => box([0.05, 0.05, height], [0.28 * k, 0, -height / 2], 'steel'))];
+/** One parallel dip bar along its X at its middle, a rubber grip on it, standing on two posts. */
+const dipBar = (height = 1.25): PropPart[] => [
+  cylinder(0.02, 0.62, [0, 0, 0], 'steel', 16),
+  cylinder(0.023, 0.3, [0, 0, 0], 'pad', 16),
+  ...both((k) => [box([0.06, 0.06, height], [0.28 * k, 0, -height / 2 - 0.02]), box([0.06, 0.4, 0.045], [0.28 * k, 0, -height + 0.0225])]),
+];
 
-/** A cable column standing at its foot, an arm at its top reaching 0.3 towards +Y; pulleys are drawn with their cables. */
+/**
+ * A weight stack of `count` plates `size` across, its foot `z0` up, between two guide rods `rods` either
+ * side of its middle reaching `top`. The plates, their top and the selector pin rise with the lift.
+ */
+function stack(at: Vec3, count: number, size: [number, number] = [0.3, 0.2], rods = 0.12, top = 2.2): PropPart[] {
+  const [x, y, z0] = at;
+  const pitch = 0.03;
+  const height = z0 + pitch * count;
+  const pin = z0 + pitch * (Math.floor(count / 3) + 0.5);
+  return [
+    ...both((k) => [rod([x + rods * k, y, 0.06], [x + rods * k, y, top], 0.011, 'steel', 12), cylinder(0.025, 0.04, [x + rods * k, y, 0.06], 'pad', 12, [0, 90, 0])]),
+    // The cable from the top plate up over the pulleys: it stays, the stack rising round it.
+    rod([x, y, height + 0.1], [x, y, top], 0.004, 'steel', 8),
+    ...moving('stack', [
+      ...Array.from({ length: count }, (_, i) => box([size[0], size[1], pitch - 0.004], [x, y, z0 + pitch * (i + 0.5)], 'iron')),
+      box([size[0] + 0.02, size[1] + 0.02, 0.03], [x, y, height + 0.015]),
+      rod([x, y, z0 - 0.02], [x, y, height + 0.12], 0.008, 'steel', 10),
+      rod([x + size[0] / 2 - 0.01, y, pin], [x + size[0] / 2 + 0.05, y, pin], 0.007, 'steel', 10),
+    ]),
+  ];
+}
+
+/**
+ * A cable column standing at its foot, its front 0.08 forward, an arm at its top reaching 0.3 towards
+ * +Y for a high pulley; the weight stack behind it. The pulleys are drawn with their cables.
+ */
 const cableTower = (): PropPart[] => [
-  box([0.16, 0.16, 2.35], [0, 0, 1.175], 'steel'),
-  box([0.3, 0.14, 0.9], [0, -0.12, 0.5], 'iron'),
-  box([0.5, 0.5, 0.04], [0, 0, 0.02], 'steel'),
-  box([0.08, 0.34, 0.08], [0, 0.17, 2.31], 'steel'),
+  ...both((k) => [box([0.06, 0.6, 0.05], [0.22 * k, -0.18, 0.025]), post(0.22 * k, -0.42, 2.36, 0.06, 0.05), box([0.06, 0.48, 0.06], [0.22 * k, -0.18, 2.33])]),
+  box([0.5, 0.06, 0.05], [0, 0.09, 0.025]),
+  box([0.5, 0.06, 0.05], [0, -0.45, 0.025]),
+  post(0, 0.03, 2.36, 0.1),
+  box([0.5, 0.06, 0.06], [0, 0.03, 2.33]),
+  box([0.5, 0.06, 0.06], [0, -0.42, 2.33]),
+  box([0.08, 0.34, 0.07], [0, 0.17, 2.31]),
+  cylinder(0.05, 0.03, [0, -0.2, 2.25], 'iron', 24),
+  ...stack([0, -0.2, 0.08], 15),
 ];
 
-/** A leg extension: seat 0.5 up facing -Y, back pad behind, a post under the knees. */
-const legExtension = (): PropPart[] => [
-  box([0.42, 0.45, 0.09], [0, 0.02, 0.495], 'pad'),
-  box([0.42, 0.08, 0.6], [0, 0.29, 0.86], 'pad', [-12, 0, 0]),
-  box([0.08, 0.08, 0.45], [0, 0.05, 0.225], 'steel'),
-  box([0.6, 0.9, 0.04], [0, 0.05, 0.02], 'steel'),
-  box([0.08, 0.08, 0.5], [0, -0.28, 0.25], 'steel'),
-  ...[1, -1].map((k) => cylinder(0.016, 0.16, [0.28 * k, -0.05, 0.56], 'pad', 16, [0, 0, 90])),
+/** A moving arm's hub: a disc a little wider than the arm. */
+const hub = (at: Vec3, r = 0.06): PropPart => cylinder(r, 0.06, at, 'frame', 24);
+
+/** Where the leg extension's arm turns, beside the knee, and its axle end at the start of the rep. */
+export const LEG_EXTENSION_PIVOT: Vec3 = [0, -0.334, 0.554];
+/**
+ * A leg extension: the seat 0.54 up facing -Y, the back pad behind; an arm on the right swings from beside
+ * the knee down to the roller; the stack stands on the left.
+ */
+function legExtension(): PropPart[] {
+  const pivot: Vec3 = [0.3, LEG_EXTENSION_PIVOT[1], LEG_EXTENSION_PIVOT[2]];
+  const end: Vec3 = [0.3, -0.45, 0.26];
+  return [
+    ...both((k) => [box([0.06, 1.0, 0.05], [0.24 * k, 0.05, 0.025])]),
+    box([0.54, 0.06, 0.05], [0, -0.45, 0.025]),
+    box([0.54, 0.06, 0.05], [0, 0.55, 0.025]),
+    // The seat on its post, the back on a strut.
+    cushion([0.42, 0.46, 0.08], [0, 0.03, 0.5]),
+    box([0.38, 0.42, 0.014], [0, 0.03, 0.453]),
+    box([0.08, 0.44, 0.05], [0, 0.04, 0.42]),
+    post(0, 0.1, 0.395, 0.08, 0.05),
+    cushion([0.42, 0.075, 0.62], [0, 0.29, 0.86], [-12, 0, 0]),
+    box([0.38, 0.014, 0.58], [0, 0.338, 0.87], 'frame', [-12, 0, 0]),
+    beam([0, 0.5, 0.05], [0, 0.38, 0.86], 0.08),
+    beam([0, 0.2, 0.42], [0, 0.4, 0.42], 0.06, 0.05),
+    // Handles beside the seat.
+    ...both((k) => [post(0.27 * k, 0.12, 0.56, 0.04, 0.42), rod([0.27 * k, 0.12, 0.42], [0.04 * k, 0.12, 0.42], 0.018, 'frame', 12), rod([0.27 * k, 0.02, 0.58], [0.27 * k, 0.2, 0.58], 0.017, 'pad', 16)]),
+    // The pivot's post, and the arm with its hub.
+    beam([0.3, -0.25, 0.05], [0.3, pivot[1] + 0.03, pivot[2] - 0.05], 0.07),
+    beam([0.3, 0.0, 0.42], [0.3, pivot[1] + 0.05, pivot[2] - 0.02], 0.06),
+    rod([0.04, 0.0, 0.42], [0.3, 0.0, 0.42], 0.02, 'frame', 12),
+    ...moving('arm', [hub(pivot), beam(pivot, end, 0.05, 0.05), hub(end, 0.03)]),
+    // The stack behind the seat, where the side view sees it rise.
+    ...both((k) => [post(-0.2 + 0.15 * k, 0.78, 1.3, 0.06, 0.05)]),
+    box([0.36, 0.06, 0.05], [-0.2, 0.78, 1.33]),
+    box([0.42, 0.06, 0.05], [-0.07, 0.78, 0.025]),
+    box([0.06, 0.24, 0.05], [-0.2, 0.67, 0.025]),
+    ...stack([-0.2, 0.78, 0.08], 10, [0.22, 0.16], 0.085, 1.28),
+  ];
+}
+
+/** A roller pad across X, its axle reaching the arm on the right. */
+const roller = (): PropPart[] => [
+  lathe(
+    [
+      [-0.2, 0.012],
+      [-0.2, 0.04],
+      [-0.192, 0.052],
+      [-0.18, 0.055],
+      [0.18, 0.055],
+      [0.192, 0.052],
+      [0.2, 0.04],
+      [0.2, 0.012],
+    ],
+    [0, 0, 0],
+    'pad',
+    24,
+  ),
+  cylinder(0.012, 0.52, [0.06, 0, 0], 'steel', 12),
 ];
 
-/** A roller pad, across X. */
-const roller = (): PropPart[] => [cylinder(0.055, 0.42, [0, 0, 0], 'pad', 24), cylinder(0.012, 0.5)];
+/** Where the lying leg curl's arm turns, beside the knee. */
+export const LEG_CURL_PIVOT: Vec3 = [0, 0.421, 0.722];
+/**
+ * A lying leg curl: the pad along Y, its top 0.62 up, the knees just past its end at +Y; the arm swings
+ * from beside the knee to the roller behind the ankles; the stack stands on the left.
+ */
+function legCurlBench(): PropPart[] {
+  const pivot: Vec3 = [0.3, LEG_CURL_PIVOT[1], LEG_CURL_PIVOT[2]];
+  const end: Vec3 = [0.3, 0.82, 0.8];
+  return [
+    cushion([0.36, 1.28, 0.08], [0, -0.25, 0.58]),
+    box([0.32, 1.22, 0.014], [0, -0.25, 0.533]),
+    box([0.08, 1.2, 0.06], [0, -0.25, 0.496]),
+    ...[-0.75, 0.25].flatMap((y) => [post(0, y, 0.466, 0.07, 0.07), box([0.5, 0.06, 0.05], [0, y, 0.045]), foot(0.22, y), foot(-0.22, y)]),
+    // Handles at the head end, their tops where the hands rest.
+    ...both((k) => [post(0.26 * k, -0.85, 0.585, 0.04, 0.47), rod([0.26 * k, -0.85, 0.47], [0.04 * k, -0.85, 0.47], 0.016, 'frame', 12), cylinder(0.02, 0.08, [0.26 * k, -0.85, 0.6], 'pad', 16, [0, 0, 90])]),
+    // The pivot's post, tied to the bench, and the arm.
+    beam([0.3, 0.25, 0.05], [0.3, pivot[1], pivot[2] - 0.05], 0.07),
+    box([0.3, 0.06, 0.05], [0.15, 0.25, 0.045]),
+    ...moving('arm', [hub(pivot), beam(pivot, end, 0.05, 0.05), hub(end, 0.03)]),
+    // The stack past the head end, where the side view sees it rise.
+    ...both((k) => [post(0.15 * k, -1.22, 1.3, 0.06, 0.05)]),
+    box([0.36, 0.06, 0.05], [0, -1.22, 1.33]),
+    box([0.42, 0.06, 0.05], [0, -1.22, 0.025]),
+    box([0.07, 0.45, 0.05], [0, -0.99, 0.025]),
+    ...stack([0, -1.22, 0.08], 10, [0.22, 0.16], 0.085, 1.28),
+  ];
+}
 
-/** A lying leg curl bench: the pad along Y, its top 0.62 up, the knees' end at +Y. */
-const legCurlBench = (): PropPart[] => [
-  box([0.36, 1.3, 0.09], [0, -0.25, 0.575], 'pad'),
-  ...[-0.75, 0.25].map((y) => box([0.07, 0.07, 0.53], [0, y, 0.265], 'steel')),
-  box([0.5, 1.4, 0.04], [0, -0.25, 0.02], 'steel'),
-  ...[1, -1].map((k) => cylinder(0.016, 0.16, [0.26 * k, -0.85, 0.6], 'pad', 16, [0, 0, 90])),
-];
+/**
+ * The leg press's sled rides up rails at `LEG_PRESS_ANGLE` degrees; its parts are placed in the sled's
+ * own frame: X across, Y out from the footplate towards the seat, Z up the footplate.
+ */
+const LEG_PRESS_ANGLE = -37.5;
+const SLED_TURN: Vec3 = [LEG_PRESS_ANGLE, 0, 0];
+const sledPart = (p: Vec3) => inFrame(LEG_PRESS_ANGLE, p);
+/** Where the feet are with the knees bent; the sled travels up the rail, away from the seat. */
+const FEET_LOW: Vec3 = [0, -0.14, 0.55];
+const UP_RAIL: Vec3 = [0, -Math.cos(-LEG_PRESS_ANGLE / DEG), Math.sin(-LEG_PRESS_ANGLE / DEG)];
+/** A point on a rail, `t` up it from under the low feet. */
+function onRail(x: number, t: number): Vec3 {
+  const [, y, z] = inFrame(LEG_PRESS_ANGLE, [0, 0, -0.415], FEET_LOW);
+  return [x, y + UP_RAIL[1] * t, z + UP_RAIL[2] * t];
+}
 
-/** A leg press: a seat and a back reclined 45 degrees, rails rising towards -Y for the sled. */
-const legPress = (): PropPart[] => [
-  box([0.5, 0.45, 0.1], [0, 0.15, 0.35], 'pad', [-10, 0, 0]),
-  box([0.5, 0.7, 0.1], [0, 0.55, 0.62], 'pad', [-45, 0, 0]),
-  box([0.7, 2.2, 0.05], [0, -0.3, 0.025], 'steel'),
-  ...[1, -1].map((k) => box([0.06, 1.5, 0.06], [0.38 * k, -0.75, 0.75], 'steel', [-38, 0, 0])),
-  box([0.08, 0.08, 0.3], [0, 0.2, 0.15], 'steel'),
-];
+/** A 45-degree style leg press, in the clip's own space: a reclined seat and back, rails rising to -Y. */
+function legPress(): PropPart[] {
+  const low = onRail(0, -0.22);
+  const high = onRail(0, 1.0);
+  return [
+    ...both((k) => {
+      const x = 0.3 * k;
+      const middle = onRail(x, 0.4);
+      return [
+        box([0.08, 2.25, 0.06], [x, -0.12, 0.03]),
+        beam([x, low[1], low[2]], [x, high[1], high[2]], 0.06, 0.07, 'steel'),
+        beam(onRail(x, 0.96), onRail(x, 1.04), 0.1, 0.12),
+        beam([x, high[1] - 0.02, 0.05], [x, high[1] - 0.02, high[2] - 0.04], 0.08),
+        beam([x, low[1] + 0.03, 0.05], [x, low[1] + 0.03, low[2]], 0.08),
+        beam([x, middle[1], 0.05], [x, middle[1], middle[2] - 0.04], 0.07),
+        // The seat's posts, and a handle beside it.
+        beam([x * 0.6, 0.36, 0.05], [x * 0.6, 0.4, 0.36]),
+        beam([x * 0.6, 0.98, 0.05], [x * 0.6, 0.86, 0.52]),
+        beam([x, 0.42, 0.38], [x, 0.4, 0.54], 0.04),
+        rod([x, 0.29, 0.585], [x, 0.43, 0.585], 0.017, 'pad', 16),
+      ];
+    }),
+    box([0.7, 0.08, 0.06], [0, high[1] - 0.02, 0.03]),
+    box([0.7, 0.08, 0.06], [0, 1.0, 0.03]),
+    beam([0, high[1] + 0.02, high[2] - 0.08], [0, high[1] + 0.02, high[2]], 0.68, 0.06),
+    beam([0, 0.3, 0.36], [0, 0.56, 0.4], 0.42, 0.05),
+    beam([0, 0.6, 0.47], [0, 1.02, 0.84], 0.42, 0.05),
+    // The seat, its front a little higher, and the back reclined along the spine.
+    cushion([0.5, 0.44, 0.09], [0, 0.42, 0.43], [-14, 0, 0]),
+    cushion([0.5, 0.82, 0.09], [0, 0.785, 0.715], [41, 0, 0]),
+  ];
+}
 
-/** The leg press's sled: a footplate, tilted to face the seat. */
-const legPressPlate = (): PropPart[] => [box([0.7, 0.05, 0.55], [0, 0, 0], 'steel', [-38, 0, 0]), box([0.85, 0.3, 0.08], [0, -0.17, 0], 'iron', [-38, 0, 0])];
+/** The leg press's sled, at the feet: a footplate facing the seat, a deck on the rails, a plate each side. */
+function legPressPlate(): PropPart[] {
+  return [
+    box([0.78, 0.035, 0.62], sledPart([0, 0, 0.02]), 'frame', SLED_TURN),
+    box([0.78, 0.07, 0.03], sledPart([0, 0.03, -0.3]), 'frame', SLED_TURN),
+    box([0.74, 0.55, 0.05], sledPart([0, -0.29, -0.27]), 'frame', SLED_TURN),
+    ...both((k) => [
+      box([0.06, 0.06, 0.6], sledPart([0.3 * k, -0.05, 0.02]), 'frame', SLED_TURN),
+      box([0.1, 0.5, 0.08], sledPart([0.3 * k, -0.29, -0.335]), 'steel', SLED_TURN),
+      box([0.05, 0.14, 0.14], sledPart([0.39 * k, -0.38, -0.17]), 'frame', SLED_TURN),
+      cylinder(0.025, 0.3, sledPart([0.56 * k, -0.38, -0.17]), 'steel', 16),
+      plate(0.225, 0.05, sledPart([0.465 * k, -0.38, -0.17])),
+      plate(0.16, 0.04, sledPart([0.52 * k, -0.38, -0.17])),
+    ]),
+  ];
+}
 
-/** A Smith machine's frame: two rails the bar rides on, a top and a base. */
+/** A Smith machine's frame: a rail each side for the bar's carriages, uprights behind, a top and a base. */
 const smithFrame = (): PropPart[] => [
-  ...[1, -1].map((k) => box([0.06, 0.06, 2.2], [0.62 * k, 0, 1.1], 'steel')),
-  box([1.4, 0.08, 0.08], [0, 0, 2.2], 'steel'),
-  box([1.4, 0.9, 0.04], [0, 0, 0.02], 'steel'),
+  ...both((k) => [
+    rod([0.62 * k, 0, 0.06], [0.62 * k, 0, 2.2], 0.016, 'steel', 12),
+    post(0.69 * k, 0.12, 2.26, 0.08, 0.05),
+    post(0.69 * k, -0.42, 2.26, 0.08, 0.05),
+    box([0.08, 0.62, 0.06], [0.69 * k, -0.15, 2.23]),
+    box([0.08, 0.9, 0.05], [0.69 * k, -0.15, 0.025]),
+    box([0.11, 0.05, 0.05], [0.645 * k, 0, 2.18]),
+    box([0.11, 0.05, 0.05], [0.645 * k, 0, 0.08]),
+    // Safety stops below the bottom of the squat.
+    box([0.08, 0.1, 0.035], [0.62 * k, 0, 0.45], 'steel'),
+  ]),
+  box([1.46, 0.08, 0.06], [0, 0.12, 2.23]),
+  box([1.46, 0.08, 0.06], [0, -0.42, 2.23]),
+  box([1.46, 0.08, 0.05], [0, -0.42, 0.025]),
+];
+
+/** The Smith machine's bar: a barbell with a carriage round each rail and its hook. */
+const smithBar = (): PropPart[] => [
+  ...barbell(0.225, 1.0, 0.3, [0.76, 0.81]),
+  ...both((k) => [box([0.07, 0.06, 0.13], [0.62 * k, 0, 0]), rod([0.62 * k, 0.03, 0.0], [0.62 * k, 0.08, 0.035], 0.008, 'steel', 8)]),
 ];
 
 export const props = {
   barbell: barbell(),
   dumbbell: dumbbell(),
   bench: bench(),
-  benchIncline: bench(40),
-  benchUpright: bench(82),
+  benchIncline: adjustableBench(40),
+  benchUpright: adjustableBench(82),
   ezBar: ezBar(),
   cableBar: cableBar(),
   latBar: latBar(),
@@ -156,13 +528,29 @@ export const props = {
   legPress: legPress(),
   legPressPlate: legPressPlate(),
   smithFrame: smithFrame(),
+  smithBar: smithBar(),
 } satisfies Record<string, PropPart[]>;
 
 export type PropName = keyof typeof props;
 
-/** Linear colours, lit as the body is. */
-export const propColors: Record<PropMaterial, Vec3> = {
-  steel: [0.55, 0.56, 0.58],
-  iron: [0.06, 0.06, 0.07],
-  pad: [0.03, 0.03, 0.035],
+/** A material's colour (linear) and how much light it catches. */
+export type PropFinish = { color: Vec3; shine: number };
+
+/**
+ * The equipment sits behind the body in either theme: a graphite frame darker than the light theme's
+ * body and a touch darker than the dark theme's, so the lit muscles stay what the eye goes to.
+ */
+export const propFinishes: Record<'light' | 'dark', Record<PropMaterial, PropFinish>> = {
+  light: {
+    frame: { color: [0.075, 0.08, 0.09], shine: 0.18 },
+    steel: { color: [0.52, 0.54, 0.57], shine: 0.55 },
+    iron: { color: [0.03, 0.03, 0.034], shine: 0.12 },
+    pad: { color: [0.016, 0.016, 0.018], shine: 0.08 },
+  },
+  dark: {
+    frame: { color: [0.026, 0.028, 0.033], shine: 0.12 },
+    steel: { color: [0.2, 0.21, 0.23], shine: 0.4 },
+    iron: { color: [0.02, 0.02, 0.023], shine: 0.1 },
+    pad: { color: [0.012, 0.012, 0.014], shine: 0.06 },
+  },
 };

@@ -22,6 +22,10 @@ function addProp(balls: Ball[], name: PropName, place: Matrix4) {
     if (part.kind === 'cylinder') {
       const [r, length] = part.size;
       for (const end of [-1, 1]) balls.push({ at: new Vector3((end * length) / 2, 0, 0).applyMatrix4(piece), r });
+    } else if (part.kind === 'lathe') {
+      const r = Math.max(...part.outline.map(([, radius]) => radius));
+      const xs = part.outline.map(([x]) => x);
+      for (const x of [Math.min(...xs), Math.max(...xs)]) balls.push({ at: new Vector3(x, 0, 0).applyMatrix4(piece), r });
     } else {
       const [sx, sy, sz] = part.size;
       for (const x of [-1, 1]) {

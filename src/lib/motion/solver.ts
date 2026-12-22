@@ -102,6 +102,8 @@ export function createPoser() {
     Array.from({ length: 3 }, () => ({ from: new Vector3(), to: new Vector3(), r: 0.004 })),
     { count: 0 },
   );
+  /** How far the feet have gone round the clip's `arc` since its first pose, in radians. */
+  const arc = { turn: 0 };
   /** How far each limb fell short in the last pose, in metres: left leg, right leg, left arm, right arm. */
   const short = [0, 0, 0, 0];
   /** Which hands held their handle in the last pose: left, right. */
@@ -244,6 +246,7 @@ export function createPoser() {
       if (ankle && knee) {
         start(thigh, from);
         target.set(ankle[0] * k, ankle[1], ankle[2]);
+        if (clip.arc) onArc(clip, s, target);
         pole.set(knee[0] * k, knee[1], knee[2]);
         short[k > 0 ? 0 : 1] = reach(thigh, shin);
         miss = Math.max(miss, short[k > 0 ? 0 : 1]);
@@ -332,10 +335,26 @@ export function createPoser() {
       }
     }
 
+    arc.turn = 0;
     if (clip.feetProp) {
       point.setFromMatrixPosition(posed[bone('foot.L')]).add(knot.setFromMatrixPosition(posed[bone('foot.R')])).multiplyScalar(0.5);
       const [ax, ay, az] = clip.feetProp.at ?? ZERO;
-      feet.makeTranslation(point.x + ax, point.y + ay, point.z + az).multiply(eulerMatrix(clip.feetProp.turn ?? ZERO, local));
+      if (clip.arc) {
+        // The pad goes round the pivot with the feet, as if on the machine's arm: placed where it sits
+        // at the first pose, turned by how far the ankles have gone round since.
+        const [, py, pz] = clip.arc;
+        const first = sided(clip.poses[0], 'ankle', 'L') ?? ZERO;
+        const turn = Math.atan2(point.z - pz, point.y - py) - Math.atan2(first[2] - pz, first[1] - py);
+        // The shorter way round: never a whole turn the other way.
+        arc.turn = turn - Math.round(turn / (2 * Math.PI)) * 2 * Math.PI;
+        feet
+          .makeTranslation(0, py, pz)
+          .multiply(local.makeRotationX(arc.turn))
+          .multiply(spare.makeTranslation(point.x + ax, first[1] + ay - py, first[2] + az - pz))
+          .multiply(eulerMatrix(clip.feetProp.turn ?? ZERO, local));
+      } else {
+        feet.makeTranslation(point.x + ax, point.y + ay, point.z + az).multiply(eulerMatrix(clip.feetProp.turn ?? ZERO, local));
+      }
     }
 
     cables.count = 0;
@@ -373,6 +392,7 @@ export function createPoser() {
     posed,
     held,
     feet,
+    arc,
     cables,
     short,
     gripped,
@@ -387,6 +407,23 @@ export function createPoser() {
       return out.multiplyMatrices(posed[i], restInverse[i]);
     },
   };
+}
+
+/**
+ * Moves an ankle's target onto the circle round the clip's `arc` that the first pose's ankle sits on, so
+ * the feet swing round the machine's pivot rather than straight from one pose to the next.
+ */
+function onArc(clip: Clip, s: 'L' | 'R', target: Vector3) {
+  const [, py, pz] = clip.arc!;
+  const first = sided(clip.poses[0], 'ankle', s);
+  if (!first) return;
+  const radius = Math.hypot(first[1] - py, first[2] - pz);
+  const dy = target.y - py;
+  const dz = target.z - pz;
+  const now = Math.hypot(dy, dz);
+  if (now < 1e-9) return;
+  target.y = py + (dy / now) * radius;
+  target.z = pz + (dz / now) * radius;
 }
 
 /** A part's place in its piece: at its middle, turned. */

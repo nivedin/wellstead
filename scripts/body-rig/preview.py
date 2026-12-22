@@ -25,23 +25,63 @@ def matrix(elements):
     return Matrix([elements[0:4], elements[4:8], elements[8:12], elements[12:16]]).transposed()
 
 
-def build_prop(shapes, mats, place):
+def lathe_mesh(part):
+    """A lathe part's outline turned round X, as the app builds it."""
+    import bmesh
+    mesh = bpy.data.meshes.new('lathe')
+    bm = bmesh.new()
+    n = part['sides']
+    outline = part['outline'] + ([part['outline'][0]] if part.get('closed') else [])
+    rings = [[bm.verts.new((x, r * math.cos(2 * math.pi * i / n), r * math.sin(2 * math.pi * i / n))) for i in range(n)] for x, r in outline]
+    for a, b in zip(rings, rings[1:]):
+        for i in range(n):
+            quad = (a[i], a[(i + 1) % n], b[(i + 1) % n], b[i])
+            if len({v.co.to_tuple(6) for v in quad}) >= 3:
+                try:
+                    bm.faces.new(quad)
+                except ValueError:
+                    pass
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
+    o = bpy.data.objects.new('lathe', mesh)
+    bpy.context.collection.objects.link(o)
+    return o
+
+
+def build_prop(shapes, mats, place, movers=None):
+    """A piece's parts; with `movers`, each moving part goes under that kind's empty, which `place` sits under."""
     parts = []
     for part in shapes:
         at = Matrix.Translation(part['at'])
         if part.get('turn'):
             from mathutils import Euler
             at = at @ Euler([math.radians(v) for v in part['turn']], 'XYZ').to_matrix().to_4x4()
-        if part['kind'] == 'cylinder':
+        if part['kind'] == 'lathe':
+            o = lathe_mesh(part)
+        elif part['kind'] == 'cylinder':
             r, length = part['size']
             bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=length, vertices=part['sides'])
             at = at @ Matrix.Rotation(math.pi / 2, 4, 'Y')
+            o = bpy.context.object
         else:
             bpy.ops.mesh.primitive_cube_add(size=1)
-            at = at @ Matrix.Diagonal((*part['size'], 1))
-        o = bpy.context.object
+            o = bpy.context.object
+            if part.get('round'):
+                o.scale = part['size']
+                bpy.ops.object.transform_apply(scale=True)
+                bevel = o.modifiers.new('round', 'BEVEL')
+                bevel.width, bevel.segments = part['round'], 3
+            else:
+                at = at @ Matrix.Diagonal((*part['size'], 1))
         o.data.materials.append(mats[part['material']])
-        o.matrix_world = place @ at
+        if movers is not None and part.get('moves'):
+            o.parent = movers[part['moves']]
+            o.matrix_parent_inverse = Matrix()
+            o.matrix_basis = at
+        else:
+            o.matrix_world = place @ at
         parts.append(o)
     return parts
 
@@ -68,8 +108,13 @@ def main():
     print(f'REST frames differ by {drift:.6f}')
 
     mats = {k: material(k, c, use_vcol=False) for k, c in data['colors'].items()}
-    for fixed in data['fixed']:
-        build_prop(data['props'][fixed['prop']], mats, matrix(fixed['matrix']))
+    for k, c in data['colors'].items():
+        mats[k].diffuse_color = (*c, 1)
+    machines = []
+    for n, fixed in enumerate(data['fixed']):
+        movers = {m: rig_defs.empty(f'{m}{n}', (0, 0, 0)) for m in ('stack', 'arm')}
+        build_prop(data['props'][fixed['prop']], mats, matrix(fixed['matrix']), movers)
+        machines.append((movers, matrix(fixed['matrix']), Vector(fixed['pivot'])))
     feet = None
     if data.get('feetProp'):
         feet = rig_defs.empty('feet', (0, 0, 0))
@@ -106,6 +151,9 @@ def main():
             holder.matrix_world = matrix(m)
         if feet is not None and pose.get('feet'):
             feet.matrix_world = matrix(pose['feet'])
+        for (movers, place, pivot), lift, turn in zip(machines, pose['lifts'], pose['turns']):
+            movers['stack'].matrix_world = place @ Matrix.Translation((0, 0, lift))
+            movers['arm'].matrix_world = place @ Matrix.Translation(pivot) @ Matrix.Rotation(turn, 4, 'X') @ Matrix.Translation(-pivot)
         for o in [o for o in bpy.data.objects if o.name.startswith('cableLine')]:
             bpy.data.objects.remove(o)
         for c in pose.get('cables', []):
