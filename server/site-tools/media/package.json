@@ -1,0 +1,14 @@
+{
+  "name": "wellstead-site-media",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Renders the site's 3D media from the app's own scene code: npm ci && node render.mjs",
+  "type": "module",
+  "scripts": {
+    "render": "node render.mjs"
+  },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "three": "0.187.0"
+  }
+}

@@ -1,157 +1,393 @@
 <!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Wellstead</title>
-    <meta name="description" content="A workout log, a water tracker and a step counter, sharing one quiet screen." />
-    <meta property="og:title" content="Wellstead" />
-    <meta property="og:description" content="Lift, drink, walk. See today at a glance." />
-    <meta property="og:image" content="https://dailygoals-api.nivedinp.workers.dev/site/share.jpg" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#8c1d40" />
-    <link rel="icon" href="/site/icon.png" />
-    <link rel="apple-touch-icon" href="/site/icon.png" />
-    <link rel="stylesheet" href="/site/site.css" />
-    <script src="/site/site.js" defer></script>
-    <!-- Without the script the phone can't follow the page, so the words don't hold for it: on a small screen it sits under the opening, once. -->
-    <noscript>
-      <style>
-        .chapter .words { position: static; }
-        @media (min-width: 860px) {
-          .chapter { display: flex; flex-direction: column; justify-content: center; }
-        }
-        @media (max-width: 859px) {
-          .story { display: flex; flex-direction: column; }
-          .chapters { display: contents; }
-          .chapter, .chapter:last-child { order: 2; min-height: 0; padding: 28px 0; }
-          .chapter.opening { order: 0; padding: 96px 0 40px; }
-          .opening::after { display: none; }
-          .rail { order: 1; position: static; align-self: auto; height: auto; padding: 0 0 28px; }
-        }
-      </style>
-    </noscript>
-  </head>
-  <body>
-    <!-- One phone stays in view while the page scrolls by: each chapter names the screen it shows. -->
-    <div class="stage">
-      <div class="lights" id="lights"><canvas aria-hidden="true"></canvas></div>
-      <div class="column brand"><img src="/site/mark.png" alt="" width="30" height="30" />Wellstead</div>
+<html lang="en" data-accent="burgundy">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>(function(d){try{var a=localStorage.getItem("wellstead-accent");if(/^(burgundy|ember|amber|forest|teal|ocean|indigo|plum)$/.test(a))d.setAttribute("data-accent",a)}catch(e){}d.classList.add("js")})(document.documentElement)</script>
+<title>Wellstead: today’s workout, two taps away</title>
+<meta name="description" content="Wellstead opens on the workout you’re due, shows each lift on a 3D body, and fills every set from last time.">
+<meta name="apple-itunes-app" content="app-id=6837964170">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<link rel="canonical" href="https://dailygoals-api.nivedinp.workers.dev/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Wellstead">
+<meta property="og:url" content="https://dailygoals-api.nivedinp.workers.dev/">
+<meta property="og:title" content="Wellstead: today’s workout, two taps away">
+<meta property="og:description" content="Wellstead opens on the workout you’re due, shows each lift on a 3D body, and fills every set from last time.">
+<meta property="og:image" content="https://dailygoals-api.nivedinp.workers.dev/site/og.87ae05d3.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Wellstead. Today’s workout. Two taps away. A 3D body doing a bench press.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image:alt" content="Wellstead. Today’s workout. Two taps away. A 3D body doing a bench press.">
+<link rel="icon" href="/site/favicon.1d7c9b1b.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/site/apple-touch-icon.335b7fbb.png">
+<link rel="preload" href="/site/fonts/inter.30041607.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/site/media/hero-q-burgundy.97b6f832.webp" as="image" type="image/webp" fetchpriority="high">
+<link rel="stylesheet" href="/site/site.da2a13d2.css">
+<script src="/site/site.9959a0ba.js" defer></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"MobileApplication","name":"Wellstead","operatingSystem":"iOS","applicationCategory":"HealthApplication","description":"Wellstead opens on the workout you’re due, shows each lift on a 3D body, and fills every set from last time.","url":"https://dailygoals-api.nivedinp.workers.dev/","installUrl":"https://apps.apple.com/app/id6837964170","image":"https://dailygoals-api.nivedinp.workers.dev/site/apple-touch-icon.335b7fbb.png","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+</head>
+<body>
+<!-- still-filters:start -->
+<svg class="still-filters" width="0" height="0" aria-hidden="true" focusable="false"><filter id="still-ember" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%"><feColorMatrix type="matrix" values="1.1675 -0.1675 0 0 0  0.253 0.747 0 0 0  -0.388 0.388 1 0 0  0 0 0 1 0"/></filter><filter id="still-amber" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%"><feColorMatrix type="matrix" values="1.043 -0.043 0 0 0  0.5739 0.4261 0 0 0  -0.5383 0.5383 1 0 0  0 0 0 1 0"/></filter><filter id="still-forest" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%"><feColorMatrix type="matrix" values="-0.0649 1.0649 0 0 0  0.7124 0.2876 0 0 0  0.0482 -0.0482 1 0 0  0 0 0 1 0"/></filter><filter id="still-teal" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%"><feColorMatrix type="matrix" values="-0.1762 1.1762 0 0 0  0.7065 0.2935 0 0 0  0.4946 -0.4946 1 0 0  0 0 0 1 0"/></filter><filter id="still-ocean" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%"><feColorMatrix type="matrix" values="0.0254 0.9746 0 0 0  0.5388 0.4612 0 0 0  0.8612 -0.8612 1 0 0  0 0 0 1 0"/></filter><filter id="still-indigo" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%"><feColorMatrix type="matrix" values="0.3744 0.6256 0 0 0  0.2874 0.7126 0 0 0  0.9198 -0.9198 1 0 0  0 0 0 1 0"/></filter><filter id="still-plum" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%"><feColorMatrix type="matrix" values="0.7921 0.2079 0 0 0  0.1673 0.8327 0 0 0  0.675 -0.675 1 0 0  0 0 0 1 0"/></filter></svg>
+<!-- still-filters:end -->
+<!-- nav:start -->
+<header class="nav">
+  <div class="nav-in">
+    <a class="brand" href="/"><img src="/site/mark.4f9aae81.svg" alt="" width="23" height="14" srcset="/site/mark-small.669b8d8c.svg 1x, /site/mark.4f9aae81.svg 2x">Wellstead</a>
+    <nav class="nav-links" aria-label="Main"><a href="/#features">Features</a><a href="/#how-to">How-To</a><a href="/#plus">Plus</a></nav>
+    <a class="nav-dl" href="https://apps.apple.com/app/id6837964170"><span>Download</span></a>
+  </div>
+</header>
+<!-- nav:end -->
 
-      <div class="column story">
-        <div class="rail">
-          <div class="arrive">
-            <div class="phone" id="phone">
-              <div class="screen">
-                <picture data-screen="today">
-                  <source srcset="/site/today-night.webp" media="(prefers-color-scheme: dark)" />
-                  <img class="on" src="/site/today.webp" width="600" height="1333" alt="Today: a greeting, a + Glass button, the workout that's due and a ring of water drunk" />
-                </picture>
-                <picture data-screen="lift">
-                  <source srcset="/site/lift-night.webp" media="(prefers-color-scheme: dark)" />
-                  <img src="/site/lift.webp" width="600" height="1333" alt="A workout in progress: two sets of squats ticked and the rest timer at 1:24" />
-                </picture>
-                <picture data-screen="drink">
-                  <source srcset="/site/drink-night.webp" media="(prefers-color-scheme: dark)" />
-                  <img src="/site/drink.webp" width="600" height="1333" alt="The Water page: 1,750 of 2,500 ml in a ring, above today's glasses" />
-                </picture>
-                <picture data-screen="walk">
-                  <img src="/site/walk-night.webp" width="600" height="1333" alt="The Steps page: 6,420 of 10,000 steps in a ring, above the last seven days" />
-                </picture>
-                <picture data-screen="look-back">
-                  <img src="/site/look-back-night.webp" width="600" height="1333" alt="Profile: 63 workouts, an 18 week streak, and a figure with this week's muscles coloured" />
-                </picture>
-              </div>
-            </div>
-          </div>
+<main>
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="hero-in">
+      <div class="hero-copy">
+        <div class="hero-text">
+          <h1 class="h1" id="hero-title">Today’s workout.<br><span class="grad">Two taps away.</span></h1>
+          <p class="lead">Wellstead opens on the workout you’re due, shows each lift on a 3D body, and fills every set from last time.</p>
         </div>
-
-        <div class="chapters">
-          <section class="chapter opening" data-screen="today">
-            <div class="words">
-              <h1><span>Lift,</span> <span>drink,</span> <span>walk.</span></h1>
-              <p>A workout log, a water tracker and a step counter, sharing one quiet screen.</p>
-              <a class="store" href="https://apps.apple.com/app/id6837964170"><img src="/site/app-store.svg" width="120" height="40" alt="Download on the App Store" /></a>
-              <p class="soon">Coming to Google Play</p>
-            </div>
-          </section>
-          <section class="chapter" data-screen="today">
-            <div class="words">
-              <h2>Today</h2>
-              <p>Open it and it tells you three things: whether you've trained, how much you've drunk, and how far you've walked.</p>
-            </div>
-          </section>
-          <section class="chapter" data-screen="lift">
-            <div class="words">
-              <h2>Lift</h2>
-              <p>Every set shows what you did last time. Tick it, and the rest timer starts itself.</p>
-            </div>
-          </section>
-          <section class="chapter" data-screen="drink">
-            <div class="words">
-              <h2>Drink</h2>
-              <p>One tap adds a glass. A ring fills toward the day's goal.</p>
-            </div>
-          </section>
-          <section class="chapter" data-screen="walk" data-night>
-            <div class="words">
-              <h2>Walk</h2>
-              <p>Steps come from Apple Health or Health Connect, against the goal you set.</p>
-            </div>
-          </section>
-          <section class="chapter" data-screen="look-back" data-night>
-            <div class="words">
-              <h2>Look back</h2>
-              <p>Your streak, your records, and every muscle you've trained this week.</p>
-            </div>
-          </section>
+        <div class="hero-cta">
+          <a class="badge" href="https://apps.apple.com/app/id6837964170"><img src="/site/app-store.a26fc5b3.svg" alt="Download on the App Store" width="120" height="40"></a>
+          <p class="note">Free, for iPhone.</p>
+        </div>
+      </div>
+      <div class="hero-visual" data-stage="hero">
+        <div class="hero-stage" role="img" aria-label="Bench press, one rep, looping">
+          <div class="hero-light" aria-hidden="true"></div>
+          <video class="rep-video am" muted playsinline loop preload="none" disablepictureinpicture poster="/site/media/hero-q-burgundy.97b6f832.webp" width="1040" height="1040" aria-hidden="true"><source src="/site/media/hero-q-burgundy.71911be3.webm" type='video/webm; codecs="av01.0.08M.08"'><source src="/site/media/hero-q-burgundy.ca09d1ff.mp4" type="video/mp4"></video>
+        </div>
+        <div class="ctl" role="group" aria-label="3D rep">
+          <button type="button" class="pp" aria-pressed="false" aria-label="Pause"><svg class="i-pause" aria-hidden="true" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><svg class="i-play" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5.2v13.6a1 1 0 0 0 1.5.86l10.6-6.8a1 1 0 0 0 0-1.72L9.5 4.34A1 1 0 0 0 8 5.2z"/></svg></button>
+          <div class="seg" role="group" aria-label="View">
+            <button type="button" class="on" aria-pressed="true" data-view="q">3/4</button>
+            <button type="button" aria-pressed="false" data-view="side">Side</button>
+            <button type="button" aria-pressed="false" data-view="top">Top</button>
+          </div>
+          <button type="button" class="half" aria-pressed="false" aria-label="Half speed">½×</button>
         </div>
       </div>
     </div>
+    <div class="hero-grain" aria-hidden="true"></div>
+    <div class="hero-fade" aria-hidden="true"></div>
+  </section>
 
-    <main>
-      <section class="column wrist">
-        <div>
-          <h2>On your wrist</h2>
-          <p>The Wear OS app logs a workout with no phone nearby, and buzzes when your rest ends.</p>
-        </div>
-        <div class="watches">
-          <img src="/site/watch-set.webp" width="454" height="454" loading="lazy" alt="The watch on a set of squats: 97.5 kg, 7 reps and a tick" />
-          <img src="/site/watch-rest.webp" width="454" height="454" loading="lazy" alt="The watch counting down a rest, 1:07 left" />
-        </div>
-      </section>
+  <section class="lifts" id="lifts" aria-labelledby="lifts-title">
+    <div class="lifts-head">
+      <h2 class="h2 lifts-h" id="lifts-title" data-rise>One body, every lift.</h2>
+      <button type="button" class="pp strip-pp" aria-pressed="false" aria-label="Pause lifts"><svg class="i-pause" aria-hidden="true" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><svg class="i-play" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5.2v13.6a1 1 0 0 0 1.5.86l10.6-6.8a1 1 0 0 0 0-1.72L9.5 4.34A1 1 0 0 0 8 5.2z"/></svg></button>
+    </div>
+    <div class="strip" role="region" aria-label="Lifts" tabindex="0" data-rise>
+      <div class="track">
+        <!-- lifts:start -->
+        <figure class="lift"><div class="lift-img"><img class="am" src="/site/media/lift-bench-press-barbell-burgundy.95083eac.webp" alt="Bench press on the body" width="200" height="200" loading="lazy" decoding="async" data-lift="bench-press-barbell"></div><figcaption><span class="ln">Bench Press</span><span class="le">Barbell</span></figcaption></figure>
+        <figure class="lift"><div class="lift-img"><img class="am" src="/site/media/lift-squat-barbell-burgundy.3255743b.webp" alt="Squat on the body" width="200" height="200" loading="lazy" decoding="async" data-lift="squat-barbell"></div><figcaption><span class="ln">Squat</span><span class="le">Barbell</span></figcaption></figure>
+        <figure class="lift"><div class="lift-img"><img class="am" src="/site/media/lift-pull-up-burgundy.21365931.webp" alt="Pull-up on the body" width="200" height="200" loading="lazy" decoding="async" data-lift="pull-up"></div><figcaption><span class="ln">Pull-Up</span><span class="le">Bodyweight</span></figcaption></figure>
+        <figure class="lift"><div class="lift-img"><img class="am" src="/site/media/lift-chest-fly-dumbbell-burgundy.656fb065.webp" alt="Chest fly on the body" width="200" height="200" loading="lazy" decoding="async" data-lift="chest-fly-dumbbell"></div><figcaption><span class="ln">Chest Fly</span><span class="le">Dumbbell</span></figcaption></figure>
+        <figure class="lift"><div class="lift-img"><img class="am" src="/site/media/lift-deadlift-barbell-burgundy.d934b3ff.webp" alt="Deadlift on the body" width="200" height="200" loading="lazy" decoding="async" data-lift="deadlift-barbell"></div><figcaption><span class="ln">Deadlift</span><span class="le">Barbell</span></figcaption></figure>
+        <figure class="lift"><div class="lift-img"><img class="am" src="/site/media/lift-lat-pulldown-cable-burgundy.5a53011c.webp" alt="Lat pulldown on the body" width="200" height="200" loading="lazy" decoding="async" data-lift="lat-pulldown-cable"></div><figcaption><span class="ln">Lat Pulldown</span><span class="le">Cable</span></figcaption></figure>
+        <figure class="lift"><div class="lift-img"><img class="am" src="/site/media/lift-hip-thrust-barbell-burgundy.2d7d3722.webp" alt="Hip thrust on the body" width="200" height="200" loading="lazy" decoding="async" data-lift="hip-thrust-barbell"></div><figcaption><span class="ln">Hip Thrust</span><span class="le">Barbell</span></figcaption></figure>
+        <figure class="lift"><div class="lift-img"><img class="am" src="/site/media/lift-overhead-press-barbell-burgundy.1bc446a9.webp" alt="Overhead press on the body" width="200" height="200" loading="lazy" decoding="async" data-lift="overhead-press-barbell"></div><figcaption><span class="ln">Overhead Press</span><span class="le">Barbell</span></figcaption></figure>
+        <figure class="lift"><div class="lift-img"><img class="am" src="/site/media/lift-leg-press-machine-burgundy.7099931f.webp" alt="Leg press on the body" width="200" height="200" loading="lazy" decoding="async" data-lift="leg-press-machine"></div><figcaption><span class="ln">Leg Press</span><span class="le">Machine</span></figcaption></figure>
+        <figure class="lift"><div class="lift-img"><img class="am" src="/site/media/lift-lateral-raise-dumbbell-burgundy.63299f03.webp" alt="Lateral raise on the body" width="200" height="200" loading="lazy" decoding="async" data-lift="lateral-raise-dumbbell"></div><figcaption><span class="ln">Lateral Raise</span><span class="le">Dumbbell</span></figcaption></figure>
+        <figure class="lift"><div class="lift-img"><img class="am" src="/site/media/lift-triceps-pushdown-cable-burgundy.faeb8a0a.webp" alt="Triceps pushdown on the body" width="200" height="200" loading="lazy" decoding="async" data-lift="triceps-pushdown-cable"></div><figcaption><span class="ln">Triceps Pushdown</span><span class="le">Cable</span></figcaption></figure>
+        <figure class="lift"><div class="lift-img"><img class="am" src="/site/media/lift-bent-over-row-barbell-burgundy.1ccaecb2.webp" alt="Bent-over row on the body" width="200" height="200" loading="lazy" decoding="async" data-lift="bent-over-row-barbell"></div><figcaption><span class="ln">Bent-Over Row</span><span class="le">Barbell</span></figcaption></figure>
+        <figure class="lift"><div class="lift-img"><img class="am" src="/site/media/lift-bulgarian-split-squat-dumbbell-burgundy.7486b757.webp" alt="Bulgarian split squat on the body" width="200" height="200" loading="lazy" decoding="async" data-lift="bulgarian-split-squat-dumbbell"></div><figcaption><span class="ln">Bulgarian Split Squat</span><span class="le">Dumbbell</span></figcaption></figure>
+        <figure class="lift"><div class="lift-img"><img class="am" src="/site/media/lift-bicep-curl-dumbbell-burgundy.5ecb2e34.webp" alt="Bicep curl on the body" width="200" height="200" loading="lazy" decoding="async" data-lift="bicep-curl-dumbbell"></div><figcaption><span class="ln">Bicep Curl</span><span class="le">Dumbbell</span></figcaption></figure>
+        <figure class="lift copy" aria-hidden="true"><div class="lift-img"><img class="am" src="/site/media/lift-bench-press-barbell-burgundy.95083eac.webp" alt="" width="200" height="200" loading="lazy" decoding="async" data-lift="bench-press-barbell"></div><figcaption><span class="ln">Bench Press</span><span class="le">Barbell</span></figcaption></figure>
+        <figure class="lift copy" aria-hidden="true"><div class="lift-img"><img class="am" src="/site/media/lift-squat-barbell-burgundy.3255743b.webp" alt="" width="200" height="200" loading="lazy" decoding="async" data-lift="squat-barbell"></div><figcaption><span class="ln">Squat</span><span class="le">Barbell</span></figcaption></figure>
+        <figure class="lift copy" aria-hidden="true"><div class="lift-img"><img class="am" src="/site/media/lift-pull-up-burgundy.21365931.webp" alt="" width="200" height="200" loading="lazy" decoding="async" data-lift="pull-up"></div><figcaption><span class="ln">Pull-Up</span><span class="le">Bodyweight</span></figcaption></figure>
+        <figure class="lift copy" aria-hidden="true"><div class="lift-img"><img class="am" src="/site/media/lift-chest-fly-dumbbell-burgundy.656fb065.webp" alt="" width="200" height="200" loading="lazy" decoding="async" data-lift="chest-fly-dumbbell"></div><figcaption><span class="ln">Chest Fly</span><span class="le">Dumbbell</span></figcaption></figure>
+        <figure class="lift copy" aria-hidden="true"><div class="lift-img"><img class="am" src="/site/media/lift-deadlift-barbell-burgundy.d934b3ff.webp" alt="" width="200" height="200" loading="lazy" decoding="async" data-lift="deadlift-barbell"></div><figcaption><span class="ln">Deadlift</span><span class="le">Barbell</span></figcaption></figure>
+        <figure class="lift copy" aria-hidden="true"><div class="lift-img"><img class="am" src="/site/media/lift-lat-pulldown-cable-burgundy.5a53011c.webp" alt="" width="200" height="200" loading="lazy" decoding="async" data-lift="lat-pulldown-cable"></div><figcaption><span class="ln">Lat Pulldown</span><span class="le">Cable</span></figcaption></figure>
+        <figure class="lift copy" aria-hidden="true"><div class="lift-img"><img class="am" src="/site/media/lift-hip-thrust-barbell-burgundy.2d7d3722.webp" alt="" width="200" height="200" loading="lazy" decoding="async" data-lift="hip-thrust-barbell"></div><figcaption><span class="ln">Hip Thrust</span><span class="le">Barbell</span></figcaption></figure>
+        <figure class="lift copy" aria-hidden="true"><div class="lift-img"><img class="am" src="/site/media/lift-overhead-press-barbell-burgundy.1bc446a9.webp" alt="" width="200" height="200" loading="lazy" decoding="async" data-lift="overhead-press-barbell"></div><figcaption><span class="ln">Overhead Press</span><span class="le">Barbell</span></figcaption></figure>
+        <figure class="lift copy" aria-hidden="true"><div class="lift-img"><img class="am" src="/site/media/lift-leg-press-machine-burgundy.7099931f.webp" alt="" width="200" height="200" loading="lazy" decoding="async" data-lift="leg-press-machine"></div><figcaption><span class="ln">Leg Press</span><span class="le">Machine</span></figcaption></figure>
+        <figure class="lift copy" aria-hidden="true"><div class="lift-img"><img class="am" src="/site/media/lift-lateral-raise-dumbbell-burgundy.63299f03.webp" alt="" width="200" height="200" loading="lazy" decoding="async" data-lift="lateral-raise-dumbbell"></div><figcaption><span class="ln">Lateral Raise</span><span class="le">Dumbbell</span></figcaption></figure>
+        <figure class="lift copy" aria-hidden="true"><div class="lift-img"><img class="am" src="/site/media/lift-triceps-pushdown-cable-burgundy.faeb8a0a.webp" alt="" width="200" height="200" loading="lazy" decoding="async" data-lift="triceps-pushdown-cable"></div><figcaption><span class="ln">Triceps Pushdown</span><span class="le">Cable</span></figcaption></figure>
+        <figure class="lift copy" aria-hidden="true"><div class="lift-img"><img class="am" src="/site/media/lift-bent-over-row-barbell-burgundy.1ccaecb2.webp" alt="" width="200" height="200" loading="lazy" decoding="async" data-lift="bent-over-row-barbell"></div><figcaption><span class="ln">Bent-Over Row</span><span class="le">Barbell</span></figcaption></figure>
+        <figure class="lift copy" aria-hidden="true"><div class="lift-img"><img class="am" src="/site/media/lift-bulgarian-split-squat-dumbbell-burgundy.7486b757.webp" alt="" width="200" height="200" loading="lazy" decoding="async" data-lift="bulgarian-split-squat-dumbbell"></div><figcaption><span class="ln">Bulgarian Split Squat</span><span class="le">Dumbbell</span></figcaption></figure>
+        <figure class="lift copy" aria-hidden="true"><div class="lift-img"><img class="am" src="/site/media/lift-bicep-curl-dumbbell-burgundy.5ecb2e34.webp" alt="" width="200" height="200" loading="lazy" decoding="async" data-lift="bicep-curl-dumbbell"></div><figcaption><span class="ln">Bicep Curl</span><span class="le">Dumbbell</span></figcaption></figure>
+        <!-- lifts:end -->
+      </div>
+    </div>
+  </section>
 
-      <section class="column">
-        <div class="colour" id="colour">
-          <div class="lights"><canvas aria-hidden="true"></canvas></div>
-          <div class="pick">
-            <h2>Your colour</h2>
-            <p>Eight accents. Pick one, and everything follows.</p>
-            <div class="swatches" role="radiogroup" aria-label="Accent colour"></div>
-            <p class="named" aria-live="polite">Burgundy</p>
+  <section class="chapter" id="features" aria-labelledby="today-title">
+    <div class="chapter-head" data-rise>
+      <p class="eyebrow"><span class="n">01</span> · TODAY</p>
+      <h2 class="h2" id="today-title">It opens on<br><span class="acc">your workout.</span></h2>
+    </div>
+    <div class="rows" data-rows="today" data-rise>
+      <button type="button" class="row on" aria-pressed="true" aria-controls="today-screen" data-label="UP NEXT">
+        <span class="rib"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10.2 8.6v6.8l5.4-3.4z"/></svg></span>
+        <span class="rb"><span class="rt">Up Next</span><span class="rx"><span><span class="rx-t">The workout you’re due, why it’s due, and the set to beat.</span></span></span></span>
+        <span class="rab"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      </button>
+      <button type="button" class="row" aria-pressed="false" aria-controls="today-screen" data-label="DONE TODAY">
+        <span class="rib"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.3 12.3l2.5 2.5 4.9-5.2"/></svg></span>
+        <span class="rb"><span class="rt">Done Today</span><span class="rx"><span><span class="rx-t">Your new bests the moment you finish, and what’s next.</span></span></span></span>
+        <span class="rab"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      </button>
+      <button type="button" class="row" aria-pressed="false" aria-controls="today-screen" data-label="YOUR YEAR">
+        <span class="rib"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span>
+        <span class="rb"><span class="rt">Your Year</span><span class="rx"><span><span class="rx-t">Every workout you’ve done, on one page.</span></span></span></span>
+        <span class="rab"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      </button>
+    </div>
+    <figure class="phcol" data-rise>
+      <div class="phwrap">
+        <div class="phone"><div class="screen" id="today-screen">
+          <img class="on" src="/site/screens/today-up-next.d612e123.webp" alt="Today: Push A up next, Start" width="390" height="844" loading="lazy" decoding="async">
+          <img src="/site/screens/today-done-today.2ba6061c.webp" alt="Today: Pull B done, a new best on deadlift" width="390" height="844" loading="lazy" decoding="async">
+          <img src="/site/screens/today-your-year.7bff2983.webp" alt="Calendar: a year of workouts" width="390" height="844" loading="lazy" decoding="async">
+        </div></div>
+      </div>
+      <figcaption class="cap capn" data-cap="today"><span class="capn-n"><b>01</b> <span class="t3">/ 03</span></span> <span class="capn-l">· UP NEXT</span></figcaption>
+    </figure>
+  </section>
+
+  <section class="chapter flip" id="log" aria-labelledby="log-title">
+    <div class="chapter-head" data-rise>
+      <p class="eyebrow"><span class="n">02</span> · LOG</p>
+      <h2 class="h2" id="log-title">One tap<br><span class="acc">logs the set.</span></h2>
+    </div>
+    <div class="rows" data-rows="log" data-rise>
+      <button type="button" class="row on" aria-pressed="true" aria-controls="log-screen" data-label="LOG A SET">
+        <span class="rib"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l4.8 4.8L19.5 7"/></svg></span>
+        <span class="rb"><span class="rt">Log a Set</span><span class="rx"><span><span class="rx-t">A tap logs it and starts your rest.</span></span></span></span>
+        <span class="rab"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      </button>
+      <button type="button" class="row" aria-pressed="false" aria-controls="log-screen" data-label="LAST TIME">
+        <span class="rib"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.6 12a8.4 8.4 0 1 0 2.46-5.94"/><path d="M3.5 3.8v4.6h4.6"/><path d="M12 7.8V12l2.9 1.9"/></svg></span>
+        <span class="rb"><span class="rt">Last Time</span><span class="rx"><span><span class="rx-t">Every set starts from what you did, with a target to beat.</span></span></span></span>
+        <span class="rab"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      </button>
+      <button type="button" class="row" aria-pressed="false" aria-controls="log-screen" data-label="REST">
+        <span class="rib"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.8M9.5 2.5h5"/></svg></span>
+        <span class="rb"><span class="rt">Rest</span><span class="rx"><span><span class="rx-t">Starts by itself. Fifteen seconds more or less, one tap.</span></span></span></span>
+        <span class="rab"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      </button>
+      <button type="button" class="row" aria-pressed="false" aria-controls="log-screen" data-label="VOICE">
+        <span class="rib"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.8" width="6" height="11.4" rx="3"/><path d="M5.6 11.2a6.4 6.4 0 0 0 12.8 0M12 17.6v3.6"/></svg></span>
+        <span class="rb"><span class="rt">Voice</span><span class="rx"><span><span class="rx-t">Say “Log 80 kilos for 8.” Heard on your iPhone, never sent. <span class="nw">iOS 26</span> and later.</span></span></span></span>
+        <span class="rab"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      </button>
+    </div>
+    <figure class="phcol" data-rise>
+      <div class="phwrap">
+        <div class="phone"><div class="screen" id="log-screen">
+          <img class="on" src="/site/screens/log-log-a-set.b05c6f65.webp" alt="Workout: bench press, set 1 logged at 80 kg for 8, the rest started at 2:00" width="390" height="844" loading="lazy" decoding="async">
+          <img src="/site/screens/log-last-time.190bae1f.webp" alt="Workout: bench press, each set filled from last time, with Try 80 kg × 8" width="390" height="844" loading="lazy" decoding="async">
+          <img src="/site/screens/log-rest.29bb1628.webp" alt="Workout: rest, 1:24 left, with minus 15, plus 15 and Skip" width="390" height="844" loading="lazy" decoding="async">
+          <img src="/site/screens/log-voice.2dc4932a.webp" alt="Workout: set 3 logged by voice, 80 kg × 8, with Undo" width="390" height="844" loading="lazy" decoding="async">
+        </div></div>
+      </div>
+      <figcaption class="cap capn" data-cap="log"><span class="capn-n"><b>01</b> <span class="t3">/ 04</span></span> <span class="capn-l">· LOG A SET</span></figcaption>
+    </figure>
+  </section>
+
+  <section class="howto" id="how-to" aria-labelledby="howto-title">
+    <div class="chapter-head" data-rise>
+      <p class="eyebrow prose"><span class="n">03</span> · HOW-TO</p>
+      <h2 class="h2" id="howto-title">See it done.<br class="m-br"> <span class="acc">Then beat it.</span></h2>
+    </div>
+    <div class="howto-body">
+      <div class="howto-main" data-rise>
+        <div class="howto-card" data-stage="howto" data-narrow-view="side">
+          <div class="howto-stage" role="img" aria-label="Bench press, one rep, looping">
+            <video class="rep-video am" muted playsinline loop preload="none" disablepictureinpicture poster="/site/media/howto-q-burgundy.e1393d44.webp" width="1440" height="1252" aria-hidden="true"><source src="/site/media/howto-q-burgundy.c86bd6fa.webm" type='video/webm; codecs="av01.0.09M.08"'><source src="/site/media/howto-q-burgundy.cde64686.mp4" type="video/mp4"></video>
           </div>
-          <div class="phone">
-            <div class="screen">
-              <img class="on" data-accent="burgundy" src="/site/colour-burgundy.webp" width="600" height="1333" loading="lazy" alt="Today in the chosen accent" />
+          <ul class="chips" aria-label="Muscles">
+            <li class="chip"><span class="dot" aria-hidden="true"></span>Chest</li>
+            <li class="chip"><span class="dot dim" aria-hidden="true"></span>Triceps</li>
+            <li class="chip"><span class="dot dim" aria-hidden="true"></span>Shoulders</li>
+          </ul>
+          <div class="ctl" role="group" aria-label="How-To rep">
+            <button type="button" class="pp" aria-pressed="false" aria-label="Pause"><svg class="i-pause" aria-hidden="true" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><svg class="i-play" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5.2v13.6a1 1 0 0 0 1.5.86l10.6-6.8a1 1 0 0 0 0-1.72L9.5 4.34A1 1 0 0 0 8 5.2z"/></svg></button>
+            <div class="seg" role="group" aria-label="View">
+              <button type="button" class="on" aria-pressed="true" data-view="q">3/4</button>
+              <button type="button" aria-pressed="false" data-view="side">Side</button>
+              <button type="button" aria-pressed="false" data-view="top">Top</button>
             </div>
+            <button type="button" class="half" aria-pressed="false" aria-label="Half speed">½×</button>
           </div>
         </div>
-      </section>
+        <ol class="cues">
+          <li class="cue prose"><span class="num" aria-hidden="true"><span>1</span></span><span class="cue-t">Feet flat, shoulder blades pinched</span></li>
+          <li class="cue prose"><span class="num" aria-hidden="true"><span>2</span></span><span class="cue-t">Lower the bar to mid-chest</span></li>
+          <li class="cue prose"><span class="num" aria-hidden="true"><span>3</span></span><span class="cue-t">Press up and slightly back</span></li>
+        </ol>
+      </div>
+      <figure class="phcol" data-rise>
+        <div class="phwrap">
+          <div class="phone"><div class="screen">
+            <img class="on" src="/site/screens/howto-progress.d975e642.webp" alt="Bench press progress: estimated one-rep max 99 kg, bests" width="390" height="844" loading="lazy" decoding="async">
+          </div></div>
+        </div>
+        <figcaption class="cap cap-plain"><b>PROGRESS</b> · BENCH PRESS</figcaption>
+      </figure>
+    </div>
+  </section>
 
-      <section class="column yours" id="yours">
-        <h2>Yours</h2>
-        <ul class="group">
-          <li>Works without an account, and offline</li>
-          <li>No ads, no analytics, no trackers</li>
-          <li>Sign in with Apple or Google to back up and sync, if you want to</li>
-          <li>Import your history from a CSV file, and export it any time</li>
-          <li>Free</li>
-        </ul>
-      </section>
+  <section class="chapter" id="finish" aria-labelledby="finish-title">
+    <div class="chapter-head" data-rise>
+      <p class="eyebrow"><span class="n">04</span> · FINISH</p>
+      <h2 class="h2" id="finish-title">Finish.<br class="m-br"> <span class="acc">Then share it.</span></h2>
+    </div>
+    <div class="rows" data-rows="finish" data-rise>
+      <button type="button" class="row on" aria-pressed="true" aria-controls="finish-screen" data-label="NEW RECORDS">
+        <span class="rib"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 16.5l5.8-5.8 4 4 7.2-7.2"/><path d="M14.8 7.5h5.7v5.7"/></svg></span>
+        <span class="rb"><span class="rt">New Records</span><span class="rx"><span><span class="rx-t">What you trained, and the records you set.</span></span></span></span>
+        <span class="rab"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      </button>
+      <button type="button" class="row" aria-pressed="false" aria-controls="finish-screen" data-label="SHARE">
+        <span class="rib"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2v11.3M7.8 7.4L12 3.2l4.2 4.2"/><path d="M8.5 10.5H7a2.5 2.5 0 0 0-2.5 2.5v5.5A2.5 2.5 0 0 0 7 21h10a2.5 2.5 0 0 0 2.5-2.5V13a2.5 2.5 0 0 0-2.5-2.5h-1.5"/></svg></span>
+        <span class="rb"><span class="rt">Share</span><span class="rx"><span><span class="rx-t">Six cards for your story, or the whole workout as text.</span></span></span></span>
+        <span class="rab"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      </button>
+    </div>
+    <figure class="phcol fin" data-rise>
+      <div class="fin-vis">
+        <img class="scard sc-back" src="/site/screens/card-shape.ceb4d149.webp" alt="Share card: Push, every set as a bar, two of them records" width="200" height="356" loading="lazy" decoding="async">
+        <img class="scard sc-week" src="/site/screens/card-week.d6162b5b.webp" alt="Share card: this week, 3 of 4" width="200" height="356" loading="lazy" decoding="async">
+        <img class="scard sc-record" src="/site/screens/card-record.c4d60e72.webp" alt="Share card: a new record, bench press 85 kg for 6" width="200" height="356" loading="lazy" decoding="async">
+        <div class="phwrap">
+          <div class="phone"><div class="screen" id="finish-screen">
+            <img class="on" src="/site/screens/finish-new-records.af098d6a.webp" alt="Finish: Push A, workout 24, the muscles it trained lit, two new records" width="390" height="844" loading="lazy" decoding="async">
+            <img src="/site/screens/finish-share.0c58ee32.webp" alt="Share: the record card, bench press 85 kg for 6, with Save and More" width="390" height="844" loading="lazy" decoding="async">
+          </div></div>
+        </div>
+      </div>
+      <figcaption class="cap capn" data-cap="finish"><span class="capn-n"><b>01</b> <span class="t3">/ 02</span></span> <span class="capn-l">· NEW RECORDS</span></figcaption>
+    </figure>
+  </section>
 
-      <footer class="column">
-        <a href="/support">Support</a><a href="/privacy">Privacy Policy</a><a href="/terms">Terms</a>
-      </footer>
-    </main>
-  </body>
+  <section class="plus" id="plus" aria-labelledby="plus-title">
+    <div class="plus-head" data-rise>
+      <p class="eyebrow">WELLSTEAD PLUS</p>
+      <h2 class="h2" id="plus-title">Your programming, <span class="acc">handled.</span></h2>
+    </div>
+    <div class="plus-body">
+      <div class="pcards" data-rise>
+        <div class="pcard">
+          <span class="ibub"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="16" rx="3"/><path d="M3.5 9.5h17M8 2.5v4M16 2.5v4"/><path d="M8 13.5h.01M12 13.5h.01M16 13.5h.01M8 17h.01M12 17h.01M16 17h.01" stroke-width="2.4"/></svg></span>
+          <div class="pcard-t"><h3 class="ct">Build My Program</h3><p class="cl">Four questions, then a program with a weekly schedule.</p></div>
+        </div>
+        <div class="pcard">
+          <span class="ibub"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 20.5v-4M12 20.5v-6.5M18 20.5v-9"/><path d="M4.5 11l5.2-4.6 3.4 2.8 6.4-6.2"/><path d="M15.6 3h3.9v3.9"/></svg></span>
+          <div class="pcard-t"><h3 class="ct">Weekly Review</h3><p class="cl">A look back, and up to three changes for the week ahead.</p></div>
+        </div>
+        <div class="pcard">
+          <span class="ibub"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4.5" width="14" height="17" rx="2.5"/><rect x="9" y="2.5" width="6" height="4" rx="1.4"/><path d="M8.8 11.5h6.4M8.8 15.5h4.4"/></svg></span>
+          <div class="pcard-t"><h3 class="ct">Paste a Program</h3><p class="cl">Paste any program as text. It’s ready to train.</p></div>
+        </div>
+      </div>
+      <div class="prices" data-rise>
+        <p class="price">Try each once, free. Then $5.99 a month or $39.99 a year in the US.</p>
+        <p class="price-note">Everything free stays free.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="colour" id="colour" aria-labelledby="colour-title">
+    <div class="colour-pick" data-rise>
+      <h2 class="h2" id="colour-title">Your colour.</h2>
+      <div class="sw-block">
+        <div class="swatches" role="radiogroup" aria-labelledby="colour-title">
+          <label class="sw"><input type="radio" name="accent" value="burgundy" checked><span class="sw-dot"></span><span class="vh">Burgundy</span></label>
+          <label class="sw"><input type="radio" name="accent" value="ember"><span class="sw-dot"></span><span class="vh">Ember</span></label>
+          <label class="sw"><input type="radio" name="accent" value="amber"><span class="sw-dot"></span><span class="vh">Amber</span></label>
+          <label class="sw"><input type="radio" name="accent" value="forest"><span class="sw-dot"></span><span class="vh">Forest</span></label>
+          <label class="sw"><input type="radio" name="accent" value="teal"><span class="sw-dot"></span><span class="vh">Teal</span></label>
+          <label class="sw"><input type="radio" name="accent" value="ocean"><span class="sw-dot"></span><span class="vh">Ocean</span></label>
+          <label class="sw"><input type="radio" name="accent" value="indigo"><span class="sw-dot"></span><span class="vh">Indigo</span></label>
+          <label class="sw"><input type="radio" name="accent" value="plum"><span class="sw-dot"></span><span class="vh">Plum</span></label>
+        </div>
+        <p class="swname" aria-hidden="true">Burgundy</p>
+      </div>
+    </div>
+    <div class="colour-card" data-rise>
+      <div class="unc" role="img" aria-label="Up Next: Push A, chest and shoulders recovered, bench press 80 kg × 8, Start">
+        <img class="unc-body am" src="/site/media/body-card-burgundy.32825b82.webp" alt="" width="396" height="905" loading="lazy" decoding="async" data-body>
+        <div class="unc-top">
+          <p class="unc-k">UP NEXT</p>
+          <p class="unc-t">Push A</p>
+          <div class="unc-ls"><p class="unc-l">Chest and Shoulders recovered</p><p class="unc-l">5 exercises · 55min</p></div>
+        </div>
+        <div class="unc-set">
+          <p class="unc-x">Bench Press</p>
+          <div class="unc-row"><span class="unc-v">80 kg × 8</span><span class="unc-pill">+2.5 kg</span></div>
+        </div>
+        <span class="unc-start"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3.9v16.2a1.2 1.2 0 0 0 1.8 1l13-8.1a1.2 1.2 0 0 0 0-2L7.8 2.9A1.2 1.2 0 0 0 6 3.9z"/></svg>Start</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="yours" id="yours" aria-labelledby="yours-title">
+    <h2 class="h2" id="yours-title" data-rise>Yours.</h2>
+    <div class="ycards" data-rise>
+      <div class="ycard">
+        <svg class="yi" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.5" width="11" height="19" rx="2.8"/><path d="M10.8 18.2h2.4"/></svg>
+        <div class="ycard-t"><h3 class="yt">No account needed</h3><p class="yl">Everything but Plus and sync works offline, on your phone.</p></div>
+      </div>
+      <div class="ycard">
+        <svg class="yi" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 4l16 16"/></svg>
+        <div class="ycard-t"><h3 class="yt">No ads, no trackers</h3><p class="yl">Nothing about you is sold or followed.</p></div>
+      </div>
+      <div class="ycard">
+        <svg class="yi" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.2 18.5a4.7 4.7 0 0 1-.5-9.37 5.8 5.8 0 0 1 11.1 1.9A3.8 3.8 0 0 1 17.3 18.5z"/></svg>
+        <div class="ycard-t"><h3 class="yt">Sync if you want</h3><p class="yl">Sign in with Apple or Google to back up.</p></div>
+      </div>
+      <div class="ycard">
+        <svg class="yi" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2.6"/><path d="M8 10.5V7.6a4 4 0 0 1 8 0v2.9"/></svg>
+        <div class="ycard-t"><h3 class="yt">Heart rate stays<br class="m-br"> on your phone</h3><p class="yl">Never synced, never sent.</p></div>
+      </div>
+      <div class="ycard">
+        <svg class="yi" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v11M7.6 10.1L12 14.5l4.4-4.4"/><path d="M4 15v2.5A3 3 0 0 0 7 20.5h10a3 3 0 0 0 3-3V15"/></svg>
+        <div class="ycard-t"><h3 class="yt">Bring your history</h3><p class="yl">From Hevy, Strong, FitNotes or any CSV file.</p></div>
+      </div>
+      <div class="ycard">
+        <svg class="yi" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14.5v-11M7.6 7.9L12 3.5l4.4 4.4"/><path d="M4 15v2.5A3 3 0 0 0 7 20.5h10a3 3 0 0 0 3-3V15"/></svg>
+        <div class="ycard-t"><h3 class="yt">Take it with you</h3><p class="yl">Export every workout, any time.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="download" id="download" aria-labelledby="download-title">
+    <div class="dl-card">
+      <div class="dl-id" data-rise>
+        <img class="dl-icon" src="/site/app-icon.bc020cdf.webp" srcset="/site/app-icon.bc020cdf.webp 2x, /site/app-icon-3x.42dc6ca9.webp 3x" alt="Wellstead app icon" width="96" height="96" loading="lazy" decoding="async">
+        <div class="dl-text">
+          <h2 class="h2 dl-h" id="download-title">Wellstead</h2>
+          <p class="dl-t">Today’s workout, two taps away.</p>
+        </div>
+      </div>
+      <a class="badge dl-badge" href="https://apps.apple.com/app/id6837964170"><img src="/site/app-store.a26fc5b3.svg" alt="Download on the App Store" width="120" height="40" loading="lazy" decoding="async"></a>
+    </div>
+  </section>
+</main>
+
+<!-- footer:start -->
+<footer class="foot">
+  <div class="foot-in">
+    <div class="foot-top">
+      <div class="brand foot-brand"><img src="/site/mark.4f9aae81.svg" alt="" width="23" height="14" srcset="/site/mark-small.669b8d8c.svg 1x, /site/mark.4f9aae81.svg 2x" loading="lazy" decoding="async">Wellstead</div>
+      <nav class="foot-links" aria-label="Footer"><a href="/support">Support</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
+    </div>
+    <div class="credits">
+      <p class="prose">Body model adapted from Gymmetry, <span class="nw">Z-Anatomy</span> by Gauthier Kervyn and BodyParts3D, The Database Center for Life Science. <a class="nw" rel="license" href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>
+      <p>Apple, the Apple logo and iPhone are trademarks of Apple&nbsp;Inc., registered in the U.S. and other countries. App Store is a service mark of Apple&nbsp;Inc., registered in the U.S. and other countries. The trademark iPhone is used with a license from Aiphone K.K.</p>
+    </div>
+  </div>
+</footer>
+<!-- footer:end -->
+<!-- accent-media:start -->
+<script type="application/json" id="accent-media">{"hero":{"burgundy":{"q":{"poster":"/site/media/hero-q-burgundy.97b6f832.webp","webm":"/site/media/hero-q-burgundy.71911be3.webm","mp4":"/site/media/hero-q-burgundy.ca09d1ff.mp4"},"side":{"poster":"/site/media/hero-side-burgundy.55e2606f.webp","webm":"/site/media/hero-side-burgundy.4553ac29.webm","mp4":"/site/media/hero-side-burgundy.5528b891.mp4"},"top":{"poster":"/site/media/hero-top-burgundy.732ecddd.webp","webm":"/site/media/hero-top-burgundy.f1ca000d.webm","mp4":"/site/media/hero-top-burgundy.35eadede.mp4"}},"ember":{"q":{"poster":"/site/media/hero-q-ember.353de52d.webp","webm":"/site/media/hero-q-ember.90f38211.webm","mp4":"/site/media/hero-q-ember.df31ac4d.mp4"},"side":{"poster":"/site/media/hero-side-ember.afc2f758.webp","webm":"/site/media/hero-side-ember.2585f64c.webm","mp4":"/site/media/hero-side-ember.76757fd0.mp4"},"top":{"poster":"/site/media/hero-top-ember.060d8b18.webp","webm":"/site/media/hero-top-ember.bc0b5775.webm","mp4":"/site/media/hero-top-ember.d5910116.mp4"}},"amber":{"q":{"poster":"/site/media/hero-q-amber.8e95d334.webp","webm":"/site/media/hero-q-amber.b99a7e8a.webm","mp4":"/site/media/hero-q-amber.fd49b846.mp4"},"side":{"poster":"/site/media/hero-side-amber.550dac2b.webp","webm":"/site/media/hero-side-amber.b3d309e0.webm","mp4":"/site/media/hero-side-amber.36ea65cc.mp4"},"top":{"poster":"/site/media/hero-top-amber.baef7bb6.webp","webm":"/site/media/hero-top-amber.b7473f05.webm","mp4":"/site/media/hero-top-amber.4402bcde.mp4"}},"forest":{"q":{"poster":"/site/media/hero-q-forest.bdd4c9ef.webp","webm":"/site/media/hero-q-forest.f1fecae0.webm","mp4":"/site/media/hero-q-forest.5eae364a.mp4"},"side":{"poster":"/site/media/hero-side-forest.0aef3281.webp","webm":"/site/media/hero-side-forest.381bbfac.webm","mp4":"/site/media/hero-side-forest.5b13cf15.mp4"},"top":{"poster":"/site/media/hero-top-forest.87ea44df.webp","webm":"/site/media/hero-top-forest.9628af3b.webm","mp4":"/site/media/hero-top-forest.44d641e5.mp4"}},"teal":{"q":{"poster":"/site/media/hero-q-teal.bf11bd61.webp","webm":"/site/media/hero-q-teal.67220838.webm","mp4":"/site/media/hero-q-teal.a0a3df40.mp4"},"side":{"poster":"/site/media/hero-side-teal.dd956198.webp","webm":"/site/media/hero-side-teal.532cb30f.webm","mp4":"/site/media/hero-side-teal.81c87a6a.mp4"},"top":{"poster":"/site/media/hero-top-teal.382c33b4.webp","webm":"/site/media/hero-top-teal.7bcc2c37.webm","mp4":"/site/media/hero-top-teal.a1cf4518.mp4"}},"ocean":{"q":{"poster":"/site/media/hero-q-ocean.f0cc6d2b.webp","webm":"/site/media/hero-q-ocean.dd1d8cfe.webm","mp4":"/site/media/hero-q-ocean.49c0c60a.mp4"},"side":{"poster":"/site/media/hero-side-ocean.ef565409.webp","webm":"/site/media/hero-side-ocean.1649820b.webm","mp4":"/site/media/hero-side-ocean.a3f3f2d2.mp4"},"top":{"poster":"/site/media/hero-top-ocean.cf28f53c.webp","webm":"/site/media/hero-top-ocean.2c096d89.webm","mp4":"/site/media/hero-top-ocean.4eddd2c5.mp4"}},"indigo":{"q":{"poster":"/site/media/hero-q-indigo.05e6dfe9.webp","webm":"/site/media/hero-q-indigo.b2a60a54.webm","mp4":"/site/media/hero-q-indigo.4b1115f7.mp4"},"side":{"poster":"/site/media/hero-side-indigo.623bcca1.webp","webm":"/site/media/hero-side-indigo.d0d326be.webm","mp4":"/site/media/hero-side-indigo.9f81efb1.mp4"},"top":{"poster":"/site/media/hero-top-indigo.4861bc5c.webp","webm":"/site/media/hero-top-indigo.ba971240.webm","mp4":"/site/media/hero-top-indigo.67ab4fe4.mp4"}},"plum":{"q":{"poster":"/site/media/hero-q-plum.2b444e03.webp","webm":"/site/media/hero-q-plum.fa2dc59d.webm","mp4":"/site/media/hero-q-plum.99a734a7.mp4"},"side":{"poster":"/site/media/hero-side-plum.e5d7faae.webp","webm":"/site/media/hero-side-plum.e0505990.webm","mp4":"/site/media/hero-side-plum.5b832eee.mp4"},"top":{"poster":"/site/media/hero-top-plum.602efc4b.webp","webm":"/site/media/hero-top-plum.01c3a0b1.webm","mp4":"/site/media/hero-top-plum.4a6d6f99.mp4"}}},"howto":{"burgundy":{"q":{"poster":"/site/media/howto-q-burgundy.e1393d44.webp","webm":"/site/media/howto-q-burgundy.c86bd6fa.webm","mp4":"/site/media/howto-q-burgundy.cde64686.mp4"},"side":{"poster":"/site/media/howto-side-burgundy.8af2b49e.webp","webm":"/site/media/howto-side-burgundy.36659ac7.webm","mp4":"/site/media/howto-side-burgundy.3817eada.mp4"},"top":{"poster":"/site/media/howto-top-burgundy.132a0759.webp","webm":"/site/media/howto-top-burgundy.252c2bb9.webm","mp4":"/site/media/howto-top-burgundy.bde4c7fe.mp4"}},"ember":{"q":{"poster":"/site/media/howto-q-ember.6c9fc9b2.webp","webm":"/site/media/howto-q-ember.6a4c2ec5.webm","mp4":"/site/media/howto-q-ember.8489aa74.mp4"},"side":{"poster":"/site/media/howto-side-ember.105a15a5.webp","webm":"/site/media/howto-side-ember.6b12891d.webm","mp4":"/site/media/howto-side-ember.aac82116.mp4"},"top":{"poster":"/site/media/howto-top-ember.fd968cdb.webp","webm":"/site/media/howto-top-ember.0fa0b5b6.webm","mp4":"/site/media/howto-top-ember.86f00394.mp4"}},"amber":{"q":{"poster":"/site/media/howto-q-amber.602c5e29.webp","webm":"/site/media/howto-q-amber.dbc54d26.webm","mp4":"/site/media/howto-q-amber.2e1aa831.mp4"},"side":{"poster":"/site/media/howto-side-amber.e4fcd1cc.webp","webm":"/site/media/howto-side-amber.d655c18b.webm","mp4":"/site/media/howto-side-amber.443acdde.mp4"},"top":{"poster":"/site/media/howto-top-amber.69993326.webp","webm":"/site/media/howto-top-amber.782f0b1d.webm","mp4":"/site/media/howto-top-amber.8f0c9fbe.mp4"}},"forest":{"q":{"poster":"/site/media/howto-q-forest.3a761c02.webp","webm":"/site/media/howto-q-forest.9c5e10cf.webm","mp4":"/site/media/howto-q-forest.ee93659e.mp4"},"side":{"poster":"/site/media/howto-side-forest.8762a6e3.webp","webm":"/site/media/howto-side-forest.ebcc335d.webm","mp4":"/site/media/howto-side-forest.f7a5133a.mp4"},"top":{"poster":"/site/media/howto-top-forest.67b1117e.webp","webm":"/site/media/howto-top-forest.fcdff039.webm","mp4":"/site/media/howto-top-forest.e9a9f66b.mp4"}},"teal":{"q":{"poster":"/site/media/howto-q-teal.8c1e4918.webp","webm":"/site/media/howto-q-teal.82d07e1a.webm","mp4":"/site/media/howto-q-teal.85022f27.mp4"},"side":{"poster":"/site/media/howto-side-teal.6fee2b69.webp","webm":"/site/media/howto-side-teal.192a25fa.webm","mp4":"/site/media/howto-side-teal.c673c809.mp4"},"top":{"poster":"/site/media/howto-top-teal.55f6d425.webp","webm":"/site/media/howto-top-teal.802f446e.webm","mp4":"/site/media/howto-top-teal.10aa5e00.mp4"}},"ocean":{"q":{"poster":"/site/media/howto-q-ocean.8138bb9d.webp","webm":"/site/media/howto-q-ocean.504e4db6.webm","mp4":"/site/media/howto-q-ocean.e156cb86.mp4"},"side":{"poster":"/site/media/howto-side-ocean.b1bbfc66.webp","webm":"/site/media/howto-side-ocean.6deaa68b.webm","mp4":"/site/media/howto-side-ocean.3e9e2e5f.mp4"},"top":{"poster":"/site/media/howto-top-ocean.6648476a.webp","webm":"/site/media/howto-top-ocean.912914b7.webm","mp4":"/site/media/howto-top-ocean.dba09811.mp4"}},"indigo":{"q":{"poster":"/site/media/howto-q-indigo.90ece8fc.webp","webm":"/site/media/howto-q-indigo.79bc9a1d.webm","mp4":"/site/media/howto-q-indigo.50f9a716.mp4"},"side":{"poster":"/site/media/howto-side-indigo.17a509e4.webp","webm":"/site/media/howto-side-indigo.a229407a.webm","mp4":"/site/media/howto-side-indigo.5efe7220.mp4"},"top":{"poster":"/site/media/howto-top-indigo.d3245517.webp","webm":"/site/media/howto-top-indigo.5116fd9c.webm","mp4":"/site/media/howto-top-indigo.32fb51f7.mp4"}},"plum":{"q":{"poster":"/site/media/howto-q-plum.2ea99899.webp","webm":"/site/media/howto-q-plum.f4069236.webm","mp4":"/site/media/howto-q-plum.0f33e253.mp4"},"side":{"poster":"/site/media/howto-side-plum.79edce1a.webp","webm":"/site/media/howto-side-plum.3d44562c.webm","mp4":"/site/media/howto-side-plum.bb3d8e2f.mp4"},"top":{"poster":"/site/media/howto-top-plum.4c06f51c.webp","webm":"/site/media/howto-top-plum.b56bd3a6.webm","mp4":"/site/media/howto-top-plum.95a02ac4.mp4"}}},"lift":{"bench-press-barbell":{"burgundy":"/site/media/lift-bench-press-barbell-burgundy.95083eac.webp","ember":"/site/media/lift-bench-press-barbell-ember.bceb623a.webp","amber":"/site/media/lift-bench-press-barbell-amber.43375e99.webp","forest":"/site/media/lift-bench-press-barbell-forest.0d2cdb26.webp","teal":"/site/media/lift-bench-press-barbell-teal.e4bf2d33.webp","ocean":"/site/media/lift-bench-press-barbell-ocean.8bf8d331.webp","indigo":"/site/media/lift-bench-press-barbell-indigo.bbe20e22.webp","plum":"/site/media/lift-bench-press-barbell-plum.98cbe8c2.webp"},"squat-barbell":{"burgundy":"/site/media/lift-squat-barbell-burgundy.3255743b.webp","ember":"/site/media/lift-squat-barbell-ember.862007a9.webp","amber":"/site/media/lift-squat-barbell-amber.89cf313d.webp","forest":"/site/media/lift-squat-barbell-forest.a9f436a9.webp","teal":"/site/media/lift-squat-barbell-teal.3d22a619.webp","ocean":"/site/media/lift-squat-barbell-ocean.f046be6b.webp","indigo":"/site/media/lift-squat-barbell-indigo.027b278e.webp","plum":"/site/media/lift-squat-barbell-plum.140b188e.webp"},"pull-up":{"burgundy":"/site/media/lift-pull-up-burgundy.21365931.webp","ember":"/site/media/lift-pull-up-ember.91837624.webp","amber":"/site/media/lift-pull-up-amber.7d303301.webp","forest":"/site/media/lift-pull-up-forest.c42117e1.webp","teal":"/site/media/lift-pull-up-teal.d60b313a.webp","ocean":"/site/media/lift-pull-up-ocean.312dc0a0.webp","indigo":"/site/media/lift-pull-up-indigo.955ff927.webp","plum":"/site/media/lift-pull-up-plum.6bb67c2e.webp"},"chest-fly-dumbbell":{"burgundy":"/site/media/lift-chest-fly-dumbbell-burgundy.656fb065.webp","ember":"/site/media/lift-chest-fly-dumbbell-ember.fc8f6a12.webp","amber":"/site/media/lift-chest-fly-dumbbell-amber.69695a23.webp","forest":"/site/media/lift-chest-fly-dumbbell-forest.fc6e32d3.webp","teal":"/site/media/lift-chest-fly-dumbbell-teal.a3a7f749.webp","ocean":"/site/media/lift-chest-fly-dumbbell-ocean.0e1c7592.webp","indigo":"/site/media/lift-chest-fly-dumbbell-indigo.db004446.webp","plum":"/site/media/lift-chest-fly-dumbbell-plum.3a458bd0.webp"},"deadlift-barbell":{"burgundy":"/site/media/lift-deadlift-barbell-burgundy.d934b3ff.webp","ember":"/site/media/lift-deadlift-barbell-ember.fb6c616f.webp","amber":"/site/media/lift-deadlift-barbell-amber.6b59bdc2.webp","forest":"/site/media/lift-deadlift-barbell-forest.39d99a76.webp","teal":"/site/media/lift-deadlift-barbell-teal.df36be4a.webp","ocean":"/site/media/lift-deadlift-barbell-ocean.acaa13fa.webp","indigo":"/site/media/lift-deadlift-barbell-indigo.0739f74d.webp","plum":"/site/media/lift-deadlift-barbell-plum.64648181.webp"},"lat-pulldown-cable":{"burgundy":"/site/media/lift-lat-pulldown-cable-burgundy.5a53011c.webp","ember":"/site/media/lift-lat-pulldown-cable-ember.2d11f255.webp","amber":"/site/media/lift-lat-pulldown-cable-amber.5a7d632a.webp","forest":"/site/media/lift-lat-pulldown-cable-forest.8663238f.webp","teal":"/site/media/lift-lat-pulldown-cable-teal.755279dd.webp","ocean":"/site/media/lift-lat-pulldown-cable-ocean.c669ecb0.webp","indigo":"/site/media/lift-lat-pulldown-cable-indigo.63646e66.webp","plum":"/site/media/lift-lat-pulldown-cable-plum.d22aa1e9.webp"},"hip-thrust-barbell":{"burgundy":"/site/media/lift-hip-thrust-barbell-burgundy.2d7d3722.webp","ember":"/site/media/lift-hip-thrust-barbell-ember.9b7bc071.webp","amber":"/site/media/lift-hip-thrust-barbell-amber.812bd4ad.webp","forest":"/site/media/lift-hip-thrust-barbell-forest.0f55dd48.webp","teal":"/site/media/lift-hip-thrust-barbell-teal.67a10cbf.webp","ocean":"/site/media/lift-hip-thrust-barbell-ocean.6859c2ab.webp","indigo":"/site/media/lift-hip-thrust-barbell-indigo.c5b99dd8.webp","plum":"/site/media/lift-hip-thrust-barbell-plum.958a7d48.webp"},"overhead-press-barbell":{"burgundy":"/site/media/lift-overhead-press-barbell-burgundy.1bc446a9.webp","ember":"/site/media/lift-overhead-press-barbell-ember.bbe87f8d.webp","amber":"/site/media/lift-overhead-press-barbell-amber.f315bdf6.webp","forest":"/site/media/lift-overhead-press-barbell-forest.ccfad51e.webp","teal":"/site/media/lift-overhead-press-barbell-teal.5555247a.webp","ocean":"/site/media/lift-overhead-press-barbell-ocean.438cbe51.webp","indigo":"/site/media/lift-overhead-press-barbell-indigo.9bd6ebe0.webp","plum":"/site/media/lift-overhead-press-barbell-plum.5265ad32.webp"},"leg-press-machine":{"burgundy":"/site/media/lift-leg-press-machine-burgundy.7099931f.webp","ember":"/site/media/lift-leg-press-machine-ember.4c25de4e.webp","amber":"/site/media/lift-leg-press-machine-amber.66cb0283.webp","forest":"/site/media/lift-leg-press-machine-forest.afca12b1.webp","teal":"/site/media/lift-leg-press-machine-teal.ec6347d7.webp","ocean":"/site/media/lift-leg-press-machine-ocean.d9f81978.webp","indigo":"/site/media/lift-leg-press-machine-indigo.346a31e8.webp","plum":"/site/media/lift-leg-press-machine-plum.84674bfb.webp"},"lateral-raise-dumbbell":{"burgundy":"/site/media/lift-lateral-raise-dumbbell-burgundy.63299f03.webp","ember":"/site/media/lift-lateral-raise-dumbbell-ember.e4509133.webp","amber":"/site/media/lift-lateral-raise-dumbbell-amber.5d380dcf.webp","forest":"/site/media/lift-lateral-raise-dumbbell-forest.ca08a587.webp","teal":"/site/media/lift-lateral-raise-dumbbell-teal.f7e3b996.webp","ocean":"/site/media/lift-lateral-raise-dumbbell-ocean.a7b0b620.webp","indigo":"/site/media/lift-lateral-raise-dumbbell-indigo.1a77fa9e.webp","plum":"/site/media/lift-lateral-raise-dumbbell-plum.e11bce8a.webp"},"triceps-pushdown-cable":{"burgundy":"/site/media/lift-triceps-pushdown-cable-burgundy.faeb8a0a.webp","ember":"/site/media/lift-triceps-pushdown-cable-ember.2c2dd3eb.webp","amber":"/site/media/lift-triceps-pushdown-cable-amber.3798862f.webp","forest":"/site/media/lift-triceps-pushdown-cable-forest.4097c96a.webp","teal":"/site/media/lift-triceps-pushdown-cable-teal.91e280c7.webp","ocean":"/site/media/lift-triceps-pushdown-cable-ocean.2ac81f83.webp","indigo":"/site/media/lift-triceps-pushdown-cable-indigo.ca78e591.webp","plum":"/site/media/lift-triceps-pushdown-cable-plum.2f8bf034.webp"},"bent-over-row-barbell":{"burgundy":"/site/media/lift-bent-over-row-barbell-burgundy.1ccaecb2.webp","ember":"/site/media/lift-bent-over-row-barbell-ember.c2a7e0cd.webp","amber":"/site/media/lift-bent-over-row-barbell-amber.7659d15c.webp","forest":"/site/media/lift-bent-over-row-barbell-forest.49a42189.webp","teal":"/site/media/lift-bent-over-row-barbell-teal.f250b25c.webp","ocean":"/site/media/lift-bent-over-row-barbell-ocean.faae557b.webp","indigo":"/site/media/lift-bent-over-row-barbell-indigo.fc57bb44.webp","plum":"/site/media/lift-bent-over-row-barbell-plum.564172c0.webp"},"bulgarian-split-squat-dumbbell":{"burgundy":"/site/media/lift-bulgarian-split-squat-dumbbell-burgundy.7486b757.webp","ember":"/site/media/lift-bulgarian-split-squat-dumbbell-ember.9cc5dc3d.webp","amber":"/site/media/lift-bulgarian-split-squat-dumbbell-amber.a431e83a.webp","forest":"/site/media/lift-bulgarian-split-squat-dumbbell-forest.b3a71667.webp","teal":"/site/media/lift-bulgarian-split-squat-dumbbell-teal.edb0e62b.webp","ocean":"/site/media/lift-bulgarian-split-squat-dumbbell-ocean.42689822.webp","indigo":"/site/media/lift-bulgarian-split-squat-dumbbell-indigo.4595862e.webp","plum":"/site/media/lift-bulgarian-split-squat-dumbbell-plum.e3d164dc.webp"},"bicep-curl-dumbbell":{"burgundy":"/site/media/lift-bicep-curl-dumbbell-burgundy.5ecb2e34.webp","ember":"/site/media/lift-bicep-curl-dumbbell-ember.c2742982.webp","amber":"/site/media/lift-bicep-curl-dumbbell-amber.38fc891a.webp","forest":"/site/media/lift-bicep-curl-dumbbell-forest.e352ca9e.webp","teal":"/site/media/lift-bicep-curl-dumbbell-teal.a70833a8.webp","ocean":"/site/media/lift-bicep-curl-dumbbell-ocean.225c3daf.webp","indigo":"/site/media/lift-bicep-curl-dumbbell-indigo.5f72670f.webp","plum":"/site/media/lift-bicep-curl-dumbbell-plum.e3dfb4ee.webp"}},"body":{"burgundy":"/site/media/body-card-burgundy.32825b82.webp","ember":"/site/media/body-card-ember.325d0162.webp","amber":"/site/media/body-card-amber.f7457c35.webp","forest":"/site/media/body-card-forest.19ac23f2.webp","teal":"/site/media/body-card-teal.a6c2fac8.webp","ocean":"/site/media/body-card-ocean.89c9704a.webp","indigo":"/site/media/body-card-indigo.40bf8611.webp","plum":"/site/media/body-card-plum.1b07f8a5.webp"}}</script>
+<!-- accent-media:end -->
+</body>
 </html>

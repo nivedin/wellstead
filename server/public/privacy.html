@@ -1,108 +1,138 @@
 <!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Privacy Policy · Wellstead</title>
-    <style>
-    :root { color-scheme: light dark; --text: #111114; --soft: #5c5c66; --page: #f2f1f6; --line: #d9d8e0; --link: #8c1d40; }
-    @media (prefers-color-scheme: dark) { :root { --text: #f2f1f6; --soft: #a3a3ad; --page: #0c0c0e; --line: #2c2c31; --link: #e0607e; } }
-    * { box-sizing: border-box; }
-    body { margin: 0; background: var(--page); color: var(--text); font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
-    main { max-width: 680px; margin: 0 auto; padding: 48px 20px 80px; }
-    h1 { font-size: 34px; line-height: 1.15; letter-spacing: -0.4px; margin: 0 0 4px; }
-    h2 { font-size: 22px; line-height: 1.25; margin: 40px 0 8px; }
-    p, ul { margin: 0 0 12px; }
-    ul { padding-left: 22px; }
-    li { margin-bottom: 6px; }
-    a { color: var(--link); }
-    .dated { color: var(--soft); margin-bottom: 28px; }
-    footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--soft); font-size: 15px; }
-    </style>
-  </head>
-  <body>
-    <main>
-      <h1>Privacy Policy</h1>
-      <p class="dated">Wellstead · Last updated 21 December 2026</p>
-      <p>Wellstead is a workout, water and step tracker published by Nivedin P Suryan, an individual developer in India (“we”). This policy says what the app does with your information.</p>
+<html lang="en" data-accent="burgundy">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>(function(d){try{var a=localStorage.getItem("wellstead-accent");if(/^(burgundy|ember|amber|forest|teal|ocean|indigo|plum)$/.test(a))d.setAttribute("data-accent",a)}catch(e){}d.classList.add("js")})(document.documentElement)</script>
+<title>Privacy Policy · Wellstead</title>
+<meta name="description" content="What Wellstead does with your information.">
+<meta name="apple-itunes-app" content="app-id=6837964170">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<link rel="canonical" href="https://dailygoals-api.nivedinp.workers.dev/privacy">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Wellstead">
+<meta property="og:url" content="https://dailygoals-api.nivedinp.workers.dev/privacy">
+<meta property="og:title" content="Privacy Policy · Wellstead">
+<meta property="og:description" content="What Wellstead does with your information.">
+<meta property="og:image" content="https://dailygoals-api.nivedinp.workers.dev/site/og.87ae05d3.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Wellstead. Today’s workout. Two taps away. A 3D body doing a bench press.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image:alt" content="Wellstead. Today’s workout. Two taps away. A 3D body doing a bench press.">
+<link rel="icon" href="/site/favicon.1d7c9b1b.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/site/apple-touch-icon.335b7fbb.png">
+<link rel="preload" href="/site/fonts/inter.30041607.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/site/site.da2a13d2.css">
+<script src="/site/site.9959a0ba.js" defer></script>
+</head>
+<body>
+<!-- nav:start -->
+<header class="nav">
+  <div class="nav-in">
+    <a class="brand" href="/"><img src="/site/mark.4f9aae81.svg" alt="" width="23" height="14" srcset="/site/mark-small.669b8d8c.svg 1x, /site/mark.4f9aae81.svg 2x">Wellstead</a>
+    <nav class="nav-links" aria-label="Main"><a href="/#features">Features</a><a href="/#how-to">How-To</a><a href="/#plus">Plus</a></nav>
+    <a class="nav-dl" href="https://apps.apple.com/app/id6837964170"><span>Download</span></a>
+  </div>
+</header>
+<!-- nav:end -->
 
-      <h2>The short version</h2>
-      <ul>
-        <li>Without an account, everything you log stays on your phone and watch. We receive nothing.</li>
-        <li>If you sign in with Apple or Google, what you log is stored on our server so it is backed up and kept in step across your phones.</li>
-        <li>If you use the Plus features, the training details they need go to Anthropic’s Claude to write the answer: never your name, email or heart rate.</li>
-        <li>There are no ads, no analytics and no trackers in the app. We don’t sell your information.</li>
-        <li>You can export your workouts and delete your account, with everything we hold, from Settings at any time.</li>
-      </ul>
+<main class="doc">
+  <h1>Privacy Policy</h1>
+  <p class="dated">Wellstead · Last updated 21 December 2026</p>
+  <p>Wellstead is a workout, water and step tracker published by Nivedin P Suryan, an individual developer in India (“we”). This policy says what the app does with your information.</p>
 
-      <h2>What stays on your device</h2>
-      <p>The app works fully without an account. Your workouts, templates, exercises, weekly schedule, water, body weight and settings are kept in a database on your phone. Reminders and timers are scheduled on the phone itself; the app sends no push notifications.</p>
-      <p><strong>Steps.</strong> With your permission the app reads your step count from Health Connect on Android, including in the background so the home-screen widget stays current, or from Apple Health on iPhone. Steps are shown against your goal and are never stored on our server.</p>
-      <p><strong>Saving to Health Connect and Apple Health.</strong> If you turn on Save Workouts and Weight, the app writes the workouts you finish and the weights you log to Health Connect on Android, or Apple Health on iPhone. On Android, if you also allow heart rate, the heart rate your watch measured during a workout is written with it. You can turn this off in Settings, and remove the app’s access in Health Connect or Apple Health.</p>
-      <p><strong>Watch and heart rate.</strong> The Wear OS app exchanges your workout with your phone directly, over Bluetooth. With your permission it measures your heart rate during a workout, shows it, and sends it to your phone, which keeps it with that workout to show you. On iPhone, with your permission, the app reads the heart rate Apple Health has for a finished workout’s times to show it, and doesn’t keep it. Heart rate stays on your devices: it is never sent to our server, never included in an export, and is deleted with its workout.</p>
-      <p><strong>Voice Logging.</strong> If you turn on Voice Logging, the app uses your phone’s microphone while a workout you started is running and the app is open on your screen, to hear the sets you say. Speech is turned into text on your phone, by the phone’s own speech recognition, and nothing heard is recorded, kept or sent anywhere: only the set it logs is saved, as if you had typed it. The microphone closes when you leave the app, lock the phone or end the workout, and you can pause it at any time from the workout.</p>
-      <p><strong>Import and export.</strong> Files you import are read on your phone. An export is a file you choose where to send.</p>
-      <p><strong>Sharing a workout.</strong> A photo you add to a share card stays on your phone, and a card goes only where you send it.</p>
-      <p>Information read from Health Connect or Apple Health is used only to show it to you in the app. It is never used for advertising and never given to anyone else.</p>
+  <h2>The short version</h2>
+  <ul>
+    <li>Without an account, everything you log stays on your phone and watch. We receive nothing.</li>
+    <li>If you sign in with Apple or Google, what you log is stored on our server so it is backed up and kept in step across your phones.</li>
+    <li>If you use the Plus features, the training details they need go to Anthropic’s Claude to write the answer: never your name, email or heart rate.</li>
+    <li>There are no ads, no analytics and no trackers in the app. We don’t sell your information.</li>
+    <li>You can export your workouts and delete your account, with everything we hold, from Settings at any time.</li>
+  </ul>
 
-      <h2>What we store when you sign in</h2>
-      <p>Signing in is optional. If you choose Continue with Apple or Continue with Google, we receive and store:</p>
-      <ul>
-        <li><strong>Your Google profile,</strong> if you use Google: your name, email address, profile photo and the identifier Google gives your account.</li>
-        <li><strong>Your Apple details,</strong> if you use Apple: the identifier Apple gives you for this app; your email address, which may be a private relay address Apple creates, or none if you choose not to share it; and your name, which Apple gives only the first time you sign in. We also keep a token Apple gives us, used only to withdraw the app’s access to your Apple Account when you delete your account or remove Sign in with Apple.</li>
-        <li>We use these to recognise you, to show whose account the phone is signed in to, and to list the ways you sign in. We never see your Apple or Google password, and we never match accounts by email address.</li>
-        <li><strong>What you log:</strong> workouts with their exercises, sets, weights, repetitions and times; templates and folders; exercises you created or edited; your weekly schedule; water; body weight; and settings such as your name, units, goals and colour.</li>
-        <li><strong>Sign-in sessions:</strong> a record that a phone is signed in. We store only a one-way hash of its token. A session unused for 90 days ends.</li>
-        <li><strong>Wellstead Plus,</strong> if you subscribe: the store’s identifier for your subscription (the App Store’s, or Google Play’s purchase token), its plan, and when it renews or ends, as Apple or Google reports them; and a random identifier we give your account, which a purchase carries so that the store’s record of it leads back to your account. The store takes the payment: we never see your payment details.</li>
-        <li><strong>AI requests:</strong> that your account made one, its kind and when, to count what it may make. What was asked and answered isn’t kept, unless you report an answer.</li>
-        <li><strong>Reports:</strong> if you report an answer from Claude, the answer as the app showed it, the reason you chose and when.</li>
-      </ul>
-      <p>When your phone talks to the server, its IP address is used to limit abusive traffic and appears for a short time in the hosting provider’s operational logs.</p>
+  <h2>What stays on your device</h2>
+  <p>The app works fully without an account. Your workouts, templates, exercises, weekly schedule, water, body weight and settings are kept in a database on your phone. Reminders and timers are scheduled on the phone itself; the app sends no push notifications.</p>
+  <p><strong>Steps.</strong> With your permission the app reads your step count from Health Connect on Android, including in the background so the home-screen widget stays current, or from Apple Health on iPhone. Steps are shown against your goal and are never stored on our server.</p>
+  <p><strong>Saving to Health Connect and Apple Health.</strong> If you turn on Save Workouts and Weight, the app writes the workouts you finish and the weights you log to Health Connect on Android, or Apple Health on iPhone. On Android, if you also allow heart rate, the heart rate your watch measured during a workout is written with it. You can turn this off in Settings, and remove the app’s access in Health Connect or Apple Health.</p>
+  <p><strong>Watch and heart rate.</strong> The Wear OS app exchanges your workout with your phone directly, over Bluetooth. With your permission it measures your heart rate during a workout, shows it, and sends it to your phone, which keeps it with that workout to show you. On iPhone, with your permission, the app reads the heart rate Apple Health has for a finished workout’s times to show it, and doesn’t keep it. Heart rate stays on your devices: it is never sent to our server, never included in an export, and is deleted with its workout.</p>
+  <p><strong>Voice Logging.</strong> If you turn on Voice Logging, the app uses your phone’s microphone while a workout you started is running and the app is open on your screen, to hear the sets you say. Speech is turned into text on your phone, by the phone’s own speech recognition, and nothing heard is recorded, kept or sent anywhere: only the set it logs is saved, as if you had typed it. The microphone closes when you leave the app, lock the phone or end the workout, and you can pause it at any time from the workout.</p>
+  <p><strong>Import and export.</strong> Files you import are read on your phone. An export is a file you choose where to send.</p>
+  <p><strong>Sharing a workout.</strong> A photo you add to a share card stays on your phone, and a card goes only where you send it.</p>
+  <p>Information read from Health Connect or Apple Health is used only to show it to you in the app. It is never used for advertising and never given to anyone else.</p>
 
-      <h2>Why we use it</h2>
-      <ul>
-        <li>To back up what you log and keep your phones in step, which is the service you ask for by signing in.</li>
-        <li>To provide Wellstead Plus: its AI features when you use them, and the subscription when you buy it.</li>
-        <li>To read the answers you report, improve what the AI features write, and stop them being misused.</li>
-        <li>To keep the service secure and working, for example by limiting repeated sign-in attempts.</li>
-      </ul>
-      <p>Some of what you log, such as body weight and training history, can be information about your health. We store it only because you sign in and choose to sync it, and you can withdraw that choice at any time by deleting your account.</p>
-      <p>We make no automated decisions about you, and we do not build advertising profiles.</p>
+  <h2>What we store when you sign in</h2>
+  <p>Signing in is optional. If you choose Continue with Apple or Continue with Google, we receive and store:</p>
+  <ul>
+    <li><strong>Your Google profile,</strong> if you use Google: your name, email address, profile photo and the identifier Google gives your account.</li>
+    <li><strong>Your Apple details,</strong> if you use Apple: the identifier Apple gives you for this app; your email address, which may be a private relay address Apple creates, or none if you choose not to share it; and your name, which Apple gives only the first time you sign in. We also keep a token Apple gives us, used only to withdraw the app’s access to your Apple Account when you delete your account or remove Sign in with Apple.</li>
+    <li>We use these to recognise you, to show whose account the phone is signed in to, and to list the ways you sign in. We never see your Apple or Google password, and we never match accounts by email address.</li>
+    <li><strong>What you log:</strong> workouts with their exercises, sets, weights, repetitions and times; templates and folders; exercises you created or edited; your weekly schedule; water; body weight; and settings such as your name, units, goals and colour.</li>
+    <li><strong>Sign-in sessions:</strong> a record that a phone is signed in. We store only a one-way hash of its token. A session unused for 90 days ends.</li>
+    <li><strong>Wellstead Plus,</strong> if you subscribe: the store’s identifier for your subscription (the App Store’s, or Google Play’s purchase token), its plan, and when it renews or ends, as Apple or Google reports them; and a random identifier we give your account, which a purchase carries so that the store’s record of it leads back to your account. The store takes the payment: we never see your payment details.</li>
+    <li><strong>AI requests:</strong> that your account made one, its kind and when, to count what it may make. What was asked and answered isn’t kept, unless you report an answer.</li>
+    <li><strong>Reports:</strong> if you report an answer from Claude, the answer as the app showed it, the reason you chose and when.</li>
+  </ul>
+  <p>When your phone talks to the server, its IP address is used to limit abusive traffic and appears for a short time in the hosting provider’s operational logs.</p>
 
-      <h2>Who else handles it</h2>
-      <ul>
-        <li><strong>Cloudflare</strong> hosts the server and its databases. See <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</a>.</li>
-        <li><strong>Apple</strong> confirms who you are when you sign in with Apple, and sells Wellstead Plus in the App Store, taking the payment and telling our server about your subscription. See <a href="https://www.apple.com/legal/privacy/">Apple’s privacy policy</a>.</li>
-        <li><strong>Anthropic</strong> writes the answers for Build My Program, Weekly Review and Paste a Program, with its Claude models. When you use one, what it needs goes through our server to Anthropic: your goal, days, experience and exercises; a week’s sets, lifts and planned days; or the text you paste. Never your name, email or heart rate. The app asks before your first request, and Anthropic doesn’t use what it receives to train its models. See <a href="https://www.anthropic.com/legal/privacy">Anthropic’s privacy policy</a>.</li>
-        <li><strong>Google</strong> confirms who you are when you sign in with Google, and on Android sells Wellstead Plus on Google Play, taking the payment and telling our server about your subscription. See <a href="https://policies.google.com/privacy">Google’s privacy policy</a>.</li>
-      </ul>
-      <p>We give your information to no one else, unless the law requires it.</p>
+  <h2>Why we use it</h2>
+  <ul>
+    <li>To back up what you log and keep your phones in step, which is the service you ask for by signing in.</li>
+    <li>To provide Wellstead Plus: its AI features when you use them, and the subscription when you buy it.</li>
+    <li>To read the answers you report, improve what the AI features write, and stop them being misused.</li>
+    <li>To keep the service secure and working, for example by limiting repeated sign-in attempts.</li>
+  </ul>
+  <p>Some of what you log, such as body weight and training history, can be information about your health. We store it only because you sign in and choose to sync it, and you can withdraw that choice at any time by deleting your account.</p>
+  <p>We make no automated decisions about you, and we do not build advertising profiles.</p>
 
-      <h2>Where it is stored</h2>
-      <p>Cloudflare runs data centres around the world, so your information may be stored and handled outside the country you live in, including outside the European Economic Area, the United Kingdom and India.</p>
+  <h2>Who else handles it</h2>
+  <ul>
+    <li><strong>Cloudflare</strong> hosts the server and its databases. See <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</a>.</li>
+    <li><strong>Apple</strong> confirms who you are when you sign in with Apple, and sells Wellstead Plus in the App Store, taking the payment and telling our server about your subscription. See <a href="https://www.apple.com/legal/privacy/">Apple’s privacy policy</a>.</li>
+    <li><strong>Anthropic</strong> writes the answers for Build My Program, Weekly Review and Paste a Program, with its Claude models. When you use one, what it needs goes through our server to Anthropic: your goal, days, experience and exercises; a week’s sets, lifts and planned days; or the text you paste. Never your name, email or heart rate. The app asks before your first request, and Anthropic doesn’t use what it receives to train its models. See <a href="https://www.anthropic.com/legal/privacy">Anthropic’s privacy policy</a>.</li>
+    <li><strong>Google</strong> confirms who you are when you sign in with Google, and on Android sells Wellstead Plus on Google Play, taking the payment and telling our server about your subscription. See <a href="https://policies.google.com/privacy">Google’s privacy policy</a>.</li>
+  </ul>
+  <p>We give your information to no one else, unless the law requires it.</p>
 
-      <h2>How long we keep it</h2>
-      <p>We keep an account’s information until you delete the account. Deleting it removes your profile, everything you logged and every session from our server straight away, and withdraws the app’s access to your Apple Account. It withdraws the app’s access to your Google account when you delete from a phone signed in with that Google account; you can also remove the app yourself at any time at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>. Our host’s backups, which let us restore an account deleted by mistake, expire within 30 days, and operational logs within days.</p>
+  <h2>Where it is stored</h2>
+  <p>Cloudflare runs data centres around the world, so your information may be stored and handled outside the country you live in, including outside the European Economic Area, the United Kingdom and India.</p>
 
-      <h2>Your choices and rights</h2>
-      <ul>
-        <li><strong>See and take your data:</strong> everything is shown in the app, and Settings → Export CSV gives you your workouts as a file.</li>
-        <li><strong>Correct it:</strong> edit or delete anything you logged in the app.</li>
-        <li><strong>Delete it:</strong> Settings → Delete Account removes the account and everything on the server. Your phone keeps its own copy until you sign out or remove the app. If you can’t open the app, write to us and we will delete it for you.</li>
-        <li><strong>Sign out:</strong> Sign Out clears the phone, and Sign Out Everywhere ends the account’s sessions on every phone.</li>
-      </ul>
-      <p>Depending on where you live, the law may also give you the right to ask for a copy of your information, to have it corrected or erased, to restrict or object to its use, and to complain to your data protection authority. Write to <a href="mailto:nivedinp@gmail.com">nivedinp@gmail.com</a> and we will answer within 30 days.</p>
+  <h2>How long we keep it</h2>
+  <p>We keep an account’s information until you delete the account. Deleting it removes your profile, everything you logged and every session from our server straight away, and withdraws the app’s access to your Apple Account. It withdraws the app’s access to your Google account when you delete from a phone signed in with that Google account; you can also remove the app yourself at any time at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>. Our host’s backups, which let us restore an account deleted by mistake, expire within 30 days, and operational logs within days.</p>
 
-      <h2>Children</h2>
-      <p>Wellstead is not meant for children under 16, and we do not knowingly collect their information. If you believe a child has signed in, write to us and we will delete the account.</p>
+  <h2>Your choices and rights</h2>
+  <ul>
+    <li><strong>See and take your data:</strong> everything is shown in the app, and Settings → Export CSV gives you your workouts as a file.</li>
+    <li><strong>Correct it:</strong> edit or delete anything you logged in the app.</li>
+    <li><strong>Delete it:</strong> Settings → Delete Account removes the account and everything on the server. Your phone keeps its own copy until you sign out or remove the app. If you can’t open the app, write to us and we will delete it for you.</li>
+    <li><strong>Sign out:</strong> Sign Out clears the phone, and Sign Out Everywhere ends the account’s sessions on every phone.</li>
+  </ul>
+  <p>Depending on where you live, the law may also give you the right to ask for a copy of your information, to have it corrected or erased, to restrict or object to its use, and to complain to your data protection authority. Write to <a href="mailto:nivedinp@gmail.com">nivedinp@gmail.com</a> and we will answer within 30 days.</p>
 
-      <h2>Changes</h2>
-      <p>If this policy changes we will update the date above, and tell you in the app before a change that affects how your information is used.</p>
+  <h2>Children</h2>
+  <p>Wellstead is not meant for children under 16, and we do not knowingly collect their information. If you believe a child has signed in, write to us and we will delete the account.</p>
 
-      <h2>Contact</h2>
-      <p>Nivedin P Suryan, India · <a href="mailto:nivedinp@gmail.com">nivedinp@gmail.com</a></p>
+  <h2>Changes</h2>
+  <p>If this policy changes we will update the date above, and tell you in the app before a change that affects how your information is used.</p>
 
-      <footer><a href="/terms">Terms</a></footer>
-    </main>
-  </body>
+  <h2>Contact</h2>
+  <p>Nivedin P Suryan, India · <a href="mailto:nivedinp@gmail.com">nivedinp@gmail.com</a></p>
+</main>
+
+<!-- footer:start -->
+<footer class="foot">
+  <div class="foot-in">
+    <div class="foot-top">
+      <div class="brand foot-brand"><img src="/site/mark.4f9aae81.svg" alt="" width="23" height="14" srcset="/site/mark-small.669b8d8c.svg 1x, /site/mark.4f9aae81.svg 2x" loading="lazy" decoding="async">Wellstead</div>
+      <nav class="foot-links" aria-label="Footer"><a href="/support">Support</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
+    </div>
+    <div class="credits">
+      <p class="prose">Body model adapted from Gymmetry, <span class="nw">Z-Anatomy</span> by Gauthier Kervyn and BodyParts3D, The Database Center for Life Science. <a class="nw" rel="license" href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>
+      <p>Apple, the Apple logo and iPhone are trademarks of Apple&nbsp;Inc., registered in the U.S. and other countries. App Store is a service mark of Apple&nbsp;Inc., registered in the U.S. and other countries. The trademark iPhone is used with a license from Aiphone K.K.</p>
+    </div>
+  </div>
+</footer>
+<!-- footer:end -->
+</body>
 </html>

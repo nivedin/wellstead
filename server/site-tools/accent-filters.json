@@ -1,0 +1,4255 @@
+{
+  "about": "SVG colour matrices that turn the site's burgundy stills (the phone screens and share cards in public/site/screens) to each accent, written as still-filters.svg: one <filter id=\"still-<accent>\"> per accent but burgundy, applied with filter: url(#still-<accent>). Each is the identity on every colour with red equal to green, which every grey the app draws is (black, white, neutral greys, iOS's cool greys, #44444A, #A1A1A6), and moves the rest along red minus green to fit the accent: R' = R + d0 (R - G) / 2, G' = G + d1 (R - G) / 2, B' = B + d2 (R - G) / 2. Fitted by OKLab distance on the accent's six colours from accents.ts and the tints sampled from the screens, in both colour spaces, then measured in Chrome on swatches and on the real images. Errors are OKLab distance x 100. Nothing touches the 3D media: it is drawn in every accent.",
+  "colorInterpolationFilters": "sRGB",
+  "chosenBecause": "measured in Chrome (drawing on the CPU, so the same every run) on the 13 screens and cards: both spaces keep every grey ({\"sRGB\":true,\"linearRGB\":true}), and the worst accent's mean error on the screens' accent pixels is {\"sRGB\":1.43,\"linearRGB\":1.73}, lower is better",
+  "measuredIn": "Chrome with --disable-gpu-rasterization, whose screenshots are the same every run; onGpu repeats the swatches of the space kept in Chrome drawing on the GPU, as most visitors do",
+  "pageCss": ".still-filters { position: absolute; width: 0; height: 0; overflow: hidden; }",
+  "burgundy": "none",
+  "ember": {
+    "d": [
+      0.33505,
+      0.50595,
+      -0.77595
+    ],
+    "values": "1.1675 -0.1675 0 0 0  0.253 0.747 0 0 0  -0.388 0.388 1 0 0  0 0 0 1 0",
+    "summary": {
+      "pairErrorMean": 1.22,
+      "pairErrorMax": 3.88,
+      "coreErrorMax": 3.88,
+      "greySwatchShiftMax": 0,
+      "imageGreyShiftMax": 0,
+      "imageNearGreyShiftMax": 3.29,
+      "imageNearGreyShiftP999": 3.29,
+      "imageNearGreyLevelsMax": 1,
+      "imageAccentErrorMean": 1.43,
+      "imageAccentErrorP99": 4.47,
+      "chromeVsModelMax": 0.24
+    },
+    "onGpu": {
+      "pairErrorMax": 3.88,
+      "coreErrorMax": 3.88,
+      "greySwatchShiftMax": 0,
+      "chromeVsModelMax": 0.24
+    }
+  },
+  "amber": {
+    "d": [
+      0.0859,
+      1.14775,
+      -1.07665
+    ],
+    "values": "1.043 -0.043 0 0 0  0.5739 0.4261 0 0 0  -0.5383 0.5383 1 0 0  0 0 0 1 0",
+    "summary": {
+      "pairErrorMean": 0.47,
+      "pairErrorMax": 1.17,
+      "coreErrorMax": 1.17,
+      "greySwatchShiftMax": 0,
+      "imageGreyShiftMax": 0,
+      "imageNearGreyShiftMax": 4.53,
+      "imageNearGreyShiftP999": 4.53,
+      "imageNearGreyLevelsMax": 1,
+      "imageAccentErrorMean": 0.62,
+      "imageAccentErrorP99": 1.59,
+      "chromeVsModelMax": 0.32
+    },
+    "onGpu": {
+      "pairErrorMax": 1.17,
+      "coreErrorMax": 1.17,
+      "greySwatchShiftMax": 0,
+      "chromeVsModelMax": 0.32
+    }
+  },
+  "forest": {
+    "d": [
+      -2.1298,
+      1.42485,
+      0.0963
+    ],
+    "values": "-0.0649 1.0649 0 0 0  0.7124 0.2876 0 0 0  0.0482 -0.0482 1 0 0  0 0 0 1 0",
+    "summary": {
+      "pairErrorMean": 0.66,
+      "pairErrorMax": 3.28,
+      "coreErrorMax": 3.28,
+      "greySwatchShiftMax": 0,
+      "imageGreyShiftMax": 0,
+      "imageNearGreyShiftMax": 3.52,
+      "imageNearGreyShiftP999": 3.52,
+      "imageNearGreyLevelsMax": 2,
+      "imageAccentErrorMean": 0.73,
+      "imageAccentErrorP99": 3.59,
+      "chromeVsModelMax": 0.33
+    },
+    "onGpu": {
+      "pairErrorMax": 3.28,
+      "coreErrorMax": 3.28,
+      "greySwatchShiftMax": 0,
+      "chromeVsModelMax": 0.33
+    }
+  },
+  "teal": {
+    "d": [
+      -2.35235,
+      1.41305,
+      0.98925
+    ],
+    "values": "-0.1762 1.1762 0 0 0  0.7065 0.2935 0 0 0  0.4946 -0.4946 1 0 0  0 0 0 1 0",
+    "summary": {
+      "pairErrorMean": 0.66,
+      "pairErrorMax": 2.74,
+      "coreErrorMax": 2.74,
+      "greySwatchShiftMax": 0,
+      "imageGreyShiftMax": 0,
+      "imageNearGreyShiftMax": 3.49,
+      "imageNearGreyShiftP999": 3.49,
+      "imageNearGreyLevelsMax": 2,
+      "imageAccentErrorMean": 0.73,
+      "imageAccentErrorP99": 3.04,
+      "chromeVsModelMax": 0.35
+    },
+    "onGpu": {
+      "pairErrorMax": 2.74,
+      "coreErrorMax": 2.74,
+      "greySwatchShiftMax": 0,
+      "chromeVsModelMax": 0.35
+    }
+  },
+  "ocean": {
+    "d": [
+      -1.9493,
+      1.0776,
+      1.7224
+    ],
+    "values": "0.0254 0.9746 0 0 0  0.5388 0.4612 0 0 0  0.8612 -0.8612 1 0 0  0 0 0 1 0",
+    "summary": {
+      "pairErrorMean": 0.75,
+      "pairErrorMax": 2.49,
+      "coreErrorMax": 2.49,
+      "greySwatchShiftMax": 0,
+      "imageGreyShiftMax": 0,
+      "imageNearGreyShiftMax": 3.57,
+      "imageNearGreyShiftP999": 3.57,
+      "imageNearGreyLevelsMax": 2,
+      "imageAccentErrorMean": 0.92,
+      "imageAccentErrorP99": 2.65,
+      "chromeVsModelMax": 0.35
+    },
+    "onGpu": {
+      "pairErrorMax": 2.49,
+      "coreErrorMax": 2.49,
+      "greySwatchShiftMax": 0,
+      "chromeVsModelMax": 0.35
+    }
+  },
+  "indigo": {
+    "d": [
+      -1.2511,
+      0.57475,
+      1.8396
+    ],
+    "values": "0.3744 0.6256 0 0 0  0.2874 0.7126 0 0 0  0.9198 -0.9198 1 0 0  0 0 0 1 0",
+    "summary": {
+      "pairErrorMean": 0.95,
+      "pairErrorMax": 2.51,
+      "coreErrorMax": 2.51,
+      "greySwatchShiftMax": 0,
+      "imageGreyShiftMax": 0,
+      "imageNearGreyShiftMax": 3.61,
+      "imageNearGreyShiftP999": 3.61,
+      "imageNearGreyLevelsMax": 2,
+      "imageAccentErrorMean": 1.14,
+      "imageAccentErrorP99": 3.35,
+      "chromeVsModelMax": 0.36
+    },
+    "onGpu": {
+      "pairErrorMax": 2.51,
+      "coreErrorMax": 2.51,
+      "greySwatchShiftMax": 0,
+      "chromeVsModelMax": 0.36
+    }
+  },
+  "plum": {
+    "d": [
+      -0.41585,
+      0.33465,
+      1.35
+    ],
+    "values": "0.7921 0.2079 0 0 0  0.1673 0.8327 0 0 0  0.675 -0.675 1 0 0  0 0 0 1 0",
+    "summary": {
+      "pairErrorMean": 0.85,
+      "pairErrorMax": 2.7,
+      "coreErrorMax": 2.7,
+      "greySwatchShiftMax": 0,
+      "imageGreyShiftMax": 0,
+      "imageNearGreyShiftMax": 2.07,
+      "imageNearGreyShiftP999": 2.07,
+      "imageNearGreyLevelsMax": 1,
+      "imageAccentErrorMean": 1.03,
+      "imageAccentErrorP99": 2.57,
+      "chromeVsModelMax": 0.41
+    },
+    "onGpu": {
+      "pairErrorMax": 2.62,
+      "coreErrorMax": 2.62,
+      "greySwatchShiftMax": 0,
+      "chromeVsModelMax": 0.41
+    }
+  },
+  "sampled": {
+    "images": [
+      "card-record.webp",
+      "card-shape.webp",
+      "card-week.webp",
+      "finish-new-records.webp",
+      "finish-share.webp",
+      "howto-progress.d975e642.webp",
+      "log-last-time.190bae1f.webp",
+      "log-log-a-set.b05c6f65.webp",
+      "log-rest.29bb1628.webp",
+      "log-voice.webp",
+      "today-done-today.2ba6061c.webp",
+      "today-up-next.d612e123.webp",
+      "today-your-year.7bff2983.webp"
+    ],
+    "tints": [
+      {
+        "colour": "#240811",
+        "pixels": 407288,
+        "role": "light",
+        "backdrop": "#000000",
+        "alpha": 0.26,
+        "error": 0.15
+      },
+      {
+        "colour": "#120409",
+        "pixels": 125140,
+        "role": "base",
+        "backdrop": null,
+        "alpha": 1,
+        "error": 0.83
+      },
+      {
+        "colour": "#8C1D40",
+        "pixels": 79187,
+        "role": "light",
+        "backdrop": null,
+        "alpha": 1,
+        "error": 0
+      },
+      {
+        "colour": "#E0607E",
+        "pixels": 52046,
+        "role": "dark",
+        "backdrop": null,
+        "alpha": 1,
+        "error": 0
+      },
+      {
+        "colour": "#421C2A",
+        "pixels": 46524,
+        "role": "light",
+        "backdrop": "#1C1C1E",
+        "alpha": 0.34,
+        "error": 0.15
+      },
+      {
+        "colour": "#27141A",
+        "pixels": 13877,
+        "role": "right",
+        "backdrop": "#0B0B0D",
+        "alpha": 0.13,
+        "error": 0.29
+      },
+      {
+        "colour": "#3E262E",
+        "pixels": 6433,
+        "role": "right",
+        "backdrop": "#1C1C1E",
+        "alpha": 0.18,
+        "error": 0.27
+      },
+      {
+        "colour": "#2A181E",
+        "pixels": 5277,
+        "role": "dark",
+        "backdrop": "#0B0B0D",
+        "alpha": 0.15,
+        "error": 0.21
+      },
+      {
+        "colour": "#18050B",
+        "pixels": 5119,
+        "role": "base",
+        "backdrop": null,
+        "alpha": 1,
+        "error": 1.06
+      },
+      {
+        "colour": "#330A18",
+        "pixels": 4360,
+        "role": "left",
+        "backdrop": "#000000",
+        "alpha": 0.29,
+        "error": 0.26
+      },
+      {
+        "colour": "#221016",
+        "pixels": 3786,
+        "role": "left",
+        "backdrop": "#0B0B0D",
+        "alpha": 0.14,
+        "error": 0.51
+      },
+      {
+        "colour": "#1E050D",
+        "pixels": 3633,
+        "role": "light",
+        "backdrop": "#000000",
+        "alpha": 0.21,
+        "error": 0.39
+      },
+      {
+        "colour": "#440D20",
+        "pixels": 3469,
+        "role": "light",
+        "backdrop": "#000000",
+        "alpha": 0.49,
+        "error": 0.36
+      },
+      {
+        "colour": "#1A0911",
+        "pixels": 3391,
+        "role": "base",
+        "backdrop": "#FFFFFF",
+        "alpha": 0.98,
+        "error": 0.55
+      },
+      {
+        "colour": "#3B0B1B",
+        "pixels": 3235,
+        "role": "light",
+        "backdrop": "#000000",
+        "alpha": 0.42,
+        "error": 0.24
+      },
+      {
+        "colour": "#2A0914",
+        "pixels": 2912,
+        "role": "light",
+        "backdrop": "#000000",
+        "alpha": 0.3,
+        "error": 0.15
+      },
+      {
+        "colour": "#62142D",
+        "pixels": 2836,
+        "role": "light",
+        "backdrop": "#000000",
+        "alpha": 0.7,
+        "error": 0.07
+      },
+      {
+        "colour": "#571227",
+        "pixels": 2752,
+        "role": "light",
+        "backdrop": "#000000",
+        "alpha": 0.62,
+        "error": 0.13
+      },
+      {
+        "colour": "#301B22",
+        "pixels": 2287,
+        "role": "right",
+        "backdrop": "#111113",
+        "alpha": 0.16,
+        "error": 0.23
+      },
+      {
+        "colour": "#6C1731",
+        "pixels": 2228,
+        "role": "light",
+        "backdrop": "#000000",
+        "alpha": 0.77,
+        "error": 0.15
+      },
+      {
+        "colour": "#4F1025",
+        "pixels": 2166,
+        "role": "light",
+        "backdrop": "#000000",
+        "alpha": 0.57,
+        "error": 0.27
+      },
+      {
+        "colour": "#341F26",
+        "pixels": 1656,
+        "role": "dark",
+        "backdrop": "#111113",
+        "alpha": 0.17,
+        "error": 0.19
+      },
+      {
+        "colour": "#741835",
+        "pixels": 1588,
+        "role": "light",
+        "backdrop": "#000000",
+        "alpha": 0.83,
+        "error": 0.05
+      },
+      {
+        "colour": "#831A3C",
+        "pixels": 1554,
+        "role": "light",
+        "backdrop": "#000000",
+        "alpha": 0.93,
+        "error": 0.21
+      },
+      {
+        "colour": "#3B131F",
+        "pixels": 1450,
+        "role": "left",
+        "backdrop": "#0B0B0D",
+        "alpha": 0.29,
+        "error": 0.34
+      },
+      {
+        "colour": "#3C1E26",
+        "pixels": 1325,
+        "role": "dark",
+        "backdrop": "#0B0B0D",
+        "alpha": 0.23,
+        "error": 0.2
+      },
+      {
+        "colour": "#35121B",
+        "pixels": 1308,
+        "role": "right",
+        "backdrop": "#000000",
+        "alpha": 0.24,
+        "error": 0.38
+      },
+      {
+        "colour": "#4F1B28",
+        "pixels": 1274,
+        "role": "right",
+        "backdrop": "#000000",
+        "alpha": 0.36,
+        "error": 0.44
+      },
+      {
+        "colour": "#5E2030",
+        "pixels": 1202,
+        "role": "right",
+        "backdrop": "#000000",
+        "alpha": 0.43,
+        "error": 0.56
+      },
+      {
+        "colour": "#46212C",
+        "pixels": 1113,
+        "role": "right",
+        "backdrop": "#111113",
+        "alpha": 0.27,
+        "error": 0.4
+      },
+      {
+        "colour": "#481925",
+        "pixels": 1055,
+        "role": "right",
+        "backdrop": "#000000",
+        "alpha": 0.33,
+        "error": 0.37
+      },
+      {
+        "colour": "#411722",
+        "pixels": 1038,
+        "role": "right",
+        "backdrop": "#000000",
+        "alpha": 0.3,
+        "error": 0.33
+      },
+      {
+        "colour": "#2D0F17",
+        "pixels": 1015,
+        "role": "right",
+        "backdrop": "#000000",
+        "alpha": 0.21,
+        "error": 0.54
+      },
+      {
+        "colour": "#7B1A38",
+        "pixels": 948,
+        "role": "light",
+        "backdrop": "#000000",
+        "alpha": 0.88,
+        "error": 0.1
+      },
+      {
+        "colour": "#38232A",
+        "pixels": 932,
+        "role": "right",
+        "backdrop": "#1C1C1E",
+        "alpha": 0.15,
+        "error": 0.27
+      },
+      {
+        "colour": "#924960",
+        "pixels": 891,
+        "role": "dark",
+        "backdrop": "#2C2C2E",
+        "alpha": 0.58,
+        "error": 0.88
+      },
+      {
+        "colour": "#571E2D",
+        "pixels": 876,
+        "role": "right",
+        "backdrop": "#000000",
+        "alpha": 0.4,
+        "error": 0.51
+      },
+      {
+        "colour": "#4F2530",
+        "pixels": 796,
+        "role": "right",
+        "backdrop": "#111113",
+        "alpha": 0.31,
+        "error": 0.13
+      },
+      {
+        "colour": "#9A4C62",
+        "pixels": 645,
+        "role": "dark",
+        "backdrop": "#2C2C2E",
+        "alpha": 0.62,
+        "error": 0.51
+      },
+      {
+        "colour": "#0B0208",
+        "pixels": 623,
+        "role": "base",
+        "backdrop": "#000000",
+        "alpha": 0.58,
+        "error": 0.98
+      }
+    ],
+    "leftOut": [
+      {
+        "colour": "#27020C",
+        "pixels": 3683,
+        "role": "left",
+        "backdrop": "#000000",
+        "alpha": 0.2,
+        "error": 1.67
+      },
+      {
+        "colour": "#000400",
+        "pixels": 2778,
+        "role": "low",
+        "backdrop": "#000000",
+        "alpha": 0.01,
+        "error": 3.39
+      },
+      {
+        "colour": "#2E0110",
+        "pixels": 1265,
+        "role": "left",
+        "backdrop": "#000000",
+        "alpha": 0.24,
+        "error": 1.97
+      },
+      {
+        "colour": "#340112",
+        "pixels": 1130,
+        "role": "left",
+        "backdrop": "#000000",
+        "alpha": 0.28,
+        "error": 1.97
+      },
+      {
+        "colour": "#080000",
+        "pixels": 1096,
+        "role": "left",
+        "backdrop": "#000000",
+        "alpha": 0.04,
+        "error": 2.4
+      },
+      {
+        "colour": "#3B0114",
+        "pixels": 1082,
+        "role": "left",
+        "backdrop": "#000000",
+        "alpha": 0.31,
+        "error": 2
+      },
+      {
+        "colour": "#410217",
+        "pixels": 841,
+        "role": "left",
+        "backdrop": "#000000",
+        "alpha": 0.35,
+        "error": 1.81
+      },
+      {
+        "colour": "#4C021E",
+        "pixels": 754,
+        "role": "left",
+        "backdrop": "#000000",
+        "alpha": 0.41,
+        "error": 1.86
+      }
+    ]
+  },
+  "measured": {
+    "sRGB": {
+      "ember": {
+        "d": [
+          0.33505,
+          0.50595,
+          -0.77595
+        ],
+        "summary": {
+          "pairErrorMean": 1.22,
+          "pairErrorMax": 3.88,
+          "coreErrorMax": 3.88,
+          "greySwatchShiftMax": 0,
+          "imageGreyShiftMax": 0,
+          "imageNearGreyShiftMax": 3.29,
+          "imageNearGreyShiftP999": 3.29,
+          "imageNearGreyLevelsMax": 1,
+          "imageAccentErrorMean": 1.43,
+          "imageAccentErrorP99": 4.47,
+          "chromeVsModelMax": 0.24
+        },
+        "pairs": [
+          {
+            "name": "dark",
+            "from": "#E0607E",
+            "target": "#F0814F",
+            "chrome": "#F5804C",
+            "error": 0.87
+          },
+          {
+            "name": "light",
+            "from": "#8C1D40",
+            "target": "#B23A12",
+            "chrome": "#9F3915",
+            "error": 3.88
+          },
+          {
+            "name": "left",
+            "from": "#B0244F",
+            "target": "#BF4413",
+            "chrome": "#C74719",
+            "error": 1.8
+          },
+          {
+            "name": "right",
+            "from": "#D9506F",
+            "target": "#E8743C",
+            "chrome": "#F0733A",
+            "error": 1.41
+          },
+          {
+            "name": "low",
+            "from": "#FFC9D3",
+            "target": "#FFD6BF",
+            "chrome": "#FFD7BE",
+            "error": 0.33
+          },
+          {
+            "name": "base",
+            "from": "#14050B",
+            "target": "#170804",
+            "chrome": "#170905",
+            "error": 0.38
+          },
+          {
+            "name": "light at 0.26 over black (#240811)",
+            "from": "#240811",
+            "target": "#2E0F05",
+            "chrome": "#290F06",
+            "error": 1.29
+          },
+          {
+            "name": "light at 0.34 over surface (#421C2A)",
+            "from": "#421C2A",
+            "target": "#4F261A",
+            "chrome": "#48261B",
+            "error": 1.51
+          },
+          {
+            "name": "right at 0.13 over stage (#27141A)",
+            "from": "#26141A",
+            "target": "#281913",
+            "chrome": "#291913",
+            "error": 0.32
+          },
+          {
+            "name": "right at 0.18 over surface (#3E262E)",
+            "from": "#3E252D",
+            "target": "#412C23",
+            "chrome": "#422B23",
+            "error": 0.33
+          },
+          {
+            "name": "dark at 0.15 over stage (#2A181E)",
+            "from": "#2B181E",
+            "target": "#2D1D17",
+            "chrome": "#2E1D17",
+            "error": 0.18
+          },
+          {
+            "name": "left at 0.29 over black (#330A18)",
+            "from": "#330A17",
+            "target": "#371406",
+            "chrome": "#3A1407",
+            "error": 0.68
+          },
+          {
+            "name": "left at 0.14 over stage (#221016)",
+            "from": "#220F16",
+            "target": "#24130E",
+            "chrome": "#25140F",
+            "error": 0.41
+          },
+          {
+            "name": "light at 0.21 over black (#1E050D)",
+            "from": "#1D060D",
+            "target": "#250C04",
+            "chrome": "#210C04",
+            "error": 1.09
+          },
+          {
+            "name": "light at 0.49 over black (#440D20)",
+            "from": "#450E1F",
+            "target": "#571C09",
+            "chrome": "#4E1C0A",
+            "error": 2.1
+          },
+          {
+            "name": "light at 0.42 over black (#3B0B1B)",
+            "from": "#3B0C1B",
+            "target": "#4B1808",
+            "chrome": "#431809",
+            "error": 1.8
+          },
+          {
+            "name": "light at 0.3 over black (#2A0914)",
+            "from": "#2A0913",
+            "target": "#351105",
+            "chrome": "#301106",
+            "error": 1.32
+          },
+          {
+            "name": "light at 0.7 over black (#62142D)",
+            "from": "#62142D",
+            "target": "#7D290D",
+            "chrome": "#6F280F",
+            "error": 2.94
+          },
+          {
+            "name": "light at 0.62 over black (#571227)",
+            "from": "#571228",
+            "target": "#6E240B",
+            "chrome": "#63230D",
+            "error": 2.53
+          },
+          {
+            "name": "right at 0.16 over card (#301B22)",
+            "from": "#311B22",
+            "target": "#33211A",
+            "chrome": "#352119",
+            "error": 0.36
+          },
+          {
+            "name": "light at 0.77 over black (#6C1731)",
+            "from": "#6C1631",
+            "target": "#892D0E",
+            "chrome": "#7A2C10",
+            "error": 3.2
+          },
+          {
+            "name": "light at 0.57 over black (#4F1025)",
+            "from": "#501124",
+            "target": "#65210A",
+            "chrome": "#5B210C",
+            "error": 2.3
+          },
+          {
+            "name": "dark at 0.17 over card (#341F26)",
+            "from": "#341E25",
+            "target": "#37241D",
+            "chrome": "#38241C",
+            "error": 0.28
+          },
+          {
+            "name": "light at 0.83 over black (#741835)",
+            "from": "#741835",
+            "target": "#94300F",
+            "chrome": "#832F11",
+            "error": 3.55
+          },
+          {
+            "name": "light at 0.93 over black (#831A3C)",
+            "from": "#821B3C",
+            "target": "#A63611",
+            "chrome": "#933514",
+            "error": 3.83
+          },
+          {
+            "name": "left at 0.29 over stage (#3B131F)",
+            "from": "#3B1220",
+            "target": "#3F1C0F",
+            "chrome": "#421C10",
+            "error": 0.69
+          },
+          {
+            "name": "dark at 0.23 over stage (#3C1E26)",
+            "from": "#3C1F27",
+            "target": "#40261C",
+            "chrome": "#41261C",
+            "error": 0.28
+          },
+          {
+            "name": "right at 0.24 over black (#35121B)",
+            "from": "#34131B",
+            "target": "#381C0E",
+            "chrome": "#3A1B0E",
+            "error": 0.53
+          },
+          {
+            "name": "right at 0.36 over black (#4F1B28)",
+            "from": "#4E1D28",
+            "target": "#542A16",
+            "chrome": "#562915",
+            "error": 0.53
+          },
+          {
+            "name": "right at 0.43 over black (#5E2030)",
+            "from": "#5D2230",
+            "target": "#64321A",
+            "chrome": "#673119",
+            "error": 0.66
+          },
+          {
+            "name": "right at 0.27 over card (#46212C)",
+            "from": "#47222C",
+            "target": "#4B2C1E",
+            "chrome": "#4D2B1E",
+            "error": 0.43
+          },
+          {
+            "name": "right at 0.33 over black (#481925)",
+            "from": "#481A25",
+            "target": "#4D2614",
+            "chrome": "#502613",
+            "error": 0.73
+          },
+          {
+            "name": "right at 0.3 over black (#411722)",
+            "from": "#411821",
+            "target": "#462312",
+            "chrome": "#482211",
+            "error": 0.52
+          },
+          {
+            "name": "right at 0.21 over black (#2D0F17)",
+            "from": "#2E1117",
+            "target": "#31180D",
+            "chrome": "#33180C",
+            "error": 0.51
+          },
+          {
+            "name": "light at 0.88 over black (#7B1A38)",
+            "from": "#7B1A38",
+            "target": "#9D3310",
+            "chrome": "#8B3312",
+            "error": 3.64
+          },
+          {
+            "name": "right at 0.15 over surface (#38232A)",
+            "from": "#38242A",
+            "target": "#3B2923",
+            "chrome": "#3B2922",
+            "error": 0.11
+          },
+          {
+            "name": "dark at 0.58 over inset (#924960)",
+            "from": "#944A5C",
+            "target": "#9E5D41",
+            "chrome": "#A05D3F",
+            "error": 0.46
+          },
+          {
+            "name": "right at 0.4 over black (#571E2D)",
+            "from": "#57202C",
+            "target": "#5D2E18",
+            "chrome": "#602E17",
+            "error": 0.65
+          },
+          {
+            "name": "right at 0.31 over card (#4F2530)",
+            "from": "#4F2530",
+            "target": "#543020",
+            "chrome": "#563020",
+            "error": 0.51
+          },
+          {
+            "name": "dark at 0.62 over inset (#9A4C62)",
+            "from": "#9C4C60",
+            "target": "#A66142",
+            "chrome": "#A96041",
+            "error": 0.63
+          },
+          {
+            "name": "base at 0.58 over black (#0B0208)",
+            "from": "#0C0306",
+            "target": "#0D0502",
+            "chrome": "#0E0503",
+            "error": 0.35
+          }
+        ],
+        "greys": {
+          "#000000": 0,
+          "#FFFFFF": 0,
+          "#808080": 0,
+          "#333333": 0,
+          "#CCCCCC": 0,
+          "#111113": 0,
+          "#0B0B0D": 0,
+          "#1C1C1E": 0,
+          "#2C2C2E": 0,
+          "#3A3A3C": 0,
+          "#48484A": 0,
+          "#636366": 0,
+          "#8E8E93": 0,
+          "#AEAEB2": 0,
+          "#C7C7CC": 0,
+          "#E5E5EA": 0,
+          "#F2F2F7": 0,
+          "#44444A": 0,
+          "#A1A1A6": 0
+        },
+        "images": {
+          "card-record": {
+            "greyPixels": 259335,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 3568,
+            "nearGreyShiftMax": 2.7,
+            "nearGreyShiftP999": 2.47,
+            "nearGreyShiftMean": 0.452,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 9147,
+            "accentErrorMean": 0.7,
+            "accentErrorP99": 1.7
+          },
+          "card-shape": {
+            "greyPixels": 276516,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 1276,
+            "nearGreyShiftMax": 2.7,
+            "nearGreyShiftP999": 2.7,
+            "nearGreyShiftMean": 0.43,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 2014,
+            "accentErrorMean": 0.96,
+            "accentErrorP99": 1.84
+          },
+          "card-week": {
+            "greyPixels": 277298,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 1652,
+            "nearGreyShiftMax": 2.47,
+            "nearGreyShiftP999": 2.39,
+            "nearGreyShiftMean": 0.432,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 2444,
+            "accentErrorMean": 1.03,
+            "accentErrorP99": 2
+          },
+          "finish-new-records": {
+            "greyPixels": 713205,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 46685,
+            "nearGreyShiftMax": 3.29,
+            "nearGreyShiftP999": 2.7,
+            "nearGreyShiftMean": 0.296,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 439834,
+            "accentErrorMean": 1.57,
+            "accentErrorP99": 4.38
+          },
+          "finish-share": {
+            "greyPixels": 1266790,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 4323,
+            "nearGreyShiftMax": 0.52,
+            "nearGreyShiftP999": 0.52,
+            "nearGreyShiftMean": 0.294,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 22951,
+            "accentErrorMean": 0.68,
+            "accentErrorP99": 1.33
+          },
+          "howto-progress": {
+            "greyPixels": 1207010,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 49588,
+            "nearGreyShiftMax": 3.29,
+            "nearGreyShiftP999": 2.47,
+            "nearGreyShiftMean": 0.249,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 10952,
+            "accentErrorMean": 0.7,
+            "accentErrorP99": 1.73
+          },
+          "log-last-time": {
+            "greyPixels": 1290281,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 456,
+            "nearGreyShiftMax": 3.29,
+            "nearGreyShiftP999": 3.29,
+            "nearGreyShiftMean": 0.451,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 18860,
+            "accentErrorMean": 2.01,
+            "accentErrorP99": 3.88
+          },
+          "log-log-a-set": {
+            "greyPixels": 1189476,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 545,
+            "nearGreyShiftMax": 3.29,
+            "nearGreyShiftP999": 3.29,
+            "nearGreyShiftMean": 0.38,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 118291,
+            "accentErrorMean": 1.69,
+            "accentErrorP99": 3.88
+          },
+          "log-rest": {
+            "greyPixels": 1116275,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 611,
+            "nearGreyShiftMax": 3.29,
+            "nearGreyShiftP999": 3.29,
+            "nearGreyShiftMean": 0.355,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 190642,
+            "accentErrorMean": 1.61,
+            "accentErrorP99": 3.88
+          },
+          "log-voice": {
+            "greyPixels": 1040750,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 729,
+            "nearGreyShiftMax": 3.29,
+            "nearGreyShiftP999": 3.29,
+            "nearGreyShiftMean": 0.373,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 265043,
+            "accentErrorMean": 1.56,
+            "accentErrorP99": 3.88
+          },
+          "today-done-today": {
+            "greyPixels": 644148,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 58539,
+            "nearGreyShiftMax": 3.29,
+            "nearGreyShiftP999": 2.7,
+            "nearGreyShiftMean": 0.179,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 95641,
+            "accentErrorMean": 1.85,
+            "accentErrorP99": 4.47
+          },
+          "today-up-next": {
+            "greyPixels": 647998,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 112910,
+            "nearGreyShiftMax": 3.29,
+            "nearGreyShiftP999": 2.47,
+            "nearGreyShiftMean": 0.121,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 351613,
+            "accentErrorMean": 0.97,
+            "accentErrorP99": 4.03
+          },
+          "today-your-year": {
+            "greyPixels": 1121731,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 91089,
+            "nearGreyShiftMax": 3.29,
+            "nearGreyShiftP999": 2.7,
+            "nearGreyShiftMean": 0.318,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 34922,
+            "accentErrorMean": 1.16,
+            "accentErrorP99": 1.91
+          }
+        }
+      },
+      "amber": {
+        "d": [
+          0.0859,
+          1.14775,
+          -1.07665
+        ],
+        "summary": {
+          "pairErrorMean": 0.47,
+          "pairErrorMax": 1.17,
+          "coreErrorMax": 1.17,
+          "greySwatchShiftMax": 0,
+          "imageGreyShiftMax": 0,
+          "imageNearGreyShiftMax": 4.53,
+          "imageNearGreyShiftP999": 4.53,
+          "imageNearGreyLevelsMax": 1,
+          "imageAccentErrorMean": 0.62,
+          "imageAccentErrorP99": 1.59,
+          "chromeVsModelMax": 0.32
+        },
+        "pairs": [
+          {
+            "name": "dark",
+            "from": "#E0607E",
+            "target": "#E8A93B",
+            "chrome": "#E6A939",
+            "error": 0.37
+          },
+          {
+            "name": "light",
+            "from": "#8C1D40",
+            "target": "#8F5A00",
+            "chrome": "#915D04",
+            "error": 0.89
+          },
+          {
+            "name": "left",
+            "from": "#B0244F",
+            "target": "#B37400",
+            "chrome": "#B67404",
+            "error": 0.57
+          },
+          {
+            "name": "right",
+            "from": "#D9506F",
+            "target": "#E2A32F",
+            "chrome": "#DF9F25",
+            "error": 1.17
+          },
+          {
+            "name": "low",
+            "from": "#FFC9D3",
+            "target": "#FFE7B3",
+            "chrome": "#FFE8B6",
+            "error": 0.37
+          },
+          {
+            "name": "base",
+            "from": "#14050B",
+            "target": "#140D02",
+            "chrome": "#150E03",
+            "error": 0.5
+          },
+          {
+            "name": "light at 0.26 over black (#240811)",
+            "from": "#240811",
+            "target": "#251700",
+            "chrome": "#251802",
+            "error": 0.36
+          },
+          {
+            "name": "light at 0.34 over surface (#421C2A)",
+            "from": "#421C2A",
+            "target": "#433114",
+            "chrome": "#443216",
+            "error": 0.4
+          },
+          {
+            "name": "right at 0.13 over stage (#27141A)",
+            "from": "#26141A",
+            "target": "#271F11",
+            "chrome": "#271E10",
+            "error": 0.28
+          },
+          {
+            "name": "right at 0.18 over surface (#3E262E)",
+            "from": "#3E252D",
+            "target": "#403421",
+            "chrome": "#3F3320",
+            "error": 0.43
+          },
+          {
+            "name": "dark at 0.15 over stage (#2A181E)",
+            "from": "#2B181E",
+            "target": "#2C2314",
+            "chrome": "#2C2314",
+            "error": 0.1
+          },
+          {
+            "name": "left at 0.29 over black (#330A18)",
+            "from": "#330A17",
+            "target": "#342200",
+            "chrome": "#352201",
+            "error": 0.31
+          },
+          {
+            "name": "left at 0.14 over stage (#221016)",
+            "from": "#220F16",
+            "target": "#231A0B",
+            "chrome": "#231A0C",
+            "error": 0.18
+          },
+          {
+            "name": "light at 0.21 over black (#1E050D)",
+            "from": "#1D060D",
+            "target": "#1E1300",
+            "chrome": "#1E1301",
+            "error": 0.23
+          },
+          {
+            "name": "light at 0.49 over black (#440D20)",
+            "from": "#450E1F",
+            "target": "#462C00",
+            "chrome": "#472E01",
+            "error": 0.61
+          },
+          {
+            "name": "light at 0.42 over black (#3B0B1B)",
+            "from": "#3B0C1B",
+            "target": "#3C2600",
+            "chrome": "#3D2702",
+            "error": 0.46
+          },
+          {
+            "name": "light at 0.3 over black (#2A0914)",
+            "from": "#2A0913",
+            "target": "#2B1B00",
+            "chrome": "#2B1C01",
+            "error": 0.32
+          },
+          {
+            "name": "light at 0.7 over black (#62142D)",
+            "from": "#62142D",
+            "target": "#643F00",
+            "chrome": "#654103",
+            "error": 0.59
+          },
+          {
+            "name": "light at 0.62 over black (#571227)",
+            "from": "#571228",
+            "target": "#593800",
+            "chrome": "#5A3A03",
+            "error": 0.7
+          },
+          {
+            "name": "right at 0.16 over card (#301B22)",
+            "from": "#311B22",
+            "target": "#322817",
+            "chrome": "#322816",
+            "error": 0.25
+          },
+          {
+            "name": "light at 0.77 over black (#6C1731)",
+            "from": "#6C1631",
+            "target": "#6E4500",
+            "chrome": "#704703",
+            "error": 0.63
+          },
+          {
+            "name": "light at 0.57 over black (#4F1025)",
+            "from": "#501124",
+            "target": "#523300",
+            "chrome": "#533502",
+            "error": 0.6
+          },
+          {
+            "name": "dark at 0.17 over card (#341F26)",
+            "from": "#341E25",
+            "target": "#362B1A",
+            "chrome": "#352B19",
+            "error": 0.19
+          },
+          {
+            "name": "light at 0.83 over black (#741835)",
+            "from": "#741835",
+            "target": "#774B00",
+            "chrome": "#784D03",
+            "error": 0.68
+          },
+          {
+            "name": "light at 0.93 over black (#831A3C)",
+            "from": "#821B3C",
+            "target": "#855400",
+            "chrome": "#865605",
+            "error": 0.64
+          },
+          {
+            "name": "left at 0.29 over stage (#3B131F)",
+            "from": "#3B1220",
+            "target": "#3C2909",
+            "chrome": "#3D2A0A",
+            "error": 0.34
+          },
+          {
+            "name": "dark at 0.23 over stage (#3C1E26)",
+            "from": "#3C1F27",
+            "target": "#3E2F18",
+            "chrome": "#3D3017",
+            "error": 0.3
+          },
+          {
+            "name": "right at 0.24 over black (#35121B)",
+            "from": "#34131B",
+            "target": "#36270B",
+            "chrome": "#352609",
+            "error": 0.49
+          },
+          {
+            "name": "right at 0.36 over black (#4F1B28)",
+            "from": "#4E1D28",
+            "target": "#513B11",
+            "chrome": "#50390E",
+            "error": 0.6
+          },
+          {
+            "name": "right at 0.43 over black (#5E2030)",
+            "from": "#5D2230",
+            "target": "#614614",
+            "chrome": "#604410",
+            "error": 0.67
+          },
+          {
+            "name": "right at 0.27 over card (#46212C)",
+            "from": "#47222C",
+            "target": "#49381B",
+            "chrome": "#493718",
+            "error": 0.47
+          },
+          {
+            "name": "right at 0.33 over black (#481925)",
+            "from": "#481A25",
+            "target": "#4B3610",
+            "chrome": "#4A340C",
+            "error": 0.57
+          },
+          {
+            "name": "right at 0.3 over black (#411722)",
+            "from": "#411821",
+            "target": "#44310E",
+            "chrome": "#43300B",
+            "error": 0.4
+          },
+          {
+            "name": "right at 0.21 over black (#2D0F17)",
+            "from": "#2E1117",
+            "target": "#2F220A",
+            "chrome": "#2F2207",
+            "error": 0.35
+          },
+          {
+            "name": "light at 0.88 over black (#7B1A38)",
+            "from": "#7B1A38",
+            "target": "#7E4F00",
+            "chrome": "#7F5204",
+            "error": 0.78
+          },
+          {
+            "name": "right at 0.15 over surface (#38232A)",
+            "from": "#38242A",
+            "target": "#3A3021",
+            "chrome": "#392F1F",
+            "error": 0.45
+          },
+          {
+            "name": "dark at 0.58 over inset (#924960)",
+            "from": "#944A5C",
+            "target": "#997536",
+            "chrome": "#977434",
+            "error": 0.42
+          },
+          {
+            "name": "right at 0.4 over black (#571E2D)",
+            "from": "#57202C",
+            "target": "#5A4113",
+            "chrome": "#59400E",
+            "error": 0.55
+          },
+          {
+            "name": "right at 0.31 over card (#4F2530)",
+            "from": "#4F2530",
+            "target": "#523E1C",
+            "chrome": "#513D19",
+            "error": 0.46
+          },
+          {
+            "name": "dark at 0.62 over inset (#9A4C62)",
+            "from": "#9C4C60",
+            "target": "#A17A36",
+            "chrome": "#9F7A35",
+            "error": 0.33
+          },
+          {
+            "name": "base at 0.58 over black (#0B0208)",
+            "from": "#0C0306",
+            "target": "#0C0801",
+            "chrome": "#0C0801",
+            "error": 0.27
+          }
+        ],
+        "greys": {
+          "#000000": 0,
+          "#FFFFFF": 0,
+          "#808080": 0,
+          "#333333": 0,
+          "#CCCCCC": 0,
+          "#111113": 0,
+          "#0B0B0D": 0,
+          "#1C1C1E": 0,
+          "#2C2C2E": 0,
+          "#3A3A3C": 0,
+          "#48484A": 0,
+          "#636366": 0,
+          "#8E8E93": 0,
+          "#AEAEB2": 0,
+          "#C7C7CC": 0,
+          "#E5E5EA": 0,
+          "#F2F2F7": 0,
+          "#44444A": 0,
+          "#A1A1A6": 0
+        },
+        "images": {
+          "card-record": {
+            "greyPixels": 259335,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 3568,
+            "nearGreyShiftMax": 2.7,
+            "nearGreyShiftP999": 2.47,
+            "nearGreyShiftMean": 0.506,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 9147,
+            "accentErrorMean": 0.74,
+            "accentErrorP99": 1.35
+          },
+          "card-shape": {
+            "greyPixels": 276516,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 1276,
+            "nearGreyShiftMax": 4.53,
+            "nearGreyShiftP999": 4.53,
+            "nearGreyShiftMean": 0.594,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 2014,
+            "accentErrorMean": 0.75,
+            "accentErrorP99": 1.44
+          },
+          "card-week": {
+            "greyPixels": 277298,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 1652,
+            "nearGreyShiftMax": 2.47,
+            "nearGreyShiftP999": 2.39,
+            "nearGreyShiftMean": 0.501,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 2444,
+            "accentErrorMean": 0.64,
+            "accentErrorP99": 1.41
+          },
+          "finish-new-records": {
+            "greyPixels": 713205,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 46685,
+            "nearGreyShiftMax": 4.53,
+            "nearGreyShiftP999": 4.53,
+            "nearGreyShiftMean": 0.948,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 439834,
+            "accentErrorMean": 0.74,
+            "accentErrorP99": 1.59
+          },
+          "finish-share": {
+            "greyPixels": 1266790,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 4323,
+            "nearGreyShiftMax": 0.53,
+            "nearGreyShiftP999": 0.53,
+            "nearGreyShiftMean": 0.516,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 22951,
+            "accentErrorMean": 0.62,
+            "accentErrorP99": 1.32
+          },
+          "howto-progress": {
+            "greyPixels": 1207010,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 49588,
+            "nearGreyShiftMax": 4.53,
+            "nearGreyShiftP999": 4.53,
+            "nearGreyShiftMean": 0.719,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 10952,
+            "accentErrorMean": 0.66,
+            "accentErrorP99": 1.5
+          },
+          "log-last-time": {
+            "greyPixels": 1290281,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 456,
+            "nearGreyShiftMax": 3.29,
+            "nearGreyShiftP999": 3.29,
+            "nearGreyShiftMean": 1.549,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 18860,
+            "accentErrorMean": 0.6,
+            "accentErrorP99": 1.22
+          },
+          "log-log-a-set": {
+            "greyPixels": 1189476,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 545,
+            "nearGreyShiftMax": 3.29,
+            "nearGreyShiftP999": 3.29,
+            "nearGreyShiftMean": 1.255,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 118291,
+            "accentErrorMean": 0.46,
+            "accentErrorP99": 0.89
+          },
+          "log-rest": {
+            "greyPixels": 1116275,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 611,
+            "nearGreyShiftMax": 3.29,
+            "nearGreyShiftP999": 3.29,
+            "nearGreyShiftMean": 1.17,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 190642,
+            "accentErrorMean": 0.44,
+            "accentErrorP99": 0.89
+          },
+          "log-voice": {
+            "greyPixels": 1040750,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 729,
+            "nearGreyShiftMax": 3.29,
+            "nearGreyShiftP999": 3.29,
+            "nearGreyShiftMean": 1.158,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 265043,
+            "accentErrorMean": 0.43,
+            "accentErrorP99": 0.89
+          },
+          "today-done-today": {
+            "greyPixels": 644148,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 58539,
+            "nearGreyShiftMax": 4.53,
+            "nearGreyShiftP999": 4.53,
+            "nearGreyShiftMean": 0.764,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 95641,
+            "accentErrorMean": 0.72,
+            "accentErrorP99": 1.56
+          },
+          "today-up-next": {
+            "greyPixels": 647998,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 112910,
+            "nearGreyShiftMax": 4.53,
+            "nearGreyShiftP999": 4.53,
+            "nearGreyShiftMean": 0.573,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 351613,
+            "accentErrorMean": 0.74,
+            "accentErrorP99": 1.54
+          },
+          "today-your-year": {
+            "greyPixels": 1121731,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 91089,
+            "nearGreyShiftMax": 4.53,
+            "nearGreyShiftP999": 4.53,
+            "nearGreyShiftMean": 0.986,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 34922,
+            "accentErrorMean": 0.64,
+            "accentErrorP99": 1.43
+          }
+        }
+      },
+      "forest": {
+        "d": [
+          -2.1298,
+          1.42485,
+          0.0963
+        ],
+        "summary": {
+          "pairErrorMean": 0.66,
+          "pairErrorMax": 3.28,
+          "coreErrorMax": 3.28,
+          "greySwatchShiftMax": 0,
+          "imageGreyShiftMax": 0,
+          "imageNearGreyShiftMax": 3.52,
+          "imageNearGreyShiftP999": 3.52,
+          "imageNearGreyLevelsMax": 2,
+          "imageAccentErrorMean": 0.73,
+          "imageAccentErrorP99": 3.59,
+          "chromeVsModelMax": 0.33
+        },
+        "pairs": [
+          {
+            "name": "dark",
+            "from": "#E0607E",
+            "target": "#4FC587",
+            "chrome": "#58BB84",
+            "error": 2.77
+          },
+          {
+            "name": "light",
+            "from": "#8C1D40",
+            "target": "#1F6B45",
+            "chrome": "#166C45",
+            "error": 0.52
+          },
+          {
+            "name": "left",
+            "from": "#B0244F",
+            "target": "#1F7D4F",
+            "chrome": "#1B8856",
+            "error": 3.28
+          },
+          {
+            "name": "right",
+            "from": "#D9506F",
+            "target": "#44B57B",
+            "chrome": "#47B276",
+            "error": 0.89
+          },
+          {
+            "name": "low",
+            "from": "#FFC9D3",
+            "target": "#C4F2D8",
+            "chrome": "#C5EFD6",
+            "error": 0.75
+          },
+          {
+            "name": "base",
+            "from": "#14050B",
+            "target": "#04120B",
+            "chrome": "#04100C",
+            "error": 0.94
+          },
+          {
+            "name": "light at 0.26 over black (#240811)",
+            "from": "#240811",
+            "target": "#081C12",
+            "chrome": "#061C12",
+            "error": 0.26
+          },
+          {
+            "name": "light at 0.34 over surface (#421C2A)",
+            "from": "#421C2A",
+            "target": "#1D372B",
+            "chrome": "#1A372C",
+            "error": 0.34
+          },
+          {
+            "name": "right at 0.13 over stage (#27141A)",
+            "from": "#26141A",
+            "target": "#12211B",
+            "chrome": "#13211B",
+            "error": 0.09
+          },
+          {
+            "name": "right at 0.18 over surface (#3E262E)",
+            "from": "#3E252D",
+            "target": "#23382F",
+            "chrome": "#23372E",
+            "error": 0.2
+          },
+          {
+            "name": "dark at 0.15 over stage (#2A181E)",
+            "from": "#2B181E",
+            "target": "#15271F",
+            "chrome": "#17261F",
+            "error": 0.37
+          },
+          {
+            "name": "left at 0.29 over black (#330A18)",
+            "from": "#330A17",
+            "target": "#092417",
+            "chrome": "#072719",
+            "error": 0.98
+          },
+          {
+            "name": "left at 0.14 over stage (#221016)",
+            "from": "#220F16",
+            "target": "#0E1B16",
+            "chrome": "#0E1D17",
+            "error": 0.77
+          },
+          {
+            "name": "light at 0.21 over black (#1E050D)",
+            "from": "#1D060D",
+            "target": "#07160E",
+            "chrome": "#05160E",
+            "error": 0.34
+          },
+          {
+            "name": "light at 0.49 over black (#440D20)",
+            "from": "#450E1F",
+            "target": "#0F3422",
+            "chrome": "#0A3522",
+            "error": 0.39
+          },
+          {
+            "name": "light at 0.42 over black (#3B0B1B)",
+            "from": "#3B0C1B",
+            "target": "#0D2D1D",
+            "chrome": "#092D1D",
+            "error": 0.32
+          },
+          {
+            "name": "light at 0.3 over black (#2A0914)",
+            "from": "#2A0913",
+            "target": "#092015",
+            "chrome": "#072115",
+            "error": 0.38
+          },
+          {
+            "name": "light at 0.7 over black (#62142D)",
+            "from": "#62142D",
+            "target": "#164B30",
+            "chrome": "#0F4C31",
+            "error": 0.47
+          },
+          {
+            "name": "light at 0.62 over black (#571227)",
+            "from": "#571228",
+            "target": "#13422B",
+            "chrome": "#0E432B",
+            "error": 0.37
+          },
+          {
+            "name": "right at 0.16 over card (#301B22)",
+            "from": "#311B22",
+            "target": "#192B24",
+            "chrome": "#1A2B23",
+            "error": 0.14
+          },
+          {
+            "name": "light at 0.77 over black (#6C1731)",
+            "from": "#6C1631",
+            "target": "#185235",
+            "chrome": "#105335",
+            "error": 0.47
+          },
+          {
+            "name": "light at 0.57 over black (#4F1025)",
+            "from": "#501124",
+            "target": "#123D27",
+            "chrome": "#0D3E27",
+            "error": 0.47
+          },
+          {
+            "name": "dark at 0.17 over card (#341F26)",
+            "from": "#341E25",
+            "target": "#1C3027",
+            "chrome": "#1D2E26",
+            "error": 0.55
+          },
+          {
+            "name": "light at 0.83 over black (#741835)",
+            "from": "#741835",
+            "target": "#1A5939",
+            "chrome": "#125A39",
+            "error": 0.55
+          },
+          {
+            "name": "light at 0.93 over black (#831A3C)",
+            "from": "#821B3C",
+            "target": "#1D6440",
+            "chrome": "#146441",
+            "error": 0.44
+          },
+          {
+            "name": "left at 0.29 over stage (#3B131F)",
+            "from": "#3B1220",
+            "target": "#112C20",
+            "chrome": "#0F2F22",
+            "error": 1.02
+          },
+          {
+            "name": "dark at 0.23 over stage (#3C1E26)",
+            "from": "#3C1F27",
+            "target": "#1B3629",
+            "chrome": "#1D3428",
+            "error": 0.62
+          },
+          {
+            "name": "right at 0.24 over black (#35121B)",
+            "from": "#34131B",
+            "target": "#102B1E",
+            "chrome": "#112B1D",
+            "error": 0.16
+          },
+          {
+            "name": "right at 0.36 over black (#4F1B28)",
+            "from": "#4E1D28",
+            "target": "#18412C",
+            "chrome": "#1A402A",
+            "error": 0.44
+          },
+          {
+            "name": "right at 0.43 over black (#5E2030)",
+            "from": "#5D2230",
+            "target": "#1D4E35",
+            "chrome": "#1E4C33",
+            "error": 0.59
+          },
+          {
+            "name": "right at 0.27 over card (#46212C)",
+            "from": "#47222C",
+            "target": "#1F3D2F",
+            "chrome": "#203C2E",
+            "error": 0.42
+          },
+          {
+            "name": "right at 0.33 over black (#481925)",
+            "from": "#481A25",
+            "target": "#163C29",
+            "chrome": "#173B27",
+            "error": 0.3
+          },
+          {
+            "name": "right at 0.3 over black (#411722)",
+            "from": "#411821",
+            "target": "#143625",
+            "chrome": "#153523",
+            "error": 0.47
+          },
+          {
+            "name": "right at 0.21 over black (#2D0F17)",
+            "from": "#2E1117",
+            "target": "#0E261A",
+            "chrome": "#0F2618",
+            "error": 0.32
+          },
+          {
+            "name": "light at 0.88 over black (#7B1A38)",
+            "from": "#7B1A38",
+            "target": "#1B5E3D",
+            "chrome": "#145F3D",
+            "error": 0.43
+          },
+          {
+            "name": "right at 0.15 over surface (#38232A)",
+            "from": "#38242A",
+            "target": "#22332C",
+            "chrome": "#23322B",
+            "error": 0.33
+          },
+          {
+            "name": "dark at 0.58 over inset (#924960)",
+            "from": "#944A5C",
+            "target": "#408562",
+            "chrome": "#457F60",
+            "error": 1.7
+          },
+          {
+            "name": "right at 0.4 over black (#571E2D)",
+            "from": "#57202C",
+            "target": "#1B4831",
+            "chrome": "#1C472F",
+            "error": 0.49
+          },
+          {
+            "name": "right at 0.31 over card (#4F2530)",
+            "from": "#4F2530",
+            "target": "#214433",
+            "chrome": "#224332",
+            "error": 0.29
+          },
+          {
+            "name": "dark at 0.62 over inset (#9A4C62)",
+            "from": "#9C4C60",
+            "target": "#428B65",
+            "chrome": "#478564",
+            "error": 1.75
+          },
+          {
+            "name": "base at 0.58 over black (#0B0208)",
+            "from": "#0C0306",
+            "target": "#020A06",
+            "chrome": "#020906",
+            "error": 0.66
+          }
+        ],
+        "greys": {
+          "#000000": 0,
+          "#FFFFFF": 0,
+          "#808080": 0,
+          "#333333": 0,
+          "#CCCCCC": 0,
+          "#111113": 0,
+          "#0B0B0D": 0,
+          "#1C1C1E": 0,
+          "#2C2C2E": 0,
+          "#3A3A3C": 0,
+          "#48484A": 0,
+          "#636366": 0,
+          "#8E8E93": 0,
+          "#AEAEB2": 0,
+          "#C7C7CC": 0,
+          "#E5E5EA": 0,
+          "#F2F2F7": 0,
+          "#44444A": 0,
+          "#A1A1A6": 0
+        },
+        "images": {
+          "card-record": {
+            "greyPixels": 259335,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 3568,
+            "nearGreyShiftMax": 3.52,
+            "nearGreyShiftP999": 3.52,
+            "nearGreyShiftMean": 0.524,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 9147,
+            "accentErrorMean": 0.72,
+            "accentErrorP99": 1.99
+          },
+          "card-shape": {
+            "greyPixels": 276516,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 1276,
+            "nearGreyShiftMax": 3.52,
+            "nearGreyShiftP999": 3.52,
+            "nearGreyShiftMean": 0.616,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 2014,
+            "accentErrorMean": 2.74,
+            "accentErrorP99": 3.57
+          },
+          "card-week": {
+            "greyPixels": 277298,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 1652,
+            "nearGreyShiftMax": 3.52,
+            "nearGreyShiftP999": 2.19,
+            "nearGreyShiftMean": 0.514,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 2444,
+            "accentErrorMean": 1.99,
+            "accentErrorP99": 3.53
+          },
+          "finish-new-records": {
+            "greyPixels": 713205,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 46685,
+            "nearGreyShiftMax": 3.52,
+            "nearGreyShiftP999": 3.52,
+            "nearGreyShiftMean": 0.886,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 439834,
+            "accentErrorMean": 0.76,
+            "accentErrorP99": 1.77
+          },
+          "finish-share": {
+            "greyPixels": 1266790,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 4323,
+            "nearGreyShiftMax": 0.55,
+            "nearGreyShiftP999": 0.55,
+            "nearGreyShiftMean": 0.5,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 22951,
+            "accentErrorMean": 0.77,
+            "accentErrorP99": 2.77
+          },
+          "howto-progress": {
+            "greyPixels": 1207010,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 49588,
+            "nearGreyShiftMax": 3.52,
+            "nearGreyShiftP999": 3.52,
+            "nearGreyShiftMean": 0.691,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 10952,
+            "accentErrorMean": 0.86,
+            "accentErrorP99": 2.99
+          },
+          "log-last-time": {
+            "greyPixels": 1290281,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 456,
+            "nearGreyShiftMax": 3.49,
+            "nearGreyShiftP999": 3.49,
+            "nearGreyShiftMean": 1.462,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 18860,
+            "accentErrorMean": 1.8,
+            "accentErrorP99": 3.02
+          },
+          "log-log-a-set": {
+            "greyPixels": 1189476,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 545,
+            "nearGreyShiftMax": 3.49,
+            "nearGreyShiftP999": 3.49,
+            "nearGreyShiftMean": 1.191,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 118291,
+            "accentErrorMean": 0.61,
+            "accentErrorP99": 2.77
+          },
+          "log-rest": {
+            "greyPixels": 1116275,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 611,
+            "nearGreyShiftMax": 3.49,
+            "nearGreyShiftP999": 3.49,
+            "nearGreyShiftMean": 1.109,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 190642,
+            "accentErrorMean": 0.47,
+            "accentErrorP99": 2.77
+          },
+          "log-voice": {
+            "greyPixels": 1040750,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 729,
+            "nearGreyShiftMax": 3.49,
+            "nearGreyShiftP999": 3.49,
+            "nearGreyShiftMean": 1.098,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 265043,
+            "accentErrorMean": 0.43,
+            "accentErrorP99": 2.77
+          },
+          "today-done-today": {
+            "greyPixels": 644148,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 58539,
+            "nearGreyShiftMax": 3.52,
+            "nearGreyShiftP999": 3.52,
+            "nearGreyShiftMean": 0.693,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 95641,
+            "accentErrorMean": 1.08,
+            "accentErrorP99": 3.09
+          },
+          "today-up-next": {
+            "greyPixels": 647998,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 112910,
+            "nearGreyShiftMax": 3.52,
+            "nearGreyShiftP999": 3.52,
+            "nearGreyShiftMean": 0.526,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 351613,
+            "accentErrorMean": 0.75,
+            "accentErrorP99": 2.2
+          },
+          "today-your-year": {
+            "greyPixels": 1121731,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 91089,
+            "nearGreyShiftMax": 3.52,
+            "nearGreyShiftP999": 3.52,
+            "nearGreyShiftMean": 0.901,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 34922,
+            "accentErrorMean": 2.42,
+            "accentErrorP99": 3.59
+          }
+        }
+      },
+      "teal": {
+        "d": [
+          -2.35235,
+          1.41305,
+          0.98925
+        ],
+        "summary": {
+          "pairErrorMean": 0.66,
+          "pairErrorMax": 2.74,
+          "coreErrorMax": 2.74,
+          "greySwatchShiftMax": 0,
+          "imageGreyShiftMax": 0,
+          "imageNearGreyShiftMax": 3.49,
+          "imageNearGreyShiftP999": 3.49,
+          "imageNearGreyLevelsMax": 2,
+          "imageAccentErrorMean": 0.73,
+          "imageAccentErrorP99": 3.04,
+          "chromeVsModelMax": 0.35
+        },
+        "pairs": [
+          {
+            "name": "dark",
+            "from": "#E0607E",
+            "target": "#3FC1C9",
+            "chrome": "#49BABD",
+            "error": 2.17
+          },
+          {
+            "name": "light",
+            "from": "#8C1D40",
+            "target": "#0F6E75",
+            "chrome": "#096B77",
+            "error": 1.14
+          },
+          {
+            "name": "left",
+            "from": "#B0244F",
+            "target": "#0F7F87",
+            "chrome": "#0B8794",
+            "error": 2.74
+          },
+          {
+            "name": "right",
+            "from": "#D9506F",
+            "target": "#37B1B9",
+            "chrome": "#38B1B3",
+            "error": 0.9
+          },
+          {
+            "name": "low",
+            "from": "#FFC9D3",
+            "target": "#BDEFF2",
+            "chrome": "#BFEFEE",
+            "error": 0.57
+          },
+          {
+            "name": "base",
+            "from": "#14050B",
+            "target": "#031112",
+            "chrome": "#021012",
+            "error": 0.5
+          },
+          {
+            "name": "light at 0.26 over black (#240811)",
+            "from": "#240811",
+            "target": "#041D1E",
+            "chrome": "#031C1F",
+            "error": 0.33
+          },
+          {
+            "name": "light at 0.34 over surface (#421C2A)",
+            "from": "#421C2A",
+            "target": "#18383C",
+            "chrome": "#15373D",
+            "error": 0.53
+          },
+          {
+            "name": "right at 0.13 over stage (#27141A)",
+            "from": "#26141A",
+            "target": "#112123",
+            "chrome": "#112123",
+            "error": 0.2
+          },
+          {
+            "name": "right at 0.18 over surface (#3E262E)",
+            "from": "#3E252D",
+            "target": "#21373A",
+            "chrome": "#213739",
+            "error": 0.19
+          },
+          {
+            "name": "dark at 0.15 over stage (#2A181E)",
+            "from": "#2B181E",
+            "target": "#132629",
+            "chrome": "#152527",
+            "error": 0.54
+          },
+          {
+            "name": "left at 0.29 over black (#330A18)",
+            "from": "#330A17",
+            "target": "#042527",
+            "chrome": "#03272B",
+            "error": 0.92
+          },
+          {
+            "name": "left at 0.14 over stage (#221016)",
+            "from": "#220F16",
+            "target": "#0C1B1E",
+            "chrome": "#0C1C1F",
+            "error": 0.32
+          },
+          {
+            "name": "light at 0.21 over black (#1E050D)",
+            "from": "#1D060D",
+            "target": "#031719",
+            "chrome": "#021618",
+            "error": 0.51
+          },
+          {
+            "name": "light at 0.49 over black (#440D20)",
+            "from": "#450E1F",
+            "target": "#073639",
+            "chrome": "#04353A",
+            "error": 0.45
+          },
+          {
+            "name": "light at 0.42 over black (#3B0B1B)",
+            "from": "#3B0C1B",
+            "target": "#062E31",
+            "chrome": "#042D32",
+            "error": 0.56
+          },
+          {
+            "name": "light at 0.3 over black (#2A0914)",
+            "from": "#2A0913",
+            "target": "#052123",
+            "chrome": "#032023",
+            "error": 0.45
+          },
+          {
+            "name": "light at 0.7 over black (#62142D)",
+            "from": "#62142D",
+            "target": "#0B4D52",
+            "chrome": "#064B54",
+            "error": 0.9
+          },
+          {
+            "name": "light at 0.62 over black (#571227)",
+            "from": "#571228",
+            "target": "#094449",
+            "chrome": "#06434A",
+            "error": 0.58
+          },
+          {
+            "name": "right at 0.16 over card (#301B22)",
+            "from": "#311B22",
+            "target": "#172B2E",
+            "chrome": "#172B2D",
+            "error": 0.21
+          },
+          {
+            "name": "light at 0.77 over black (#6C1731)",
+            "from": "#6C1631",
+            "target": "#0C555A",
+            "chrome": "#07535C",
+            "error": 0.77
+          },
+          {
+            "name": "light at 0.57 over black (#4F1025)",
+            "from": "#501124",
+            "target": "#093F43",
+            "chrome": "#063E43",
+            "error": 0.32
+          },
+          {
+            "name": "dark at 0.17 over card (#341F26)",
+            "from": "#341E25",
+            "target": "#192F32",
+            "chrome": "#1A2E30",
+            "error": 0.4
+          },
+          {
+            "name": "light at 0.83 over black (#741835)",
+            "from": "#741835",
+            "target": "#0C5B61",
+            "chrome": "#085963",
+            "error": 0.94
+          },
+          {
+            "name": "light at 0.93 over black (#831A3C)",
+            "from": "#821B3C",
+            "target": "#0E666D",
+            "chrome": "#09646F",
+            "error": 0.95
+          },
+          {
+            "name": "left at 0.29 over stage (#3B131F)",
+            "from": "#3B1220",
+            "target": "#0C2D30",
+            "chrome": "#0B2F34",
+            "error": 0.92
+          },
+          {
+            "name": "dark at 0.23 over stage (#3C1E26)",
+            "from": "#3C1F27",
+            "target": "#173538",
+            "chrome": "#1A3335",
+            "error": 0.73
+          },
+          {
+            "name": "right at 0.24 over black (#35121B)",
+            "from": "#34131B",
+            "target": "#0D2A2C",
+            "chrome": "#0D2A2B",
+            "error": 0.28
+          },
+          {
+            "name": "right at 0.36 over black (#4F1B28)",
+            "from": "#4E1D28",
+            "target": "#144043",
+            "chrome": "#144040",
+            "error": 0.51
+          },
+          {
+            "name": "right at 0.43 over black (#5E2030)",
+            "from": "#5D2230",
+            "target": "#184C50",
+            "chrome": "#184C4D",
+            "error": 0.43
+          },
+          {
+            "name": "right at 0.27 over card (#46212C)",
+            "from": "#47222C",
+            "target": "#1B3C40",
+            "chrome": "#1B3C3E",
+            "error": 0.32
+          },
+          {
+            "name": "right at 0.33 over black (#481925)",
+            "from": "#481A25",
+            "target": "#123A3D",
+            "chrome": "#123A3C",
+            "error": 0.21
+          },
+          {
+            "name": "right at 0.3 over black (#411722)",
+            "from": "#411821",
+            "target": "#113537",
+            "chrome": "#113535",
+            "error": 0.45
+          },
+          {
+            "name": "right at 0.21 over black (#2D0F17)",
+            "from": "#2E1117",
+            "target": "#0C2527",
+            "chrome": "#0C2525",
+            "error": 0.34
+          },
+          {
+            "name": "light at 0.88 over black (#7B1A38)",
+            "from": "#7B1A38",
+            "target": "#0D6167",
+            "chrome": "#095F68",
+            "error": 0.69
+          },
+          {
+            "name": "right at 0.15 over surface (#38232A)",
+            "from": "#38242A",
+            "target": "#203235",
+            "chrome": "#203234",
+            "error": 0.23
+          },
+          {
+            "name": "dark at 0.58 over inset (#924960)",
+            "from": "#944A5C",
+            "target": "#378288",
+            "chrome": "#3D7E81",
+            "error": 1.42
+          },
+          {
+            "name": "right at 0.4 over black (#571E2D)",
+            "from": "#57202C",
+            "target": "#16474A",
+            "chrome": "#164747",
+            "error": 0.56
+          },
+          {
+            "name": "right at 0.31 over card (#4F2530)",
+            "from": "#4F2530",
+            "target": "#1D4346",
+            "chrome": "#1E4345",
+            "error": 0.34
+          },
+          {
+            "name": "dark at 0.62 over inset (#9A4C62)",
+            "from": "#9C4C60",
+            "target": "#38888E",
+            "chrome": "#3E8588",
+            "error": 1.15
+          },
+          {
+            "name": "base at 0.58 over black (#0B0208)",
+            "from": "#0C0306",
+            "target": "#020A0A",
+            "chrome": "#01090A",
+            "error": 0.49
+          }
+        ],
+        "greys": {
+          "#000000": 0,
+          "#FFFFFF": 0,
+          "#808080": 0,
+          "#333333": 0,
+          "#CCCCCC": 0,
+          "#111113": 0,
+          "#0B0B0D": 0,
+          "#1C1C1E": 0,
+          "#2C2C2E": 0,
+          "#3A3A3C": 0,
+          "#48484A": 0,
+          "#636366": 0,
+          "#8E8E93": 0,
+          "#AEAEB2": 0,
+          "#C7C7CC": 0,
+          "#E5E5EA": 0,
+          "#F2F2F7": 0,
+          "#44444A": 0,
+          "#A1A1A6": 0
+        },
+        "images": {
+          "card-record": {
+            "greyPixels": 259335,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 3568,
+            "nearGreyShiftMax": 3.29,
+            "nearGreyShiftP999": 3.29,
+            "nearGreyShiftMean": 0.498,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 9147,
+            "accentErrorMean": 0.75,
+            "accentErrorP99": 1.64
+          },
+          "card-shape": {
+            "greyPixels": 276516,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 1276,
+            "nearGreyShiftMax": 3.49,
+            "nearGreyShiftP999": 3.49,
+            "nearGreyShiftMean": 0.594,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 2014,
+            "accentErrorMean": 2.26,
+            "accentErrorP99": 3.04
+          },
+          "card-week": {
+            "greyPixels": 277298,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 1652,
+            "nearGreyShiftMax": 3.29,
+            "nearGreyShiftP999": 2.19,
+            "nearGreyShiftMean": 0.489,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 2444,
+            "accentErrorMean": 1.67,
+            "accentErrorP99": 2.93
+          },
+          "finish-new-records": {
+            "greyPixels": 713205,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 46685,
+            "nearGreyShiftMax": 3.49,
+            "nearGreyShiftP999": 3.49,
+            "nearGreyShiftMean": 0.867,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 439834,
+            "accentErrorMean": 0.72,
+            "accentErrorP99": 1.78
+          },
+          "finish-share": {
+            "greyPixels": 1266790,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 4323,
+            "nearGreyShiftMax": 0.53,
+            "nearGreyShiftP999": 0.52,
+            "nearGreyShiftMean": 0.483,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 22951,
+            "accentErrorMean": 0.78,
+            "accentErrorP99": 2.17
+          },
+          "howto-progress": {
+            "greyPixels": 1207010,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 49588,
+            "nearGreyShiftMax": 3.49,
+            "nearGreyShiftP999": 3.49,
+            "nearGreyShiftMean": 0.673,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 10952,
+            "accentErrorMean": 0.71,
+            "accentErrorP99": 2.16
+          },
+          "log-last-time": {
+            "greyPixels": 1290281,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 456,
+            "nearGreyShiftMax": 3.49,
+            "nearGreyShiftP999": 3.49,
+            "nearGreyShiftMean": 1.435,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 18860,
+            "accentErrorMean": 1.69,
+            "accentErrorP99": 2.44
+          },
+          "log-log-a-set": {
+            "greyPixels": 1189476,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 545,
+            "nearGreyShiftMax": 3.49,
+            "nearGreyShiftP999": 3.49,
+            "nearGreyShiftMean": 1.169,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 118291,
+            "accentErrorMean": 0.71,
+            "accentErrorP99": 2.17
+          },
+          "log-rest": {
+            "greyPixels": 1116275,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 611,
+            "nearGreyShiftMax": 3.49,
+            "nearGreyShiftP999": 3.49,
+            "nearGreyShiftMean": 1.089,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 190642,
+            "accentErrorMean": 0.58,
+            "accentErrorP99": 2.17
+          },
+          "log-voice": {
+            "greyPixels": 1040750,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 729,
+            "nearGreyShiftMax": 3.49,
+            "nearGreyShiftP999": 3.49,
+            "nearGreyShiftMean": 1.076,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 265043,
+            "accentErrorMean": 0.53,
+            "accentErrorP99": 2.17
+          },
+          "today-done-today": {
+            "greyPixels": 644148,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 58539,
+            "nearGreyShiftMax": 3.49,
+            "nearGreyShiftP999": 3.49,
+            "nearGreyShiftMean": 0.683,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 95641,
+            "accentErrorMean": 1.02,
+            "accentErrorP99": 2.32
+          },
+          "today-up-next": {
+            "greyPixels": 647998,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 112910,
+            "nearGreyShiftMax": 3.49,
+            "nearGreyShiftP999": 3.49,
+            "nearGreyShiftMean": 0.518,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 351613,
+            "accentErrorMean": 0.71,
+            "accentErrorP99": 1.84
+          },
+          "today-your-year": {
+            "greyPixels": 1121731,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 91089,
+            "nearGreyShiftMax": 3.49,
+            "nearGreyShiftP999": 3.49,
+            "nearGreyShiftMean": 0.885,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 34922,
+            "accentErrorMean": 1.91,
+            "accentErrorP99": 2.93
+          }
+        }
+      },
+      "ocean": {
+        "d": [
+          -1.9493,
+          1.0776,
+          1.7224
+        ],
+        "summary": {
+          "pairErrorMean": 0.75,
+          "pairErrorMax": 2.49,
+          "coreErrorMax": 2.49,
+          "greySwatchShiftMax": 0,
+          "imageGreyShiftMax": 0,
+          "imageNearGreyShiftMax": 3.57,
+          "imageNearGreyShiftP999": 3.57,
+          "imageNearGreyLevelsMax": 2,
+          "imageAccentErrorMean": 0.92,
+          "imageAccentErrorP99": 2.65,
+          "chromeVsModelMax": 0.35
+        },
+        "pairs": [
+          {
+            "name": "dark",
+            "from": "#E0607E",
+            "target": "#64A8F0",
+            "chrome": "#63A5EC",
+            "error": 0.92
+          },
+          {
+            "name": "light",
+            "from": "#8C1D40",
+            "target": "#1F5FA8",
+            "chrome": "#2059A0",
+            "error": 1.98
+          },
+          {
+            "name": "left",
+            "from": "#B0244F",
+            "target": "#2069BC",
+            "chrome": "#286FC8",
+            "error": 2.49
+          },
+          {
+            "name": "right",
+            "from": "#D9506F",
+            "target": "#5599E6",
+            "chrome": "#539AE5",
+            "error": 0.37
+          },
+          {
+            "name": "low",
+            "from": "#FFC9D3",
+            "target": "#CCE2FB",
+            "chrome": "#CAE6FF",
+            "error": 1.01
+          },
+          {
+            "name": "base",
+            "from": "#14050B",
+            "target": "#050D18",
+            "chrome": "#050D18",
+            "error": 0
+          },
+          {
+            "name": "light at 0.26 over black (#240811)",
+            "from": "#240811",
+            "target": "#08192C",
+            "chrome": "#091729",
+            "error": 0.72
+          },
+          {
+            "name": "light at 0.34 over surface (#421C2A)",
+            "from": "#421C2A",
+            "target": "#1D334D",
+            "chrome": "#1D304B",
+            "error": 0.91
+          },
+          {
+            "name": "right at 0.13 over stage (#27141A)",
+            "from": "#26141A",
+            "target": "#151D29",
+            "chrome": "#141E2A",
+            "error": 0.22
+          },
+          {
+            "name": "right at 0.18 over surface (#3E262E)",
+            "from": "#3E252D",
+            "target": "#263342",
+            "chrome": "#263243",
+            "error": 0.29
+          },
+          {
+            "name": "dark at 0.15 over stage (#2A181E)",
+            "from": "#2B181E",
+            "target": "#18232F",
+            "chrome": "#18222E",
+            "error": 0.26
+          },
+          {
+            "name": "left at 0.29 over black (#330A18)",
+            "from": "#330A17",
+            "target": "#091E37",
+            "chrome": "#0B203A",
+            "error": 0.84
+          },
+          {
+            "name": "left at 0.14 over stage (#221016)",
+            "from": "#220F16",
+            "target": "#0E1826",
+            "chrome": "#0F1926",
+            "error": 0.37
+          },
+          {
+            "name": "light at 0.21 over black (#1E050D)",
+            "from": "#1D060D",
+            "target": "#071423",
+            "chrome": "#071221",
+            "error": 0.77
+          },
+          {
+            "name": "light at 0.49 over black (#440D20)",
+            "from": "#450E1F",
+            "target": "#0F2F52",
+            "chrome": "#0F2C4E",
+            "error": 1.05
+          },
+          {
+            "name": "light at 0.42 over black (#3B0B1B)",
+            "from": "#3B0C1B",
+            "target": "#0D2847",
+            "chrome": "#0D2543",
+            "error": 1.08
+          },
+          {
+            "name": "light at 0.3 over black (#2A0914)",
+            "from": "#2A0913",
+            "target": "#091D32",
+            "chrome": "#0A1B2F",
+            "error": 0.76
+          },
+          {
+            "name": "light at 0.7 over black (#62142D)",
+            "from": "#62142D",
+            "target": "#164376",
+            "chrome": "#163E70",
+            "error": 1.55
+          },
+          {
+            "name": "light at 0.62 over black (#571227)",
+            "from": "#571228",
+            "target": "#133B68",
+            "chrome": "#143763",
+            "error": 1.39
+          },
+          {
+            "name": "right at 0.16 over card (#301B22)",
+            "from": "#311B22",
+            "target": "#1C2735",
+            "chrome": "#1C2735",
+            "error": 0.09
+          },
+          {
+            "name": "light at 0.77 over black (#6C1731)",
+            "from": "#6C1631",
+            "target": "#184981",
+            "chrome": "#18447B",
+            "error": 1.74
+          },
+          {
+            "name": "light at 0.57 over black (#4F1025)",
+            "from": "#501124",
+            "target": "#123660",
+            "chrome": "#13335A",
+            "error": 1.29
+          },
+          {
+            "name": "dark at 0.17 over card (#341F26)",
+            "from": "#341E25",
+            "target": "#1F2B39",
+            "chrome": "#1F2A38",
+            "error": 0.23
+          },
+          {
+            "name": "light at 0.83 over black (#741835)",
+            "from": "#741835",
+            "target": "#1A4F8B",
+            "chrome": "#1A4A84",
+            "error": 1.75
+          },
+          {
+            "name": "light at 0.93 over black (#831A3C)",
+            "from": "#821B3C",
+            "target": "#1D589C",
+            "chrome": "#1E5295",
+            "error": 2.02
+          },
+          {
+            "name": "left at 0.29 over stage (#3B131F)",
+            "from": "#3B1220",
+            "target": "#112640",
+            "chrome": "#132843",
+            "error": 0.84
+          },
+          {
+            "name": "dark at 0.23 over stage (#3C1E26)",
+            "from": "#3C1F27",
+            "target": "#1F2F41",
+            "chrome": "#202F40",
+            "error": 0.22
+          },
+          {
+            "name": "right at 0.24 over black (#35121B)",
+            "from": "#34131B",
+            "target": "#142537",
+            "chrome": "#142537",
+            "error": 0.12
+          },
+          {
+            "name": "right at 0.36 over black (#4F1B28)",
+            "from": "#4E1D28",
+            "target": "#1F3753",
+            "chrome": "#1E3752",
+            "error": 0.17
+          },
+          {
+            "name": "right at 0.43 over black (#5E2030)",
+            "from": "#5D2230",
+            "target": "#254263",
+            "chrome": "#234263",
+            "error": 0.17
+          },
+          {
+            "name": "right at 0.27 over card (#46212C)",
+            "from": "#47222C",
+            "target": "#23364C",
+            "chrome": "#23364C",
+            "error": 0.1
+          },
+          {
+            "name": "right at 0.33 over black (#481925)",
+            "from": "#481A25",
+            "target": "#1C324C",
+            "chrome": "#1B334D",
+            "error": 0.24
+          },
+          {
+            "name": "right at 0.3 over black (#411722)",
+            "from": "#411821",
+            "target": "#192E45",
+            "chrome": "#192E44",
+            "error": 0.21
+          },
+          {
+            "name": "right at 0.21 over black (#2D0F17)",
+            "from": "#2E1117",
+            "target": "#122030",
+            "chrome": "#122130",
+            "error": 0.34
+          },
+          {
+            "name": "light at 0.88 over black (#7B1A38)",
+            "from": "#7B1A38",
+            "target": "#1B5494",
+            "chrome": "#1C4E8C",
+            "error": 1.92
+          },
+          {
+            "name": "right at 0.15 over surface (#38232A)",
+            "from": "#38242A",
+            "target": "#252F3C",
+            "chrome": "#252F3B",
+            "error": 0.24
+          },
+          {
+            "name": "dark at 0.58 over inset (#924960)",
+            "from": "#944A5C",
+            "target": "#4C749F",
+            "chrome": "#4C729C",
+            "error": 0.62
+          },
+          {
+            "name": "right at 0.4 over black (#571E2D)",
+            "from": "#57202C",
+            "target": "#223D5C",
+            "chrome": "#213E5B",
+            "error": 0.36
+          },
+          {
+            "name": "right at 0.31 over card (#4F2530)",
+            "from": "#4F2530",
+            "target": "#263B54",
+            "chrome": "#263C54",
+            "error": 0.3
+          },
+          {
+            "name": "dark at 0.62 over inset (#9A4C62)",
+            "from": "#9C4C60",
+            "target": "#4F79A6",
+            "chrome": "#4E77A5",
+            "error": 0.56
+          },
+          {
+            "name": "base at 0.58 over black (#0B0208)",
+            "from": "#0C0306",
+            "target": "#03080E",
+            "chrome": "#03080E",
+            "error": 0.23
+          }
+        ],
+        "greys": {
+          "#000000": 0,
+          "#FFFFFF": 0,
+          "#808080": 0,
+          "#333333": 0,
+          "#CCCCCC": 0,
+          "#111113": 0,
+          "#0B0B0D": 0,
+          "#1C1C1E": 0,
+          "#2C2C2E": 0,
+          "#3A3A3C": 0,
+          "#48484A": 0,
+          "#636366": 0,
+          "#8E8E93": 0,
+          "#AEAEB2": 0,
+          "#C7C7CC": 0,
+          "#E5E5EA": 0,
+          "#F2F2F7": 0,
+          "#44444A": 0,
+          "#A1A1A6": 0
+        },
+        "images": {
+          "card-record": {
+            "greyPixels": 259335,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 3568,
+            "nearGreyShiftMax": 3.57,
+            "nearGreyShiftP999": 3.57,
+            "nearGreyShiftMean": 0.544,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 9147,
+            "accentErrorMean": 0.65,
+            "accentErrorP99": 1.52
+          },
+          "card-shape": {
+            "greyPixels": 276516,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 1276,
+            "nearGreyShiftMax": 3.57,
+            "nearGreyShiftP999": 3.57,
+            "nearGreyShiftMean": 0.619,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 2014,
+            "accentErrorMean": 1.16,
+            "accentErrorP99": 1.97
+          },
+          "card-week": {
+            "greyPixels": 277298,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 1652,
+            "nearGreyShiftMax": 3.57,
+            "nearGreyShiftP999": 2.19,
+            "nearGreyShiftMean": 0.532,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 2444,
+            "accentErrorMean": 0.89,
+            "accentErrorP99": 1.85
+          },
+          "finish-new-records": {
+            "greyPixels": 713205,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 46685,
+            "nearGreyShiftMax": 3.57,
+            "nearGreyShiftP999": 3.57,
+            "nearGreyShiftMean": 0.88,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 439834,
+            "accentErrorMean": 1.02,
+            "accentErrorP99": 2.5
+          },
+          "finish-share": {
+            "greyPixels": 1266790,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 4323,
+            "nearGreyShiftMax": 0.59,
+            "nearGreyShiftP999": 0.58,
+            "nearGreyShiftMean": 0.505,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 22951,
+            "accentErrorMean": 0.57,
+            "accentErrorP99": 1.21
+          },
+          "howto-progress": {
+            "greyPixels": 1207010,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 49588,
+            "nearGreyShiftMax": 3.57,
+            "nearGreyShiftP999": 3.57,
+            "nearGreyShiftMean": 0.681,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 10952,
+            "accentErrorMean": 0.67,
+            "accentErrorP99": 1.46
+          },
+          "log-last-time": {
+            "greyPixels": 1290281,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 456,
+            "nearGreyShiftMax": 3.32,
+            "nearGreyShiftP999": 3.32,
+            "nearGreyShiftMean": 1.41,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 18860,
+            "accentErrorMean": 1.32,
+            "accentErrorP99": 1.98
+          },
+          "log-log-a-set": {
+            "greyPixels": 1189476,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 545,
+            "nearGreyShiftMax": 3.32,
+            "nearGreyShiftP999": 3.32,
+            "nearGreyShiftMean": 1.152,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 118291,
+            "accentErrorMean": 0.98,
+            "accentErrorP99": 1.98
+          },
+          "log-rest": {
+            "greyPixels": 1116275,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 611,
+            "nearGreyShiftMax": 3.32,
+            "nearGreyShiftP999": 3.32,
+            "nearGreyShiftMean": 1.073,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 190642,
+            "accentErrorMean": 0.91,
+            "accentErrorP99": 1.98
+          },
+          "log-voice": {
+            "greyPixels": 1040750,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 729,
+            "nearGreyShiftMax": 3.32,
+            "nearGreyShiftP999": 3.32,
+            "nearGreyShiftMean": 1.065,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 265043,
+            "accentErrorMean": 0.88,
+            "accentErrorP99": 1.98
+          },
+          "today-done-today": {
+            "greyPixels": 644148,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 58539,
+            "nearGreyShiftMax": 3.57,
+            "nearGreyShiftP999": 3.57,
+            "nearGreyShiftMean": 0.679,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 95641,
+            "accentErrorMean": 1.17,
+            "accentErrorP99": 2.65
+          },
+          "today-up-next": {
+            "greyPixels": 647998,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 112910,
+            "nearGreyShiftMax": 3.57,
+            "nearGreyShiftP999": 3.57,
+            "nearGreyShiftMean": 0.511,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 351613,
+            "accentErrorMean": 0.77,
+            "accentErrorP99": 2.39
+          },
+          "today-your-year": {
+            "greyPixels": 1121731,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 91089,
+            "nearGreyShiftMax": 3.57,
+            "nearGreyShiftP999": 3.57,
+            "nearGreyShiftMean": 0.893,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 34922,
+            "accentErrorMean": 0.82,
+            "accentErrorP99": 1.85
+          }
+        }
+      },
+      "indigo": {
+        "d": [
+          -1.2511,
+          0.57475,
+          1.8396
+        ],
+        "summary": {
+          "pairErrorMean": 0.95,
+          "pairErrorMax": 2.51,
+          "coreErrorMax": 2.51,
+          "greySwatchShiftMax": 0,
+          "imageGreyShiftMax": 0,
+          "imageNearGreyShiftMax": 3.61,
+          "imageNearGreyShiftP999": 3.61,
+          "imageNearGreyLevelsMax": 2,
+          "imageAccentErrorMean": 1.14,
+          "imageAccentErrorP99": 3.35,
+          "chromeVsModelMax": 0.36
+        },
+        "pairs": [
+          {
+            "name": "dark",
+            "from": "#E0607E",
+            "target": "#9488F0",
+            "chrome": "#9085F4",
+            "error": 1.23
+          },
+          {
+            "name": "light",
+            "from": "#8C1D40",
+            "target": "#4A3FB5",
+            "chrome": "#473DA6",
+            "error": 2.51
+          },
+          {
+            "name": "left",
+            "from": "#B0244F",
+            "target": "#5145C8",
+            "chrome": "#584CD0",
+            "error": 2.34
+          },
+          {
+            "name": "right",
+            "from": "#D9506F",
+            "target": "#8679EA",
+            "chrome": "#8377ED",
+            "error": 0.87
+          },
+          {
+            "name": "low",
+            "from": "#FFC9D3",
+            "target": "#DAD5FB",
+            "chrome": "#DDD9FF",
+            "error": 1.15
+          },
+          {
+            "name": "base",
+            "from": "#14050B",
+            "target": "#0A0817",
+            "chrome": "#0B0919",
+            "error": 0.6
+          },
+          {
+            "name": "light at 0.26 over black (#240811)",
+            "from": "#240811",
+            "target": "#13102F",
+            "chrome": "#12102B",
+            "error": 0.85
+          },
+          {
+            "name": "light at 0.34 over surface (#421C2A)",
+            "from": "#421C2A",
+            "target": "#2C2851",
+            "chrome": "#2A274D",
+            "error": 0.86
+          },
+          {
+            "name": "right at 0.13 over stage (#27141A)",
+            "from": "#26141A",
+            "target": "#1B192A",
+            "chrome": "#1B192B",
+            "error": 0.3
+          },
+          {
+            "name": "right at 0.18 over surface (#3E262E)",
+            "from": "#3E252D",
+            "target": "#2F2D43",
+            "chrome": "#2E2C44",
+            "error": 0.43
+          },
+          {
+            "name": "dark at 0.15 over stage (#2A181E)",
+            "from": "#2B181E",
+            "target": "#201E2F",
+            "chrome": "#1F1D2F",
+            "error": 0.29
+          },
+          {
+            "name": "left at 0.29 over black (#330A18)",
+            "from": "#330A17",
+            "target": "#17143A",
+            "chrome": "#19163D",
+            "error": 0.87
+          },
+          {
+            "name": "left at 0.14 over stage (#221016)",
+            "from": "#220F16",
+            "target": "#151327",
+            "chrome": "#161427",
+            "error": 0.42
+          },
+          {
+            "name": "light at 0.21 over black (#1E050D)",
+            "from": "#1D060D",
+            "target": "#100D26",
+            "chrome": "#0F0D22",
+            "error": 0.83
+          },
+          {
+            "name": "light at 0.49 over black (#440D20)",
+            "from": "#450E1F",
+            "target": "#241F59",
+            "chrome": "#231E52",
+            "error": 1.25
+          },
+          {
+            "name": "light at 0.42 over black (#3B0B1B)",
+            "from": "#3B0C1B",
+            "target": "#1F1A4C",
+            "chrome": "#1E1A46",
+            "error": 1.14
+          },
+          {
+            "name": "light at 0.3 over black (#2A0914)",
+            "from": "#2A0913",
+            "target": "#161336",
+            "chrome": "#151231",
+            "error": 1.08
+          },
+          {
+            "name": "light at 0.7 over black (#62142D)",
+            "from": "#62142D",
+            "target": "#342C7F",
+            "chrome": "#312A75",
+            "error": 1.81
+          },
+          {
+            "name": "light at 0.62 over black (#571227)",
+            "from": "#571228",
+            "target": "#2E2770",
+            "chrome": "#2C2667",
+            "error": 1.66
+          },
+          {
+            "name": "right at 0.16 over card (#301B22)",
+            "from": "#311B22",
+            "target": "#242235",
+            "chrome": "#232136",
+            "error": 0.31
+          },
+          {
+            "name": "light at 0.77 over black (#6C1731)",
+            "from": "#6C1631",
+            "target": "#39318B",
+            "chrome": "#362F80",
+            "error": 2.01
+          },
+          {
+            "name": "light at 0.57 over black (#4F1025)",
+            "from": "#501124",
+            "target": "#2A2467",
+            "chrome": "#29235E",
+            "error": 1.65
+          },
+          {
+            "name": "dark at 0.17 over card (#341F26)",
+            "from": "#341E25",
+            "target": "#272539",
+            "chrome": "#262439",
+            "error": 0.52
+          },
+          {
+            "name": "light at 0.83 over black (#741835)",
+            "from": "#741835",
+            "target": "#3D3496",
+            "chrome": "#3A328A",
+            "error": 2.19
+          },
+          {
+            "name": "light at 0.93 over black (#831A3C)",
+            "from": "#821B3C",
+            "target": "#453BA8",
+            "chrome": "#42399B",
+            "error": 2.25
+          },
+          {
+            "name": "left at 0.29 over stage (#3B131F)",
+            "from": "#3B1220",
+            "target": "#1F1C43",
+            "chrome": "#211E46",
+            "error": 0.88
+          },
+          {
+            "name": "dark at 0.23 over stage (#3C1E26)",
+            "from": "#3C1F27",
+            "target": "#2B2841",
+            "chrome": "#2A2742",
+            "error": 0.33
+          },
+          {
+            "name": "right at 0.24 over black (#35121B)",
+            "from": "#34131B",
+            "target": "#201D38",
+            "chrome": "#1F1C39",
+            "error": 0.48
+          },
+          {
+            "name": "right at 0.36 over black (#4F1B28)",
+            "from": "#4E1D28",
+            "target": "#302C54",
+            "chrome": "#2F2B55",
+            "error": 0.33
+          },
+          {
+            "name": "right at 0.43 over black (#5E2030)",
+            "from": "#5D2230",
+            "target": "#3A3465",
+            "chrome": "#383366",
+            "error": 0.52
+          },
+          {
+            "name": "right at 0.27 over card (#46212C)",
+            "from": "#47222C",
+            "target": "#312D4D",
+            "chrome": "#302D4E",
+            "error": 0.21
+          },
+          {
+            "name": "right at 0.33 over black (#481925)",
+            "from": "#481A25",
+            "target": "#2C284D",
+            "chrome": "#2B274F",
+            "error": 0.53
+          },
+          {
+            "name": "right at 0.3 over black (#411722)",
+            "from": "#411821",
+            "target": "#282446",
+            "chrome": "#272447",
+            "error": 0.3
+          },
+          {
+            "name": "right at 0.21 over black (#2D0F17)",
+            "from": "#2E1117",
+            "target": "#1C1931",
+            "chrome": "#1C1932",
+            "error": 0.24
+          },
+          {
+            "name": "light at 0.88 over black (#7B1A38)",
+            "from": "#7B1A38",
+            "target": "#41379F",
+            "chrome": "#3E3691",
+            "error": 2.43
+          },
+          {
+            "name": "right at 0.15 over surface (#38232A)",
+            "from": "#38242A",
+            "target": "#2C2A3D",
+            "chrome": "#2B2A3C",
+            "error": 0.2
+          },
+          {
+            "name": "dark at 0.58 over inset (#924960)",
+            "from": "#944A5C",
+            "target": "#68619F",
+            "chrome": "#665FA0",
+            "error": 0.85
+          },
+          {
+            "name": "right at 0.4 over black (#571E2D)",
+            "from": "#57202C",
+            "target": "#36305E",
+            "chrome": "#35305F",
+            "error": 0.31
+          },
+          {
+            "name": "right at 0.31 over card (#4F2530)",
+            "from": "#4F2530",
+            "target": "#353156",
+            "chrome": "#353157",
+            "error": 0.27
+          },
+          {
+            "name": "dark at 0.62 over inset (#9A4C62)",
+            "from": "#9C4C60",
+            "target": "#6C65A6",
+            "chrome": "#6A63AA",
+            "error": 0.99
+          },
+          {
+            "name": "base at 0.58 over black (#0B0208)",
+            "from": "#0C0306",
+            "target": "#06050D",
+            "chrome": "#06060E",
+            "error": 0.78
+          }
+        ],
+        "greys": {
+          "#000000": 0,
+          "#FFFFFF": 0,
+          "#808080": 0,
+          "#333333": 0,
+          "#CCCCCC": 0,
+          "#111113": 0,
+          "#0B0B0D": 0,
+          "#1C1C1E": 0,
+          "#2C2C2E": 0,
+          "#3A3A3C": 0,
+          "#48484A": 0,
+          "#636366": 0,
+          "#8E8E93": 0,
+          "#AEAEB2": 0,
+          "#C7C7CC": 0,
+          "#E5E5EA": 0,
+          "#F2F2F7": 0,
+          "#44444A": 0,
+          "#A1A1A6": 0
+        },
+        "images": {
+          "card-record": {
+            "greyPixels": 259335,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 3568,
+            "nearGreyShiftMax": 2.98,
+            "nearGreyShiftP999": 2.98,
+            "nearGreyShiftMean": 0.455,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 9147,
+            "accentErrorMean": 0.67,
+            "accentErrorP99": 1.63
+          },
+          "card-shape": {
+            "greyPixels": 276516,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 1276,
+            "nearGreyShiftMax": 2.98,
+            "nearGreyShiftP999": 2.98,
+            "nearGreyShiftMean": 0.49,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 2014,
+            "accentErrorMean": 1.37,
+            "accentErrorP99": 1.92
+          },
+          "card-week": {
+            "greyPixels": 277298,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 1652,
+            "nearGreyShiftMax": 2.98,
+            "nearGreyShiftP999": 1.73,
+            "nearGreyShiftMean": 0.444,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 2444,
+            "accentErrorMean": 1.12,
+            "accentErrorP99": 2.14
+          },
+          "finish-new-records": {
+            "greyPixels": 713205,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 46685,
+            "nearGreyShiftMax": 3.61,
+            "nearGreyShiftP999": 2.98,
+            "nearGreyShiftMean": 0.561,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 439834,
+            "accentErrorMean": 1.24,
+            "accentErrorP99": 3.01
+          },
+          "finish-share": {
+            "greyPixels": 1266790,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 4323,
+            "nearGreyShiftMax": 0.5,
+            "nearGreyShiftP999": 0.5,
+            "nearGreyShiftMean": 0.402,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 22951,
+            "accentErrorMean": 0.64,
+            "accentErrorP99": 1.23
+          },
+          "howto-progress": {
+            "greyPixels": 1207010,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 49588,
+            "nearGreyShiftMax": 3.61,
+            "nearGreyShiftP999": 2.98,
+            "nearGreyShiftMean": 0.49,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 10952,
+            "accentErrorMean": 0.68,
+            "accentErrorP99": 1.87
+          },
+          "log-last-time": {
+            "greyPixels": 1290281,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 456,
+            "nearGreyShiftMax": 3.61,
+            "nearGreyShiftP999": 3.61,
+            "nearGreyShiftMean": 1.266,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 18860,
+            "accentErrorMean": 1.69,
+            "accentErrorP99": 2.51
+          },
+          "log-log-a-set": {
+            "greyPixels": 1189476,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 545,
+            "nearGreyShiftMax": 3.61,
+            "nearGreyShiftP999": 3.61,
+            "nearGreyShiftMean": 1.028,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 118291,
+            "accentErrorMean": 1.17,
+            "accentErrorP99": 2.51
+          },
+          "log-rest": {
+            "greyPixels": 1116275,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 611,
+            "nearGreyShiftMax": 3.61,
+            "nearGreyShiftP999": 3.61,
+            "nearGreyShiftMean": 0.954,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 190642,
+            "accentErrorMean": 1.09,
+            "accentErrorP99": 2.51
+          },
+          "log-voice": {
+            "greyPixels": 1040750,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 729,
+            "nearGreyShiftMax": 3.61,
+            "nearGreyShiftP999": 3.61,
+            "nearGreyShiftMean": 0.946,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 265043,
+            "accentErrorMean": 1.06,
+            "accentErrorP99": 2.51
+          },
+          "today-done-today": {
+            "greyPixels": 644148,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 58539,
+            "nearGreyShiftMax": 3.61,
+            "nearGreyShiftP999": 2.98,
+            "nearGreyShiftMean": 0.457,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 95641,
+            "accentErrorMean": 1.46,
+            "accentErrorP99": 3.35
+          },
+          "today-up-next": {
+            "greyPixels": 647998,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 112910,
+            "nearGreyShiftMax": 3.61,
+            "nearGreyShiftP999": 2.98,
+            "nearGreyShiftMean": 0.362,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 351613,
+            "accentErrorMean": 1.03,
+            "accentErrorP99": 2.73
+          },
+          "today-your-year": {
+            "greyPixels": 1121731,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 91089,
+            "nearGreyShiftMax": 3.61,
+            "nearGreyShiftP999": 3.61,
+            "nearGreyShiftMean": 0.613,
+            "nearGreyLevelsMax": 2,
+            "accentPixels": 34922,
+            "accentErrorMean": 1.17,
+            "accentErrorP99": 2.11
+          }
+        }
+      },
+      "plum": {
+        "d": [
+          -0.41585,
+          0.33465,
+          1.35
+        ],
+        "summary": {
+          "pairErrorMean": 0.85,
+          "pairErrorMax": 2.7,
+          "coreErrorMax": 2.7,
+          "greySwatchShiftMax": 0,
+          "imageGreyShiftMax": 0,
+          "imageNearGreyShiftMax": 2.07,
+          "imageNearGreyShiftP999": 2.07,
+          "imageNearGreyLevelsMax": 1,
+          "imageAccentErrorMean": 1.03,
+          "imageAccentErrorP99": 2.57,
+          "chromeVsModelMax": 0.41
+        },
+        "pairs": [
+          {
+            "name": "dark",
+            "from": "#E0607E",
+            "target": "#C77DDB",
+            "chrome": "#C575D4",
+            "error": 1.96
+          },
+          {
+            "name": "light",
+            "from": "#8C1D40",
+            "target": "#7A2A8C",
+            "chrome": "#75308B",
+            "error": 1.37
+          },
+          {
+            "name": "left",
+            "from": "#B0244F",
+            "target": "#8E30A3",
+            "chrome": "#933BAE",
+            "error": 2.7
+          },
+          {
+            "name": "right",
+            "from": "#D9506F",
+            "target": "#BC6DD2",
+            "chrome": "#BD67CB",
+            "error": 1.5
+          },
+          {
+            "name": "low",
+            "from": "#FFC9D3",
+            "target": "#F0D2F7",
+            "chrome": "#F4D2F7",
+            "error": 0.57
+          },
+          {
+            "name": "base",
+            "from": "#14050B",
+            "target": "#110514",
+            "chrome": "#110815",
+            "error": 1.27
+          },
+          {
+            "name": "light at 0.26 over black (#240811)",
+            "from": "#240811",
+            "target": "#200B24",
+            "chrome": "#1E0D24",
+            "error": 0.69
+          },
+          {
+            "name": "light at 0.34 over surface (#421C2A)",
+            "from": "#421C2A",
+            "target": "#3C2143",
+            "chrome": "#3A2244",
+            "error": 0.5
+          },
+          {
+            "name": "right at 0.13 over stage (#27141A)",
+            "from": "#26141A",
+            "target": "#221827",
+            "chrome": "#221726",
+            "error": 0.25
+          },
+          {
+            "name": "right at 0.18 over surface (#3E262E)",
+            "from": "#3E252D",
+            "target": "#392B3E",
+            "chrome": "#39293E",
+            "error": 0.48
+          },
+          {
+            "name": "dark at 0.15 over stage (#2A181E)",
+            "from": "#2B181E",
+            "target": "#271C2C",
+            "chrome": "#271B2B",
+            "error": 0.37
+          },
+          {
+            "name": "left at 0.29 over black (#330A18)",
+            "from": "#330A17",
+            "target": "#290E2F",
+            "chrome": "#2A1133",
+            "error": 1.02
+          },
+          {
+            "name": "left at 0.14 over stage (#221016)",
+            "from": "#220F16",
+            "target": "#1D1022",
+            "chrome": "#1E1223",
+            "error": 0.62
+          },
+          {
+            "name": "light at 0.21 over black (#1E050D)",
+            "from": "#1D060D",
+            "target": "#1A091D",
+            "chrome": "#180A1D",
+            "error": 0.52
+          },
+          {
+            "name": "light at 0.49 over black (#440D20)",
+            "from": "#450E1F",
+            "target": "#3C1545",
+            "chrome": "#3A1744",
+            "error": 0.65
+          },
+          {
+            "name": "light at 0.42 over black (#3B0B1B)",
+            "from": "#3B0C1B",
+            "target": "#33123B",
+            "chrome": "#31143B",
+            "error": 0.7
+          },
+          {
+            "name": "light at 0.3 over black (#2A0914)",
+            "from": "#2A0913",
+            "target": "#250D2A",
+            "chrome": "#230F29",
+            "error": 0.77
+          },
+          {
+            "name": "light at 0.7 over black (#62142D)",
+            "from": "#62142D",
+            "target": "#551D62",
+            "chrome": "#522162",
+            "error": 0.94
+          },
+          {
+            "name": "light at 0.62 over black (#571227)",
+            "from": "#571228",
+            "target": "#4C1A57",
+            "chrome": "#491E57",
+            "error": 0.94
+          },
+          {
+            "name": "right at 0.16 over card (#301B22)",
+            "from": "#311B22",
+            "target": "#2C2032",
+            "chrome": "#2C1F31",
+            "error": 0.25
+          },
+          {
+            "name": "light at 0.77 over black (#6C1731)",
+            "from": "#6C1631",
+            "target": "#5E206C",
+            "chrome": "#5A246B",
+            "error": 1.02
+          },
+          {
+            "name": "light at 0.57 over black (#4F1025)",
+            "from": "#501124",
+            "target": "#461850",
+            "chrome": "#431C4F",
+            "error": 1
+          },
+          {
+            "name": "dark at 0.17 over card (#341F26)",
+            "from": "#341E25",
+            "target": "#302335",
+            "chrome": "#2F2234",
+            "error": 0.49
+          },
+          {
+            "name": "light at 0.83 over black (#741835)",
+            "from": "#741835",
+            "target": "#652374",
+            "chrome": "#612773",
+            "error": 1.11
+          },
+          {
+            "name": "light at 0.93 over black (#831A3C)",
+            "from": "#821B3C",
+            "target": "#712782",
+            "chrome": "#6D2C82",
+            "error": 1.18
+          },
+          {
+            "name": "left at 0.29 over stage (#3B131F)",
+            "from": "#3B1220",
+            "target": "#311638",
+            "chrome": "#32193C",
+            "error": 1.05
+          },
+          {
+            "name": "dark at 0.23 over stage (#3C1E26)",
+            "from": "#3C1F27",
+            "target": "#36253C",
+            "chrome": "#36243B",
+            "error": 0.4
+          },
+          {
+            "name": "right at 0.24 over black (#35121B)",
+            "from": "#34131B",
+            "target": "#2D1A32",
+            "chrome": "#2D1931",
+            "error": 0.39
+          },
+          {
+            "name": "right at 0.36 over black (#4F1B28)",
+            "from": "#4E1D28",
+            "target": "#44274C",
+            "chrome": "#442549",
+            "error": 0.68
+          },
+          {
+            "name": "right at 0.43 over black (#5E2030)",
+            "from": "#5D2230",
+            "target": "#512F5A",
+            "chrome": "#512C58",
+            "error": 0.77
+          },
+          {
+            "name": "right at 0.27 over card (#46212C)",
+            "from": "#47222C",
+            "target": "#3F2A47",
+            "chrome": "#3F2845",
+            "error": 0.55
+          },
+          {
+            "name": "right at 0.33 over black (#481925)",
+            "from": "#481A25",
+            "target": "#3E2445",
+            "chrome": "#3E2244",
+            "error": 0.55
+          },
+          {
+            "name": "right at 0.3 over black (#411722)",
+            "from": "#411821",
+            "target": "#38213F",
+            "chrome": "#381F3D",
+            "error": 0.56
+          },
+          {
+            "name": "right at 0.21 over black (#2D0F17)",
+            "from": "#2E1117",
+            "target": "#27172C",
+            "chrome": "#28162B",
+            "error": 0.31
+          },
+          {
+            "name": "light at 0.88 over black (#7B1A38)",
+            "from": "#7B1A38",
+            "target": "#6B257B",
+            "chrome": "#672A79",
+            "error": 1.27
+          },
+          {
+            "name": "right at 0.15 over surface (#38232A)",
+            "from": "#38242A",
+            "target": "#342839",
+            "chrome": "#342738",
+            "error": 0.36
+          },
+          {
+            "name": "dark at 0.58 over inset (#924960)",
+            "from": "#944A5C",
+            "target": "#865B92",
+            "chrome": "#85568E",
+            "error": 1.33
+          },
+          {
+            "name": "right at 0.4 over black (#571E2D)",
+            "from": "#57202C",
+            "target": "#4B2C54",
+            "chrome": "#4C2951",
+            "error": 0.77
+          },
+          {
+            "name": "right at 0.31 over card (#4F2530)",
+            "from": "#4F2530",
+            "target": "#462E4E",
+            "chrome": "#462C4C",
+            "error": 0.51
+          },
+          {
+            "name": "dark at 0.62 over inset (#9A4C62)",
+            "from": "#9C4C60",
+            "target": "#8C5E99",
+            "chrome": "#8B5996",
+            "error": 1.34
+          },
+          {
+            "name": "base at 0.58 over black (#0B0208)",
+            "from": "#0C0306",
+            "target": "#0A030C",
+            "chrome": "#0A050C",
+            "error": 1.32
+          }
+        ],
+        "greys": {
+          "#000000": 0,
+          "#FFFFFF": 0,
+          "#808080": 0,
+          "#333333": 0,
+          "#CCCCCC": 0,
+          "#111113": 0,
+          "#0B0B0D": 0,
+          "#1C1C1E": 0,
+          "#2C2C2E": 0,
+          "#3A3A3C": 0,
+          "#48484A": 0,
+          "#636366": 0,
+          "#8E8E93": 0,
+          "#AEAEB2": 0,
+          "#C7C7CC": 0,
+          "#E5E5EA": 0,
+          "#F2F2F7": 0,
+          "#44444A": 0,
+          "#A1A1A6": 0
+        },
+        "images": {
+          "card-record": {
+            "greyPixels": 259335,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 3568,
+            "nearGreyShiftMax": 1.78,
+            "nearGreyShiftP999": 1.78,
+            "nearGreyShiftMean": 0.21,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 9147,
+            "accentErrorMean": 0.77,
+            "accentErrorP99": 1.85
+          },
+          "card-shape": {
+            "greyPixels": 276516,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 1276,
+            "nearGreyShiftMax": 1.78,
+            "nearGreyShiftP999": 1.78,
+            "nearGreyShiftMean": 0.216,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 2014,
+            "accentErrorMean": 2.03,
+            "accentErrorP99": 2.57
+          },
+          "card-week": {
+            "greyPixels": 277298,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 1652,
+            "nearGreyShiftMax": 1.78,
+            "nearGreyShiftP999": 0.55,
+            "nearGreyShiftMean": 0.207,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 2444,
+            "accentErrorMean": 1.58,
+            "accentErrorP99": 2.54
+          },
+          "finish-new-records": {
+            "greyPixels": 713205,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 46685,
+            "nearGreyShiftMax": 2.07,
+            "nearGreyShiftP999": 1.78,
+            "nearGreyShiftMean": 0.251,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 439834,
+            "accentErrorMean": 1.18,
+            "accentErrorP99": 1.87
+          },
+          "finish-share": {
+            "greyPixels": 1266790,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 4323,
+            "nearGreyShiftMax": 0.22,
+            "nearGreyShiftP999": 0.22,
+            "nearGreyShiftMean": 0.215,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 22951,
+            "accentErrorMean": 0.78,
+            "accentErrorP99": 1.96
+          },
+          "howto-progress": {
+            "greyPixels": 1207010,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 49588,
+            "nearGreyShiftMax": 2.07,
+            "nearGreyShiftP999": 1.78,
+            "nearGreyShiftMean": 0.278,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 10952,
+            "accentErrorMean": 0.81,
+            "accentErrorP99": 1.9
+          },
+          "log-last-time": {
+            "greyPixels": 1290281,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 456,
+            "nearGreyShiftMax": 2.07,
+            "nearGreyShiftP999": 2.07,
+            "nearGreyShiftMean": 0.73,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 18860,
+            "accentErrorMean": 1.67,
+            "accentErrorP99": 2.25
+          },
+          "log-log-a-set": {
+            "greyPixels": 1189476,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 545,
+            "nearGreyShiftMax": 2.07,
+            "nearGreyShiftP999": 2.07,
+            "nearGreyShiftMean": 0.59,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 118291,
+            "accentErrorMean": 0.93,
+            "accentErrorP99": 1.96
+          },
+          "log-rest": {
+            "greyPixels": 1116275,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 611,
+            "nearGreyShiftMax": 2.07,
+            "nearGreyShiftP999": 2.07,
+            "nearGreyShiftMean": 0.548,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 190642,
+            "accentErrorMean": 0.85,
+            "accentErrorP99": 1.96
+          },
+          "log-voice": {
+            "greyPixels": 1040750,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 729,
+            "nearGreyShiftMax": 2.07,
+            "nearGreyShiftP999": 2.07,
+            "nearGreyShiftMean": 0.541,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 265043,
+            "accentErrorMean": 0.83,
+            "accentErrorP99": 1.96
+          },
+          "today-done-today": {
+            "greyPixels": 644148,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 58539,
+            "nearGreyShiftMax": 2.07,
+            "nearGreyShiftP999": 1.78,
+            "nearGreyShiftMean": 0.246,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 95641,
+            "accentErrorMean": 1.22,
+            "accentErrorP99": 2.27
+          },
+          "today-up-next": {
+            "greyPixels": 647998,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 112910,
+            "nearGreyShiftMax": 2.07,
+            "nearGreyShiftP999": 1.78,
+            "nearGreyShiftMean": 0.227,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 351613,
+            "accentErrorMean": 1,
+            "accentErrorP99": 1.84
+          },
+          "today-your-year": {
+            "greyPixels": 1121731,
+            "greyShiftMax": 0,
+            "greyShiftP999": 0,
+            "nearGreyPixels": 91089,
+            "nearGreyShiftMax": 2.07,
+            "nearGreyShiftP999": 2.07,
+            "nearGreyShiftMean": 0.301,
+            "nearGreyLevelsMax": 1,
+            "accentPixels": 34922,
+            "accentErrorMean": 1.71,
+            "accentErrorP99": 2.47
+          }
+        }
+      }
+    },
+    "linearRGB": {
+      "ember": {
+        "d": [
+          0.6078,
+          0.2682,
+          -0.4334
+        ],
+        "summary": {
+          "pairErrorMean": 1.67,
+          "pairErrorMax": 4.35,
+          "coreErrorMax": 4.35,
+          "greySwatchShiftMax": 0,
+          "imageGreyShiftMax": 0,
+          "imageNearGreyShiftMax": 0.83,
+          "imageNearGreyShiftP999": 0.83,
+          "imageNearGreyLevelsMax": 1,
+          "imageAccentErrorMean": 1.73,
+          "imageAccentErrorP99": 4.6,
+          "chromeVsModelMax": 0.28
+        }
+      },
+      "amber": {
+        "d": [
+          0.1702,
+          0.83525,
+          -0.59735
+        ],
+        "summary": {
+          "pairErrorMean": 1.03,
+          "pairErrorMax": 2.42,
+          "coreErrorMax": 2.42,
+          "greySwatchShiftMax": 0,
+          "imageGreyShiftMax": 0,
+          "imageNearGreyShiftMax": 3.29,
+          "imageNearGreyShiftP999": 3.29,
+          "imageNearGreyLevelsMax": 1,
+          "imageAccentErrorMean": 1.04,
+          "imageAccentErrorP99": 2.44,
+          "chromeVsModelMax": 0.44
+        }
+      },
+      "forest": {
+        "d": [
+          -2.0599,
+          1.17445,
+          0.07985
+        ],
+        "summary": {
+          "pairErrorMean": 1.07,
+          "pairErrorMax": 4.43,
+          "coreErrorMax": 4.43,
+          "greySwatchShiftMax": 0,
+          "imageGreyShiftMax": 0,
+          "imageNearGreyShiftMax": 3.52,
+          "imageNearGreyShiftP999": 3.52,
+          "imageNearGreyLevelsMax": 2,
+          "imageAccentErrorMean": 0.95,
+          "imageAccentErrorP99": 4.46,
+          "chromeVsModelMax": 0.23
+        }
+      },
+      "teal": {
+        "d": [
+          -2.14475,
+          1.1531,
+          1.01335
+        ],
+        "summary": {
+          "pairErrorMean": 0.73,
+          "pairErrorMax": 3.58,
+          "coreErrorMax": 3.58,
+          "greySwatchShiftMax": 0,
+          "imageGreyShiftMax": 0,
+          "imageNearGreyShiftMax": 3.49,
+          "imageNearGreyShiftP999": 3.49,
+          "imageNearGreyLevelsMax": 2,
+          "imageAccentErrorMean": 0.83,
+          "imageAccentErrorP99": 3.56,
+          "chromeVsModelMax": 0.32
+        }
+      },
+      "ocean": {
+        "d": [
+          -1.98855,
+          0.76795,
+          2.18475
+        ],
+        "summary": {
+          "pairErrorMean": 1.16,
+          "pairErrorMax": 3.45,
+          "coreErrorMax": 3.45,
+          "greySwatchShiftMax": 0,
+          "imageGreyShiftMax": 0,
+          "imageNearGreyShiftMax": 3.61,
+          "imageNearGreyShiftP999": 3.61,
+          "imageNearGreyLevelsMax": 3,
+          "imageAccentErrorMean": 1.17,
+          "imageAccentErrorP99": 2.75,
+          "chromeVsModelMax": 0.25
+        }
+      },
+      "indigo": {
+        "d": [
+          -1.55235,
+          0.3241,
+          2.38915
+        ],
+        "summary": {
+          "pairErrorMean": 1.59,
+          "pairErrorMax": 3.75,
+          "coreErrorMax": 3.75,
+          "greySwatchShiftMax": 0,
+          "imageGreyShiftMax": 0,
+          "imageNearGreyShiftMax": 4.55,
+          "imageNearGreyShiftP999": 4.55,
+          "imageNearGreyLevelsMax": 3,
+          "imageAccentErrorMean": 1.46,
+          "imageAccentErrorP99": 3.86,
+          "chromeVsModelMax": 0.21
+        }
+      },
+      "plum": {
+        "d": [
+          -0.6304,
+          0.1587,
+          1.52135
+        ],
+        "summary": {
+          "pairErrorMean": 1.15,
+          "pairErrorMax": 3.5,
+          "coreErrorMax": 3.5,
+          "greySwatchShiftMax": 0,
+          "imageGreyShiftMax": 0,
+          "imageNearGreyShiftMax": 2.98,
+          "imageNearGreyShiftP999": 2.98,
+          "imageNearGreyLevelsMax": 2,
+          "imageAccentErrorMean": 1.08,
+          "imageAccentErrorP99": 3.41,
+          "chromeVsModelMax": 0.26
+        }
+      }
+    }
+  }
+}
