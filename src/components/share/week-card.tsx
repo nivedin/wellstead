@@ -95,7 +95,16 @@ const styles = StyleSheet.create({
   card: { flex: 1, backgroundColor: INK, paddingHorizontal: EDGE, paddingTop: 30, paddingBottom: 24 },
   top: { flexDirection: 'row', justifyContent: 'space-between' },
   count: { flexDirection: 'row', alignItems: 'baseline', gap: 12, marginTop: 40 },
-  trained: { fontSize: 140, lineHeight: 138, letterSpacing: -9.8, color: '#FFFFFF', fontVariant: ['tabular-nums'] },
+  // The padding gives back the tracking iOS takes off after the last digit, which clips it; the margin keeps the layout.
+  trained: {
+    fontSize: 140,
+    lineHeight: 138,
+    letterSpacing: -9.8,
+    paddingRight: 9.8,
+    marginRight: -9.8,
+    color: '#FFFFFF',
+    fontVariant: ['tabular-nums'],
+  },
   of: { fontSize: 44, letterSpacing: -1.3, color: 'rgba(255, 255, 255, 0.42)' },
   days: { marginTop: 8, fontSize: 20, letterSpacing: -0.2, color: 'rgba(255, 255, 255, 0.86)' },
   path: { width: WIDTH, height: 92, marginTop: 'auto' },
