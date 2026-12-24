@@ -1,3 +1,4 @@
+import type { StoreName } from '../../src/lib/plus-protocol';
 import type { Db } from './accounts';
 import { refresh, storeToken, type Stores, type StoreSubscription } from './plus';
 
@@ -11,12 +12,22 @@ import { refresh, storeToken, type Stores, type StoreSubscription } from './plus
  */
 
 /**
- * Worker secrets, from RevenueCat's dashboard: a secret API key, and the address it takes Apple's notifications at.
- * Nothing is sent to RevenueCat while the key is missing.
+ * From RevenueCat's dashboard. Worker secrets: a secret API key, and the address it takes Apple's notifications at.
+ * Nothing is sent to RevenueCat while the key is missing. Plain settings: the public API key of its App Store app and
+ * of its Google Play app. A store's purchases wait while its app's key is missing.
  */
-export type RevenueCatSecrets = { REVENUECAT_KEY?: string; REVENUECAT_APPLE_URL?: string };
+export type RevenueCatEnv = {
+  REVENUECAT_KEY?: string;
+  REVENUECAT_APPLE_URL?: string;
+  REVENUECAT_APP_STORE_APP?: string;
+  REVENUECAT_PLAY_APP?: string;
+  REVENUECAT_SINCE?: string;
+};
 export type RevenueCatConfig = {
+  /** The secret key, which deletes customers. RevenueCat refuses it (403) for a purchase. */
   key: string;
+  /** The public key a store's purchases are sent with. */
+  apps: Record<StoreName, string | null>;
   appleUrl: string | null;
   /** Accounts made before this are never sent: the policy they agreed to didn't name RevenueCat. */
   since: number;
@@ -29,11 +40,16 @@ const TIMEOUT = 10_000;
 const DAILY = 50;
 
 /** Null while the key, or a date to start from, is missing. */
-export function revenueCatConfig(env: RevenueCatSecrets & { REVENUECAT_SINCE?: string }): RevenueCatConfig | null {
+export function revenueCatConfig(env: RevenueCatEnv): RevenueCatConfig | null {
   const key = env.REVENUECAT_KEY?.trim();
   const since = Date.parse(env.REVENUECAT_SINCE ?? '');
   if (!key || !Number.isFinite(since)) return null;
-  return { key, appleUrl: env.REVENUECAT_APPLE_URL?.trim() || null, since };
+  return {
+    key,
+    apps: { apple: env.REVENUECAT_APP_STORE_APP?.trim() || null, google: env.REVENUECAT_PLAY_APP?.trim() || null },
+    appleUrl: env.REVENUECAT_APPLE_URL?.trim() || null,
+    since,
+  };
 }
 
 type Options = { fetcher?: typeof fetch };
@@ -54,8 +70,8 @@ async function send(what: string, url: string, init: RequestInit, fetcher: typeo
 const taken = (status: number | null) => status !== null && status >= 200 && status < 300;
 
 /**
- * Tells RevenueCat about the purchase an account holds, unless it has it already or the account is from before
- * `since`. An account deleted meanwhile is forgotten again.
+ * Tells RevenueCat about the purchase an account holds, unless it has it already, the account is from before `since`
+ * or the store has no app there yet. An account deleted meanwhile is forgotten again.
  */
 export async function report(
   db: Db,
@@ -65,6 +81,8 @@ export async function report(
   now: number,
   { fetcher = fetch }: Options = {},
 ): Promise<void> {
+  const app = config.apps[subscription.store];
+  if (!app) return;
   const waiting = await db
     .prepare(
       `SELECT 1 FROM subscription JOIN account ON account.id = subscription.account_id
@@ -80,7 +98,7 @@ export async function report(
     {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${config.key}`,
+        Authorization: `Bearer ${app}`,
         'Content-Type': 'application/json',
         'X-Platform': subscription.store === 'google' ? 'android' : 'ios',
       },
@@ -127,13 +145,15 @@ export async function forgetDeleted(db: Db, config: RevenueCatConfig, { fetcher 
  * passes each on to it (`Billing.kept`).
  */
 export async function reportWaiting(db: Db, config: RevenueCatConfig, stores: Stores, now: number): Promise<void> {
+  const ready = (['apple', 'google'] as const).filter((store) => config.apps[store]);
   const { results } = await db
     .prepare(
       `SELECT original_transaction_id AS id, store FROM subscription JOIN account ON account.id = subscription.account_id
-       WHERE revenuecat_at IS NULL AND active_until > ? AND account.created_at >= ? ORDER BY checked_at LIMIT ?`,
+       WHERE revenuecat_at IS NULL AND active_until > ? AND account.created_at >= ?
+         AND store IN (SELECT value FROM json_each(?)) ORDER BY checked_at LIMIT ?`,
     )
-    .bind(now, config.since, DAILY)
-    .all<{ id: string; store: 'apple' | 'google' }>();
+    .bind(now, config.since, JSON.stringify(ready), DAILY)
+    .all<{ id: string; store: StoreName }>();
   for (const { id, store } of results) {
     const billing = stores[store];
     if (billing) await refresh(db, billing, id, now);

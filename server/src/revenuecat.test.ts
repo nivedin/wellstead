@@ -13,7 +13,12 @@ const NOW = Date.UTC(2027, 0, 10, 12);
 const RECEIPTS = 'https://api.revenuecat.com/v1/receipts';
 const APPLE_URL = 'https://api.revenuecat.com/v1/incoming-webhooks/apple-server-to-server-notification/abc';
 
-const config: RevenueCatConfig = { key: 'sk_secret', appleUrl: APPLE_URL, since: SINCE };
+const config: RevenueCatConfig = {
+  key: 'sk_secret',
+  apps: { apple: 'appl_public', google: 'goog_public' },
+  appleUrl: APPLE_URL,
+  since: SINCE,
+};
 const noStore: Store = { closeIfEmpty: async () => true, reopen: async () => {}, destroy: async () => {} };
 
 let db: TestDb;
@@ -77,10 +82,16 @@ beforeEach(() => {
 afterEach(() => mock.restoreAll());
 
 describe('revenueCatConfig', () => {
-  test('null without a key or a date to start from; the notification address may be missing', () => {
+  test('null without a key or a date to start from; the apps’ keys and the notification address may be missing', () => {
     const env = { REVENUECAT_KEY: ' sk_secret\n', REVENUECAT_SINCE: '2026-12-26' };
-    assert.deepEqual(revenueCatConfig(env), { ...config, appleUrl: null });
-    assert.deepEqual(revenueCatConfig({ ...env, REVENUECAT_APPLE_URL: `${APPLE_URL}\n` }), config);
+    assert.deepEqual(revenueCatConfig(env), { ...config, apps: { apple: null, google: null }, appleUrl: null });
+    const whole = {
+      ...env,
+      REVENUECAT_APP_STORE_APP: 'appl_public\n',
+      REVENUECAT_PLAY_APP: 'goog_public',
+      REVENUECAT_APPLE_URL: `${APPLE_URL}\n`,
+    };
+    assert.deepEqual(revenueCatConfig(whole), config);
     assert.equal(revenueCatConfig({ ...env, REVENUECAT_KEY: ' ' }), null);
     assert.equal(revenueCatConfig({ ...env, REVENUECAT_SINCE: undefined }), null);
     assert.equal(revenueCatConfig({ ...env, REVENUECAT_SINCE: 'soon' }), null);
@@ -97,7 +108,8 @@ describe('report', () => {
     assert.equal(url, RECEIPTS);
     assert.equal(init.method, 'POST');
     assert.deepEqual(init.headers, {
-      Authorization: 'Bearer sk_secret',
+      // Its app's public key: RevenueCat refuses the secret one here.
+      Authorization: 'Bearer appl_public',
       'Content-Type': 'application/json',
       'X-Platform': 'ios',
     });
@@ -114,8 +126,18 @@ describe('report', () => {
     await hold('a', google);
     const rc = fakeRevenueCat(201);
     await report(db, config, 'a', google, NOW, rc);
-    assert.equal((rc.calls[0].init.headers as Record<string, string>)['X-Platform'], 'android');
+    const headers = rc.calls[0].init.headers as Record<string, string>;
+    assert.equal(headers['X-Platform'], 'android');
+    assert.equal(headers.Authorization, 'Bearer goog_public');
     assert.equal(JSON.parse(String(rc.calls[0].init.body)).fetch_token, 'purchase-token');
+  });
+
+  test('keeps a store’s purchases waiting while it has no app there', async () => {
+    await hold('a');
+    const rc = fakeRevenueCat();
+    await report(db, { ...config, apps: { apple: null, google: 'goog_public' } }, 'a', bought(), NOW, rc);
+    assert.equal(rc.calls.length, 0);
+    assert.equal(sentAt(), null);
   });
 
   test('sends each purchase once', async () => {
@@ -203,6 +225,11 @@ describe('reportWaiting', () => {
     await Promise.all(sending);
     assert.deepEqual(asked, ['2000000000000001']);
     assert.equal(sentAt(), NOW + 1);
+    // A store with no app in RevenueCat isn't asked.
+    await hold('a', bought({ id: 'waits' }));
+    await reportWaiting(db, { ...config, apps: { apple: null, google: null } }, { apple }, NOW + 2);
+    assert.equal(asked.length, 1);
+    db.raw.exec("DELETE FROM subscription WHERE original_transaction_id = 'waits'");
     // Google Play isn't set up: nothing to ask.
     await hold('a', bought({ store: 'google', id: 'play' }));
     await reportWaiting(db, config, { apple }, NOW + 2);
@@ -223,6 +250,7 @@ describe('deleting an account', () => {
     const rc = fakeRevenueCat(200);
     await forgetDeleted(db, config, rc);
     assert.deepEqual([rc.calls[0].init.method, rc.calls[0].url], ['DELETE', forgetUrl(token)]);
+    assert.deepEqual(rc.calls[0].init.headers, { Authorization: 'Bearer sk_secret' });
     assert.deepEqual(toForget(), []);
   });
 

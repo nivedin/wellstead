@@ -37,7 +37,10 @@
     "APPLE_JWKS_URL": "https://appleid.apple.com/auth/keys",
     // Only accounts made from this moment on are sent to RevenueCat: they agreed to the Privacy Policy that names it,
     // which was live before then. Those from before were promised word in the app first.
-    "REVENUECAT_SINCE": "2026-12-24T17:00:00Z"
+    "REVENUECAT_SINCE": "2026-12-24T17:00:00Z",
+    // The public API key of RevenueCat's App Store app: purchases are sent with it, as RevenueCat refuses the secret
+    // one for them. Its Google Play app's goes in REVENUECAT_PLAY_APP; until then Android's purchases wait.
+    "REVENUECAT_APP_STORE_APP": "appl_MHNUJqDtJwXeRDxLePCyAipcCYd"
   },
   // What RevenueCat hasn't taken yet, and accounts it has still to delete.
   "triggers": { "crons": ["17 3 * * *"] }
@@ -49,6 +52,6 @@
   // From Google Cloud, for Wellstead Plus on Android: PLAY_SERVICE_ACCOUNT (the service account's JSON key, the
   // account Play Console lets see and manage orders, and the one Pub/Sub pushes notifications as). Without it buying
   // Plus on Android answers 503, and nothing else changes.
-  // From RevenueCat: REVENUECAT_KEY (a secret API key) and REVENUECAT_APPLE_URL (the Apple Server Notification URL in
+  // From RevenueCat: REVENUECAT_KEY (a secret API key, which only deletes customers) and REVENUECAT_APPLE_URL (the Apple Server Notification URL in
   // its App Store app's settings). Without the key nothing is sent there, and nothing else changes.
 }

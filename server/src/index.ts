@@ -30,7 +30,7 @@ import {
   report as reportPurchase,
   reportWaiting,
   revenueCatConfig,
-  type RevenueCatSecrets,
+  type RevenueCatEnv,
 } from './revenuecat';
 import { sha256Hex, verifyApple, verifyGoogle, type Proven } from './proof';
 import { keepReport } from './report';
@@ -238,7 +238,7 @@ function googlePlay(env: Env): Billing | undefined {
   return play;
 }
 
-const revenueCat = (env: Env) => revenueCatConfig(env as Env & RevenueCatSecrets);
+const revenueCat = (env: Env) => revenueCatConfig(env as RevenueCatEnv);
 
 /** The stores Plus is sold in whose secrets are set, each passing what it keeps on to RevenueCat once that's set up. */
 function stores(env: Env, ctx: ExecutionContext): Stores {
