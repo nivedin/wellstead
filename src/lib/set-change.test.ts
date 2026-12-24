@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { setChange, workMeasure } from './set-change';
+import { setChange, workChange, workMeasure, workText } from './set-change';
 
 const lift = (weight_kg: number | null, reps: number) => ({ weight_kg, reps, seconds: null });
 const hold = (seconds: number) => ({ weight_kg: null, reps: null, seconds });
@@ -41,5 +41,15 @@ describe('workMeasure', () => {
     assert.equal(workMeasure({ volume: 10, reps: 5, seconds: 60 }), 'volume');
     assert.equal(workMeasure({ volume: 0, reps: 5, seconds: 60 }), 'reps');
     assert.equal(workMeasure({ volume: 0, reps: 0, seconds: 60 }), 'seconds');
+  });
+});
+
+describe('workChange', () => {
+  it('reads as what it measures', () => {
+    assert.equal(workText(6840, 'volume', 'kg'), `${(6840).toLocaleString()} kg`);
+    assert.deepEqual(workChange(6840, 6520, 'volume', 'kg'), { text: '+320 kg', better: true });
+    assert.deepEqual(workChange(100, 112, 'reps', 'kg'), { text: '−12 reps', better: false });
+    assert.deepEqual(workChange(75, 60, 'seconds', 'kg'), { text: '+0:15', better: true });
+    assert.deepEqual(workChange(1000.2, 1000, 'volume', 'kg'), { text: 'Same as last time', better: null });
   });
 });

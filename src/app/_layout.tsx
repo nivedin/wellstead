@@ -4,6 +4,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type ErrorBoundaryProps 
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { SQLiteProvider } from 'expo-sqlite';
+import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -187,6 +188,11 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
   const c = hex[scheme];
   const { accent } = useColors();
 
+  useEffect(() => {
+    // Android's window keeps the splash's colour, which would show through as one screen fades into another.
+    if (onboarded && process.env.EXPO_OS === 'android') SystemUI.setBackgroundColorAsync(c.background).catch(() => {});
+  }, [onboarded, c.background]);
+
   return (
     <ThemeProvider
       value={{
@@ -245,6 +251,7 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
             name="exercise-sessions/[id]"
             options={({ route }) => (opensAsSheet(route) ? { presentation: 'modal' } : page)}
           />
+          <Stack.Screen name="streak" options={page} />
           <Stack.Screen name="interval" options={{ title: 'Interval Timer' }} />
           <Stack.Screen
             name="workout-finish"
@@ -255,6 +262,14 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
               gestureEnabled: false,
             }}
           />
+          {/* What follows it, each in place of the one before. */}
+          {['week-complete', 'next-workout'].map((name) => (
+            <Stack.Screen
+              key={name}
+              name={name}
+              options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false }}
+            />
+          ))}
           <Stack.Screen
             name="workout-body"
             options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }}
@@ -288,7 +303,11 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
             />
           </Stack.Protected>
           <Stack.Screen name="program" />
-          <Stack.Screen name="review" />
+          {/* Its own bar: the pages it has, and a way out. */}
+          <Stack.Screen
+            name="review"
+            options={{ headerShown: false, presentation: 'fullScreenModal', gestureEnabled: false }}
+          />
           <Stack.Screen name="schedule" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="start" options={{ headerShown: false, animation: 'none' }} />

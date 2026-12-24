@@ -35,3 +35,18 @@ export type WorkMeasure = 'volume' | 'reps' | 'seconds';
 export type Work = Record<WorkMeasure, number>;
 
 export const workMeasure = (work: Work): WorkMeasure => (work.volume > 0 ? 'volume' : work.reps > 0 ? 'reps' : 'seconds');
+
+/** Work as it's read: "6,840 kg", "120 reps", "12:30". Volume is in kg, as stored. */
+export function workText(value: number, measure: WorkMeasure, unit: Unit): string {
+  if (measure === 'seconds') return formatDuration(value);
+  if (measure === 'reps') return `${value.toLocaleString()} ${value === 1 ? 'rep' : 'reps'}`;
+  return `${Math.round(toDisplayWeight(value, unit)).toLocaleString()} ${unit}`;
+}
+
+/** What a workout came to against the one before it: "+320 kg", "−12 reps". */
+export function workChange(value: number, before: number, measure: WorkMeasure, unit: Unit): SetChange {
+  const text = workText(Math.abs(value - before), measure, unit);
+  // Compared as it's shown: a difference rounded away isn't one.
+  if (text === workText(0, measure, unit)) return { text: 'Same as last time', better: null };
+  return { text: signed(value - before, text), better: value > before };
+}

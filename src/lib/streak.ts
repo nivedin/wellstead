@@ -106,19 +106,53 @@ export function milestonePlates(streak: Pick<Streak, 'weeks' | 'best'>): Milesto
   return all.map((weeks) => ({ weeks, earned: streak.best >= weeks, toGo: Math.max(0, weeks - streak.weeks) }));
 }
 
-const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
-
-/** What the next step is: "1 workout to 7", "Paused · 4 workouts to 7", "2 more to your next steel plate". */
-export function streakLine(streak: Streak): string {
+/** The streak in one big number and the next step: "6 weeks" and "1 workout to 7", or "4 workouts" and "to your first plate". */
+export function streakHeadline(streak: Streak): { number: number; unit: string; line: string } {
   const { weeks, paused, complete, done, target } = streak;
-  if (complete) {
-    const toSteel = STEEL_EVERY - (weeks % STEEL_EVERY);
-    return toSteel === STEEL_EVERY ? 'Steel plate earned' : `${toSteel} more to your next steel plate`;
-  }
-  const left = count(target - done, 'workout');
-  if (weeks === 0) return `${left} to your first plate`;
-  return `${paused ? 'Paused · ' : ''}${left} to ${weeks + 1}`;
+  const left = target - done;
+  const workouts = left === 1 ? 'workout' : 'workouts';
+  if (weeks === 0) return { number: left, unit: workouts, line: 'to your first plate' };
+  const unit = weeks === 1 ? 'week' : 'weeks';
+  if (!complete) return { number: weeks, unit, line: `${paused ? 'Paused · ' : ''}${left} ${workouts} to ${weeks + 1}` };
+  const toSteel = STEEL_EVERY - (weeks % STEEL_EVERY);
+  const line = toSteel === STEEL_EVERY ? 'Steel plate earned' : `${toSteel} more to your next steel plate`;
+  return { number: weeks, unit, line };
 }
 
-/** "1 week", "6 weeks". */
-export const weeksLabel = (weeks: number) => count(weeks, 'week');
+/** A week's workouts: "3 of 4" and "workouts", or just "5" once there are more than it asked for. */
+export function weekDone(done: number, target: number): { count: string; unit: string } {
+  const of = target > 1 && done <= target;
+  return { count: of ? `${done} of ${target}` : String(done), unit: !of && done === 1 ? 'workout' : 'workouts' };
+}
+
+/** The streak as plates on a bar: whole ones for its weeks, and this week's in parts until it's finished. */
+export function barLoad({ weeks, paused, complete, done, target }: Streak) {
+  return complete ? { weeks, parts: 0, done: 0, paused } : { weeks, parts: target, done, paused };
+}
+
+export type WeekRow = { day: number; name: string; done: boolean };
+
+/**
+ * The week's workouts and what's still planned, by day. A workout stands in for the plan of its own
+ * day, or else for the same template on another, so one done a day late isn't also shown as missed.
+ * Once the week is `complete`, a day gone by without its workout is left out: nothing is owed.
+ */
+export function weekRows(
+  workouts: { at: number; name: string; template_id: string | null }[],
+  planned: { day: number; template_id: string; name: string }[],
+  today: number,
+  complete: boolean,
+): WeekRow[] {
+  const open = [...planned];
+  const take = (match: (plan: (typeof planned)[number]) => boolean) => {
+    const at = open.findIndex(match);
+    if (at >= 0) open.splice(at, 1);
+    return at >= 0;
+  };
+  const moved = workouts.filter((w) => !take((plan) => plan.day === startOfDay(w.at)));
+  for (const w of moved) take((plan) => plan.template_id === w.template_id);
+  return [
+    ...workouts.map((w) => ({ day: startOfDay(w.at), name: w.name, done: true })),
+    ...open.filter((plan) => !complete || plan.day >= today).map(({ day, name }) => ({ day, name, done: false })),
+  ].sort((a, b) => a.day - b.day || Number(b.done) - Number(a.done));
+}

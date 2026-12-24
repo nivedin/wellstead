@@ -7,7 +7,7 @@ import { addDays, startOfDay, startOfWeek } from '../lib/days';
 import { findExerciseByName } from './exercises';
 import { newId } from './id';
 import { setScheduleDay } from './schedule';
-import { finishedWeek, getStreak } from './streak';
+import { finishedWeek, getStreak, getStreakAfter } from './streak';
 import { deleteTemplate, newTemplateDraft, saveTemplate } from './templates';
 import { openTestDb } from './test-db';
 import type { Db } from './types';
@@ -103,5 +103,15 @@ describe('finishedWeek', () => {
     assert.equal(await finishedWeek(db, first, NOW), false);
     assert.equal(await finishedWeek(db, second, NOW), true);
     assert.equal(await finishedWeek(db, third, NOW), false);
+  });
+
+  it('is the week it began in, for one that ends after Sunday midnight', async () => {
+    const db = await openTestDb();
+    const late = await workout(db, addDays(MONDAY, 7) - 30 * 60_000);
+    const justAfter = addDays(MONDAY, 7) + 30 * 60_000;
+    assert.equal(await finishedWeek(db, late, justAfter), true);
+    const streak = await getStreakAfter(db, late, justAfter);
+    assert.equal(streak.complete, true);
+    assert.equal(streak.weeks, 1);
   });
 });

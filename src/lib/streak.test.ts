@@ -3,7 +3,18 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { addDays, startOfDay, startOfWeek } from './days';
-import { milestonePlates, streakLine, streakOf, streakWeeks, weekTarget, type PlanSpan, type Streak } from './streak';
+import {
+  barLoad,
+  milestonePlates,
+  streakHeadline,
+  streakOf,
+  streakWeeks,
+  weekDone,
+  weekRows,
+  weekTarget,
+  type PlanSpan,
+  type Streak,
+} from './streak';
 
 const HOUR = 3_600_000;
 /** Sunday 20 December 2026, 6 PM. */
@@ -144,13 +155,66 @@ describe('milestonePlates', () => {
   });
 });
 
-describe('streakLine', () => {
+describe('streakHeadline', () => {
   const base: Streak = { weeks: 6, best: 6, paused: false, done: 3, target: 4, complete: false };
-  it('says the one next step', () => {
-    assert.equal(streakLine(base), '1 workout to 7');
-    assert.equal(streakLine({ ...base, done: 0, paused: true }), 'Paused · 4 workouts to 7');
-    assert.equal(streakLine({ ...base, weeks: 0, done: 0 }), '4 workouts to your first plate');
-    assert.equal(streakLine({ ...base, weeks: 7, done: 4, complete: true }), '1 more to your next steel plate');
-    assert.equal(streakLine({ ...base, weeks: 8, done: 4, complete: true }), 'Steel plate earned');
+  const said = (over: Partial<Streak>) => {
+    const { number, unit, line } = streakHeadline({ ...base, ...over });
+    return `${number} ${unit}, ${line}`;
+  };
+
+  it('says how long, and the one next step', () => {
+    assert.equal(said({}), '6 weeks, 1 workout to 7');
+    assert.equal(said({ weeks: 1 }), '1 week, 1 workout to 2');
+    assert.equal(said({ done: 0, paused: true }), '6 weeks, Paused · 4 workouts to 7');
+    assert.equal(said({ weeks: 0, done: 0 }), '4 workouts, to your first plate');
+    assert.equal(said({ weeks: 7, done: 4, complete: true }), '7 weeks, 1 more to your next steel plate');
+    assert.equal(said({ weeks: 8, done: 5, complete: true }), '8 weeks, Steel plate earned');
+  });
+});
+
+describe('weekDone', () => {
+  it('counts against the plan, until there is more than it asked for', () => {
+    assert.deepEqual(weekDone(3, 4), { count: '3 of 4', unit: 'workouts' });
+    assert.deepEqual(weekDone(4, 4), { count: '4 of 4', unit: 'workouts' });
+    assert.deepEqual(weekDone(5, 4), { count: '5', unit: 'workouts' });
+    assert.deepEqual(weekDone(1, 1), { count: '1', unit: 'workout' });
+    assert.deepEqual(weekDone(0, 1), { count: '0', unit: 'workouts' });
+  });
+});
+
+describe('barLoad', () => {
+  it('has this week in parts until it is finished', () => {
+    const base: Streak = { weeks: 6, best: 6, paused: false, done: 3, target: 4, complete: false };
+    assert.deepEqual(barLoad(base), { weeks: 6, parts: 4, done: 3, paused: false });
+    assert.deepEqual(barLoad({ ...base, weeks: 7, done: 4, complete: true }), { weeks: 7, parts: 0, done: 0, paused: false });
+  });
+});
+
+describe('weekRows', () => {
+  const day = (n: number) => addDays(MONDAY, n);
+  const plan = [
+    { day: day(1), template_id: 'a', name: 'Push' },
+    { day: day(2), template_id: 'b', name: 'Pull' },
+    { day: day(6), template_id: 'a', name: 'Push' },
+  ];
+  const done = (n: number, template_id: string | null, name: string) => ({ at: day(n) + 18 * HOUR, template_id, name });
+  const show = (rows: ReturnType<typeof weekRows>) => rows.map((r) => `${(r.day - MONDAY) / 86_400_000 | 0} ${r.name}${r.done ? ' ✓' : ''}`);
+
+  it('ticks what is done and lists what is left', () => {
+    assert.deepEqual(show(weekRows([done(1, 'a', 'Push')], plan, day(2), false)), ['1 Push ✓', '2 Pull', '6 Push']);
+  });
+
+  it('does not show a workout done a day late as missed too', () => {
+    const rows = weekRows([done(1, 'a', 'Push'), done(3, 'b', 'Pull')], plan, day(4), false);
+    assert.deepEqual(show(rows), ['1 Push ✓', '3 Pull ✓', '6 Push']);
+  });
+
+  it('shows another workout in place of the day’s own', () => {
+    assert.deepEqual(show(weekRows([done(2, null, 'Run')], plan, day(2), false)), ['1 Push', '2 Run ✓', '6 Push']);
+  });
+
+  it('owes nothing once the week is finished', () => {
+    const rows = weekRows([done(3, null, 'Run'), done(4, null, 'Run'), done(5, null, 'Run')], plan, day(6), true);
+    assert.deepEqual(show(rows), ['3 Run ✓', '4 Run ✓', '5 Run ✓', '6 Push']);
   });
 });

@@ -6,6 +6,7 @@ import {
   formatReminderTime,
   formatTimeSpan,
   glassTap,
+  nightReminders,
   parseReminderTime,
   reminderSetting,
   waterReminderTimes,
@@ -154,6 +155,55 @@ describe('workoutReminders', () => {
   it('leaves other days alone when today is a rest day', () => {
     const rest = new Map([[1, 'Legs']]);
     assert.deepEqual(workoutReminders(rest, evening, today(10), true), [{ weekday: 1, title: 'Legs' }]);
+  });
+});
+
+describe('nightReminders', () => {
+  // Thursday 5 November 2026, 10 AM; its Sunday is the 8th.
+  const now = today(10);
+  const planned = new Map([
+    [1, { name: 'Push', size: '5 exercises · 55min' }],
+    [5, { name: 'Legs' }],
+  ]);
+  const evening = { hour: 21, minute: 0 };
+  const review = { hour: 20, minute: 0 };
+  const on = (day: number, hour: number) => new Date(2026, 10, day, hour).getTime();
+  const ids = (list: ReturnType<typeof nightReminders>) => list.map((r) => r.id);
+
+  it('names the workout the evening before each planned day, and never before a rest day', () => {
+    assert.deepEqual(nightReminders({ planned, evening, review: null, now, trainedThisWeek: true }), [
+      { id: 'evening-1', title: 'Tomorrow: Push', body: '5 exercises · 55min', weekday: 0 },
+      { id: 'evening-5', title: 'Tomorrow: Legs', body: undefined, weekday: 4 },
+    ]);
+  });
+
+  it('sends one on Sunday: the review, which names Monday’s workout', () => {
+    const list = nightReminders({ planned, evening, review, now, trainedThisWeek: true });
+    assert.deepEqual(list.at(-1), { id: 'review', title: 'Your Week Is Ready', body: 'Tomorrow: Push', at: on(8, 20) });
+    const sundays = list.filter((r) => r.at !== undefined && r.at >= on(8, 0) && r.at < on(9, 0));
+    assert.equal(sundays.length, 1);
+    assert.equal(list.some((r) => r.weekday === 0), false);
+    // From the next Sunday the evening's own is back, should the app stay closed.
+    assert.equal(list.find((r) => r.id === 'evening-1-1')?.at, on(15, 21));
+  });
+
+  it('does not add the evening’s once Sunday’s review has gone out', () => {
+    const list = nightReminders({ planned, evening, review, now: on(8, 20) + 60_000, trainedThisWeek: true });
+    assert.equal(list.some((r) => r.id === 'review' || r.weekday === 0), false);
+    assert.ok(list.every((r) => r.at === undefined || r.at > on(9, 0)));
+  });
+
+  it('has no review for a week with nothing in it', () => {
+    const list = nightReminders({ planned, evening, review, now, trainedThisWeek: false });
+    assert.deepEqual(ids(list), ['evening-1', 'evening-5']);
+    assert.equal(list[0].weekday, 0);
+  });
+
+  it('is only what is on', () => {
+    assert.deepEqual(ids(nightReminders({ planned, evening: null, review, now, trainedThisWeek: true })), ['review']);
+    assert.deepEqual(nightReminders({ planned, evening: null, review: null, now, trainedThisWeek: true }), []);
+    const quiet = nightReminders({ planned: new Map(), evening, review, now, trainedThisWeek: true });
+    assert.deepEqual(quiet, [{ id: 'review', title: 'Your Week Is Ready', body: undefined, at: on(8, 20) }]);
   });
 });
 

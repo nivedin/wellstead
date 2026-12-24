@@ -35,15 +35,37 @@ export async function getStreak(db: Db, now: number): Promise<Streak> {
   return streakOf(streakWeeks(workouts.map((w) => w.started_at), await planSpans(db), now));
 }
 
-/** Whether the workout is the one that finished the week `now` is in. Another after it doesn't finish it again. */
+/** The last moment of the workout's own week, or `now` while that week is under way: one begun on Sunday can end on Monday. */
+async function withinWeek(db: Db, workoutId: string, now: number): Promise<number> {
+  const workout = await db.getFirstAsync<{ started_at: number }>('SELECT started_at FROM workout WHERE id = ?', workoutId);
+  if (!workout) return now;
+  return Math.min(now, addDays(startOfWeek(startOfDay(workout.started_at)), 7) - 1);
+}
+
+/** The streak as the workout left it, in its own week. */
+export async function getStreakAfter(db: Db, workoutId: string, now: number): Promise<Streak> {
+  return getStreak(db, await withinWeek(db, workoutId, now));
+}
+
+/** Whether the workout is the one that finished its week. Another after it doesn't finish it again. */
 export async function finishedWeek(db: Db, workoutId: string, now: number): Promise<boolean> {
-  const start = startOfWeek(startOfDay(now));
+  const at = await withinWeek(db, workoutId, now);
+  const start = startOfWeek(startOfDay(at));
   const workouts = await db.getAllAsync<{ id: string }>(
     `SELECT w.id FROM workout w WHERE ${trained} AND w.started_at >= ? AND w.started_at < ?
      ORDER BY w.ended_at, w.rowid`,
     start,
     addDays(start, 7),
   );
-  const target = weekTarget(start, await planSpans(db), now);
-  return workouts[target - 1]?.id === workoutId;
+  return workouts[weekTarget(start, await planSpans(db), at) - 1]?.id === workoutId;
+}
+
+/** The week's finished workouts, oldest first. */
+export async function getWeekWorkouts(db: Db, weekStart: number) {
+  return db.getAllAsync<{ at: number; name: string; template_id: string | null }>(
+    `SELECT w.started_at AS at, w.name, w.template_id FROM workout w
+     WHERE ${trained} AND w.started_at >= ? AND w.started_at < ? ORDER BY w.started_at`,
+    weekStart,
+    addDays(weekStart, 7),
+  );
 }

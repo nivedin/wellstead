@@ -1,10 +1,11 @@
 import type { ExpoWebGLRenderingContext } from 'expo-gl';
-import { Color, DoubleSide, GLSL3, Group, Mesh, PerspectiveCamera, RawShaderMaterial, Scene, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget, type BufferGeometry } from 'three';
+import { Color, DoubleSide, GLSL3, Group, type Matrix4, Mesh, PerspectiveCamera, RawShaderMaterial, Scene, Vector2, Vector3, WebGLRenderer, type BufferGeometry } from 'three';
 
-import { canvasOf } from '@/components/body/body-scene';
+import { canvasOf, createSmoothing } from '@/components/body/body-scene';
+import { createOffscreen } from '@/components/body/offscreen';
 import { STEEL_EVERY } from '@/lib/streak';
 
-import { collarShape, hubShape, partShape, PLATE, plateShape, rodShape } from './bar-shape';
+import { collarShape, hubShape, partShape, PLATE, plateShape, rodShape, wordsRound } from './bar-shape';
 
 /** The streak as a loaded bar: a plate for each week, this week's in as many parts as the plan has workouts. */
 export type BarLoad = {
@@ -42,7 +43,7 @@ void main() {
   vec4 world = modelMatrix * vec4(position, 1.0);
   vWorld = world.xyz;
   vLocal = position;
-  vNormal = mat3(modelMatrix) * normal;
+  vNormal = transpose(inverse(mat3(modelMatrix))) * normal;
   vOpen = open;
   gl_Position = projectionMatrix * viewMatrix * world;
 }`;
@@ -53,7 +54,7 @@ uniform vec3 cameraPosition;
 uniform vec3 lampAt[${LAMPS}], lampU[${LAMPS}], lampV[${LAMPS}], lampCol[${LAMPS}];
 uniform vec2 lampSize[${LAMPS}];
 uniform vec3 base;
-uniform float metal, rough, coat, glow;
+uniform float metal, rough, coat, glow, exposure;
 uniform vec2 gaps; // how far the next plate is on the outer side and the inner; 0 for none
 in vec3 vWorld;
 in vec3 vNormal;
@@ -116,7 +117,7 @@ void main() {
   c = c * occ + base * glow;
 
   // As film takes it: deeper shadows, and highlights that ease off.
-  c *= 0.95;
+  c *= exposure;
   c = c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14);
   outColor = vec4(pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);
 }`;
@@ -124,6 +125,9 @@ void main() {
 type Finish = { color: string; metal: number; rough: number; coat: number; glow?: number };
 const steel: Finish = { color: '#D6D8DE', metal: 1, rough: 0.3, coat: 0 };
 const chrome: Finish = { color: '#D8DAE0', metal: 1, rough: 0.16, coat: 0 };
+const black: Finish = { color: '#2A2A30', metal: 0.6, rough: 0.34, coat: 0.5 };
+/** Letters on a plate as pale as they are. */
+const ink: Finish = { color: '#1B1B20', metal: 0.3, rough: 0.4, coat: 0.4 };
 const ghost: Finish = { color: '#2B2B32', metal: 0.35, rough: 0.3, coat: 0.5 };
 
 /** A lamp: where, what it points at, how wide and tall, its power and its colour. */
@@ -140,6 +144,7 @@ export function createBar() {
     lampV: { value: Array.from({ length: LAMPS }, () => new Vector3()) },
     lampCol: { value: Array.from({ length: LAMPS }, () => new Vector3()) },
     lampSize: { value: Array.from({ length: LAMPS }, () => new Vector2()) },
+    exposure: { value: 0.95 },
   };
   const shapes = { plate: plateShape(), hub: hubShape(), collar: collarShape(), shaft: rodShape(0.0145, -1.6, -0.02) };
   /** Shapes that depend on the load, let go when it changes. */
@@ -147,6 +152,7 @@ export function createBar() {
   /** Where the outermost plate begins, and where the sleeve ends. */
   let outer = 0;
   let end = 0;
+  /** The plate or part put on last, and what's written on it. */
   let latest: Mesh | null = null;
 
   function add(shape: BufferGeometry, finish: Finish, x: number, gaps: [number, number] = [0, 0]) {
@@ -171,6 +177,23 @@ export function createBar() {
     mesh.frustumCulled = false;
     load.add(mesh);
     return mesh;
+  }
+
+  function write(words: { shape: BufferGeometry; place: Matrix4 }[], finish: Finish, x: number) {
+    for (const { shape, place } of words) {
+      const mesh = add(shape, finish, 0);
+      mesh.matrixAutoUpdate = false;
+      mesh.matrix.copy(place);
+      mesh.matrix.elements[12] += x;
+    }
+  }
+
+  function clear() {
+    for (const mesh of load.children as Mesh[]) (mesh.material as RawShaderMaterial).dispose();
+    load.clear();
+    own.forEach((shape) => shape.dispose());
+    own = [];
+    latest = null;
   }
 
   function light(look: BarLook) {
@@ -199,12 +222,8 @@ export function createBar() {
   }
 
   function setLoad({ weeks, parts, done, paused }: BarLoad, look: BarLook) {
-    for (const mesh of load.children as Mesh[]) (mesh.material as RawShaderMaterial).dispose();
-    load.clear();
-    own.forEach((shape) => shape.dispose());
-    own = [];
-    latest = null;
-
+    clear();
+    lamps.exposure.value = 0.95;
     const dim = paused ? 0.32 : 1;
     const shade = (color: string) => `#${new Color(color).multiplyScalar(dim).getHexString()}`;
     const paint: Finish = { color: shade(look.paint), metal: 0.55, rough: 0.4, coat: paused ? 0.2 : 0.35 };
@@ -220,7 +239,13 @@ export function createBar() {
       const finish = week % STEEL_EVERY === 0 ? dimSteel : paint;
       const mesh = add(shapes.plate, finish, i * PLATE.step, [isLast ? 0 : between, i === 0 ? 0 : between]);
       add(shapes.hub, chrome, i * PLATE.step);
-      if (isLast) latest = mesh;
+      if (isLast) {
+        latest = mesh;
+        const along = PLATE.thickness - 0.0095;
+        const lettering = finish === dimSteel ? ink : steel;
+        write(wordsRound('WELLSTEAD', { radius: 0.126, size: 0.05, along }), lettering, i * PLATE.step);
+        write(wordsRound(`WEEK ${weeks}`, { radius: 0.126, size: 0.05, along, under: true }), lettering, i * PLATE.step);
+      }
     }
     outer = Math.max(0, drawn - (thisWeek ? 0 : 1)) * PLATE.step;
     if (thisWeek) {
@@ -241,6 +266,21 @@ export function createBar() {
     light(look);
   }
 
+  /** A plate on its own, to keep: `weeks` over its middle. */
+  function setMedal(weeks: number, metal: Finish, look: BarLook) {
+    clear();
+    lamps.exposure.value = 1.7;
+    const lettering = metal === black ? steel : ink;
+    outer = 0;
+    end = 0;
+    add(shapes.plate, metal, 0);
+    add(shapes.hub, metal, 0);
+    const along = PLATE.thickness - 0.0095;
+    write(wordsRound(String(weeks), { radius: 0.122, size: 0.092, along }), lettering, 0);
+    write(wordsRound('WEEKS', { radius: 0.126, size: 0.05, along, under: true }), lettering, 0);
+    light(look);
+  }
+
   /** Looks from `azimuth` round from the bar's end, `elevation` up, both in degrees, as near as keeps the plates and sleeve within `margin` of the edges. */
   function frame(azimuth: number, elevation: number, aspect: number, margin = 0.06) {
     camera.aspect = aspect;
@@ -250,7 +290,7 @@ export function createBar() {
       Math.sin(elevation * rad),
       Math.sin(azimuth * rad) * Math.cos(elevation * rad),
     );
-    const edge: Vector3[] = [new Vector3(end, 0.025, 0), new Vector3(end, -0.025, 0)];
+    const edge: Vector3[] = end > 0 ? [new Vector3(end, 0.025, 0), new Vector3(end, -0.025, 0)] : [];
     for (let i = 0; i < 32; i++) {
       const [y, z] = [Math.cos((i / 16) * Math.PI) * PLATE.radius, Math.sin((i / 16) * Math.PI) * PLATE.radius];
       edge.push(new Vector3(0, y, z), new Vector3(outer + PLATE.thickness, y, z));
@@ -274,26 +314,153 @@ export function createBar() {
     camera.lookAt(target);
   }
 
-  return { scene, camera, setLoad, frame, latest: () => latest };
-}
-
-/** Draws the bar into an offscreen image, on a transparent background. */
-export function createBarStills(gl: ExpoWebGLRenderingContext) {
-  const renderer = new WebGLRenderer({ canvas: canvasOf(1, 1), context: gl as unknown as WebGL2RenderingContext });
-  renderer.setClearColor(0x000000, 0);
-  const target = new WebGLRenderTarget(1, 1, { generateMipmaps: false });
-  const bar = createBar();
   return {
-    draw(load: BarLoad, look: BarLook, azimuth: number, elevation: number, width: number, height: number) {
-      bar.setLoad(load, look);
-      bar.frame(azimuth, elevation, width / height);
-      target.setSize(width, height);
-      renderer.setRenderTarget(target);
-      renderer.clear();
-      renderer.render(bar.scene, bar.camera);
-      gl.endFrameEXP();
-      // three.js keeps the framebuffer it made for the target here.
-      return (renderer.properties.get(target) as { __webglFramebuffer: WebGLFramebuffer }).__webglFramebuffer;
+    scene,
+    camera,
+    setLoad,
+    setMedal,
+    frame,
+    latest: () => latest,
+    dispose() {
+      clear();
+      Object.values(shapes).forEach((shape) => shape.dispose());
     },
   };
 }
+
+/** What a milestone's plate is made of. Past a year, gold each time. */
+const medals: [weeks: number, Finish][] = [
+  [4, steel],
+  [12, black],
+  [26, { color: '#A8642E', metal: 1, rough: 0.3, coat: 0 }],
+  [52, { color: '#E0B04A', metal: 1, rough: 0.28, coat: 0 }],
+];
+const medalOf = (weeks: number) => (medals.find(([from]) => from === weeks) ?? medals[medals.length - 1])[1];
+
+/** Degrees round from the bar's end, and up. */
+const SIDE = { azimuth: 46, elevation: 11 };
+/** Where the camera ends up once a week's plate is on, facing it more. */
+const FACING = 32;
+const MEDAL = { azimuth: 14, elevation: 8 };
+
+/** Draws the bar, or a milestone's plate, into an offscreen image on a transparent background. */
+export function createBarStills(gl: ExpoWebGLRenderingContext) {
+  const offscreen = createOffscreen(gl);
+  const bar = createBar();
+  return {
+    draw(what: BarLoad | { medal: number }, look: BarLook, width: number, height: number) {
+      const medal = 'medal' in what;
+      if (medal) bar.setMedal(what.medal, medalOf(what.medal), look);
+      else bar.setLoad(what, look);
+      const { azimuth, elevation } = medal ? MEDAL : SIDE;
+      bar.frame(azimuth, elevation, width / height, 0.03);
+      return offscreen(bar.scene, bar.camera, width, height);
+    },
+  };
+}
+
+/** The landing, in milliseconds: a wait to see what's missing, the last part sliding in, the camera coming round. */
+const WAIT = 700;
+const SLIDE = 367;
+const ROUND = 800;
+const FLASH = 300;
+/** How far out along the bar the last part starts. */
+const FAR = 0.26;
+
+/**
+ * The week being finished, live on a view: the last part of its plate slides in, the plate is whole,
+ * and the camera comes round to face it. `weeks` counts the week, which had `parts` workouts.
+ */
+export function createLanding(
+  gl: ExpoWebGLRenderingContext,
+  { weeks, parts, look, background, still, onLand }: { weeks: number; parts: number; look: BarLook; background: string; still: boolean; onLand: () => void },
+) {
+  const width = gl.drawingBufferWidth;
+  const height = gl.drawingBufferHeight;
+  const renderer = new WebGLRenderer({ canvas: canvasOf(width, height), context: gl as unknown as WebGL2RenderingContext });
+  renderer.setViewport(0, 0, width, height);
+  const smoothing = createSmoothing(renderer, width, height, 1.5);
+  const page = new Color(background);
+  // A render target clears to the value as given, with no conversion for the screen.
+  renderer.setClearColor(smoothing ? page.clone().convertLinearToSRGB() : page);
+  const bar = createBar();
+  let disposed = false;
+  let start = 0;
+  let landed = false;
+
+  function draw(azimuth: number, drop = 0) {
+    bar.frame(azimuth, SIDE.elevation, width / height, 0.05);
+    bar.camera.position.y += drop;
+    if (smoothing) smoothing.render(bar.scene, bar.camera);
+    else renderer.render(bar.scene, bar.camera);
+    gl.endFrameEXP();
+  }
+
+  function land() {
+    landed = true;
+    bar.setLoad({ weeks, parts: 0, done: 0, paused: false }, look);
+    onLand();
+  }
+
+  const glowOf = (mesh: Mesh | null) => (mesh?.material as RawShaderMaterial | undefined)?.uniforms.glow;
+
+  function frame(now: number) {
+    if (disposed) return;
+    start ||= now;
+    const t = now - start - WAIT;
+    if (t < SLIDE) {
+      const slid = Math.max(0, t / SLIDE);
+      const part = bar.latest();
+      if (part) part.position.x = (part.userData.x as number) + FAR * (1 - slid ** 2.4);
+      const glow = glowOf(part);
+      if (glow) glow.value = 0.06 + 0.5 * slid * slid;
+      draw(SIDE.azimuth);
+    } else {
+      if (!landed) land();
+      const since = t - SLIDE;
+      const round = 1 - (1 - Math.min(1, since / ROUND)) ** 3;
+      const glow = glowOf(bar.latest());
+      if (glow) glow.value = Math.max(0, 0.9 * (1 - since / FLASH)) ** 1.6;
+      // The bar gives a little under the weight.
+      const drop = 0.006 * Math.exp(-since / 60) * Math.cos(since / 18);
+      draw(SIDE.azimuth + (FACING - SIDE.azimuth) * round, drop);
+      if (since >= ROUND) return;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function play() {
+    start = 0;
+    landed = false;
+    bar.setLoad({ weeks: weeks - 1, parts, done: parts, paused: false }, look);
+    const part = bar.latest();
+    if (part) {
+      part.userData.x = part.position.x;
+      part.position.x += FAR;
+    }
+    draw(SIDE.azimuth);
+    // Waits for the first picture, which takes a slow phone a while, so the slide isn't over before it's seen.
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    requestAnimationFrame(frame);
+  }
+
+  if (still) {
+    land();
+    draw(FACING);
+  } else play();
+
+  return {
+    /** Draws it as it ended up, for a view that lost its picture in the background. */
+    redraw() {
+      if (landed && !disposed) draw(FACING);
+    },
+    dispose() {
+      disposed = true;
+      smoothing?.dispose();
+      bar.dispose();
+      renderer.dispose();
+    },
+  };
+}
+
+export type Landing = ReturnType<typeof createLanding>;

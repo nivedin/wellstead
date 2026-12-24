@@ -138,13 +138,13 @@ describe('computeWeekReview', () => {
 describe('the Today card', () => {
   it('shows once the week has a workout, and stops once the review is dealt with', async () => {
     const db = await openTestDb();
-    assert.equal(await getReviewCard(db, TODAY), null);
+    assert.equal(await getReviewCard(db, WEEK), null);
     const squat = await exercise(db, 'Squat (Barbell)');
     await lifted(db, addDays(WEEK, 1), squat.id, 100, [5]);
-    const shown = await getReviewCard(db, TODAY);
+    const shown = await getReviewCard(db, WEEK);
     assert.ok(shown);
     await finishReview(db, WEEK, shown);
-    assert.equal(await getReviewCard(db, TODAY), null);
+    assert.equal(await getReviewCard(db, WEEK), null);
   });
 
   it('keeps the week’s facts and answer as they were', async () => {
@@ -156,7 +156,7 @@ describe('the Today card', () => {
     await storeReview(db, WEEK, week, review);
     await lifted(db, addDays(WEEK, 2), squat.id, 100, [5]);
     assert.deepEqual(await getStoredReview(db, WEEK), { week, review, done: false });
-    assert.deepEqual(await getReviewCard(db, TODAY), week);
+    assert.deepEqual(await getReviewCard(db, WEEK), week);
   });
 });
 
@@ -202,7 +202,7 @@ describe('applyReview', () => {
       [1, upper],
       [5, lower],
     ]);
-    assert.equal(await getReviewCard(db, TODAY), null);
+    assert.equal(await getReviewCard(db, WEEK), null);
 
     const curl = await exercise(db, 'Lying Leg Curl (Machine)');
     week.exerciseIds.push(curl.id);
@@ -222,5 +222,25 @@ describe('applyReview', () => {
     const swapped = (await getTemplateDraft(db, upper))!.exercises[0];
     assert.equal(swapped.exercise_id, incline.id);
     assert.ok(swapped.sets.every((set) => set.weight_kg === null && set.reps === 8));
+  });
+});
+
+describe('reviewedWeek', () => {
+  // Monday 2 to Sunday 8 November 2026.
+  const at = (day: number, hour: number, minute = 0) => new Date(2026, 10, day, hour, minute).getTime();
+  const monday = (day: number) => new Date(2026, 10, day).getTime();
+
+  it('is last week until Sunday evening, then the one ending, and stays on it through the next', () => {
+    assert.equal(reviewedWeek(at(5, 10)), monday(-5));
+    assert.equal(reviewedWeek(at(8, 17, 59)), monday(-5));
+    assert.equal(reviewedWeek(at(8, 18)), monday(2));
+    assert.equal(reviewedWeek(at(9, 7)), monday(2));
+    assert.equal(reviewedWeek(at(14, 23)), monday(2));
+  });
+
+  it('is ready when its reminder comes, if that is earlier', () => {
+    assert.equal(reviewedWeek(at(8, 11, 30), { hour: 11, minute: 30 }), monday(2));
+    assert.equal(reviewedWeek(at(8, 11, 29), { hour: 11, minute: 30 }), monday(-5));
+    assert.equal(reviewedWeek(at(8, 18), { hour: 21, minute: 0 }), monday(2));
   });
 });

@@ -17,6 +17,7 @@ import {
   Vector2,
   WebGLRenderer,
   WebGLRenderTarget,
+  type Texture,
 } from 'three';
 
 import { BONE_COUNT } from '@/lib/motion/solver';
@@ -134,6 +135,30 @@ void main() {
   outColor = texture(image, vAt);
 }`;
 
+/** Copies a picture over the whole of what's being drawn to, filtered to its size. */
+export function createCopy(image: Texture) {
+  const triangle = new BufferGeometry();
+  triangle.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+  const material = new RawShaderMaterial({
+    vertexShader: smoothVertexShader,
+    fragmentShader: smoothFragmentShader,
+    glslVersion: GLSL3,
+    depthTest: false,
+    depthWrite: false,
+    uniforms: { image: { value: image } },
+  });
+  const screen = new Mesh(triangle, material);
+  screen.frustumCulled = false;
+  const camera = new OrthographicCamera();
+  return {
+    render: (renderer: WebGLRenderer) => renderer.render(screen, camera),
+    dispose() {
+      triangle.dispose();
+      material.dispose();
+    },
+  };
+}
+
 /**
  * Android's GLView has no multisampling, so edges would stair-step. This draws at twice the size
  * and filters down. iOS multisamples already.
@@ -145,31 +170,18 @@ export function createSmoothing(renderer: WebGLRenderer, width: number, height: 
     magFilter: LinearFilter,
     generateMipmaps: false,
   });
-  const triangle = new BufferGeometry();
-  triangle.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
-  const material = new RawShaderMaterial({
-    vertexShader: smoothVertexShader,
-    fragmentShader: smoothFragmentShader,
-    glslVersion: GLSL3,
-    depthTest: false,
-    depthWrite: false,
-    uniforms: { image: { value: target.texture } },
-  });
-  const screen = new Mesh(triangle, material);
-  screen.frustumCulled = false;
-  const camera = new OrthographicCamera();
+  const copy = createCopy(target.texture);
 
   return {
     render(scene: Scene, view: PerspectiveCamera) {
       renderer.setRenderTarget(target);
       renderer.render(scene, view);
       renderer.setRenderTarget(null);
-      renderer.render(screen, camera);
+      copy.render(renderer);
     },
     dispose() {
       target.dispose();
-      triangle.dispose();
-      material.dispose();
+      copy.dispose();
     },
   };
 }

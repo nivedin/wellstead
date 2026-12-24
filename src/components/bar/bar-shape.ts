@@ -1,4 +1,6 @@
-import { BufferAttribute, BufferGeometry, ShapeUtils, Vector2 } from 'three';
+import { BufferAttribute, BufferGeometry, ExtrudeGeometry, Matrix4, ShapePath, ShapeUtils, Vector2, Vector3 } from 'three';
+
+import outlines from './letters.json';
 
 /** Metres, along the bar and out from it. */
 export const PLATE = { radius: 0.225, thickness: 0.04, step: 0.054 };
@@ -93,7 +95,7 @@ export function lathe(section: Point[], { from = 0, to = Math.PI * 2, segments =
       for (const p of profile) {
         position.push(p.x, p.r * up, p.r * away);
         normal.push(0, -Math.sin(a) * side, -Math.cos(a) * side);
-        open.push(0.3);
+        open.push(0.012);
       }
       for (const [i, j, k] of faces) index.push(start + i, start + j, start + k);
     }
@@ -127,3 +129,46 @@ export const collarShape = () => lathe([[0.02, 0], [0.02, 0.02], [0.04, 0.02], [
 /** A solid rod, its end rounded off. */
 export const rodShape = (radius: number, from: number, to: number) =>
   lathe([[0.0001, from], [0.0001, to], [radius, to], [radius, from]], { segments: 64, bevel: 0.0016 });
+
+const letters = new Map<string, BufferGeometry>();
+
+/** A raised letter one unit tall, its middle at the middle of its line. From Inter ExtraBold, under the SIL Open Font License, with a W of our own, as Inter's crosses itself. */
+function letterShape(letter: string) {
+  let shape = letters.get(letter);
+  if (!shape) {
+    const path = new ShapePath();
+    for (const [step, ...n] of outlines[letter as keyof typeof outlines].path as [string, ...number[]][]) {
+      if (step === 'M') path.moveTo(n[0], n[1]);
+      else if (step === 'L') path.lineTo(n[0], n[1]);
+      else if (step === 'Q') path.quadraticCurveTo(n[0], n[1], n[2], n[3]);
+      else if (step === 'C') path.bezierCurveTo(n[0], n[1], n[2], n[3], n[4], n[5]);
+    }
+    shape = new ExtrudeGeometry(path.toShapes(), { depth: 1, bevelEnabled: false, curveSegments: 8 });
+    // The capitals stand 0.7275 tall.
+    shape.translate(-widthOf(letter) / 2, -0.7275 / 2, 0);
+    shape.setAttribute('open', new BufferAttribute(new Float32Array(shape.getAttribute('position').count).fill(1), 1));
+    letters.set(letter, shape);
+  }
+  return shape;
+}
+
+const widthOf = (letter: string) => (letter === ' ' ? 0.32 : outlines[letter as keyof typeof outlines].width);
+
+/** Raised words round a plate's face, over the bar or under it: each letter and where it stands, `along` the bar. */
+export function wordsRound(text: string, { radius, size, along, under = false }: { radius: number; size: number; along: number; under?: boolean }) {
+  const spacing = 0.12;
+  const widths = [...text].map((letter) => (widthOf(letter) + spacing) * size);
+  let at = -widths.reduce((sum, width) => sum + width, 0) / 2;
+  const side = under ? -1 : 1;
+  return [...text].flatMap((letter, i) => {
+    const turn = (under ? Math.PI : 0) + ((at + widths[i] / 2) / radius) * side;
+    at += widths[i];
+    if (letter === ' ') return [];
+    const right = new Vector3(0, -Math.sin(turn), -Math.cos(turn)).multiplyScalar(side * size);
+    const up = new Vector3(0, Math.cos(turn), -Math.sin(turn)).multiplyScalar(side * size);
+    const place = new Matrix4()
+      .makeBasis(right, up, new Vector3(0.0045, 0, 0))
+      .setPosition(along, radius * Math.cos(turn), -radius * Math.sin(turn));
+    return [{ shape: letterShape(letter), place }];
+  });
+}

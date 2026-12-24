@@ -1,9 +1,10 @@
 import type { ExpoWebGLRenderingContext } from 'expo-gl';
-import { Color, DoubleSide, GLSL3, Mesh, PerspectiveCamera, RawShaderMaterial, Scene, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three';
+import { Color, DoubleSide, GLSL3, Mesh, PerspectiveCamera, RawShaderMaterial, Scene, Vector3 } from 'three';
 
 import type { GradientColors } from '@/constants/accents';
 
-import { canvasOf, readModel } from './body-scene';
+import { readModel } from './body-scene';
+import { createOffscreen } from './offscreen';
 
 /** The body standing in the dark by one lamp, muscles lit from within: what the big pictures show. */
 export type LitLook = { dark: boolean; accent: string; gradient: GradientColors };
@@ -165,9 +166,7 @@ const frames = {
  * `GLView.createContextAsync`, which has no screen to draw to.
  */
 export function createLitStills(gl: ExpoWebGLRenderingContext, data: ArrayBuffer) {
-  const renderer = new WebGLRenderer({ canvas: canvasOf(1, 1), context: gl as unknown as WebGL2RenderingContext });
-  renderer.setClearColor(0x000000, 0);
-  const target = new WebGLRenderTarget(1, 1, { generateMipmaps: false });
+  const offscreen = createOffscreen(gl);
   const { geometry, scale, center } = readModel(data);
 
   // Where each muscle's middle is, each side: the light it gives off starts there.
@@ -280,13 +279,7 @@ export function createLitStills(gl: ExpoWebGLRenderingContext, data: ArrayBuffer
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
 
-      target.setSize(width, height);
-      renderer.setRenderTarget(target);
-      renderer.clear();
-      renderer.render(scene, camera);
-      gl.endFrameEXP();
-      // three.js keeps the framebuffer it made for the target here.
-      return (renderer.properties.get(target) as { __webglFramebuffer: WebGLFramebuffer }).__webglFramebuffer;
+      return offscreen(scene, camera, width, height);
     },
   };
 }
