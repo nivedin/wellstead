@@ -59,6 +59,7 @@ describe('subscriptionOf', () => {
       activeUntil: NOW + 300 * DAY,
       renews: true,
       unacknowledged: false,
+      receipt: PURCHASE,
     });
   });
 

@@ -77,6 +77,7 @@ export function subscriptionOf(body: unknown, token: string, now: number): Store
     activeUntil: ENTITLED.has(String(field(body, 'subscriptionState'))) ? plus.expires : Math.min(plus.expires, now),
     renews: field(field(plus.item, 'autoRenewingPlan'), 'autoRenewEnabled') === true,
     unacknowledged: field(body, 'acknowledgementState') === 'ACKNOWLEDGEMENT_STATE_PENDING',
+    receipt: token,
   };
 }
 

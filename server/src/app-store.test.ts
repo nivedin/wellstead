@@ -75,6 +75,7 @@ describe('lookUp', () => {
       activeUntil: NOW + 300 * DAY,
       renews: true,
       unacknowledged: false,
+      receipt: jws(transaction(NOW + 300 * DAY, TOKEN)),
     });
     assert.deepEqual(
       apple.calls.map((c) => c.url),

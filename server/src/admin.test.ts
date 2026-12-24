@@ -92,6 +92,7 @@ test("an account's details: phones, sign-ins, every subscription, AI by kind and
       { store: 'google', productId: 'plus.monthly', sandbox: false, activeUntil: NOW + 20 * DAY, renews: true, checkedAt: NOW - DAY },
       { store: 'apple', productId: 'plus.monthly', sandbox: false, activeUntil: NOW - DAY, renews: false, checkedAt: NOW - 2 * DAY },
     ],
+    revenueCatId: null,
     ai: [
       { kind: 'review', thisMonth: 1, allTime: 1 },
       { kind: 'program', thisMonth: 0, allTime: 1 },
@@ -100,6 +101,15 @@ test("an account's details: phones, sign-ins, every subscription, AI by kind and
     lastAiAt: NOW - 1000,
     reports: [{ kind: 'review', reason: 'other', answer: 'An answer', createdAt: NOW - 500 }],
   });
+});
+
+test('names what RevenueCat knows an account by only once it has a purchase', async () => {
+  const db = twoAccounts();
+  db.raw.exec("UPDATE account SET store_token = 'token-' || id");
+  assert.equal((await adminAccountDetail(db, 'a', NOW))?.revenueCatId, null);
+  db.raw.exec(`UPDATE subscription SET revenuecat_at = ${NOW} WHERE original_transaction_id = 'paid'`);
+  assert.equal((await adminAccountDetail(db, 'a', NOW))?.revenueCatId, 'token-a');
+  assert.equal((await adminAccountDetail(db, 'b', NOW))?.revenueCatId, null);
 });
 
 test('no details for an account that does not exist', async () => {

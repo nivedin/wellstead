@@ -34,8 +34,13 @@
     "GOOGLE_JWKS_URL": "https://www.googleapis.com/oauth2/v3/certs",
     // The iPhone app's bundle id; Apple's identity tokens name it as their audience.
     "APPLE_CLIENT_ID": "com.nivedin.dailygoals",
-    "APPLE_JWKS_URL": "https://appleid.apple.com/auth/keys"
-  }
+    "APPLE_JWKS_URL": "https://appleid.apple.com/auth/keys",
+    // Only accounts made from this moment on are sent to RevenueCat: they agreed to the Privacy Policy that names it,
+    // which was live before then. Those from before were promised word in the app first.
+    "REVENUECAT_SINCE": "2026-12-24T17:00:00Z"
+  },
+  // What RevenueCat hasn't taken yet, and accounts it has still to delete.
+  "triggers": { "crons": ["17 3 * * *"] }
   // Secrets, set with `npx wrangler secret put <name>` (locally in .dev.vars), from the Sign in with Apple key:
   // APPLE_TEAM_ID, APPLE_KEY_ID and APPLE_PRIVATE_KEY (the .p8 file's text). Without them Apple sign-in still
   // works, and deleting an account skips withdrawing Apple's access and logs that it did.
@@ -44,4 +49,6 @@
   // From Google Cloud, for Wellstead Plus on Android: PLAY_SERVICE_ACCOUNT (the service account's JSON key, the
   // account Play Console lets see and manage orders, and the one Pub/Sub pushes notifications as). Without it buying
   // Plus on Android answers 503, and nothing else changes.
+  // From RevenueCat: REVENUECAT_KEY (a secret API key) and REVENUECAT_APPLE_URL (the Apple Server Notification URL in
+  // its App Store app's settings). Without the key nothing is sent there, and nothing else changes.
 }

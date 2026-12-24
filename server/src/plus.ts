@@ -40,6 +40,8 @@ export type StoreSubscription = {
   renews: boolean;
   /** Google Play waits to hear it was delivered, and refunds it after three days without. */
   unacknowledged: boolean;
+  /** The store's own record of it, for RevenueCat: Apple's signed transaction, or Google Play's purchase token. */
+  receipt: string;
 };
 
 /** A store's answer about a purchase: its subscription, none it knows of, or no answer to be had now. */
@@ -51,6 +53,8 @@ export type Billing = {
   lookUp: (id: string, now: number) => Promise<LookUp>;
   /** Tells the store a subscription has been delivered, where the store needs to hear it. */
   acknowledge?: (subscription: StoreSubscription, now: number) => Promise<void>;
+  /** Hears of each subscription as it's kept, and the account holding it. Never waited for. */
+  kept?: (accountId: string, subscription: StoreSubscription, now: number) => void;
 };
 
 /** The id purchases give the App Store for the account, made the first time it's asked for. */
@@ -95,6 +99,7 @@ async function save(db: Db, accountId: string, subscription: StoreSubscription, 
 async function keep(db: Db, billing: Billing, accountId: string, subscription: StoreSubscription, now: number) {
   await save(db, accountId, subscription, now);
   if (subscription.unacknowledged && subscription.activeUntil > now) await billing.acknowledge?.(subscription, now);
+  billing.kept?.(accountId, subscription, now);
 }
 
 /** Who holds the subscription kept by `id`, if any account does. */

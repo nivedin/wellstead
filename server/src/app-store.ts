@@ -66,7 +66,8 @@ function subscriptionOf(entry: unknown, bundleId: string): StoreSubscription | n
   if (typeof entry !== 'object' || entry === null) return null;
   const { status, signedTransactionInfo, signedRenewalInfo } = entry as Record<string, unknown>;
   const transaction = payloadOf(signedTransactionInfo);
-  if (!transaction || transaction.bundleId !== bundleId || !isPlusProduct(transaction.productId)) return null;
+  if (typeof signedTransactionInfo !== 'string' || !transaction) return null;
+  if (transaction.bundleId !== bundleId || !isPlusProduct(transaction.productId)) return null;
   const original = transactionId(transaction.originalTransactionId);
   if (!original) return null;
   const renewal = payloadOf(signedRenewalInfo);
@@ -86,6 +87,7 @@ function subscriptionOf(entry: unknown, bundleId: string): StoreSubscription | n
         : expires,
     renews: renewal?.autoRenewStatus === 1,
     unacknowledged: false,
+    receipt: signedTransactionInfo,
   };
 }
 

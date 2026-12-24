@@ -39,6 +39,8 @@ export type AdminAccountDetail = {
   identities: { provider: Provider; email: string; createdAt: number }[];
   /** Every subscription it has had, the latest first. */
   subscriptions: { store: 'apple' | 'google'; productId: string; sandbox: boolean; activeUntil: number; renews: boolean; checkedAt: number }[];
+  /** What RevenueCat knows it by, once it has one of its purchases; else null. */
+  revenueCatId: string | null;
   ai: { kind: AiKind; thisMonth: number; allTime: number }[];
   lastAiAt: number | null;
   /** The answers it reported, the latest first: the privacy policy says we read these. */

@@ -171,6 +171,12 @@ export function AccountPage({
               <dt>ID</dt>
               <dd className="mono">{account.id}</dd>
             </div>
+            {detail?.revenueCatId && (
+              <div>
+                <dt>RevenueCat</dt>
+                <dd className="mono">{detail.revenueCatId}</dd>
+              </div>
+            )}
           </dl>
         </section>
       </div>

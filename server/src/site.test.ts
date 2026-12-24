@@ -43,6 +43,7 @@ const LINKS_OUT: Record<string, string[]> = {
     'https://www.anthropic.com/legal/privacy',
     'https://policies.google.com/privacy',
     'https://myaccount.google.com/permissions',
+    'https://www.revenuecat.com/privacy',
   ],
   'terms.html': ['https://reportaproblem.apple.com', 'https://support.google.com/googleplay/answer/2479637'],
   'licenses/inter.txt': ['https://github.com/rsms/inter', 'http://scripts.sil.org/OFL'],
