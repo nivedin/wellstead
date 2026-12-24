@@ -186,8 +186,8 @@ export type BodyLook = {
 /** One entry per muscle in `bodyMuscles`: how far towards the accent, and how far faded back. */
 export type BodyTint = { heat: number; faded: boolean };
 
-/** Reads what `scripts/build-body-model.mjs` wrote. */
-function readModel(data: ArrayBuffer) {
+/** Reads what `scripts/build-body-model.mjs` and `scripts/build-lit-body.mjs` wrote. */
+export function readModel(data: ArrayBuffer) {
   const head = new DataView(data);
   const vertices = head.getUint32(0, true);
   const indices = head.getUint32(4, true);
