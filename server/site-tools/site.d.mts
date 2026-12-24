@@ -9,7 +9,7 @@ export function robotsTxt(): string;
 export type Lift = { clip?: string; name: string; lines: [string, string]; slug: string };
 export type StageFiles = { poster: string; webm: string; mp4: string };
 export type AccentMedia = {
-  hero: Record<string, Record<string, StageFiles>>;
+  hero: Record<string, string>;
   howto: Record<string, Record<string, StageFiles>>;
   lift: Record<string, Record<string, string>>;
   body: Record<string, string>;
@@ -17,7 +17,7 @@ export type AccentMedia = {
 
 export const ACCENTS: readonly string[];
 export const VIEWS: readonly string[];
-export const STAGES: readonly ('hero' | 'howto')[];
+export const STAGES: readonly 'howto'[];
 export const LIFTS: readonly Lift[];
 export function slug(name: string): string;
 export function accentMedia(lifts?: readonly Lift[]): AccentMedia;

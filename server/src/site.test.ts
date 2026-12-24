@@ -50,10 +50,15 @@ const LINKS_OUT: Record<string, string[]> = {
 /** On every page: the footer's body-model credit links its licence, as CC BY-SA 4.0 asks. */
 const EVERY_PAGE_LINKS_OUT = ['https://creativecommons.org/licenses/by-sa/4.0/'];
 /** Names, not links: JSON-LD's vocabulary and the XML namespaces of the SVGs and the sitemap. */
-const NAMESPACES = ['https://schema.org', 'http://www.w3.org/2000/svg', 'http://www.sitemaps.org/schemas/sitemap/0.9'];
+const NAMESPACES = [
+  'https://schema.org',
+  'http://www.w3.org/2000/svg',
+  'http://www.w3.org/1999/xhtml',
+  'http://www.sitemaps.org/schemas/sitemap/0.9',
+];
 
 const HASHED = /^(.+)\.([0-9a-f]{8})(\.[A-Za-z0-9]+)$/;
-const BINARY = /\.(webp|png|jpe?g|gif|avif|ico|mp4|webm|woff2?)$/;
+const BINARY = /\.(bin|webp|png|jpe?g|gif|avif|ico|mp4|webm|woff2?)$/;
 
 function walk(dir: string, rel = ''): string[] {
   return readdirSync(join(dir, rel), { withFileTypes: true }).flatMap((entry) => {
@@ -441,20 +446,20 @@ describe('the 3D body, in every accent', () => {
   });
 
   test('every accent has every file the page can ask for, named as agreed', () => {
-    // Named literally, so hash.mjs renames them: /site/media/hero-<view>-<accent>.webp, .webm and .mp4, the same for
-    // howto, lift-<slug>-<accent>.webp and body-card-<accent>.webp.
+    // Named literally, so hash.mjs renames them: /site/media/howto-<view>-<accent>.webp, .webm and .mp4,
+    // lift-<slug>-<accent>.webp and body-card-<accent>.webp; and the hero's stills, hero-<accent>.webp.
     assert.deepEqual(JSON.parse(unhash(JSON.stringify(map))), accentMedia(lifts));
     const missing = leaves(map).filter((url) => !resolvePath(url).file);
     assert.deepEqual(missing, [], 'site-tools/media makes them');
     // And against what site-tools/media says it made, once its media.json names files by accent.
     if (media?.files && Object.keys(media.files).some((f) => /lift-.+-burgundy\.webp$/.test(f))) {
       const made = new Set(Object.keys(media.files).map((f) => basename(unhash(`/site/media/${basename(f)}`))));
-      assert.deepEqual(leaves(map).filter((url) => !made.has(basename(unhash(url)))), [], 'in media.json');
+      assert.deepEqual(leaves({ ...map, hero: null }).filter((url) => !made.has(basename(unhash(url)))), [], 'in media.json');
     }
   });
 
   test('without the script the page shows burgundy’s files, the first view, and loads no video', () => {
-    for (const set of ['hero', 'howto'] as const) {
+    for (const set of ['howto'] as const) {
       const video = html.match(new RegExp(`data-stage="${set}"[\\s\\S]*?(<video [^>]*>)([\\s\\S]*?)</video>`));
       assert.ok(video, `${set}: its video`);
       const files = map[set].burgundy.q;
@@ -465,7 +470,7 @@ describe('the 3D body, in every accent', () => {
       assert.doesNotMatch(video[1], /\sdata-(q|side|top)-/, `${set}: its files are in #accent-media`);
     }
     const preload = links(html).filter((l) => l[1] === 'preload' && /\sas="image"/.test(l[3]));
-    assert.deepEqual(preload.map((l) => l[2]), [map.hero.burgundy.q.poster], 'the hero’s poster is preloaded');
+    assert.deepEqual(preload.map((l) => l[2]), [map.hero.burgundy], 'the hero’s still is preloaded');
     for (const tag of [...tiles, ...copies.map((m) => m[1])]) {
       assert.equal(attr(tag, 'src'), map.lift[attr(tag, 'data-lift')!]?.burgundy, tag);
       assert.match(tag, /^class="am" /, tag);
@@ -478,7 +483,7 @@ describe('the 3D body, in every accent', () => {
   test('each rep is named by its stage, whether its video can play or not, and the videos say nothing', () => {
     // Chrome names a video with no source "Unable to play media.", so the name sits on the box that holds it.
     const js = text(siteFiles.find((f) => /^site\/site(\.[0-9a-f]{8})?\.js$/.test(f))!);
-    for (const set of ['hero', 'howto'] as const) {
+    for (const set of ['howto'] as const) {
       const stage = html.match(new RegExp(`<div class="${set}-stage"( [^>]*)>`))?.[1] ?? '';
       assert.equal(attr(stage, 'role'), 'img', `${set}: role`);
       assert.ok(attr(stage, 'aria-label')?.trim(), `${set}: aria-label`);
@@ -487,6 +492,24 @@ describe('the 3D body, in every accent', () => {
       assert.equal(attr(video, 'aria-label'), undefined, `${set}: the video has no name`);
     }
     assert.doesNotMatch(js, /removeAttribute\(['"]aria-hidden['"]\)/, 'site.js never shows a video to assistive tech');
+  });
+
+  test('the hero: a named stage holding burgundy’s still, and the dust over it', () => {
+    const hero = html.match(/<section class="hero"[\s\S]*?<\/section>/)?.[0] ?? '';
+    const stage = hero.match(/<div class="hero-stage"( [^>]*)>/)?.[1] ?? '';
+    assert.equal(attr(stage, 'role'), 'img');
+    assert.ok(attr(stage, 'aria-label')?.trim());
+    const still = hero.match(/<img class="hero-still am"( [^>]*)>/)?.[1] ?? '';
+    assert.equal(attr(still, 'src'), map.hero.burgundy);
+    assert.equal(attr(still, 'alt'), '');
+    assert.match(still, /\sdata-hero(\s|$)/);
+    const dust = hero.match(/<canvas class="dust"( [^>]*)>/)?.[1] ?? '';
+    assert.match(unhash(attr(dust, 'data-src') ?? ''), /^\/site\/hero\.js$/);
+    assert.match(unhash(attr(dust, 'data-body') ?? ''), /^\/site\/hero-body\.bin$/);
+    assert.equal(attr(dust, 'aria-hidden'), 'true');
+    // three.js is in hero.js, under its MIT licence, which must come with it.
+    assert.match(text(resolvePath(attr(dust, 'data-src')!).file!), /^\/\* three\.js: \/licenses\/three\.txt \*\//);
+    assert.match(text('licenses/three.txt'), /The MIT License[\s\S]*three\.js authors/);
   });
 
   test('the strip: build 6’s lifts, twice for the loop, 10 s each, as site-tools/site.mjs writes it', () => {
@@ -512,7 +535,7 @@ describe('the 3D body, in every accent', () => {
     assert.deepEqual(stills.toSorted(), ACCENTS.filter((accent) => accent !== 'burgundy').toSorted());
     // The 3D body is never a still: no "am" in a phone's screen, and none a share card.
     const am = [...html.matchAll(/<(img|video) ([^>]*)>/g)].filter((m) => /\sclass="([^"]* )?am( [^"]*)?"/.test(` ${m[2]}`));
-    assert.equal(am.length, 2 + tiles.length + copies.length + 1, 'the two reps, the strip and the Up Next body');
+    assert.equal(am.length, 2 + tiles.length + copies.length + 1, 'the hero, the How-To rep, the strip and the Up Next body');
     for (const m of am) assert.doesNotMatch(m[2], /scard/, m[2]);
     for (const screen of html.matchAll(/<div class="screen"[^>]*>([\s\S]*?)<\/div>/g)) {
       assert.doesNotMatch(screen[1], /class="([^"]* )?am[ "]|data-lift|data-body|rep-video/, 'a screen holds stills only');

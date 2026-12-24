@@ -47,11 +47,11 @@ export const ACCENTS = ['burgundy', 'ember', 'amber', 'forest', 'teal', 'ocean',
 /** The 3D rep's views, as the app has them for Bench Press (Barbell): 3/4, Side and Top. */
 export const VIEWS = ['q', 'side', 'top'];
 
-/** The two 3D reps: the hero's, on the accent's light, and the How-To's. */
-export const STAGES = ['hero', 'howto'];
+/** The 3D reps the page plays as videos: the How-To's. (The hero is live: site-tools/hero.) */
+export const STAGES = ['howto'];
 
 /**
- * The lift strip at build 6, in its order: the clip, the app's plainest name for it (src/lib/exercise-clips.ts), and
+ * The lift strip since build 6, in its order: the clip, the app's plainest name for it (src/lib/exercise-clips.ts), and
  * the two lines the app's Full Workout card writes for it, the name without its equipment over the equipment's label
  * (Pull-Up, with none in its name, is Bodyweight there). The slug is the app's slug() of the name.
  * Once media.json has the lifts for every accent, its list wins; this one fills in a second line it leaves empty.
@@ -95,7 +95,7 @@ export function accentMedia(lifts = LIFTS) {
       ),
     );
   return {
-    hero: stage('hero'),
+    hero: byAccent((accent) => `/site/media/hero-${accent}.webp`),
     howto: stage('howto'),
     lift: Object.fromEntries(lifts.map((lift) => [lift.slug, byAccent((accent) => `/site/media/lift-${lift.slug}-${accent}.webp`)])),
     body: byAccent((accent) => `/site/media/body-card-${accent}.webp`),

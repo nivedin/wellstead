@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   The share image, public/site/og.jpg (1200 × 630): the hero in one picture, with the site's font, the W, the
-  hero's light (hero-light.css, as on the page) and og-body.webp, the 3/4 bench press site-tools/media renders.
+  hero's light (hero-light.css, as on the page) and its still, which site-tools/hero draws.
   node site-tools/og.mjs draws it in headless Chrome. It names the site's files by their plain names; og.mjs finds
   them under their hashed names too.
 -->
@@ -17,12 +17,18 @@
     font-weight: 100 900;
     font-display: block;
   }
-  /* hero-light.css draws in the accent on <html>: burgundy's lights (accents.ts), as og-body.webp is burgundy. */
+  /* hero-light.css draws in the accent on <html>: burgundy's lights (accents.ts), as the still is burgundy's. */
   :root { --left: #B0244F; --right: #D9506F; --low: #FFC9D3; }
   html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: #000; }
   body { position: relative; font-family: "Inter", sans-serif; color: #F5F5F7; -webkit-font-smoothing: antialiased; }
-  .hero-stage { position: absolute; left: 636px; top: 35px; width: 560px; }
-  .hero-stage img { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .hero-stage { position: absolute; left: 672px; top: 0; width: 468px; aspect-ratio: 520 / 700; }
+  .hero-stage .hero-light {
+    inset: -20% -75%;
+    background:
+      radial-gradient(closest-side, color-mix(in srgb, var(--left) 26%, transparent), transparent) 50% 50% / 52% 82% no-repeat,
+      radial-gradient(closest-side, color-mix(in srgb, var(--left) 24%, transparent), transparent);
+  }
+  .hero-stage img { position: absolute; top: 0; left: -11.539%; width: 123.077%; height: 100%; mix-blend-mode: screen; }
   .brand { position: absolute; left: 76px; top: 67px; display: flex; align-items: center; gap: 17px; font-size: 34px; line-height: 40px; font-weight: 700; letter-spacing: -.01em; }
   /* The W (its box 1656.25 × 1000) as tall as the name's capitals (Inter's are 0.727 of the size), with half the
      size between them, as build 6's share-card lockup has it. At 24.7 px tall it takes the main cut. */
@@ -34,7 +40,7 @@
 </style>
 </head>
 <body>
-  <div class="hero-stage"><div class="hero-light"></div><img src="og-body.webp" alt=""></div>
+  <div class="hero-stage"><div class="hero-light"></div><img src="../public/site/media/hero-burgundy.webp" alt=""></div>
   <div class="brand"><img src="../public/site/mark.svg" alt="">Wellstead</div>
   <h1>Today’s workout.<br><span class="grad">Two taps away.</span></h1>
   <p class="credit">Body model adapted from Gymmetry, Z-Anatomy and BodyParts3D · CC BY-SA 4.0</p>

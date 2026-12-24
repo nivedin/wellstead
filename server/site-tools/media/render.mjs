@@ -2,14 +2,15 @@
 // body as the app draws it. Also fits the colour matrices that turn the site's burgundy stills (the phone
 // screens and share cards) to the other accents, leaving every grey alone.
 //
-//   cd server/site-tools/media && npm ci && node render.mjs [--rev 20013d4 | --app <checkout>] [--accents <names>]
+//   cd server/site-tools/media && npm ci && node render.mjs [--rev 387dcf8 | --app <checkout>] [--accents <names>]
 //                                                          [--only <parts>] [--check <dir>] [--jobs <n>]
 //
-//   --rev      the app revision to render (default 20013d4, build 6); its src/, assets/body/ and lockfile come
+//   --rev      the app revision to render (default 387dcf8, build 7); its src/, assets/body/ and lockfile come
 //              out with git archive into a temporary folder
 //   --app      an app checkout to render instead; its files are copied, never written to
 //   --accents  some of the app's accents, comma-separated (default: all of them)
-//   --only     some of: hero, howto, lifts, card, og, filters (default: all of them)
+//   --only     some of: hero, howto, lifts, card, og, filters (default: all but hero and og, which the site no longer
+//              shows: its hero is site-tools/hero)
 //   --check    a folder for check images, and the hero's stage-edge check: the page's hero, with the accent
 //              variables of public/site/site*.css and hero-light.css, screenshotted in Chrome at 1x and 2x
 //   --jobs     encodes run side by side (default 3)
@@ -54,8 +55,8 @@ const FILTERS_SVG = path.join(SITE_TOOLS, 'still-filters.svg');
 /** The share image's body, beside og.html, which draws public/site/og.jpg from it; no page shows it itself. */
 const OG_BODY = path.join(SITE_TOOLS, 'og-body.webp');
 
-/** Build 6. */
-const DEFAULT_REV = '20013d4';
+/** Build 7, which shipped as 1.2.0. */
+const DEFAULT_REV = '387dcf8';
 const PARTS = ['hero', 'howto', 'lifts', 'card', 'og', 'filters'];
 /** Sizes on the approved desktop board, Site-Desktop.dc.html, in CSS pixels. */
 const BOARD = {
@@ -130,7 +131,7 @@ function parseArgs(argv) {
     if (!(key in args) || i + 1 >= argv.length) throw new Error(`Unknown option ${argv[i]}: see the top of render.mjs`);
     args[key] = argv[++i];
   }
-  args.only = new Set(args.only ? args.only.split(',') : PARTS);
+  args.only = new Set(args.only ? args.only.split(',') : PARTS.filter((part) => part !== 'hero' && part !== 'og'));
   for (const part of args.only) if (!PARTS.includes(part)) throw new Error(`--only takes some of ${PARTS.join(', ')}`);
   args.accents = args.accents ? args.accents.split(',') : null;
   args.jobs = Math.max(1, Number(args.jobs) || 1);
@@ -254,8 +255,9 @@ function checkApp(dir) {
 /** Changes made to the app's code in the bundle only. Each must match exactly once. */
 const PATCHES = {
   'src/components/body/clip-scene.ts': [
-    // Every frame we ask for is drawn: the app caps a clip at 30 a second.
+    // Every frame we ask for is drawn: the app caps a clip at 30 a second, 60 while the camera moves.
     [/const MAX_FPS = \d+;/, 'const MAX_FPS = 1e9;'],
+    [/const MOVING_FPS = \d+;/, 'const MOVING_FPS = 1e9;'],
     // The app's framing for the band, then raised and pulled back to fill the site's box as measured.
     [
       'camera.setViewOffset(width, height, 0, height * bandShift(band), width, height);',
@@ -273,8 +275,11 @@ const PATCHES = {
   ],
 };
 
-async function bundle(appDir) {
+async function bundle(app) {
   const esbuild = await import('esbuild');
+  // esbuild gives real paths, and macOS's temporary folder is behind a symlink: patches are matched by path.
+  const appDir = await fs.realpath(app);
+  const patched = new Set();
   // The page's entry lives in the temporary copy, beside the app it imports.
   const entry = path.join(appDir, 'site-media', 'entry.js');
   await fs.mkdir(path.dirname(entry), { recursive: true });
@@ -287,7 +292,7 @@ async function bundle(appDir) {
     platform: 'browser',
     target: 'chrome120',
     tsconfigRaw: {},
-    // iOS, as build 6: no Android supersampling pass.
+    // iOS, as the iPhone build: no Android supersampling pass.
     define: { 'process.env.EXPO_OS': '"ios"' },
     logLevel: 'silent',
     plugins: [
@@ -310,12 +315,14 @@ async function bundle(appDir) {
               if (count !== 1) throw new Error(`${file}: expected one \`${from}\`, found ${count}: check render.mjs's patches`);
               text = text.replace(from, to);
             }
+            patched.add(file);
             return { contents: text, loader: 'ts' };
           });
         },
       },
     ],
   });
+  for (const file of Object.keys(PATCHES)) if (!patched.has(file)) throw new Error(`${file} was bundled without render.mjs's patches`);
   return result.outputFiles[0].text;
 }
 
@@ -1296,7 +1303,7 @@ async function main() {
       rerun: {
         how: 'cd server/site-tools/media && npm ci && node render.mjs, then from server/: node site-tools/hash.mjs',
         options:
-          '--rev <commit> (default 20013d4, build 6) | --app <checkout>; --accents burgundy,ember,… (default all); --only hero,howto,lifts,card,og,filters (default all); --check <dir> (check images and the hero stage-edge check); --jobs <n> (encodes side by side, default 3)',
+          '--rev <commit> (default 387dcf8, build 7) | --app <checkout>; --accents burgundy,ember,… (default all); --only hero,howto,lifts,card,og,filters (default all); --check <dir> (check images and the hero stage-edge check); --jobs <n> (encodes side by side, default 3)',
         time: 'about 28 minutes for everything with --check on an M2 Pro (27 min 30 s on 2026-12-22), most of it drawing and encoding the 48 videos',
         deterministic:
           "The same inputs, hero-light.css included, make the same bytes on the same machine and Chrome: the body comes from WebGL on its GPU, the light and card under it are drawn on the CPU, as Chrome drew the same CSS gradient a level apart from one page to the next on the GPU.",
