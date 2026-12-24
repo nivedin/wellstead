@@ -2,21 +2,13 @@ import * as Haptics from 'expo-haptics';
 import { useSQLiteContext } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import {
-  BackHandler,
-  Keyboard,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { BackHandler, Keyboard, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import Animated, {
   Easing,
   interpolate,
+  LayoutAnimationConfig,
   LinearTransition,
+  ReduceMotion,
   useAnimatedKeyboard,
   useAnimatedStyle,
   useDerivedValue,
@@ -29,7 +21,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppleButton } from '@/components/apple-button';
-import { BrandMark, Dumbbell } from '@/components/brand-mark';
+import { BrandMark } from '@/components/brand-mark';
 import { Button } from '@/components/button';
 import { useConfirm } from '@/components/confirm';
 import { stepGoals } from '@/components/goal-rows';
@@ -63,7 +55,7 @@ import { startOfDay } from '@/lib/days';
 import { liftSplash, splash, splashUp } from '@/lib/splash';
 import { hasData, type DataSummary, type Provider } from '@/lib/sync-protocol';
 import { trainingGoalLabel } from '@/lib/labels';
-import { fadeIn, riseIn } from '@/lib/motion';
+import { fadeIn, fadeOut, riseIn } from '@/lib/motion';
 import { weeklySets } from '@/lib/recommend';
 import {
   fromDisplayWater,
@@ -101,12 +93,16 @@ const features: { title: string; icon: IconName }[] = [
 
 /** The bar holding Back and the step bars. */
 const TOP_BAR = 44;
-/** The mark is as large as its room allows, up to this. */
+/** How wide the mark's room is, as large as the page allows, up to this. */
 const MARK = 208;
-/** What the mark leaves of its room above and below. */
+/** What the mark's room leaves of the space for it above and below. */
 const MARK_FILLS = 0.8;
-/** How long the ring takes to close for someone coming back. */
-const RING_CLOSE = 600;
+/** How much of its room's width the W takes. */
+const W_WIDTH = 0.8;
+/** How tall what the room holds is, against its width: the W is 0.48 of it, a reading up to about 0.52. */
+const MARK_TALL = 0.55;
+/** How long the lights take to press down for someone coming back. */
+const PRESS = 600;
 /** How long the lights take to come up round the splash screen's mark, and when the mark starts to grow: once the splash screen's own has faded. */
 const LIGHTS_UP = 500;
 const OPENS = 450;
@@ -114,6 +110,12 @@ const OPENS = 450;
 const LEAVES = 400;
 const ease = Easing.bezier(0.23, 1, 0.32, 1);
 const glide = { duration: 360, easing: ease };
+
+/**
+ * How far the foot's buttons and Terms line follow the text size. Unbounded, at the largest sizes they'd
+ * take the middle of the screen, where the splash screen's W hands over to the page.
+ */
+const FOOT_GROWS = 1.3;
 
 /** How far words and controls come up as they arrive. */
 const RISE = 14;
@@ -192,17 +194,22 @@ export default function OnboardingScreen() {
   const room = useSharedValue(markSize / MARK_FILLS);
   const fit = (height: number) => {
     'worklet';
-    return Math.min(1, Math.max(0, height * MARK_FILLS) / markSize);
+    return Math.min(1, Math.max(0, height * MARK_FILLS) / (markSize * MARK_TALL));
   };
   const fitsStep = useDerivedValue(() => withTiming(fit(room.get()), glide));
+  // Where the stage is on screen moves with the page's scroll, as at a large text size.
+  const scrolled = useSharedValue(0);
   const markStyle = useAnimatedStyle(() => {
     const fits = (fitsStep.get() * fit(room.get() - lift.get())) / fit(room.get());
-    const closed = 1 - opened.get();
+    // With Reduce Motion the W never travels to or from the splash screen's: it stays in its room, and
+    // the splash screen and the way home dissolve over it.
+    const closed = still ? 0 : 1 - opened.get();
     return {
       opacity: interpolate(fits, [0.3, 0.45], [0, 1], 'clamp'),
       transform: [
-        { translateY: (pageHeight.get() / 2 - markAt.get()) * closed - lift.get() / 2 },
-        { scale: fits + (splash.mark / markSize - fits) * closed },
+        { translateY: (pageHeight.get() / 2 - (markAt.get() - scrolled.get())) * closed - lift.get() / 2 },
+        // Closed, the W is the splash screen's, which is `splash.mark` wide.
+        { scale: fits + (splash.mark / (markSize * W_WIDTH) - fits) * closed },
       ],
     };
   });
@@ -215,7 +222,8 @@ export default function OnboardingScreen() {
   const openStyle = useAnimatedStyle(() => ({ opacity: opened.get() }));
   const risenStyle = useAnimatedStyle(() => ({
     opacity: opened.get(),
-    transform: [{ translateY: (1 - opened.get()) * RISE }],
+    // With Reduce Motion it only fades.
+    transform: [{ translateY: still ? 0 : (1 - opened.get()) * RISE }],
   }));
   const lastStyle = useAnimatedStyle(() => ({ opacity: interpolate(opened.get(), [0.6, 1], [0, 1], 'clamp') }));
 
@@ -269,15 +277,24 @@ export default function OnboardingScreen() {
     // second frame from here comes after that, however long it takes.
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
-        lit.set(withTiming(1, { duration: LIGHTS_UP }));
-        opened.set(withDelay(OPENS, withTiming(1, { duration: 600, easing: ease })));
+        // Fades, with Reduce Motion too: only the W's travel is left out then.
+        lit.set(withTiming(1, { duration: LIGHTS_UP, reduceMotion: ReduceMotion.Never }));
+        opened.set(
+          withDelay(
+            OPENS,
+            withTiming(1, { duration: 600, easing: ease, reduceMotion: ReduceMotion.Never }),
+            ReduceMotion.Never,
+          ),
+        );
       }),
     );
   };
 
   /** Everything but the mark goes, and the mark gathers to where the way home picks it up. */
   const leave = () => {
-    opened.set(withTiming(0, { duration: LEAVES, easing: Easing.inOut(Easing.cubic) }));
+    opened.set(
+      withTiming(0, { duration: LEAVES, easing: Easing.inOut(Easing.cubic), reduceMotion: ReduceMotion.Never }),
+    );
     return new Promise((done) => setTimeout(done, LEAVES));
   };
 
@@ -338,9 +355,9 @@ export default function OnboardingScreen() {
 
   const restore = () =>
     finishReturning(async (pending) => {
-      // The ring closes, then they're home, where their data comes down around them.
-      slid.set(withTiming(1, { duration: RING_CLOSE, easing: ease }));
-      await Promise.all([finishSignIn(db, pending), new Promise((done) => setTimeout(done, RING_CLOSE))]);
+      // The lights press down, then they're home, where their data comes down around them.
+      slid.set(withTiming(1, { duration: PRESS, easing: ease }));
+      await Promise.all([finishSignIn(db, pending), new Promise((done) => setTimeout(done, PRESS))]);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       await leave();
       await updateSetting(db, 'onboarded', true);
@@ -370,7 +387,7 @@ export default function OnboardingScreen() {
   // Its text is sized to the mark, so it doesn't follow the text size.
   const white = onGradient.text;
 
-  /** What the mark holds on each step: you, as you answer. */
+  /** What the stage holds on each step: the W, or you, as you answer. */
   const middle = () => {
     if (step === 'name' && typed) {
       return (
@@ -410,7 +427,7 @@ export default function OnboardingScreen() {
         </View>
       );
     }
-    return <Dumbbell size={markSize} color={white} />;
+    return <BrandMark size={markSize * W_WIDTH} color={white} />;
   };
   const middleKey = {
     welcome: 'mark',
@@ -420,6 +437,8 @@ export default function OnboardingScreen() {
     goals: `goals:${settings.training_goal}`,
     colour: 'mark',
   }[step];
+  // What the stage shows: the W on the steps that have it, and each other step's own.
+  const stageKey = middleKey === 'mark' ? 'mark' : step;
 
   return (
     <View
@@ -460,7 +479,8 @@ export default function OnboardingScreen() {
       </Animated.View>
 
       {/* At a large text size the step scrolls rather than losing its last control. */}
-      <ScrollView
+      <Animated.ScrollView
+        scrollViewOffset={scrolled}
         bounces={false}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -494,13 +514,25 @@ export default function OnboardingScreen() {
           }}
           style={[styles.stage, { minHeight: markSize * 0.6 }]}>
           <Animated.View layout={glides}>
-            <Animated.View style={markStyle}>
-              <BrandMark size={markSize} color={white} close={slid}>
-                <Animated.View key={middleKey} entering={fadeIn(200)} style={styles.middle}>
-                  {middle()}
+            {/* What's there first is the splash screen's W, already in place: it doesn't fade in. */}
+            <LayoutAnimationConfig skipEntering>
+              {/* Only as tall as what it holds, so a short screen's step isn't pushed past its foot. */}
+              <Animated.View style={[markStyle, { width: markSize, height: markSize * MARK_TALL }]}>
+                {/* Steps crossfade. Within one, a change (a letter typed, a goal picked) only fades in: an exit
+                    there could start from a half-faded view, and Reanimated starts every fade-out from whole. */}
+                <Animated.View
+                  key={stageKey}
+                  entering={fadeIn(200)}
+                  exiting={fadeOut(150)}
+                  style={[StyleSheet.absoluteFill, styles.middle]}>
+                  <LayoutAnimationConfig skipEntering>
+                    <Animated.View key={middleKey} entering={fadeIn(200)} style={styles.middle}>
+                      {middle()}
+                    </Animated.View>
+                  </LayoutAnimationConfig>
                 </Animated.View>
-              </BrandMark>
-            </Animated.View>
+              </Animated.View>
+            </LayoutAnimationConfig>
           </Animated.View>
         </View>
 
@@ -605,7 +637,7 @@ export default function OnboardingScreen() {
             )}
           </Animated.View>
         </Animated.View>
-      </ScrollView>
+      </Animated.ScrollView>
 
       <Animated.View style={[liftStyle, lastStyle]}>
         <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.md }]}>
@@ -647,17 +679,22 @@ export default function OnboardingScreen() {
                       dark
                       onPress={() => continueWith('google')}
                       onLayout={(event) => setGoogleHeight(event.nativeEvent.layout.height)}
+                      maxFontSizeMultiplier={FOOT_GROWS}
                       busy={signingIn && via === 'google'}
                       style={styles.action}
                     />
                   )}
-                  <LegalNotice colors={{ text: onGradient.secondary, link: white }} />
+                  <LegalNotice
+                    colors={{ text: onGradient.secondary, link: white }}
+                    maxFontSizeMultiplier={FOOT_GROWS}
+                  />
                 </Animated.View>
               )}
               {/* Not Now goes on without an account; from Name it's Continue, in the same place. */}
               <Animated.View key={atSignIn ? 'not-now' : 'continue'} entering={fadeIn(200)}>
                 <Button
                   title={atSignIn ? 'Not Now' : 'Continue'}
+                  maxFontSizeMultiplier={FOOT_GROWS}
                   variant={atSignIn ? 'ghost' : 'white'}
                   onPress={next}
                   disabled={signingIn}

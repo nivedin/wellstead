@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { axisTicks } from './axis';
+import { axisTicks, rangeTicks } from './axis';
 
 describe('axisTicks', () => {
   it('fits the highest value in four round steps', () => {
@@ -33,5 +33,21 @@ describe('axisTicks', () => {
 
   it('has an axis with nothing to show', () => {
     assert.deepEqual(axisTicks(0), [0, 1, 2, 3, 4]);
+  });
+});
+
+describe('rangeTicks', () => {
+  it('spans the values in round steps that needn’t start at 0', () => {
+    assert.deepEqual(rangeTicks(76, 94), [75, 90, 105]);
+    const ticks = rangeTicks(1800, 2610);
+    assert.ok(ticks[0] <= 1800 && ticks[2] >= 2610, String(ticks));
+  });
+
+  it('puts a flat line between two steps, whatever its value', () => {
+    for (const value of [80, 151.66666, 0.3, 2050]) {
+      const ticks = rangeTicks(value, value);
+      assert.equal(new Set(ticks).size, 3, String(ticks));
+      assert.ok(ticks[0] < value && ticks[2] > value, String(ticks));
+    }
   });
 });

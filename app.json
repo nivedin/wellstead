@@ -2,7 +2,7 @@
   "expo": {
     "name": "Wellstead",
     "slug": "dailygoals",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "dailygoals",
@@ -10,7 +10,7 @@
     "ios": {
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.nivedin.dailygoals",
-      "buildNumber": "5",
+      "buildNumber": "7",
       "deploymentTarget": "17.0",
       "usesAppleSignIn": true,
       "config": {
@@ -24,12 +24,13 @@
       "backgroundColor": "#8C1D40",
       "adaptiveIcon": {
         "backgroundColor": "#8C1D40",
+        "backgroundImage": "./assets/images/android-icon-background.png",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.nivedin.dailygoals",
-      "versionCode": 6,
+      "versionCode": 7,
       "permissions": [
         "android.permission.health.READ_STEPS",
         "android.permission.health.WRITE_EXERCISE",
@@ -72,7 +73,7 @@
         {
           "backgroundColor": "#8C1D40",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 96
+          "imageWidth": 128
         }
       ],
       "expo-sqlite",
@@ -166,7 +167,8 @@
       [
         "expo-notifications",
         {
-          "enableRemoteNotifications": false
+          "enableRemoteNotifications": false,
+          "icon": "./assets/images/notification-icon.png"
         }
       ],
       [
@@ -191,7 +193,7 @@
             {
               "name": "ThisWeek",
               "displayName": "This Week",
-              "description": "Workouts, streak and steps.",
+              "description": "Workouts and steps this week.",
               "ios": {
                 "supportedFamilies": [
                   "systemSmall"

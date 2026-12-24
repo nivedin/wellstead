@@ -16,3 +16,31 @@ export function axisTicks(highest: number, lines = 4): number[] {
   const step = exact(multiple * power);
   return Array.from({ length: lines + 1 }, (_, i) => exact(step * i));
 }
+
+/**
+ * Round values for an axis that needn't start at 0, from below `low` to above `high` in `lines`
+ * equal steps: 75, 85, 95 for values from 76 to 94. A flat line gets a step either side of it.
+ */
+export function rangeTicks(low: number, high: number, lines = 2): number[] {
+  if (!(high >= low)) return [];
+  if (high === low) {
+    // Room either side of a flat line.
+    const pad = Math.max(Math.abs(high) * 0.04, 0.5);
+    low -= pad;
+    high += pad;
+  }
+  let exponent = Math.floor(Math.log10((high - low) / lines));
+  for (let tries = 0; tries < 4; tries++, exponent++) {
+    const power = 10 ** exponent;
+    const decimals = Math.max(0, 1 - exponent);
+    const exact = (value: number) => Number(value.toFixed(decimals));
+    for (const multiple of MULTIPLES) {
+      const step = exact(multiple * power);
+      const bottom = exact(Math.floor(low / step) * step);
+      if (step > 0 && bottom + step * lines >= high) {
+        return Array.from({ length: lines + 1 }, (_, i) => exact(bottom + step * i));
+      }
+    }
+  }
+  return [low, high];
+}

@@ -16,5 +16,8 @@ It is adapted from:
 - Removed the bones
 - Added a solid core, generated from the muscles, under them
 - Converted it to a compact binary format
+- Skinned it to a 25-bone skeleton of our own, hands included, so it can move
 
-Rebuild with `node scripts/build-body-model.mjs path/to/muscles.glb`.
+Rebuild with `node scripts/build-body-model.mjs path/to/muscles.glb`. The skeleton it weighs the mesh by is `rig.json`.
+
+`rig.json` (the skeleton) and the exercise clips, which are pose code in `src/lib/motion/`, are our own work.

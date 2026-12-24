@@ -2,7 +2,7 @@ import { Canvas, Fill, LinearGradient, Path, Rect, Skia, vec } from '@shopify/re
 import { Fragment, useMemo, type ReactNode } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 
-import { BrandMark } from '@/components/brand-mark';
+import { BrandMark, MARK_ASPECT } from '@/components/brand-mark';
 import type { Accent } from '@/constants/accents';
 import type { Unit } from '@/db/types';
 import type { FinishRecord, FinishSummary, WorkoutDetail } from '@/db/workouts';
@@ -41,11 +41,30 @@ export function CardText(props: TextProps) {
   return <Text allowFontScaling={false} {...props} />;
 }
 
-export function Lockup({ color }: { color: string }) {
+/** The brand's 12 pt name. */
+const BRAND = 12;
+
+/** A soft dark shadow, for white over a photo the person picked, which may be light. */
+const SHADOW = { color: 'rgba(0, 0, 0, 0.4)', radius: 16, dy: 1 };
+/** The shadow as text casts it. */
+export const textShadow: TextStyle = {
+  textShadowColor: SHADOW.color,
+  textShadowRadius: SHADOW.radius,
+  textShadowOffset: { width: 0, height: SHADOW.dy },
+};
+/** And as the mark casts it: tighter, as it's small and its strokes thin, so it's as dark as the name's. */
+const markShadow = { color: SHADOW.color, blur: SHADOW.radius / 4, dy: SHADOW.dy };
+
+/**
+ * The mark as tall as the name's capitals (Inter's are 0.727 of the size), and the name. `shadow` for one over
+ * a photo, as the Sticker is.
+ */
+export function Lockup({ color, shadow = false }: { color: string; shadow?: boolean }) {
   return (
     <View style={styles.lockup}>
-      <BrandMark size={15} color={color} />
-      <CardText style={[inter('700'), styles.brand, { color }]}>Wellstead</CardText>
+      {/* A card is captured at the screen's density, then resampled to the story's: the cut follows the screen's. */}
+      <BrandMark size={BRAND * 0.727 * MARK_ASPECT} color={color} shadow={shadow ? markShadow : undefined} />
+      <CardText style={[inter('700'), styles.brand, { color }, shadow && textShadow]}>Wellstead</CardText>
     </View>
   );
 }
@@ -158,7 +177,7 @@ export function Checkerboard() {
 
 const styles = StyleSheet.create({
   lockup: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  brand: { fontSize: 12, letterSpacing: -0.1 },
+  brand: { fontSize: BRAND, letterSpacing: -0.1 },
   label: { fontSize: 10, letterSpacing: 1.2, textTransform: 'uppercase' },
   numbers: { fontVariant: ['tabular-nums'] },
   shade: { position: 'absolute', left: 0, right: 0 },

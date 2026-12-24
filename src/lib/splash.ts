@@ -1,7 +1,10 @@
 import * as SplashScreen from 'expo-splash-screen';
 
-/** How the splash screen looks, for what picks up where it leaves off: as `expo-splash-screen` has it in `app.json`. */
-export const splash = { color: '#8C1D40', mark: 96 };
+/**
+ * How the splash screen looks, for what picks up where it leaves off: as `expo-splash-screen` has it in `app.json`,
+ * its colour and the W's width (its image is the W edge to edge, so `imageWidth`).
+ */
+export const splash = { color: '#8C1D40', mark: 128 };
 
 let up = true;
 

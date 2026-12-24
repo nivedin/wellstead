@@ -43,6 +43,9 @@ export function RecordCard({ data }: { data: CardData }) {
               inter('800'),
               styles.big,
               { fontSize: size, lineHeight: Math.round(size * 0.98), letterSpacing: -0.07 * size },
+              // iOS takes the tracking off after the last digit too, so its box is too narrow and clips the glyph:
+              // give the width back as padding and take it off the layout again.
+              { paddingRight: 0.07 * size, marginRight: -0.07 * size },
             ]}
             numberOfLines={1}>
             {big}
