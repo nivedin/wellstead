@@ -25,6 +25,9 @@ export function useBarLook(): BarLook {
   );
 }
 
+/** The bar beside a row's words. A short streak's plate fills the height, so a row is at least as tall. */
+export const ROW_BAR = { width: 148, height: 112 };
+
 type Props = {
   /** The streak's plates, one milestone's, or a day's. */
   what: Pictured;

@@ -6,7 +6,7 @@ import { BackHandler, Pressable, ScrollView, StyleSheet, Text, useWindowDimensio
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { BarPicture } from '@/components/bar/bar-picture';
+import { BarPicture, ROW_BAR } from '@/components/bar/bar-picture';
 import { WeekDays } from '@/components/bar/week-days';
 import { LitBody } from '@/components/body/lit-body-view';
 import { Button } from '@/components/button';
@@ -258,7 +258,7 @@ function Done({ id, data, settings }: DoneProps) {
               <Text style={[styles.change, styles.beside, { color: c.accent }]} maxFontSizeMultiplier={1.3}>
                 {trained.unit} this week
               </Text>
-              <BarPicture what={barLoad(streak)} width={204} height={184} style={styles.bar} />
+              <BarPicture what={barLoad(streak)} {...ROW_BAR} style={styles.bar} />
             </View>
           )}
           <View style={styles.days}>
@@ -475,11 +475,11 @@ const styles = StyleSheet.create({
   news: { marginTop: spacing.lg },
   newsText: { fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.4 },
   week: { marginTop: spacing.md },
-  load: { height: 120, justifyContent: 'center' },
+  load: { minHeight: ROW_BAR.height, justifyContent: 'center' },
   days: { marginTop: 20 },
-  bar: { position: 'absolute', right: -24, top: -32 },
+  bar: { position: 'absolute', right: 0, top: '50%', marginTop: -ROW_BAR.height / 2 },
   /** Clear of the bar, on a second line if it must. */
-  beside: { marginRight: 164 },
+  beside: { marginRight: ROW_BAR.width + spacing.sm },
   section: { marginTop: 36 },
   heart: { marginHorizontal: spacing.md },
   headingRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.md },

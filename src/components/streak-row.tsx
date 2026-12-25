@@ -1,13 +1,10 @@
 import { router } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { BarPicture } from '@/components/bar/bar-picture';
+import { BarPicture, ROW_BAR } from '@/components/bar/bar-picture';
 import { PressScale } from '@/components/press-scale';
-import { useColors } from '@/constants/theme';
+import { spacing, useColors } from '@/constants/theme';
 import { barLoad, streakHeadline, type Streak } from '@/lib/streak';
-
-const HEIGHT = 112;
-const BAR = { width: 196, height: 176 };
 
 /** The streak on Today: how long, the next step, and the bar. Opens its page. */
 export function StreakRow({ streak }: { streak: Streak | undefined }) {
@@ -28,15 +25,15 @@ export function StreakRow({ streak }: { streak: Streak | undefined }) {
           {line}
         </Text>
       </View>
-      <BarPicture what={barLoad(streak)} {...BAR} style={styles.bar} />
+      <BarPicture what={barLoad(streak)} {...ROW_BAR} style={styles.bar} />
     </PressScale>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { height: HEIGHT, justifyContent: 'center' },
-  words: { marginLeft: 6, marginRight: BAR.width - 36, zIndex: 1 },
+  row: { minHeight: ROW_BAR.height, justifyContent: 'center' },
+  words: { marginLeft: 6, marginRight: ROW_BAR.width + spacing.sm },
   title: { fontSize: 34, lineHeight: 40, fontWeight: '700', letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
   line: { fontSize: 17, lineHeight: 22, fontWeight: '600', marginTop: 2 },
-  bar: { position: 'absolute', right: -28, top: (HEIGHT - BAR.height) / 2 },
+  bar: { position: 'absolute', right: 0, top: '50%', marginTop: -ROW_BAR.height / 2 },
 });
