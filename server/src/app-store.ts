@@ -1,11 +1,11 @@
 import { decodeJwt, importPKCS8, SignJWT } from 'jose';
 
-import { isPlusProduct } from '../../src/lib/plus-protocol';
+import { FOREVER, isPlusProduct, LIFETIME } from '../../src/lib/plus-protocol';
 import { ask } from './ask';
 import type { Billing, LookUp, StoreSubscription } from './plus';
 
 /**
- * Apple's App Store Server API, which the server asks about a subscription itself. What Apple answers over HTTPS
+ * Apple's App Store Server API, which the server asks about a purchase itself. What Apple answers over HTTPS
  * is taken as true, so nothing the phone or a notification says about a purchase is taken on its word: either
  * only names a transaction to ask Apple about. Logs carry fixed text and Apple's HTTP status, never a
  * transaction id, token or Apple's answer.
@@ -61,6 +61,12 @@ const millis = (value: unknown) => (typeof value === 'number' && Number.isFinite
 const transactionId = (value: unknown) =>
   typeof value === 'string' && /^\d{1,24}$/.test(value) ? value : typeof value === 'number' ? String(value) : null;
 
+const environmentOf = (transaction: Record<string, unknown>) =>
+  transaction.environment === 'Sandbox' ? 'Sandbox' : 'Production';
+/** The account a transaction was bought for, by its store token. */
+const accountOf = ({ appAccountToken: token }: Record<string, unknown>) =>
+  typeof token === 'string' ? token.toLowerCase() : null;
+
 /** One of the subscriptions in Apple's answer, if it's Plus in this app, by its original transaction id. */
 function subscriptionOf(entry: unknown, bundleId: string): StoreSubscription | null {
   if (typeof entry !== 'object' || entry === null) return null;
@@ -77,8 +83,8 @@ function subscriptionOf(entry: unknown, bundleId: string): StoreSubscription | n
     store: 'apple',
     id: original,
     product: transaction.productId,
-    environment: transaction.environment === 'Sandbox' ? 'Sandbox' : 'Production',
-    accountToken: typeof transaction.appAccountToken === 'string' ? transaction.appAccountToken.toLowerCase() : null,
+    environment: environmentOf(transaction),
+    accountToken: accountOf(transaction),
     replaces: null,
     activeUntil: refunded
       ? 0
@@ -88,6 +94,24 @@ function subscriptionOf(entry: unknown, bundleId: string): StoreSubscription | n
     renews: renewal?.autoRenewStatus === 1,
     unacknowledged: false,
     receipt: signedTransactionInfo,
+  };
+}
+
+/** Lifetime as Apple's signed `transaction` describes it. It has no status of its own: only a refund ends it. */
+function lifetimeOf(signed: string, transaction: Record<string, unknown>): StoreSubscription | null {
+  const original = transactionId(transaction.originalTransactionId) ?? transactionId(transaction.transactionId);
+  if (!original) return null;
+  return {
+    store: 'apple',
+    id: original,
+    product: LIFETIME,
+    environment: environmentOf(transaction),
+    accountToken: accountOf(transaction),
+    replaces: null,
+    activeUntil: transaction.revocationDate != null ? 0 : FOREVER,
+    renews: false,
+    unacknowledged: false,
+    receipt: signed,
   };
 }
 
@@ -108,45 +132,58 @@ function plusIn(body: unknown, bundleId: string): StoreSubscription | null {
 type Options = { fetcher?: typeof fetch; now?: number };
 
 /**
- * What Apple says about the subscription a transaction belongs to. Production first: one it doesn't know may be
- * the sandbox's, as App Review's and test purchases are. Never throws.
+ * What Apple says about the purchase a transaction belongs to: Lifetime, or a subscription as it stands now. The
+ * transaction is asked about first, as Apple's answer about subscriptions is every one the person has in this app,
+ * whichever of their transactions it's asked by. Production first: one it doesn't know may be the sandbox's, as App
+ * Review's and test purchases are. Never throws.
  */
 export async function lookUp(
   config: AppStoreConfig,
   transaction: string,
   { fetcher = fetch, now = Date.now() }: Options = {},
 ): Promise<LookUp> {
-  let token;
+  let token: string;
   try {
     token = await apiToken(config, now);
   } catch {
     console.error('App Store key unusable');
     return 'unavailable';
   }
-  for (const base of [PRODUCTION, SANDBOX]) {
+  /** Apple's answer; `missing` when it has no such transaction there. */
+  const get = async (url: string): Promise<{ body: unknown } | 'missing' | 'unknown' | 'unavailable'> => {
     let response;
     try {
-      response = await ask(fetcher, `${base}/inApps/v1/subscriptions/${encodeURIComponent(transaction)}`, {
-        Authorization: `Bearer ${token}`,
-      });
+      response = await ask(fetcher, `${url}/${encodeURIComponent(transaction)}`, { Authorization: `Bearer ${token}` });
     } catch {
       console.error('App Store lookup failed: no answer');
       return 'unavailable';
     }
-    // Not a transaction there: the sandbox's, or no one's.
-    if (response.status === 404) continue;
+    if (response.status === 404) return 'missing';
     if (response.status === 400) return 'unknown';
     if (!response.ok) {
       console.error(`App Store lookup failed: ${response.status}`);
       return 'unavailable';
     }
-    // Cut off as it came: no answer, not one that knows of no subscription.
+    // Cut off as it came: no answer, not one that knows of no purchase.
     const body = await response.json().catch(() => undefined);
     if (body === undefined) {
       console.error('App Store lookup failed: answer cut off');
       return 'unavailable';
     }
-    return plusIn(body, config.bundleId) ?? 'unknown';
+    return { body };
+  };
+  for (const base of [PRODUCTION, SANDBOX]) {
+    const found = await get(`${base}/inApps/v1/transactions`);
+    // Not a transaction there: the sandbox's, or no one's.
+    if (found === 'missing') continue;
+    if (typeof found === 'string') return found;
+    const signed = (found.body as { signedTransactionInfo?: unknown } | null)?.signedTransactionInfo;
+    const info = payloadOf(signed);
+    if (typeof signed !== 'string' || info?.bundleId !== config.bundleId || !isPlusProduct(info.productId)) return 'unknown';
+    if (info.productId === LIFETIME) return lifetimeOf(signed, info) ?? 'unknown';
+    const statuses = await get(`${base}/inApps/v1/subscriptions`);
+    if (typeof statuses === 'string') return statuses === 'missing' ? 'unknown' : statuses;
+    return plusIn(statuses.body, config.bundleId) ?? 'unknown';
   }
   return 'unknown';
 }
@@ -165,7 +202,7 @@ export function fromApple(ip: string | null): boolean {
 
 /**
  * The original transaction an App Store Server Notification is about, read from it unchecked: it only says which
- * subscription to ask Apple about. Null for one that names none, such as Apple's test notification, or another
+ * purchase to ask Apple about. Null for one that names none, such as Apple's test notification, or another
  * app's.
  */
 export function notifiedTransaction(body: unknown, bundleId: string): string | null {

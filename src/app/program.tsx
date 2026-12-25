@@ -90,12 +90,7 @@ export default function ProgramScreen() {
       // Back to the form first: its sheet is where the refusal is said.
       setBuilding(null);
       if (noneLeft(error)) {
-        const context: PlusContext = {
-          from: 'program',
-          days: Number(days),
-          goal: chosenGoal,
-          chips: [trainingGoalLabel[chosenGoal], `${days} days a week`, experienceLabel[experience]],
-        };
+        const context: PlusContext = { from: 'program', days: Number(days), goal: chosenGoal };
         const say = (title: string, message?: string) =>
           confirm({ title, message, action: 'OK', destructive: false, cancel: false });
         if (await offerPlus(error, context, say, 'You’ve used your free program.')) await build();

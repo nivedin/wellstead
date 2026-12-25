@@ -44,6 +44,24 @@ export function transaction(expires: number, token: string | null, more: Record<
   };
 }
 
+/** Lifetime's transaction, bought for `token`: a one-time purchase, so it has no end. */
+export function lifetime(token: string | null, more: Record<string, unknown> = {}) {
+  return {
+    transactionId: '2000000000000009',
+    originalTransactionId: '2000000000000009',
+    bundleId: appStore.bundleId,
+    productId: 'dailygoals.plus.lifetime',
+    type: 'Non-Consumable',
+    environment: 'Production',
+    ...(token ? { appAccountToken: token } : {}),
+    ...more,
+  };
+}
+
+/** Apple's answer to Get Transaction Info. */
+export const transactionInfo = (transaction: Record<string, unknown>) =>
+  Response.json({ signedTransactionInfo: jws(transaction) });
+
 /** Apple's answer to Get All Subscription Statuses. */
 export function statuses(...entries: Entry[]): Response {
   return Response.json({
@@ -69,11 +87,27 @@ export const notFound = () => Response.json({ errorCode: 4040010, errorMessage: 
 
 export type Call = { url: string; init: RequestInit };
 
-/** A stand-in for Apple: answers each call with the next of `answers`, and records what it was asked. */
+/** The first transaction in an answer about subscriptions; undefined for any other answer. */
+async function firstIn(answer: Response): Promise<string | undefined> {
+  const body = (await answer.clone().json().catch(() => null)) as {
+    data?: { lastTransactions: { signedTransactionInfo: string }[] }[];
+  } | null;
+  return body?.data?.[0]?.lastTransactions[0]?.signedTransactionInfo;
+}
+
+/**
+ * A stand-in for Apple: answers each call with the next of `answers`, and records what it was asked. Asked about a
+ * transaction when an answer about subscriptions is next, it answers with that one's and keeps the answer for the
+ * question about subscriptions that follows.
+ */
 export function fakeApple(...answers: (Response | Error)[]) {
   const calls: Call[] = [];
   const fetcher = (async (url: string, init: RequestInit) => {
     calls.push({ url, init });
+    const next = answers[0];
+    const signedTransactionInfo =
+      url.includes('/transactions/') && next instanceof Response ? await firstIn(next) : undefined;
+    if (signedTransactionInfo) return Response.json({ signedTransactionInfo });
     const answer = answers.shift();
     if (!answer) throw new Error('Apple was asked more than expected');
     if (answer instanceof Error) throw answer;

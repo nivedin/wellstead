@@ -62,11 +62,11 @@ type Account = { id: string; email: string; name: string; given_name: string; ph
  * - POST /ai/report with a `ReportRequest`: keeps an answer someone reported, for a person to read.
  * - GET /plus: the account's Wellstead Plus (`PlusStatus`).
  * - POST /plus/apple with an `AppleClaim`, or POST /plus/google with a `GoogleClaim`: gives the account the
- *   subscription a purchase belongs to, once its store confirms it, and answers with the account's Plus.
+ *   purchase, once its store confirms it, and answers with the account's Plus.
  * - POST /app-store/notifications: Apple's App Store Server Notifications, each a cue to ask Apple about the
- *   subscription it names. Only from Apple's network, 17.0.0.0/8.
+ *   purchase it names. Only from Apple's network, 17.0.0.0/8.
  * - POST /play/notifications: Google Play's real-time developer notifications, pushed by Pub/Sub, each a cue to ask
- *   Google about the subscription it names. Only with Google's token for the push subscription's service account.
+ *   Google about the purchase it names. Only with Google's token for the push subscription's service account.
  * Everything but signing in and the stores' notifications needs `Authorization: Bearer <token>`.
  * Once a day it also sends RevenueCat what it hasn't taken yet, and has it delete accounts that are gone.
  */
@@ -479,7 +479,7 @@ async function claimPurchase(
   }
 }
 
-/** Apple's answer is always the subscription as Apple now has it, so a notification is only read for which one. */
+/** Apple's answer is always the purchase as Apple now has it, so a notification is only read for which one. */
 async function notified(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const config = appStore(env);
   const billing = stores(env, ctx).apple;
@@ -494,7 +494,7 @@ async function notified(request: Request, env: Env, ctx: ExecutionContext): Prom
 }
 
 /**
- * Google's answer is always the subscription as Google now has it, so a notification is only read for which one. Any
+ * Google's answer is always the purchase as Google now has it, so a notification is only read for which one. Any
  * answer but 503 tells Pub/Sub it arrived.
  */
 async function playNotified(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {

@@ -1,11 +1,11 @@
 import { importPKCS8, jwtVerify, SignJWT, type JWTVerifyGetKey } from 'jose';
 
-import { isPlusProduct, isPurchaseToken, type PlusProduct } from '../../src/lib/plus-protocol';
+import { FOREVER, isPlusProduct, isPurchaseToken, LIFETIME, type PlusProduct } from '../../src/lib/plus-protocol';
 import { ask } from './ask';
 import type { Billing, LookUp, StoreSubscription } from './plus';
 
 /**
- * Google Play, which the server asks about a subscription itself through the Google Play Developer API, signed in as a
+ * Google Play, which the server asks about a purchase itself through the Google Play Developer API, signed in as a
  * service account. What Google answers over HTTPS is taken as true, so nothing the phone or a notification says about a
  * purchase is taken on its word: either only names a purchase token to ask Google about. Logs carry fixed text and
  * Google's HTTP status, never a token or Google's answer.
@@ -81,6 +81,30 @@ export function subscriptionOf(body: unknown, token: string, now: number): Store
   };
 }
 
+/**
+ * Lifetime in Google's answer about `token`, a one-time purchase; null for another product, or while it isn't paid for
+ * yet. Refunded, it gives nothing, whether or not Google took the product back too.
+ */
+export function lifetimeOf(body: unknown, token: string): StoreSubscription | null {
+  const items = field(body, 'productLineItem');
+  const item = (Array.isArray(items) ? items : []).find((i) => field(i, 'productId') === LIFETIME);
+  const state = field(field(body, 'purchaseStateContext'), 'purchaseState');
+  if (!item || (state !== 'PURCHASED' && state !== 'CANCELLED')) return null;
+  const refunded = state === 'CANCELLED' || field(field(item, 'productOfferDetails'), 'refundableQuantity') === 0;
+  return {
+    store: 'google',
+    id: token,
+    product: LIFETIME,
+    environment: field(body, 'testPurchaseContext') !== undefined ? 'Sandbox' : 'Production',
+    accountToken: text(field(body, 'obfuscatedExternalAccountId'))?.toLowerCase() ?? null,
+    replaces: null,
+    activeUntil: refunded ? 0 : FOREVER,
+    renews: false,
+    unacknowledged: field(body, 'acknowledgementState') === 'ACKNOWLEDGEMENT_STATE_PENDING',
+    receipt: token,
+  };
+}
+
 type Options = { fetcher?: typeof fetch };
 
 /**
@@ -124,14 +148,17 @@ export function playBilling(config: PlayConfig, { fetcher = fetch }: Options = {
     }
   };
 
-  /** What Google says about the subscription a purchase token belongs to. Never throws. */
-  const lookUp = async (token: string, now: number): Promise<LookUp> => {
-    if (!isPurchaseToken(token)) return 'unknown';
+  /** Google's answer about a purchase token, asked of `kind`: null when it has none there. */
+  const get = async (
+    kind: 'subscriptionsv2' | 'productsv2',
+    token: string,
+    now: number,
+  ): Promise<{ body: unknown } | null | 'unavailable'> => {
     const bearer = await accessToken(now);
     if (!bearer) return 'unavailable';
     let response;
     try {
-      response = await ask(fetcher, `${API}/subscriptionsv2/tokens/${encodeURIComponent(token)}`, {
+      response = await ask(fetcher, `${API}/${kind}/tokens/${encodeURIComponent(token)}`, {
         Authorization: `Bearer ${bearer}`,
       });
     } catch {
@@ -139,7 +166,7 @@ export function playBilling(config: PlayConfig, { fetcher = fetch }: Options = {
       return 'unavailable';
     }
     // Not a token of this app's, or one whose purchase ran out more than 60 days ago.
-    if (response.status === 400 || response.status === 404 || response.status === 410) return 'unknown';
+    if (response.status === 400 || response.status === 404 || response.status === 410) return null;
     if (!response.ok) {
       // Signed in with a token Google no longer takes: the next request trades for a new one.
       if (response.status === 401) access = null;
@@ -151,14 +178,29 @@ export function playBilling(config: PlayConfig, { fetcher = fetch }: Options = {
       console.error('Google Play lookup failed: answer cut off');
       return 'unavailable';
     }
-    return subscriptionOf(body, token, now) ?? 'unknown';
+    return { body };
   };
 
-  /** Tells Google the subscription is delivered, which it needs within three days or it refunds it. Never throws. */
+  /**
+   * What Google says about the purchase a token belongs to. The token doesn't say which kind it is, so one Google
+   * doesn't know as a subscription is asked about as a one-time purchase. Never throws.
+   */
+  const lookUp = async (token: string, now: number): Promise<LookUp> => {
+    if (!isPurchaseToken(token)) return 'unknown';
+    const subscription = await get('subscriptionsv2', token, now);
+    if (subscription === 'unavailable') return subscription;
+    if (subscription) return subscriptionOf(subscription.body, token, now) ?? 'unknown';
+    const product = await get('productsv2', token, now);
+    if (product === 'unavailable') return product;
+    return (product && lifetimeOf(product.body, token)) ?? 'unknown';
+  };
+
+  /** Tells Google the purchase is delivered, which it needs within three days or it refunds it. Never throws. */
   const acknowledge = async (subscription: StoreSubscription, now: number): Promise<void> => {
     const bearer = await accessToken(now);
     if (!bearer) return;
-    const url = `${API}/subscriptions/${subscription.product}/tokens/${encodeURIComponent(subscription.id)}:acknowledge`;
+    const kind = subscription.product === LIFETIME ? 'products' : 'subscriptions';
+    const url = `${API}/${kind}/${subscription.product}/tokens/${encodeURIComponent(subscription.id)}:acknowledge`;
     try {
       const response = await fetcher(url, {
         method: 'POST',
@@ -202,7 +244,7 @@ export async function fromPlay(
 
 /**
  * The purchase token a Google Play real-time developer notification is about, read from it unchecked: it only says
- * which subscription to ask Google about. Null for one that names none, such as Google's test notification, or
+ * which purchase to ask Google about. Null for one that names none, such as Google's test notification, or
  * another app's.
  */
 export function notifiedToken(body: unknown): string | null {
@@ -215,7 +257,10 @@ export function notifiedToken(body: unknown): string | null {
     return null;
   }
   if (field(notification, 'packageName') !== PACKAGE) return null;
-  const about = field(notification, 'subscriptionNotification') ?? field(notification, 'voidedPurchaseNotification');
+  const about =
+    field(notification, 'subscriptionNotification') ??
+    field(notification, 'oneTimeProductNotification') ??
+    field(notification, 'voidedPurchaseNotification');
   const token = field(about, 'purchaseToken');
   return isPurchaseToken(token) ? token : null;
 }

@@ -5,7 +5,8 @@ import { reserve } from './ai';
 import { bringUpToDate, claim, hasPlus, plusStatus, refresh, storeToken } from './plus';
 import { migratedD1, type TestDb } from './test-d1';
 import { appleBilling } from './app-store';
-import { appStore, DAY, fakeApple, notFound, statuses, transaction } from './test-app-store';
+import { FOREVER } from '../../src/lib/plus-protocol';
+import { appStore, DAY, fakeApple, lifetime, notFound, statuses, transaction, transactionInfo } from './test-app-store';
 
 const NOW = Date.UTC(2026, 11, 15, 12);
 const HOUR = DAY / 24;
@@ -154,7 +155,7 @@ describe('bringUpToDate', () => {
 
     const apple = fakeApple(statuses({ status: 5, transaction: transaction(NOW + 10 * DAY, null) }));
     await upToDate(apple, NOW + DAY);
-    assert.equal(apple.calls.length, 1);
+    assert.equal(apple.calls.length, 2); // the transaction, then its subscription
     assert.equal(await hasPlus(db, 'a', NOW + DAY), false);
   });
 
@@ -162,7 +163,7 @@ describe('bringUpToDate', () => {
     kept(NOW - 1000, true, NOW - 10 * HOUR);
     const apple = fakeApple(active(NOW + 30 * DAY, null));
     await upToDate(apple);
-    assert.equal(apple.calls.length, 1);
+    assert.equal(apple.calls.length, 2);
     assert.equal(await hasPlus(db, 'a', NOW), true);
   });
 
@@ -173,7 +174,7 @@ describe('bringUpToDate', () => {
     assert.equal(quiet.calls.length, 0);
     const apple = fakeApple(statuses({ status: 3, transaction: transaction(NOW - DAY, null) }));
     await upToDate(apple, NOW + HOUR);
-    assert.equal(apple.calls.length, 1);
+    assert.equal(apple.calls.length, 2);
   });
 
   test('one that ended for good isn’t asked about, nor anything while the key isn’t set', async () => {
@@ -226,6 +227,58 @@ describe('plusStatus', () => {
     });
     assert.equal(status.left, 18);
     assert.deepEqual(status.free, { program: false, review: false, paste: false });
+  });
+});
+
+describe('Lifetime', () => {
+  const bought = (token: string | null, more = {}) => fakeApple(transactionInfo(lifetime(token, more)));
+
+  test('gives Plus for good, with nothing to renew', async () => {
+    const token = await storeToken(db, 'a');
+    assert.equal(await claimFor('a', bought(token)), 'ok');
+    assert.equal(await hasPlus(db, 'a', NOW + 40 * 365 * DAY), true);
+    const status = await plusStatus(db, 'a', NOW);
+    assert.deepEqual(status.plus, { product: 'dailygoals.plus.lifetime', until: FOREVER, renews: false, store: 'apple' });
+    assert.equal(status.left, 20);
+    assert.equal('renewing' in status, false);
+  });
+
+  test('comes before a subscription, and says that one still renews until it’s cancelled', async () => {
+    const token = await storeToken(db, 'a');
+    await claimFor('a', fakeApple(active(NOW + 20 * DAY, token)));
+    await claimFor('a', bought(token));
+    const status = await plusStatus(db, 'a', NOW);
+    assert.equal(status.plus?.product, 'dailygoals.plus.lifetime');
+    assert.deepEqual(status.renewing, { product: 'dailygoals.plus.yearly', until: NOW + 20 * DAY, store: 'apple' });
+
+    await claimFor('a', fakeApple(active(NOW + 20 * DAY, token, { autoRenewStatus: 0 })));
+    assert.equal('renewing' in (await plusStatus(db, 'a', NOW)), false);
+  });
+
+  test('refunded, it ends, and a subscription still paid for gives Plus again', async () => {
+    const token = await storeToken(db, 'a');
+    await claimFor('a', fakeApple(active(NOW + 20 * DAY, token)));
+    await claimFor('a', bought(token));
+    const refund = fakeApple(transactionInfo(lifetime(token, { revocationDate: NOW })));
+    assert.equal(await refresh(db, appleBilling(appStore, { fetcher: refund.fetcher }), '2000000000000009', NOW), true);
+    assert.equal((await plusStatus(db, 'a', NOW)).plus?.product, 'dailygoals.plus.yearly');
+    db.raw.prepare('DELETE FROM subscription WHERE product_id = ?').run('dailygoals.plus.yearly');
+    assert.equal(await hasPlus(db, 'a', NOW), false);
+  });
+
+  test('a refund Apple takes back gives Plus again', async () => {
+    const token = await storeToken(db, 'a');
+    await claimFor('a', bought(token, { revocationDate: NOW }));
+    assert.equal(await hasPlus(db, 'a', NOW), false);
+    await claimFor('a', bought(token));
+    assert.equal(await hasPlus(db, 'a', NOW), true);
+  });
+
+  test('stays with the account it was bought for', async () => {
+    const token = await storeToken(db, 'a');
+    assert.equal(await claimFor('b', bought(token)), 'in_use');
+    assert.equal(await hasPlus(db, 'a', NOW), true);
+    assert.equal(await hasPlus(db, 'b', NOW), false);
   });
 });
 

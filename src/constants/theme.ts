@@ -137,6 +137,15 @@ export function useColors() {
   return palettes[useContext(AccentContext)][scheme];
 }
 
+/** The accent's bright shades, for what is black in either theme: text on it, and its tint behind text. All hex. */
+export function useNightAccent() {
+  const { accentBright, accentTint, onTint } = palettes[useContext(AccentContext)].dark;
+  return { bright: accentBright, tint: accentTint, text: onTint };
+}
+
+/** Which accent is in use, for a picture made in each. */
+export const useAccentId = () => useContext(AccentContext);
+
 export const spacing = {
   xs: 4,
   sm: 8,

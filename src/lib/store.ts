@@ -21,8 +21,6 @@ export type StoreProduct = {
   id: string;
   /** "$39.99", "39,99 €". */
   displayPrice: string;
-  /** A year's price over twelve, written the same way; null for a month's plan. */
-  monthlyPrice: string | null;
   price: number;
 };
 
@@ -66,7 +64,7 @@ export async function finish(id: string): Promise<void> {
   await Store?.finish(id);
 }
 
-/** The subscriptions the Apple or Google Account has now. */
+/** The subscriptions the Apple or Google Account has now, and Lifetime if it bought it. */
 export async function entitlements(): Promise<StoreTransaction[]> {
   return (await Store?.entitlements()) ?? [];
 }

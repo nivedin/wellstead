@@ -1,15 +1,16 @@
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { FormGroup } from '@/components/form';
 import { GrainyGradient } from '@/components/grainy-gradient';
 import { Icon } from '@/components/icon';
-import { Eyebrow, ink, plusFeatures } from '@/components/plus';
+import { Eyebrow, ink, planTitle, plusFeatures } from '@/components/plus';
 import { spacing, useColors } from '@/constants/theme';
 import { fadeIn } from '@/lib/motion';
 import { openPlus, recheckPlus, usePlus } from '@/lib/plus';
-import { PLUS_MONTHLY, type PlusStatus } from '@/lib/plus-protocol';
-import { canBuy, manageSubscriptions, storeName } from '@/lib/store';
+import { LIFETIME, PLUS_MONTHLY, type PlusStatus } from '@/lib/plus-protocol';
+import { canBuy, manageSubscriptions, storeName, storeProducts } from '@/lib/store';
 
 /** From this many left in a month, the card counts them; above it, it doesn't. */
 const FEW = 5;
@@ -33,12 +34,18 @@ export function PlusCard() {
 }
 
 function Member({ status }: { status: PlusStatus }) {
-  const c = useColors();
   const plus = status.plus!;
-  const plan = plus.product === 'dailygoals.plus.yearly' ? 'Yearly' : 'Monthly';
+  const plan = planTitle(plus.product);
+  const forLife = plus.product === LIFETIME;
+  const lifetimePrice = useLifetimePrice(!forLife);
+  // The subscription there is to manage here: the plan itself, or one that still renews beside Lifetime.
+  const managed = forLife ? status.renewing : plus;
   const few = status.left <= FEW;
   const left = `${status.left === 1 ? 'program or review' : 'programs or reviews'} left this month`;
-  const ends = `${plus.renews ? 'Renews' : 'Ends'} ${endDay(plus.until)}`;
+  const ends = forLife
+    ? status.renewing && `${planTitle(status.renewing.product)} still renews ${endDay(status.renewing.until)}`
+    : `${plus.renews ? 'Renews' : 'Ends'} ${endDay(plus.until)}`;
+  const said = ends ? ` ${ends}.` : '';
   return (
     <>
       <View
@@ -46,8 +53,8 @@ function Member({ status }: { status: PlusStatus }) {
         accessible
         accessibilityLabel={
           few
-            ? `Wellstead Plus, ${plan}. ${status.left} ${left}. More on ${resetDay(status.resets_at)}. ${ends}.`
-            : `Wellstead Plus, ${plan}. Your programming, handled. ${ends}.`
+            ? `Wellstead Plus, ${plan}. ${status.left} ${left}. More on ${resetDay(status.resets_at)}.${said}`
+            : `Wellstead Plus, ${plan}. Your programming, handled.${said}`
         }>
         <GrainyGradient deep />
         <View style={styles.inside}>
@@ -65,7 +72,7 @@ function Member({ status }: { status: PlusStatus }) {
               </View>
               <View style={styles.foot}>
                 <Text style={styles.footText}>More on {resetDay(status.resets_at)}</Text>
-                <Text style={styles.footText}>{ends}</Text>
+                {ends && <Text style={styles.footText}>{ends}</Text>}
               </View>
             </>
           ) : (
@@ -79,30 +86,66 @@ function Member({ status }: { status: PlusStatus }) {
                   </View>
                 ))}
               </View>
-              <Text style={styles.footText}>{ends}</Text>
+              {ends && <Text style={styles.footText}>{ends}</Text>}
             </>
           )}
         </View>
       </View>
-      {canBuy && plus.store === storeName && (
+      {(lifetimePrice || (canBuy && managed?.store === storeName)) && (
         <FormGroup>
-          <Pressable
-            accessibilityRole="button"
-            onPress={async () => {
-              await manageSubscriptions(plus.product).catch(() => {});
-              await recheckPlus();
-            }}>
-            {({ pressed }) => (
-              <View style={[styles.row, { opacity: pressed ? 0.6 : 1 }]}>
-                <Text style={[styles.rowLabel, { color: c.accent }]}>Manage Subscription</Text>
-                <Icon ios="chevron.right" android="chevron_right" size={14} weight="semibold" color={c.textSecondary} />
-              </View>
-            )}
-          </Pressable>
+          {lifetimePrice && (
+            <LinkRow label="Get Lifetime" value={lifetimePrice} onPress={() => openPlus({ from: 'settings' })} />
+          )}
+          {canBuy && managed?.store === storeName && (
+            <LinkRow
+              label="Manage Subscription"
+              separator={lifetimePrice !== null}
+              onPress={async () => {
+                await manageSubscriptions(managed.product).catch(() => {});
+                await recheckPlus();
+              }}
+            />
+          )}
         </FormGroup>
       )}
     </>
   );
+}
+
+function LinkRow({ label, value, separator, onPress }: { label: string; value?: string; separator?: boolean; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress}>
+      {({ pressed }) => (
+        <View
+          style={[
+            styles.row,
+            separator && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator },
+            { opacity: pressed ? 0.6 : 1 },
+          ]}>
+          <Text style={[styles.rowLabel, { color: c.accent }]}>{label}</Text>
+          {value && <Text style={[styles.rowValue, { color: c.textSecondary }]}>{value}</Text>}
+          <Icon ios="chevron.right" android="chevron_right" size={14} weight="semibold" color={c.textSecondary} />
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
+/** Lifetime's price where this phone's store sells it; null until it says so, or while not `wanted`. */
+function useLifetimePrice(wanted: boolean): string | null {
+  const [price, setPrice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!wanted) return;
+    let gone = false;
+    storeProducts([LIFETIME])
+      .then(([lifetime]) => !gone && setPrice(lifetime?.displayPrice ?? null))
+      .catch(() => {});
+    return () => {
+      gone = true;
+    };
+  }, [wanted]);
+  return wanted ? price : null;
 }
 
 function Invite({ status }: { status: PlusStatus }) {
@@ -156,11 +199,12 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: spacing.sm,
     paddingHorizontal: spacing.md,
     minHeight: 48,
   },
-  rowLabel: { fontSize: 17 },
+  rowLabel: { flex: 1, fontSize: 17 },
+  rowValue: { fontSize: 17, fontVariant: ['tabular-nums'] },
   more: {
     width: 28,
     height: 28,

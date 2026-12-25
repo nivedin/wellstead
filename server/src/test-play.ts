@@ -51,6 +51,25 @@ export function subscriptionV2(expires: number, token: string | null, more: Reco
   };
 }
 
+/** Google's answer to productsv2.getproductpurchasev2: Lifetime, bought for `token`. */
+export function lifetimeV2(token: string | null, more: Record<string, unknown> = {}) {
+  return {
+    kind: 'androidpublisher#productPurchaseV2',
+    regionCode: 'US',
+    productLineItem: [
+      {
+        productId: 'dailygoals.plus.lifetime',
+        productOfferDetails: { quantity: 1, refundableQuantity: 1, consumptionState: 'CONSUMPTION_STATE_YET_TO_BE_CONSUMED' },
+      },
+    ],
+    purchaseStateContext: { purchaseState: 'PURCHASED' },
+    orderId: 'GPA.3345-1234-5678-90124',
+    acknowledgementState: 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED',
+    ...(token ? { obfuscatedExternalAccountId: token } : {}),
+    ...more,
+  };
+}
+
 export const answer = (body: object) => Response.json(body);
 
 /** Google's answer for a token it doesn't know. */

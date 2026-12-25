@@ -3,12 +3,14 @@ import { describe, mock, test } from 'node:test';
 
 import { createLocalJWKSet, exportJWK, generateKeyPair, jwtVerify, SignJWT, type JWK } from 'jose';
 
-import { fromPlay, notifiedToken, PACKAGE, playBilling, playConfig, subscriptionOf } from './play';
+import { FOREVER } from '../../src/lib/plus-protocol';
+import { fromPlay, lifetimeOf, notifiedToken, PACKAGE, playBilling, playConfig, subscriptionOf } from './play';
 import {
   accessToken,
   answer,
   DAY,
   fakeGoogle,
+  lifetimeV2,
   notFound,
   play,
   PURCHASE,
@@ -20,6 +22,7 @@ import {
 
 const NOW = Date.UTC(2026, 11, 15, 12);
 const TOKEN = '0f8fad5b-d9cb-469f-a165-70867728950e';
+const LIFETIME_LOOKUP = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PACKAGE}/purchases/productsv2/tokens/${PURCHASE}`;
 const LOOKUP = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PACKAGE}/purchases/subscriptionsv2/tokens/${PURCHASE}`;
 
 const lookUp = (google: ReturnType<typeof fakeGoogle>, token = PURCHASE, now = NOW) =>
@@ -125,7 +128,60 @@ describe('subscriptionOf', () => {
   });
 });
 
+describe('lifetimeOf', () => {
+  test('paid for, it gives Plus for good', () => {
+    assert.deepEqual(lifetimeOf(lifetimeV2(TOKEN.toUpperCase()), PURCHASE), {
+      store: 'google',
+      id: PURCHASE,
+      product: 'dailygoals.plus.lifetime',
+      environment: 'Production',
+      accountToken: TOKEN,
+      replaces: null,
+      activeUntil: FOREVER,
+      renews: false,
+      unacknowledged: false,
+      receipt: PURCHASE,
+    });
+  });
+
+  test('a licence tester’s purchase is the sandbox’s, and one not yet acknowledged says so', () => {
+    const body = lifetimeV2(TOKEN, {
+      testPurchaseContext: { fopType: 'TEST' },
+      acknowledgementState: 'ACKNOWLEDGEMENT_STATE_PENDING',
+    });
+    const found = lifetimeOf(body, PURCHASE);
+    assert.deepEqual([found?.environment, found?.unacknowledged], ['Sandbox', true]);
+  });
+
+  test('refunded, it gives nothing, whether or not Google took it back', () => {
+    const cancelled = lifetimeV2(TOKEN, { purchaseStateContext: { purchaseState: 'CANCELLED' } });
+    assert.equal(lifetimeOf(cancelled, PURCHASE)?.activeUntil, 0);
+    const refunded = lifetimeV2(TOKEN);
+    refunded.productLineItem[0].productOfferDetails.refundableQuantity = 0;
+    assert.equal(lifetimeOf(refunded, PURCHASE)?.activeUntil, 0);
+  });
+
+  test('none while the payment is pending, for another product, or for what isn’t one', () => {
+    assert.equal(lifetimeOf(lifetimeV2(TOKEN, { purchaseStateContext: { purchaseState: 'PENDING' } }), PURCHASE), null);
+    const other = lifetimeV2(TOKEN);
+    other.productLineItem[0].productId = 'some.other.product';
+    assert.equal(lifetimeOf(other, PURCHASE), null);
+    assert.equal(lifetimeOf({}, PURCHASE), null);
+    assert.equal(lifetimeOf(null, PURCHASE), null);
+  });
+});
+
 describe('lookUp', () => {
+  test('a token Google doesn’t know as a subscription is asked about as a one-time purchase', async () => {
+    const google = fakeGoogle(accessToken(), notFound(), answer(lifetimeV2(TOKEN)));
+    const found = await lookUp(google);
+    assert.equal(typeof found === 'object' && found.product, 'dailygoals.plus.lifetime');
+    assert.deepEqual(
+      google.calls.slice(1).map((c) => c.url),
+      [LOOKUP, LIFETIME_LOOKUP],
+    );
+  });
+
   test('trades the service account’s signed claim for an access token, once while it lasts', async () => {
     const google = fakeGoogle(accessToken(), answer(subscriptionV2(NOW + DAY, TOKEN)), answer(subscriptionV2(NOW + DAY, TOKEN)));
     const billing = playBilling(play, { fetcher: google.fetcher });
@@ -162,8 +218,8 @@ describe('lookUp', () => {
 
   test('a token Google doesn’t know, another app’s, or one long run out: unknown', async () => {
     for (const status of [400, 404, 410]) {
-      const google = fakeGoogle(accessToken(), status === 404 ? notFound() : new Response('{}', { status }));
-      assert.equal(await lookUp(google), 'unknown', String(status));
+      const none = () => (status === 404 ? notFound() : new Response('{}', { status }));
+      assert.equal(await lookUp(fakeGoogle(accessToken(), none(), none())), 'unknown', String(status));
     }
     assert.equal(await lookUp(fakeGoogle(), 'not a token/../x'), 'unknown');
   });
@@ -220,6 +276,15 @@ describe('acknowledge', () => {
       `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PACKAGE}/purchases/subscriptions/dailygoals.plus.yearly/tokens/${PURCHASE}:acknowledge`,
     );
     assert.equal(google.calls[1].init.method, 'POST');
+  });
+
+  test('and Lifetime, as the one-time purchase it is', async () => {
+    const google = fakeGoogle(accessToken(), new Response(null, { status: 204 }));
+    await playBilling(play, { fetcher: google.fetcher }).acknowledge!(lifetimeOf(lifetimeV2(TOKEN), PURCHASE)!, NOW);
+    assert.equal(
+      google.calls[1].url,
+      `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PACKAGE}/purchases/products/dailygoals.plus.lifetime/tokens/${PURCHASE}:acknowledge`,
+    );
   });
 
   test('never throws', async () => {
@@ -284,6 +349,8 @@ describe('notifiedToken', () => {
     assert.equal(notifiedToken(push(news)), PURCHASE);
     const refund = { voidedPurchaseNotification: { purchaseToken: PURCHASE, orderId: 'GPA.1', productType: 1, refundType: 1 } };
     assert.equal(notifiedToken(push(refund)), PURCHASE);
+    const once = { oneTimeProductNotification: { version: '1.0', notificationType: 1, purchaseToken: PURCHASE, sku: 'dailygoals.plus.lifetime' } };
+    assert.equal(notifiedToken(push(once)), PURCHASE);
   });
 
   test('none for Google’s test, another app’s, or what isn’t a notification', () => {

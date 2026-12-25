@@ -27,11 +27,11 @@ import { accountTables, useQuery, useSettings } from '@/db/use-query';
 import { ApiError } from '@/lib/account';
 import { aiBlocked, aiConsent, aiOff, requestReview } from '@/lib/ai';
 import { setRange, type ReviewChange, type ReviewRequest } from '@/lib/ai-protocol';
-import { weekFacts, weekSentences } from '@/lib/ai-sentences';
+import { weekSentences } from '@/lib/ai-sentences';
 import { addDays, weekdayName } from '@/lib/days';
 import { fadeIn } from '@/lib/motion';
 import { muscleLabel } from '@/lib/labels';
-import { noneLeft, offerPlus, type PlusContext } from '@/lib/plus';
+import { noneLeft, offerPlus } from '@/lib/plus';
 
 const sets = (n: number) => `${n} ${n === 1 ? 'Set' : 'Sets'}`;
 
@@ -109,8 +109,7 @@ export default function ReviewScreen() {
     } catch (error) {
       setAsking(false);
       if (noneLeft(error)) {
-        const context: PlusContext = { from: 'review', week: range, chips: weekFacts(week) };
-        if (await offerPlus(error, context, say, 'You’ve used your free review.')) await ask();
+        if (await offerPlus(error, { from: 'review' }, say, 'You’ve used your free review.')) await ask();
       } else if (aiBlocked(error)) {
         await confirm({ title: aiOff, action: 'OK', destructive: false, cancel: false });
       } else {

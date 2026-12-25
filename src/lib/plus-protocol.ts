@@ -8,9 +8,16 @@
 export const aiKinds = ['program', 'review', 'paste'] as const;
 export type AiKind = (typeof aiKinds)[number];
 
-/** The products that give Plus, the year first, by the same ids in both stores. */
-export const plusProducts = ['dailygoals.plus.yearly', 'dailygoals.plus.monthly'] as const;
+/** The products that give Plus, in the order they're offered, by the same ids in both stores. */
+export const plusProducts = ['dailygoals.plus.lifetime', 'dailygoals.plus.yearly', 'dailygoals.plus.monthly'] as const;
 export type PlusProduct = (typeof plusProducts)[number];
+
+/** Paid for once and never renewed; the others are subscriptions. */
+export const LIFETIME = 'dailygoals.plus.lifetime' satisfies PlusProduct;
+export type PlusPlan = Exclude<PlusProduct, typeof LIFETIME>;
+
+/** When Lifetime stops giving Plus: never, as a date, so app versions from before it still read the answer. */
+export const FOREVER = Date.UTC(9999, 11, 31);
 
 /** Requests a month with Plus: a build, a review or an import is one each. */
 export const PLUS_MONTHLY = 20;
@@ -21,8 +28,10 @@ export type StoreName = 'apple' | 'google';
 export type PlusStatus = {
   /** Given to the store with a purchase, so the store's record of it names this account. */
   token: string;
-  /** The subscription, while it gives Plus, and the store it's managed in. */
+  /** What gives Plus now, and the store it's from. Lifetime's `until` is `FOREVER`. */
   plus: { product: PlusProduct; until: number; renews: boolean; store: StoreName } | null;
+  /** With Lifetime, the subscription that still renews beside it: a store never cancels one for Lifetime's sake. */
+  renewing?: { product: PlusPlan; until: number; store: StoreName };
   /** With Plus, the requests left this month, and when the month's next ones come. */
   left: number;
   resets_at: number;
