@@ -4,6 +4,10 @@ import { nearestWaterGoal } from '../lib/units';
 import { exclusive, transaction } from './transaction';
 import { trainingGoals, type Db, type TrainingGoal, type Unit } from './types';
 
+/** How a workout in progress is shown: every exercise with its sets, or the set to do now and nothing else. */
+export const workoutViews = ['table', 'one'] as const;
+export type WorkoutView = (typeof workoutViews)[number];
+
 export type Settings = {
   unit: Unit;
   default_rest_seconds: number;
@@ -37,6 +41,8 @@ export type Settings = {
   today_choice: string;
   /** The share card last saved or sent, which the share screen opens on next; empty before any. */
   share_card: string;
+  /** Chosen in Settings or in a workout's own menu, and kept for every workout after. */
+  workout_view: WorkoutView;
 };
 
 export async function getSettings(db: Db): Promise<Settings> {
@@ -65,6 +71,7 @@ export async function getSettings(db: Db): Promise<Settings> {
     voice_logging: map.voice_logging === 'true',
     today_choice: map.today_choice ?? '',
     share_card: map.share_card ?? '',
+    workout_view: workoutViews.find((view) => view === map.workout_view) ?? 'table',
   };
 }
 

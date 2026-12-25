@@ -11,15 +11,15 @@ import { useConfirm } from '@/components/confirm';
 import { EmptyWorkout } from '@/components/empty-workout';
 import { Icon } from '@/components/icon';
 import { KeypadArea, KeypadScrollView } from '@/components/keypad';
+import { OneAtATime } from '@/components/one/one-at-a-time';
 import { ReorderArea } from '@/components/reorder';
-import { REST_BAR_HEIGHT } from '@/components/rest-bar';
 import { RestDial } from '@/components/rest-dial';
-import { SetUndo } from '@/components/set-undo';
 import { SavedInput } from '@/components/saved-input';
+import { SetUndo } from '@/components/set-undo';
 import { headerIcon } from '@/components/tap-target';
-import { WorkoutBar } from '@/components/workout-bar';
 import { timelineFrame } from '@/components/exercise-timeline';
 import { VoiceButton } from '@/components/voice-button';
+import { WorkoutDock } from '@/components/workout-dock';
 import { WorkoutExercise } from '@/components/workout-exercise';
 import { WorkoutStats } from '@/components/workout-stats';
 import { spacing, useColors } from '@/constants/theme';
@@ -41,7 +41,9 @@ import {
 import { DIAL_STEP } from '@/lib/dial';
 import { pickExercises } from '@/lib/exercise-pick';
 import { exerciseTimes } from '@/lib/exercise-time';
+import { MAX_TEXT_SCALE } from '@/lib/keypad';
 import { fadeIn } from '@/lib/motion';
+import { setNow } from '@/lib/one/now';
 import { startOfDay } from '@/lib/days';
 import { endsBreak, suggestTarget, type Suggestion } from '@/lib/progression';
 import { cancelRestAlert, scheduleRestAlert } from '@/lib/rest-alert';
@@ -50,6 +52,7 @@ import { setFields, supersetLabels } from '@/lib/set-format';
 import { clearUndo } from '@/lib/undo';
 import { useScreenReader } from '@/lib/use-screen-reader';
 import { finishAskedSince, pauseOf, setVoicePause, useVoiceState } from '@/lib/voice-state';
+import { useWorkoutFocus } from '@/lib/workout-focus';
 
 /**
  * For what comes from earlier workouts: it can't change while this one is open, so it's read once
@@ -141,6 +144,7 @@ export default function WorkoutScreen() {
   const [confirm, confirmSheet] = useConfirm();
   const screenReader = useScreenReader();
   const [restOpen, setRestOpen] = useState(false);
+  const focus = useWorkoutFocus(id);
 
   const discard = async () => {
     if (!workout || !(await confirm({ title: 'Discard workout?', action: 'Discard' }))) return;
@@ -195,10 +199,30 @@ export default function WorkoutScreen() {
 
   if (!workout || !settings) return null;
 
+  // A finished workout is read and put right as a table, whichever way it was logged.
+  if (live && settings.workout_view === 'one') {
+    return (
+      <>
+        <OneAtATime
+          workout={workout}
+          settings={settings}
+          previous={previous}
+          earlierBest={earlierBest}
+          targets={targets}
+          confirm={confirm}
+          onFinish={onFinish}
+          voicePause={voicePause}
+        />
+        {confirmSheet}
+      </>
+    );
+  }
+
   const labels = supersetLabels(workout.exercises);
   const times = exerciseTimes(workout);
   const empty = workout.exercises.length === 0;
   const frame = timelineFrame(workout, times);
+  const next = live ? setNow(workout, focus) : null;
   // What the buttons leave of the bar: the chevron, the microphone, the rest timer and Finish.
   const titleWidth = width - (live ? (settings.voice_logging ? 250 : 200) : 140);
   const headerItems = [
@@ -219,13 +243,21 @@ export default function WorkoutScreen() {
       style={({ pressed }) => [styles.restTimer, { opacity: pressed ? 0.6 : 1 }]}>
       <Icon ios="timer" android="timer" color={c.text} />
     </Pressable>,
-    <Button key="finish" title="Finish" size="small" header onPress={() => onFinish()} />,
+    <Button
+      key="finish"
+      title="Finish"
+      size="small"
+      header
+      maxFontSizeMultiplier={MAX_TEXT_SCALE}
+      onPress={() => onFinish()}
+    />,
   ];
 
   return (
     <Animated.View entering={fadeIn(180)} style={{ flex: 1, backgroundColor: c.background }}>
       <Stack.Screen
         options={{
+          headerShown: true,
           headerBackVisible: !live,
           headerTitle: () => (
             <WorkoutName
@@ -295,6 +327,7 @@ export default function WorkoutScreen() {
                   workout={workout}
                   entry={entry}
                   index={index}
+                  next={next?.entry.id === entry.id ? next.set.id : null}
                   supersetLabel={labels.get(entry.id)}
                   time={times.get(entry.id)}
                   frame={frame}
@@ -324,8 +357,11 @@ export default function WorkoutScreen() {
               </Animated.View>
             </KeypadScrollView>
           </ReorderArea>
-          {live && <WorkoutBar />}
-          <SetUndo above={live && workout.rest_ends_at != null ? REST_BAR_HEIGHT : 0} />
+          {live ? (
+            <WorkoutDock workout={workout} next={next} previous={previous} settings={settings} onFinish={() => onFinish()} />
+          ) : (
+            <SetUndo />
+          )}
         </KeypadArea>
       </LayoutAnimationConfig>
       <RestDial
@@ -380,7 +416,10 @@ function WorkoutName({ value, onSave, maxWidth }: { value: string; onSave: (name
       accessibilityLabel="Workout name"
       accessibilityValue={{ text: value }}
       onPress={() => setEditing(true)}>
-      <Text numberOfLines={1} style={[styles.name, { color: c.text, maxWidth }]}>
+      <Text
+        numberOfLines={1}
+        maxFontSizeMultiplier={MAX_TEXT_SCALE}
+        style={[styles.name, { color: c.text, maxWidth }]}>
         {value}
       </Text>
     </Pressable>

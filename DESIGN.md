@@ -1,0 +1,49 @@
+# Design standard
+
+Every screen of the app, new or reworked, is held to this. It comes from One at a Time, the workout view seen from beside the bar, which the owner made the standard for the whole app on 2026-12-25.
+
+See it: the design canvas's page "One at a Time", twelve boards (https://claude.ai/artifact/SsNCqxecGwQTrCi8GGHe7m#page-one), and the same screens live on one phone (https://claude.ai/artifact/1p2vyuaLnoR2ExKvk1Wk81).
+
+## The rules
+
+1. **One thing fills the screen.** Each screen has one hero: a number, or an object. Someone standing a metre away sees what matters. Everything else is small, quiet, or gone.
+2. **Depth, not boxes.** The hero number stands inside the scene, behind the near object and in front of the far one. No card, outline or divider goes round the hero. The page is a plain stage with one soft pool of light.
+3. **Real things, really lit.** Our own body and our own equipment, rendered in Blender with one family of lights and cameras, sharp at the phone's own scale. No stock pictures, no clip art, no gradient standing in for a picture.
+4. **The object is the interface.** A change of state happens to something in the picture. Plates slide on as the weight goes up. The bar heats up when a set is logged, then it is the rest timer. Muscles light up as they work. A new panel or badge comes only when no object can say it.
+5. **Colour means something is alive.** The page is black and white. The accent goes on working muscles, a gain, the bar's glow, a caret and a text link, and nowhere else. The main button is white on dark and ink on light, never the accent. Heart red is only for heart rate.
+6. **One main button, always in the same place,** and it says exactly what it will do: "Log Set 3 of 4". Next to it, at most two round quiet buttons. The rest is in the ••• menu.
+7. **Few words.** No helper text, no captions, no label the picture already gives.
+8. **Motion has a cause.** The bar goes down and comes up, then it glows; the clock appears on it. Things come from where they were. No bounce, no loops for show, nothing longer than it needs to be.
+9. **Light mode is its own picture,** not dark mode turned over: a porcelain body, an ink number, an accent bar.
+10. **It still behaves like the phone.** 60 frames a second, touches 44 pt or larger, safe areas, the system's text size, screen readers, and Reduce Motion, where scenes only fade.
+
+## Screens that are mostly lists
+
+Settings, the Table, History and pickers are lists because a list is their job. The standard there is the same discipline, not a scene in every page: one hero at most, one accent, quiet rows, nothing decorative, few words. A 3D scene goes in only where it says something the list can't.
+
+## Values
+
+Points, for a 390 × 844 screen.
+
+| | Dark | Light |
+|---|---|---|
+| Stage | `#000000` | `#F2F2F7` |
+| Text | `#FFFFFF` | `#131316` |
+| Second text | white 62% | `#34343C` 78% |
+| Quiet button | white 11% | `#767680` 15% |
+| Main button | white to `#F0ECEB`, text `#0B0B0C` | `#26262A` to `#101012`, white text |
+| Sheet | `#151517` | `#FFFFFF` |
+
+- **Type:** the hero number up to 220, bold, tight. A second number 80, or 46 when there are two. The main button 21 bold. Everything else 17, in the two text colours. Numbers are tabular.
+- **Shapes:** main button 64 high, 20 from the sides, 40 from the foot, a full pill. Round buttons 64. Sheets 36 at the top corners, menus 28.
+- **Time (ms):** a press 140 to 160. A fade 180 to 420. The rep 300 down and 380 up. The glow 700. A sheet 420 on `cubic-bezier(.32, .72, 0, 1)`; everything else eases out on `cubic-bezier(.23, 1, .32, 1)`.
+- **Pictures:** rendered by `scripts/one/render.py`, whose `scenes.json` holds the finishes, lights and cameras to start any new scene from, and made into the app's files by `scripts/one/export.py`.
+- The accent's colours come from `useColors()`, and the pictures are recoloured to the chosen accent when drawn. Never put an accent colour in a picture that can't be recoloured.
+
+## Before a screen is designed
+
+1. What is the one thing on it?
+2. Which real object shows it, and what happens to that object when something changes?
+3. What can go?
+
+Then mock-ups on a phone, with real renders and real motion, for the owner to approve. Code comes after that. Screens already in the app are brought up to this one at a time, in the order the owner picks.

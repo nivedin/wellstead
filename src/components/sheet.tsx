@@ -33,6 +33,8 @@ type SheetProps = {
   fixed?: boolean;
   /** Stays in view below the content when the content scrolls. */
   footer?: ReactNode;
+  /** A page's own surface in place of the app's: its colour, as hex, and how round its corners are. */
+  surface?: { color: string; radius: number };
   children: ReactNode;
 };
 
@@ -40,9 +42,10 @@ type SheetProps = {
  * A bottom sheet used for every menu, picker and confirmation.
  * Closes on swipe down, tapping outside, Android back, or VoiceOver's escape.
  */
-export function Sheet({ visible, onClose, onClosed, title, message, onBack, fixed, footer, children }: SheetProps) {
+export function Sheet({ visible, onClose, onClosed, title, message, onBack, fixed, footer, surface, children }: SheetProps) {
   const c = useColors();
-  const sheet = hex[useColorScheme() === 'dark' ? 'dark' : 'light'].sheet;
+  const plain = hex[useColorScheme() === 'dark' ? 'dark' : 'light'].sheet;
+  const sheet = surface?.color ?? plain;
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
   const [mounted, setMounted] = useState(visible);
@@ -135,10 +138,11 @@ export function Sheet({ visible, onClose, onClosed, title, message, onBack, fixe
             style={[
               styles.panel,
               {
-                backgroundColor: c.sheet,
+                backgroundColor: surface?.color ?? c.sheet,
                 paddingBottom: insets.bottom + spacing.sm,
                 maxHeight: screenHeight * 0.7 + insets.bottom,
               },
+              surface && { borderTopLeftRadius: surface.radius, borderTopRightRadius: surface.radius },
               panelStyle,
             ]}>
             {!fixed && <View style={[styles.grabber, { backgroundColor: c.textSecondary }]} />}

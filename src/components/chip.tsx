@@ -16,6 +16,7 @@ export function Chip({
   lead,
   icon,
   sheet,
+  maxFontSizeMultiplier,
   onPress,
 }: {
   title: string;
@@ -23,6 +24,8 @@ export function Chip({
   lead?: IconName;
   icon?: IconName;
   sheet?: boolean;
+  /** How far its title follows the text size. */
+  maxFontSizeMultiplier?: number;
   onPress?: () => void;
 }) {
   const c = useColors();
@@ -36,7 +39,10 @@ export function Chip({
         />
       )}
       {lead && <Icon {...lead} size={16} color={selected ? c.onAccent : c.textSecondary} />}
-      <Text style={[styles.title, { color: selected ? c.onAccent : c.text }]} numberOfLines={1}>
+      <Text
+        maxFontSizeMultiplier={maxFontSizeMultiplier}
+        style={[styles.title, { color: selected ? c.onAccent : c.text }]}
+        numberOfLines={1}>
         {title}
       </Text>
       {icon && <Icon {...icon} size={16} color={selected ? c.onAccent : c.textSecondary} />}

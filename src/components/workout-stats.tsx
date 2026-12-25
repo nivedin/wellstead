@@ -18,6 +18,7 @@ import { spacing, useColors } from '@/constants/theme';
 import type { Unit } from '@/db/types';
 import type { WorkoutDetail } from '@/db/workouts';
 import { heartScale, LIVE_GAP, type HeartSample } from '@/lib/heart';
+import { MAX_TEXT_SCALE } from '@/lib/keypad';
 import { fadeIn, fadeOut } from '@/lib/motion';
 import { workedMuscles } from '@/lib/muscle-progress';
 import { completedVolume } from '@/lib/training';
@@ -77,7 +78,7 @@ export function WorkoutStats({ workout, unit }: { workout: WorkoutDetail; unit: 
           <Animated.View layout={move} style={styles.stat}>
             {live ? (
               <Measured onWidth={measure('time')}>
-                <Stat label="Time" value={time} color={c.accent} />
+                <Stat label="Time" value={time} color={c.accent} maxFontSizeMultiplier={MAX_TEXT_SCALE} />
               </Measured>
             ) : (
               <Pressable
@@ -86,7 +87,7 @@ export function WorkoutStats({ workout, unit }: { workout: WorkoutDetail; unit: 
                 hitSlop={spacing.sm}
                 onPress={duration.open}
                 style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
-                <Stat label="Time" value={time} color={c.accent} />
+                <Stat label="Time" value={time} color={c.accent} maxFontSizeMultiplier={MAX_TEXT_SCALE} />
               </Pressable>
             )}
           </Animated.View>
@@ -94,6 +95,7 @@ export function WorkoutStats({ workout, unit }: { workout: WorkoutDetail; unit: 
             <Measured onWidth={measure('volume')}>
               <Stat
                 rises
+                maxFontSizeMultiplier={MAX_TEXT_SCALE}
                 label="Volume"
                 value={`${Math.round(toDisplayWeight(completedVolume(sets), unit)).toLocaleString()} ${unit}`}
               />
@@ -101,7 +103,7 @@ export function WorkoutStats({ workout, unit }: { workout: WorkoutDetail; unit: 
           </Animated.View>
           <Animated.View layout={move} style={styles.stat}>
             <Measured onWidth={measure('sets')}>
-              <Stat rises label="Sets" value={`${done}/${sets.length}`} />
+              <Stat rises maxFontSizeMultiplier={MAX_TEXT_SCALE} label="Sets" value={`${done}/${sets.length}`} />
             </Measured>
           </Animated.View>
           {heart ? (
@@ -146,12 +148,16 @@ function HeartStat({
   const { lo, hi } = heartScale(samples);
   return (
     <View accessible accessibilityLabel={`Heart rate, ${bpm} beats per minute`} style={styles.heart}>
-      <Text style={[styles.label, { color: c.textSecondary }]}>Heart</Text>
+      <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.label, { color: c.textSecondary }]}>
+        Heart
+      </Text>
       <View style={styles.heartRow}>
         {/* The glyph and the number: what the stat takes without its line. */}
         <View style={styles.beats} onLayout={(e) => onWidth(e.nativeEvent.layout.width)}>
           <HeartGlyph size={13} colors={[c.heartHot, c.heart, c.heartDeep]} color={c.heart} />
-          <Text style={[styles.value, { color: c.text }]}>{bpm}</Text>
+          <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.value, { color: c.text }]}>
+            {bpm}
+          </Text>
         </View>
         {line && (
           // It comes and goes as the other stats' values grow and shrink, so it fades.

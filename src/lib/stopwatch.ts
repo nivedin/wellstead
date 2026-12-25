@@ -44,18 +44,19 @@ function set(next: Running | null, alert?: { at: number; title: string; body: st
 /**
  * Starts counting a timed set up from zero, in place of any other. Reaching `target`, the time the
  * set had, is felt and heard, and the count carries on. `title` names it in the background alert.
+ * Given when it started, a count goes on from there with a new target.
  */
-export function startStopwatch(setId: string, target: number | null, title: string): void {
-  const startedAt = Date.now();
+export function startStopwatch(setId: string, target: number | null, title: string, startedAt = Date.now()): void {
   const at = startedAt + (target ?? 0) * 1000;
-  set({ setId, startedAt }, target ? { at, title, body: formatDuration(target) } : undefined);
-  if (!target) return;
+  const ahead = target != null && at > Date.now();
+  set({ setId, startedAt }, ahead ? { at, title, body: formatDuration(target) } : undefined);
+  if (!ahead) return;
   reach = setTimeout(() => {
     // A timer held up in the background fires late, long after the notification rang.
     if (Date.now() - at > 1000) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     if (AppState.currentState === 'active') ringRestOver();
-  }, target * 1000);
+  }, at - Date.now());
 }
 
 /**

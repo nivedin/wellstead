@@ -1,7 +1,6 @@
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 
@@ -22,9 +21,10 @@ import { SavedInput } from '@/components/saved-input';
 import { unitAction } from '@/components/unit-action';
 import { SwipeToDelete } from '@/components/swipe-to-delete';
 import { tapTarget } from '@/components/tap-target';
+import { DOCK_ROOM } from '@/components/workout-dock';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { fillSets } from '@/db/recommend';
-import type { Settings } from '@/db/settings';
+import { updateSetting, type Settings } from '@/db/settings';
 import { updateExercise } from '@/db/exercises';
 import type { SetTag, SetValues, Unit, WorkoutSet } from '@/db/types';
 import {
@@ -38,7 +38,6 @@ import {
   matchPrevious,
   moveWorkoutExercise,
   removeWorkoutExercise,
-  replaceWorkoutExercise,
   restoreSet,
   startRest,
   uncompleteSet,
@@ -46,7 +45,6 @@ import {
   updateWorkoutExercise,
   type WorkoutDetail,
 } from '@/db/workouts';
-import { pickExercises } from '@/lib/exercise-pick';
 import type { ExerciseTime } from '@/lib/exercise-time';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
 import { fadeIn, fadeOut } from '@/lib/motion';
@@ -55,8 +53,7 @@ import { exerciseMuscles } from '@/lib/muscle-progress';
 import { recordSetId } from '@/lib/progress';
 import { setsToFill, type Suggestion } from '@/lib/progression';
 import { cancelRestAlert, scheduleRestAlert } from '@/lib/rest-alert';
-import { sheetParams } from '@/lib/sheet-route';
-import { playTick } from '@/lib/sounds';
+import { openHowTo, replaceExercise, ticked } from '@/lib/set-log';
 import {
   formatSet,
   formatSetWithUnit,
@@ -74,6 +71,7 @@ import { startStopwatch, stopStopwatch, useStopwatch } from '@/lib/stopwatch';
 import { offerUndo } from '@/lib/undo';
 import { formatDuration, formatHoursMinutes } from '@/lib/units';
 import { restAfter } from '@/lib/rest-after';
+import { focusOn } from '@/lib/workout-focus';
 
 type Entry = WorkoutDetail['exercises'][number];
 
@@ -91,6 +89,8 @@ type Props = {
   workout: WorkoutDetail;
   entry: Entry;
   index: number;
+  /** The set to do next, when it's one of these. */
+  next: string | null;
   supersetLabel?: string;
   /** How long it has taken so far and when, from its checked sets (`exerciseTimes`). */
   time?: ExerciseTime;
@@ -114,6 +114,7 @@ export function WorkoutExercise({
   workout,
   entry,
   index,
+  next,
   supersetLabel,
   time,
   frame,
@@ -152,31 +153,20 @@ export function WorkoutExercise({
       ? warmupSets(entry.exercise, workingKg, unit)
       : [];
 
-
-  // Both throw away what's been logged for this exercise, so they ask first when there is any.
-  const replace = async () => {
-    const title = `Replace and clear ${logged} logged ${logged === 1 ? 'set' : 'sets'}?`;
-    if (logged > 0 && !(await confirm({ title, action: 'Replace' }))) return;
-    pickExercises(([exerciseId]) => exerciseId && replaceWorkoutExercise(db, entry.id, exerciseId), {
-      single: true,
-      replacing: entry.exercise_id,
-      around: workout.exercises.map((e) => e.exercise_id),
-    });
-  };
+  // Throws away what's been logged for this exercise, so it asks first when there is any.
   const remove = async () => {
     const title = `Remove “${entry.exercise.name}”?`;
     if (logged > 0 && !(await confirm({ title, action: 'Remove Exercise' }))) return;
     removeWorkoutExercise(db, entry.id);
   };
 
-  // On iOS the workout is a sheet, and a page pushed as a card would open behind it: it comes up as one too.
-  const openHowTo = () => router.push({ pathname: '/exercise/[id]', params: { id: entry.exercise_id, ...sheetParams } });
+  const howTo = () => openHowTo(entry.exercise_id);
 
   const actions: MenuProps['actions'] = [
     {
       title: 'How To',
       icon: { ios: 'figure.strengthtraining.traditional', android: 'fitness_center' },
-      onPress: openHowTo,
+      onPress: howTo,
     },
     warmups.length > 0 && {
       title: 'Add Warm-up Sets',
@@ -225,7 +215,17 @@ export function WorkoutExercise({
     {
       title: 'Replace Exercise',
       icon: { ios: 'arrow.left.arrow.right', android: 'swap_horiz' },
-      onPress: replace,
+      onPress: () => replaceExercise(db, workout, entry, confirm),
+    },
+    live && {
+      title: 'Show One at a Time',
+      icon: { ios: 'rectangle.portrait', android: 'crop_portrait' },
+      onPress: () => {
+        Haptics.selectionAsync();
+        // It opens on this exercise while there's a set of it to do.
+        if (logged < entry.sets.length) focusOn(workout.id, entry.id);
+        updateSetting(db, 'workout_view', 'one');
+      },
     },
     {
       title: 'Remove Exercise',
@@ -249,7 +249,7 @@ export function WorkoutExercise({
                 <Text style={[styles.badgeText, { color: c.accent }]}>{supersetLabel}</Text>
               </View>
             )}
-            <Text style={[styles.name, { color: c.accent }]} numberOfLines={2}>
+            <Text maxFontSizeMultiplier={1.8} style={[styles.name, { color: c.accent }]} numberOfLines={2}>
               {entry.exercise.name}
             </Text>
             {time && (
@@ -297,6 +297,7 @@ export function WorkoutExercise({
               title={`Rest ${restTitle(rest)}`}
               selected={false}
               lead={{ ios: 'timer', android: 'timer' }}
+              maxFontSizeMultiplier={MAX_TEXT_SCALE}
               onPress={() => setRestOpen(true)}
             />
           )}
@@ -305,6 +306,7 @@ export function WorkoutExercise({
               title="Note"
               selected={false}
               lead={{ ios: 'note.text', android: 'sticky_note_2' }}
+              maxFontSizeMultiplier={MAX_TEXT_SCALE}
               onPress={() => setNoteOpen(true)}
             />
           )}
@@ -315,7 +317,7 @@ export function WorkoutExercise({
               // The figure is narrow; this makes it a 44-point target.
               hitSlop={{ left: 8, right: 8 }}
               scale={0.92}
-              onPress={openHowTo}
+              onPress={howTo}
               style={styles.figure}>
               <BodyFigure worked={worked} width={FIGURE_WIDTH} height={FIGURE_HEIGHT} />
             </PressScale>
@@ -384,6 +386,7 @@ export function WorkoutExercise({
             label={labels[i]}
             exercise={entry.exercise}
             weighed={weighed}
+            next={set.id === next}
             previous={matches.get(set.id)}
             record={set.id === recordId}
             unit={unit}
@@ -403,7 +406,7 @@ export function WorkoutExercise({
                   fillSets(db, toFill, target);
                 }}
                 style={styles.hint}>
-                <Text style={[styles.hintText, { color: c.textSecondary }]}>
+                <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.hintText, { color: c.textSecondary }]}>
                   <Text style={[styles.hintTry, { color: c.accent }]}>Try {formatSetWithUnit(target, kind, unit)}</Text>
                   {` · ${target.why}`}
                 </Text>
@@ -433,24 +436,12 @@ export function WorkoutExercise({
   );
 }
 
-/** A set ticked off: a firm tap and the tick, as its check fills. */
-function ticked() {
-  if (process.env.EXPO_OS === 'android') {
-    // Android's own confirm tap, made for each phone: an app's vibration is far fainter. Before Android 11 there's none.
-    Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Confirm).catch(() =>
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid),
-    );
-  } else {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid);
-  }
-  playTick();
-}
-
 function SetRow({
   set,
   label,
   exercise,
   weighed,
+  next,
   previous,
   record,
   unit,
@@ -462,6 +453,8 @@ function SetRow({
   exercise: Entry['exercise'];
   /** It has a weight field: see `setFields`. */
   weighed: boolean;
+  /** The set to do next, which stands out and is what the large button logs. */
+  next: boolean;
   previous?: WorkoutSet;
   /** This set beats every earlier workout. */
   record: boolean;
@@ -501,6 +494,15 @@ function SetRow({
     carryDown(db, set.id, typedFrom.current);
     typedFrom.current = null;
   }, [typing, db, set.id]);
+
+  // It comes into view by itself, once the row done before it has settled.
+  const row = useRef<ComponentRef<typeof View>>(null);
+  const { reveal } = keypad;
+  useEffect(() => {
+    if (!next) return;
+    const timer = setTimeout(() => reveal(row.current, DOCK_ROOM), 260);
+    return () => clearTimeout(timer);
+  }, [next, reveal]);
 
   // Gone at once, with a few seconds to take it back.
   const remove = () => {
@@ -566,13 +568,21 @@ function SetRow({
     onCompleted();
   };
 
-  // Fields sit on the page here, so they take the raised surface.
-  const field = !done && { backgroundColor: c.surface };
-  const labelColor = set.tag === 'normal' ? c.text : set.tag === 'warmup' ? c.textSecondary : c.accent;
+  // Fields sit on the page here, so they take the raised surface, and the next set's, which has it, the one inset in it.
+  const raised = next ? c.inset : c.surface;
+  const field = !done && { backgroundColor: raised };
+  const labelColor = next ? c.accent : set.tag === 'normal' ? c.text : set.tag === 'warmup' ? c.textSecondary : c.accent;
 
   return (
     <SwipeToDelete background={c.background} onDelete={remove}>
-      <View style={[styles.row, styles.setRow]}>
+      <View ref={row} style={[styles.row, styles.setRow, next && styles.nextRow]}>
+        {next && (
+          <Animated.View
+            entering={fadeIn(200)}
+            exiting={fadeOut(140)}
+            style={[styles.next, { backgroundColor: c.surface, borderColor: c.accent }]}
+          />
+        )}
         {done && (
           <Animated.View
             entering={fadeIn(180)}
@@ -594,7 +604,7 @@ function SetRow({
               .join(', ')}>
             <View style={styles.setTarget}>
               {/* Always a colour: on Android a background taken away and put back returns with square corners. */}
-              <View style={[styles.setLabel, { backgroundColor: done ? 'transparent' : c.surface }]}>
+              <View style={[styles.setLabel, { backgroundColor: done || next ? 'transparent' : c.surface }]}>
                 <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.setLabelText, { color: labelColor }]}>
                   {label}
                 </Text>
@@ -649,11 +659,12 @@ function SetRow({
                 value={set.seconds == null ? '' : formatDuration(set.seconds)}
                 placeholder={previous?.seconds != null ? formatDuration(previous.seconds) : ''}
                 done={done}
+                next={next}
                 onChange={(t) => {
                   startTyping();
                   updateSet(db, set.id, { seconds: parseDuration(t) });
                 }}
-                style={[styles.time, styles.field, field]}
+                style={[styles.time, styles.field, next && styles.nextField, field]}
               />
             )}
             {live && !done && (
@@ -683,11 +694,12 @@ function SetRow({
                   platesLine(exercise, parseNumber(text || weightText(previous?.weight_kg ?? null)), unit)
                 }
                 done={done}
+                next={next}
                 onChange={(t) => {
                   startTyping();
                   updateSet(db, set.id, { weight_kg: weightFromField(t, unit, assisted) });
                 }}
-                style={[styles.valueCol, styles.field, field]}
+                style={[styles.valueCol, styles.field, next && styles.nextField, field]}
               />
             )}
             <SetInput
@@ -697,12 +709,13 @@ function SetRow({
               value={set.reps == null ? '' : String(set.reps)}
               placeholder={previous?.reps != null ? String(previous.reps) : ''}
               done={done}
+              next={next}
               onChange={(t) => {
                 startTyping();
                 const value = parseNumber(t);
                 updateSet(db, set.id, { reps: value == null ? null : Math.round(value) });
               }}
-              style={[styles.valueCol, styles.field, field]}
+              style={[styles.valueCol, styles.field, next && styles.nextField, field]}
             />
           </>
         )}
@@ -716,7 +729,7 @@ function SetRow({
             onPressIn={keypad.touchField}
             onPress={toggle}
             hitSlop={8}
-            style={[styles.checkCol, styles.check, { backgroundColor: c.surface }]}>
+            style={[styles.checkCol, styles.check, { backgroundColor: raised }]}>
             {done && (
               <Animated.View
                 entering={fadeIn(120)}
@@ -765,6 +778,18 @@ const styles = StyleSheet.create({
   note: { flex: 1, fontSize: 15, paddingVertical: spacing.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md },
   setRow: { minHeight: 52 },
+  nextRow: { minHeight: 60 },
+  // Around the row's columns, which stay in line with the rest.
+  next: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: spacing.sm,
+    right: spacing.sm,
+    borderRadius: radius.group,
+    borderCurve: 'continuous',
+    borderWidth: 1.5,
+  },
   column: { fontSize: 12, fontWeight: '600', textAlign: 'center', paddingVertical: spacing.xs },
   setCol: { width: LABEL, alignItems: 'center' },
   prevCol: { flex: 1 },
@@ -775,6 +800,7 @@ const styles = StyleSheet.create({
   timeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   time: { flex: 1 },
   field: { height: 40 },
+  nextField: { height: 44 },
   checkCol: { width: 40, alignItems: 'center' },
   check: { height: 40, borderRadius: radius.input, borderCurve: 'continuous', justifyContent: 'center' },
   checkFill: { borderRadius: radius.input, borderCurve: 'continuous' },

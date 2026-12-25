@@ -1,0 +1,46 @@
+import { useColorScheme } from 'react-native';
+
+/** One at a Time's own page, ink and surfaces by night and by day. The accent comes from `useColors()`. */
+const papers = {
+  dark: {
+    page: '#000000',
+    ink: '#FFFFFF',
+    dim: 'rgba(255, 255, 255, 0.62)',
+    /** A round button on the page, and what it lights up to under a finger. */
+    quiet: 'rgba(255, 255, 255, 0.11)',
+    press: 'rgba(255, 255, 255, 0.2)',
+    line: 'rgba(255, 255, 255, 0.1)',
+    sheet: '#151517',
+    menu: 'rgba(42, 42, 46, 0.97)',
+    menuShadow: '0 0 0 0.5px rgba(255, 255, 255, 0.16), 0 18px 60px rgba(0, 0, 0, 0.5)',
+    /** The one main button, its ink and its light; and while resting, when skipping isn't the thing to do. */
+    go: 'linear-gradient(#FFFFFF, #F0ECEB)',
+    goInk: '#0B0B0C',
+    goDim: 'rgba(11, 11, 12, 0.6)',
+    goGlow: '0 0 44px rgba(255, 255, 255, 0.17), 0 0 120px rgba(255, 255, 255, 0.12)',
+    hush: '#1C1C1E',
+  },
+  light: {
+    page: '#F2F2F7',
+    ink: '#131316',
+    dim: 'rgba(52, 52, 60, 0.78)',
+    quiet: 'rgba(118, 118, 128, 0.15)',
+    press: 'rgba(118, 118, 128, 0.3)',
+    line: 'rgba(60, 60, 67, 0.16)',
+    sheet: '#FFFFFF',
+    menu: 'rgba(251, 251, 253, 0.97)',
+    menuShadow: '0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 18px 60px rgba(20, 20, 40, 0.2)',
+    go: 'linear-gradient(#26262A, #101012)',
+    goInk: '#FFFFFF',
+    goDim: 'rgba(255, 255, 255, 0.68)',
+    goGlow: '0 12px 34px rgba(20, 20, 30, 0.22)',
+    hush: '#E0E0E6',
+  },
+};
+
+export type Paper = (typeof papers)['dark'];
+
+export const usePaper = (): Paper & { dark: boolean } => {
+  const dark = useColorScheme() === 'dark';
+  return { ...papers[dark ? 'dark' : 'light'], dark };
+};

@@ -28,3 +28,18 @@ describe('setUnit', () => {
     assert.equal((await getSettings(db)).water_goal_ml, 3000);
   });
 });
+
+describe('workout_view', () => {
+  it('is the table until another is chosen, and stays as chosen', async () => {
+    const db = await openTestDb();
+    assert.equal((await getSettings(db)).workout_view, 'table');
+    await updateSetting(db, 'workout_view', 'one');
+    assert.equal((await getSettings(db)).workout_view, 'one');
+  });
+
+  it('is the table when what is stored is a view this version does not have', async () => {
+    const db = await openTestDb();
+    await db.runAsync("INSERT INTO setting (key, value, updated_at) VALUES ('workout_view', 'carousel', 1)");
+    assert.equal((await getSettings(db)).workout_view, 'table');
+  });
+});

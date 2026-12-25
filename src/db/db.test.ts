@@ -115,6 +115,7 @@ describe('migrations', () => {
       voice_logging: false,
       today_choice: '',
       share_card: '',
+      workout_view: 'table',
     });
   });
 
@@ -288,6 +289,7 @@ describe('settings', () => {
       voice_logging: false,
       today_choice: '',
       share_card: '',
+      workout_view: 'table',
     });
   });
 });

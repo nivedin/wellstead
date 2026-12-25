@@ -23,6 +23,7 @@ import { WidgetSync } from '@/components/widget-sync';
 import { accents } from '@/constants/accents';
 import { AccentProvider, hex, radius, spacing, useColors } from '@/constants/theme';
 import { migrate } from '@/db/migrations';
+import type { Settings } from '@/db/settings';
 import { useSettings } from '@/db/use-query';
 import { setRestCountdownColor } from '@/lib/rest-countdown';
 import { opensAsSheet } from '@/lib/sheet-route';
@@ -107,7 +108,7 @@ function Accented() {
     <AccentProvider value={settings.accent}>
       {/* The app's own default, under any screen's that comes later: onboarding's, the finish screen's. */}
       <StatusBar style="auto" />
-      <Home onboarded={settings.onboarded} />
+      <Home onboarded={settings.onboarded} view={settings.workout_view} />
       <VoiceHeard />
       <RestEnd />
       <VoiceLogging />
@@ -128,7 +129,7 @@ const COVERED = 300;
  * The stack, and the way home from onboarding. Onboarding ends on its mark alone, over the lights;
  * the same comes down over it here, the tabs take onboarding's place underneath, and it lifts off them.
  */
-function Home({ onboarded }: { onboarded: boolean }) {
+function Home({ onboarded, view }: { onboarded: boolean; view: Settings['workout_view'] }) {
   const [home, setHome] = useState(onboarded);
   const [lifting, setLifting] = useState(false);
   const cover = useSharedValue(0);
@@ -165,7 +166,7 @@ function Home({ onboarded }: { onboarded: boolean }) {
   return (
     <>
       {/* SQLiteProvider never re-renders its children, so the stack reads the scheme itself. */}
-      <RootStack onboarded={home} />
+      <RootStack onboarded={home} view={view} />
       {/* There all through onboarding, unseen, so its lights are lit by the time it's wanted. */}
       {(!home || lifting) && (
         <Animated.View
@@ -181,7 +182,7 @@ function Home({ onboarded }: { onboarded: boolean }) {
   );
 }
 
-function RootStack({ onboarded }: { onboarded: boolean }) {
+function RootStack({ onboarded, view }: { onboarded: boolean; view: Settings['workout_view'] }) {
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   const c = hex[scheme];
@@ -297,12 +298,18 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
           {/* Its header comes with its data; until then the default back arrow would flash. */}
           <Stack.Screen
             name="workout"
-            options={{
+            options={({ route }) => ({
               title: '',
               headerBackVisible: false,
               // Minimizing tucks the page down into the bar it opened from.
               animation: process.env.EXPO_OS === 'android' ? 'slide_from_bottom' : 'default',
-            }}
+              // One at a Time has the whole screen. A finished workout is always the table, on a sheet.
+              ...(view === 'one' &&
+                !(route.params as { id?: string } | undefined)?.id && {
+                  presentation: 'fullScreenModal',
+                  headerShown: false,
+                }),
+            })}
           />
         </Stack.Protected>
       </Stack>
