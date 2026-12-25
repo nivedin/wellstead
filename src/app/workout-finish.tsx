@@ -15,16 +15,13 @@ import { HeartRateCard } from '@/components/heart-rate-card';
 import { Icon } from '@/components/icon';
 import { PressScale } from '@/components/press-scale';
 import { radius, spacing, useColors } from '@/constants/theme';
-import { getWorkoutRecap, type WorkoutRecap } from '@/db/recap';
-import { getWorkoutWork } from '@/db/recommend';
-import { getPlannedNames } from '@/db/schedule';
-import { finishedWeek, getStreakAfter, getWeekDays, type DayWorkout } from '@/db/streak';
-import type { ExerciseWork } from '@/lib/recommend';
+import type { WorkoutRecap } from '@/db/recap';
 import type { Unit } from '@/db/types';
 import { useQuery, useSettings } from '@/db/use-query';
-import { getFinishSummary, type FinishExercise, type FinishRecord, type FinishSummary } from '@/db/workouts';
+import type { FinishExercise, FinishRecord } from '@/db/workouts';
 import { toToday } from '@/lib/after-workout';
-import { startOfDay, startOfWeek } from '@/lib/days';
+import { startOfDay } from '@/lib/days';
+import { getFinishPage, readFinishPage, type FinishPage } from '@/lib/finish-page';
 import { muscleLabel, withoutEquipment } from '@/lib/labels';
 import { litWork } from '@/lib/lit-work';
 import { fadeIn, riseIn } from '@/lib/motion';
@@ -32,50 +29,20 @@ import { workedMuscles } from '@/lib/muscle-progress';
 import { nextLine } from '@/lib/next-template';
 import { setChange, workChange, workText } from '@/lib/set-change';
 import { formatSetWithUnit } from '@/lib/set-format';
-import { barLoad, weekDone, type Streak } from '@/lib/streak';
+import { barLoad, weekDone } from '@/lib/streak';
 import { toDisplayWeight } from '@/lib/units';
 import { useNow } from '@/lib/use-now';
 import { useUpNext } from '@/lib/use-up-next';
 import { useWorkoutHeart } from '@/lib/use-workout-heart';
 
-type Data = {
-  summary: FinishSummary;
-  recap: WorkoutRecap;
-  work: ExerciseWork[];
-  streak: Streak;
-  /** The day it was begun, and that week's days. */
-  day: number;
-  days: { workouts: (DayWorkout | null)[]; planned: Set<number> };
-  /** It finished its week, which has the next screen. */
-  week: boolean;
-};
-
 /** How the workout went, shown once after Finish. Done, or Android back, goes on to the week it finished, or Today. */
 export default function WorkoutFinish() {
   const c = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const settings = useSettings();
-  const data = useQuery(
-    async (db): Promise<Data | null> => {
-      const summary = await getFinishSummary(db, id);
-      if (!summary) return null;
-      const now = Date.now();
-      const day = startOfDay(summary.started_at);
-      return {
-        summary,
-        recap: await getWorkoutRecap(db, id),
-        work: await getWorkoutWork(db, id),
-        streak: await getStreakAfter(db, id, now),
-        day,
-        days: {
-          workouts: await getWeekDays(db, startOfWeek(day)),
-          planned: new Set((await getPlannedNames(db)).keys()),
-        },
-        week: await finishedWeek(db, id, now),
-      };
-    },
-    [id],
-  );
+  const read = readFinishPage(id);
+  const settings = useSettings() ?? read?.settings;
+  const loaded = useQuery((db) => getFinishPage(db, id), [id]);
+  const data = loaded === undefined ? read?.page : loaded;
 
   // One way out: Android back does what Done does.
   const week = data?.week ?? false;
@@ -102,14 +69,15 @@ export default function WorkoutFinish() {
 }
 
 function goOn(id: string, week: boolean) {
-  if (week) router.replace({ pathname: '/week-complete', params: { id } });
+  // Over this page, not in its place, so what's under it never shows between them.
+  if (week) router.push({ pathname: '/week-complete', params: { id } });
   else toToday();
 }
 
 /** Muscles named under the workout's name. */
 const NAMED = 3;
 
-type DoneProps = { id: string; data: Data; settings: NonNullable<ReturnType<typeof useSettings>> };
+type DoneProps = { id: string; data: FinishPage; settings: NonNullable<ReturnType<typeof useSettings>> };
 
 function Done({ id, data, settings }: DoneProps) {
   const { summary, recap, work, streak, day, days, week } = data;

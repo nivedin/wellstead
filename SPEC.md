@@ -94,8 +94,8 @@ Tabs: **Today · Workout**. History is a section of the Workout tab. Tabs keep t
 | `exercise/[id]` | push | How-To: one rep on our 3D body (or the body with its muscles lit), the cues, then the exercise's progress; opened in a workout from **How To** in an exercise's ⋯ menu or by tapping its body figure, or from its name in a finished one |
 | `exercise-sessions/[id]` | push | Every workout with the exercise, newest first |
 | `workout` | modal, swipe down to minimize | Active workout |
-| `workout-finish` | replace (one-way) | Workout Done: volume, time and sets, the body, records, the week, each exercise's best set against last time, the last eight, heart rate; Share, and what's next in a line |
-| `week-complete` | replace (one-way) | After the workout that finishes the week: its plate goes onto the bar → lands on Today |
+| `workout-finish` | over the workout, which closes with it (one-way) | Workout Done: volume, time and sets, the body, records, the week, each exercise's best set against last time, the last eight, heart rate; Share, and what's next in a line |
+| `week-complete` | over Workout Done (one-way) | After the workout that finishes the week: its plate goes onto the bar → lands on Today |
 | `streak` | push | The bar, the count, the next step with Start, this week's workouts and the plates earned |
 | `workout-body` | full-screen modal | The finished workout's muscles on the 3D body, to turn and pick from |
 | `exercise-picker` | form sheet | Search + multi-select; used by workout and template editor |

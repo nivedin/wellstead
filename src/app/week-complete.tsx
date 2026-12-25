@@ -12,6 +12,7 @@ import { spacing, useColors } from '@/constants/theme';
 import { getStreakAfter } from '@/db/streak';
 import { useQuery } from '@/db/use-query';
 import { toToday } from '@/lib/after-workout';
+import { readFinishPage } from '@/lib/finish-page';
 import { streakHeadline } from '@/lib/streak';
 
 /** The workout just done finished the week: its plate goes onto the bar, and the count goes up. */
@@ -21,7 +22,8 @@ export default function WeekComplete() {
   const { width, height } = useWindowDimensions();
   const { id } = useLocalSearchParams<{ id: string }>();
   const still = useReducedMotion();
-  const streak = useQuery((db) => getStreakAfter(db, id, Date.now()), [id], { live: false });
+  const streak =
+    useQuery((db) => getStreakAfter(db, id, Date.now()), [id], { live: false }) ?? readFinishPage(id)?.page?.streak;
   const [landed, setLanded] = useState(false);
 
   // One way out: Android back does what Done does.
