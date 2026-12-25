@@ -1,7 +1,7 @@
 import { Asset } from 'expo-asset';
 import { File } from 'expo-file-system';
 
-/** Read once and kept: the body is drawn on several pages, and its file is 1.8 MB. */
+/** Read once and kept: the body is drawn on several pages, and its file is 1.4 MB. */
 let model: Promise<ArrayBuffer> | null = null;
 
 /** The bytes of `assets/body/body.bin`. */

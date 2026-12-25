@@ -8,7 +8,7 @@ See it: the design canvas's page "One at a Time", twelve boards (https://claude.
 
 1. **One thing fills the screen.** Each screen has one hero: a number, or an object. Someone standing a metre away sees what matters. Everything else is small, quiet, or gone.
 2. **Depth, not boxes.** The hero number stands inside the scene, behind the near object and in front of the far one. No card, outline or divider goes round the hero. The page is a plain stage with one soft pool of light.
-3. **Real things, really lit.** Our own body and our own equipment, rendered in Blender with one family of lights and cameras, sharp at the phone's own scale. No stock pictures, no clip art, no gradient standing in for a picture.
+3. **Real things, really lit.** Our own body and our own equipment, rendered in Blender or drawn on the phone to match it, with one family of lights and cameras, sharp at the phone's own scale. No stock pictures, no clip art, no gradient standing in for a picture.
 4. **The object is the interface.** A change of state happens to something in the picture. Plates slide on as the weight goes up. The bar heats up when a set is logged, then it is the rest timer. Muscles light up as they work. A new panel or badge comes only when no object can say it.
 5. **Colour means something is alive.** The page is black and white. The accent goes on working muscles, a gain, the bar's glow, a caret and a text link, and nowhere else. The main button is white on dark and ink on light, never the accent. Heart red is only for heart rate.
 6. **One main button, always in the same place,** and it says exactly what it will do: "Log Set 3 of 4". Next to it, at most two round quiet buttons. The rest is in the ••• menu.
@@ -37,7 +37,7 @@ Points, for a 390 × 844 screen.
 - **Type:** the hero number up to 220, bold, tight. A second number 80, or 46 when there are two. The main button 21 bold. Everything else 17, in the two text colours. Numbers are tabular.
 - **Shapes:** main button 64 high, 20 from the sides, 40 from the foot, a full pill. Round buttons 64. Sheets 36 at the top corners, menus 28.
 - **Time (ms):** a press 140 to 160. A fade 180 to 420. The rep 300 down and 380 up. The glow 700. A sheet 420 on `cubic-bezier(.32, .72, 0, 1)`; everything else eases out on `cubic-bezier(.23, 1, .32, 1)`.
-- **Pictures:** rendered by `scripts/one/render.py`, whose `scenes.json` holds the finishes, lights and cameras to start any new scene from, and made into the app's files by `scripts/one/export.py`.
+- **Pictures:** rendered by `scripts/one/render.py`, whose `scenes.json` holds the finishes, lights and cameras to start any new scene from, and made into the app's files by `scripts/one/export.py`. What there's too much of to render, like a scene for every exercise, the phone draws itself with the same lamps, lens and finishes (`src/components/one/studio/`).
 - The accent's colours come from `useColors()`, and the pictures are recoloured to the chosen accent when drawn. Never put an accent colour in a picture that can't be recoloured.
 
 ## Before a screen is designed

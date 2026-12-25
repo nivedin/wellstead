@@ -114,7 +114,7 @@ While a workout is active and minimized, the Start Empty Workout pill shows its 
 
 **One at a Time** (`src/components/one/`, full screen, no sheet) shows one set, seen from beside the bar, to the standard in `DESIGN.md`:
 
-- **The stage.** The weight or time stands between the two ends of the bar, the lifter behind it with the muscles the exercise trains lit. The plates are the set's own, in kg or lb. Bench Press, Bent-Over Row and Plank have their own pictures; every other exercise shows the body from the side that sees its main muscle, and the bar only where there is one. Pictures are in `assets/one/`, rendered in Blender, and the accent is put in as they're drawn.
+- **The stage.** The weight or time stands between the two ends of the bar, the lifter behind it with the muscles the exercise trains lit. The plates are the set's own, in kg or lb. Every exercise with a How-To clip has a scene of its own: the lifter partway into it, with its equipment. Bench Press, Bent-Over Row and Plank are pictures rendered in Blender, in `assets/one/`; the other 65 are drawn on the phone to match, from the How-To page's body. An exercise without a clip shows the body standing, from the side that sees its main muscle, and so does a phone that can't draw them. The picture moves down a little where the number couldn't be read over it. The accent is put in as pictures are shown.
 - **Log Set 3 of 4** logs it. The bar goes down and comes up, then glows, and is the rest timer: the time is the big number, with −15, +15 and **Skip Rest**. Above it, `Logged 80 kg × 8`, a PR badge for a record, and **Edit**, which opens Sets on that set. The last set of the workout starts no rest. A set with no rest after it (inside a superset, or an exercise at 0 s) goes straight to the next, and the button names a superset's other exercise: **Log, Then Bent-Over Row**.
 - **Changing a set.** − and + beside the reps change the reps. Tapping the weight comes in close on the bar, where they change the weight by the equipment's own jump and the plates slide on and off; it goes back 2.8 s after the last change (6 s if there was none). A sideways drag across the weight does the same. Tapping the reps, or the weight again, types it, with what's on each side over the keys. A change shows at once, saves when it's left alone, and carries down as in the Table.
 - **The line under the name** has last time's set and the gain over it, or with no gain what to try (`Try 80 × 8`), which a tap puts in.
@@ -473,7 +473,7 @@ After Finish the W comes up in the card's corner as the same body comes up in th
 
 An exercise's page shows the same body with the muscle it trains in the accent and its helpers at half, turned to face them. In a workout each exercise has a small still of it beside Rest and Note, and the Time, Volume and Sets strip ends with one for the whole workout, each muscle by its share of the working sets. The stills are drawn once offscreen and kept for the session, so they cost no more than images. A workout finished on the watch goes straight to History.
 
-It's one mesh in `assets/body/body.bin`, built by `scripts/build-body-model.mjs`, and it only draws while something on it moves. The model is CC BY-SA 4.0, credited in Settings and in `assets/body/LICENSE.md`.
+It's one mesh in `assets/body/body.bin`, built by `scripts/body-rig/export.py`, and it only draws while something on it moves. The model is CC BY-SA 4.0, credited in Settings and in `assets/body/LICENSE.md`.
 
 ### Accent colour
 

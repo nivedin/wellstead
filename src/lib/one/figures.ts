@@ -69,6 +69,17 @@ export function spread(figures: string, { size, x, col }: Place, widths: Widths)
   return placed;
 }
 
+/** What a number takes up from side to side, and what the point of one with a half does. */
+export type Extent = { left: number; right: number; point: { left: number; right: number } | null };
+
+export function extentOf(figures: string, roomy: boolean, most: number, widths: Widths): Extent {
+  const drawn = spread(figures, place(figures, roomy, most, widths), widths);
+  const ends = ({ char, x, size }: Figure) => ({ left: x, right: x + (widths[char] ?? widths['0']) * size });
+  const point = drawn.find(({ char }) => char === '.');
+  const [first, last] = [drawn[0], drawn[drawn.length - 1]];
+  return { left: first ? first.x : 0, right: last ? ends(last).right : 0, point: point ? ends(point) : null };
+}
+
 /**
  * A clock in the middle of the stage at `size`, or as large as fits: each digit in a slot of its own, so the figures
  * keep still while it counts. The colon stands a little higher, between the digits.

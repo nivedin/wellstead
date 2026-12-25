@@ -1,5 +1,6 @@
 import type { Exercise } from '@/db/types';
 
+import { exerciseClip } from '../exercise-clips';
 import { bodyMuscles, exerciseMuscles, facingWorked, type BodyMuscle, type WorkedMuscle } from '../muscle-progress';
 import { STAGE } from './camera';
 
@@ -7,8 +8,8 @@ import { STAGE } from './camera';
 export type Lift = 'bench' | 'row';
 /** The body standing, from the side its muscles are on, whole for a leg exercise. */
 export type Figure = 'front' | 'back' | 'legs' | 'legsback';
-/** What an exercise shows. */
-export type Look = Lift | Figure | 'plank';
+/** What an exercise shows. `drawn` is its own scene too, drawn on the phone from the clip of its How-To. */
+export type Look = Lift | Figure | 'plank' | 'drawn';
 
 const own: Record<string, Look> = {
   'Bench Press (Barbell)': 'bench',
@@ -16,13 +17,16 @@ const own: Record<string, Look> = {
   Plank: 'plank',
 };
 
-const legs: BodyMuscle[] = ['quads', 'hamstrings', 'glutes', 'adductors', 'calves'];
+export const legs: BodyMuscle[] = ['quads', 'hamstrings', 'glutes', 'adductors', 'calves'];
 
 export const isLift = (look: Look): look is Lift => look === 'bench' || look === 'row';
 
-/** An exercise without pictures of its own shows the body, its muscles lit. */
-export function lookOf(exercise: Pick<Exercise, 'name' | 'muscle'>): Look {
+/** An exercise without a scene of its own shows the body, its muscles lit. `draws` is false on a phone that can't draw them. */
+export function lookOf(exercise: Pick<Exercise, 'name' | 'muscle'>, draws: false): Exclude<Look, 'drawn'>;
+export function lookOf(exercise: Pick<Exercise, 'name' | 'muscle'>, draws?: boolean): Look;
+export function lookOf(exercise: Pick<Exercise, 'name' | 'muscle'>, draws = true): Look {
   if (Object.hasOwn(own, exercise.name)) return own[exercise.name];
+  if (draws && exerciseClip(exercise.name)) return 'drawn';
   const worked = exerciseMuscles(exercise.name, exercise.muscle);
   const behind = facingWorked(worked) > 0;
   if (worked[0] && legs.includes(worked[0].muscle)) return behind ? 'legsback' : 'legs';

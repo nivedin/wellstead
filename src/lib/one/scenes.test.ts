@@ -3,19 +3,27 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { exerciseLibrary } from '../../db/exercise-library';
+import { clipNames, exerciseClip } from '../exercise-clips';
 
 import { BLEED, exerciseGlow, fitStage, glowOf, isLift, lookOf } from './scenes';
 
 describe('lookOf', () => {
-  it('has pictures for a few, and the body from the right side for the rest', () => {
+  it('has pictures for a few, and draws every other exercise with a clip', () => {
     assert.equal(lookOf({ name: 'Bench Press (Barbell)', muscle: 'chest' }), 'bench');
     assert.equal(lookOf({ name: 'Bent-Over Row (Barbell)', muscle: 'back' }), 'row');
     assert.equal(lookOf({ name: 'Plank', muscle: 'abs' }), 'plank');
-    assert.equal(lookOf({ name: 'Lateral Raise (Dumbbell)', muscle: 'shoulders' }), 'front');
-    assert.equal(lookOf({ name: 'Triceps Pushdown (Cable)', muscle: 'triceps' }), 'back');
-    assert.equal(lookOf({ name: 'Squat (Barbell)', muscle: 'quads' }), 'legs');
+    const looks = exerciseLibrary.filter((e) => exerciseClip(e.name)).map((e) => lookOf(e));
+    assert.equal(looks.filter((look) => look === 'drawn').length, clipNames.length - 3);
+  });
+
+  it('shows the body from the side its muscles are on for the rest, and on a phone that draws none', () => {
+    assert.equal(lookOf({ name: 'Cable Crunch', muscle: 'abs' }), 'front');
+    assert.equal(lookOf({ name: 'My Own', muscle: 'triceps' }), 'back');
     assert.equal(lookOf({ name: 'Leg Curl (Machine)', muscle: 'hamstrings' }), 'legsback');
     assert.equal(lookOf({ name: 'My Own', muscle: 'cardio' }), 'front');
+    assert.equal(lookOf({ name: 'Lateral Raise (Dumbbell)', muscle: 'shoulders' }, false), 'front');
+    assert.equal(lookOf({ name: 'Squat (Barbell)', muscle: 'quads' }, false), 'legs');
+    assert.equal(lookOf({ name: 'Plank', muscle: 'abs' }, false), 'plank');
   });
 
   it("names exercises that are in the library, so a rename there can't lose their pictures", () => {

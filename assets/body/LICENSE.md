@@ -10,14 +10,16 @@ It is adapted from:
 
 ## Changes
 
-`scripts/build-body-model.mjs` makes these from Gymmetry's `muscles.glb`:
+`scripts/one/lifter.py` and `scripts/body-rig/export.py` make these from Gymmetry's `muscles.glb`:
 
 - Joined its regions into twelve muscle groups, all in one mesh
-- Removed the bones
+- Removed the bones, the skull's inner side and the serratus anterior
+- Closed the wrists, and evened out ragged borders between muscles
 - Added a solid core, generated from the muscles, under them
+- Worked out how open each point is to the light
 - Converted it to a compact binary format
 - Skinned it to a 25-bone skeleton of our own, hands included, so it can move
 
-Rebuild with `node scripts/build-body-model.mjs path/to/muscles.glb`. The skeleton it weighs the mesh by is `rig.json`.
+Rebuild with Blender: `-b --factory-startup --python scripts/body-rig/export.py -- path/to/muscles.glb`. The skeleton it weighs the mesh by is `rig.json`.
 
 `rig.json` (the skeleton) and the exercise clips, which are pose code in `src/lib/motion/`, are our own work.

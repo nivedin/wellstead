@@ -34,6 +34,15 @@ const FADE = 14;
 /** How far muscles recede while another is selected. */
 const FADED = 0.45;
 
+/** The core under the muscles comes through them here and there, so it's hidden by what's a little way behind it too. */
+const seen = /* glsl */ `
+vec4 seen(vec4 view, float shown) {
+  vec4 at = projectionMatrix * view;
+  if (shown > 0.8) return at;
+  vec4 behind = projectionMatrix * vec4(view.xyz * (1.0 + 0.022 / length(view.xyz)), 1.0);
+  return vec4(at.xy, behind.z / behind.w * at.w, at.w);
+}`;
+
 const vertexShader = /* glsl */ `
 precision highp float;
 uniform mat4 modelViewMatrix;
@@ -47,6 +56,7 @@ out vec3 vNormal;
 out vec3 vView;
 out vec3 vTint;
 out vec4 vBaked;
+${seen}
 
 void main() {
   vec4 view = modelViewMatrix * vec4(position, 1.0);
@@ -54,7 +64,7 @@ void main() {
   vView = -view.xyz;
   vTint = tints[int(normal.w * 127.0 + 0.5)];
   vBaked = color;
-  gl_Position = projectionMatrix * view;
+  gl_Position = seen(view, color.a);
 }`;
 
 /** The same body moved by a clip's bones: each vertex follows up to four of them, by its weights. */
@@ -73,6 +83,7 @@ out vec3 vNormal;
 out vec3 vView;
 out vec3 vTint;
 out vec4 vBaked;
+${seen}
 
 void main() {
   mat4 skin = bones[int(skinIndex.x)] * skinWeight.x + bones[int(skinIndex.y)] * skinWeight.y
@@ -82,7 +93,7 @@ void main() {
   vView = -view.xyz;
   vTint = tints[int(normal.w * 127.0 + 0.5)];
   vBaked = color;
-  gl_Position = projectionMatrix * view;
+  gl_Position = seen(view, color.a);
 }`;
 
 const fragmentShader = /* glsl */ `
@@ -95,7 +106,6 @@ in vec4 vBaked;
 out vec4 outColor;
 
 void main() {
-  if (vBaked.a < 0.5) discard;
   vec3 v = normalize(vView);
   vec3 n = normalize(vNormal);
   if (dot(n, v) < 0.0) n = -n;
@@ -108,7 +118,8 @@ void main() {
   float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
   float sheen = pow(max(dot(n, normalize(key + v)), 0.0), 28.0);
 
-  float occlusion = dot(vBaked.rgb, vec3(0.333));
+  // Never quite dark between the muscles: there's light all round here.
+  float occlusion = 0.38 + 0.62 * vBaked.r;
   vec3 lit = vTint * (diffuse + 0.22 + 0.2 * sky) * occlusion;
   lit += vec3(lift) * (rim * 0.5 + sheen * 0.12) * occlusion;
   outColor = vec4(pow(lit, vec3(1.0 / 2.2)), 1.0);
@@ -186,7 +197,7 @@ export type BodyLook = {
 /** One entry per muscle in `bodyMuscles`: how far towards the accent, and how far faded back. */
 export type BodyTint = { heat: number; faded: boolean };
 
-/** Reads what `scripts/build-body-model.mjs` wrote. */
+/** Reads what `scripts/body-rig/export.py` wrote. */
 function readModel(data: ArrayBuffer) {
   const head = new DataView(data);
   const vertices = head.getUint32(0, true);

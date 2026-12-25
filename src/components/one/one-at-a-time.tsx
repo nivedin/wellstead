@@ -31,7 +31,8 @@ import { entryText, MAX_TEXT_SCALE, pressKey, startEntry, type Entry as Typed, t
 import { withoutEquipment } from '@/lib/labels';
 import { fadeIn, fadeOut } from '@/lib/motion';
 import { workedMuscles } from '@/lib/muscle-progress';
-import { groupOf, setAfter, setNow, type Entry } from '@/lib/one/now';
+import { groupOf, setAfter, setNow, type Entry, type Now } from '@/lib/one/now';
+import { orderOf, type Order } from '@/lib/one/orders';
 import { exerciseGlow, fitStage, glowOf, lookOf } from '@/lib/one/scenes';
 import { useSeconds } from '@/lib/one/use-seconds';
 import { filledFrom, platesShown, stepped, typedText, typedValue } from '@/lib/one/values';
@@ -73,6 +74,7 @@ import { usePaper } from './paper';
 import { Popover, type Choice } from './popover';
 import { ExercisesSheet, SetsSheet } from './sheets';
 import { Stage, type Showing } from './stage';
+import { useDarkroom } from './studio/darkroom';
 import { useDraft } from './use-draft';
 
 type Props = {
@@ -124,7 +126,8 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
   const { patch, edit, save } = useDraft(set);
   const exercise = now?.entry.exercise;
   const unit = exercise?.unit ?? settings.unit;
-  const match = now ? matchPrevious(now.entry.sets, previous?.get(now.entry.exercise_id) ?? []).get(now.set.id) : undefined;
+  const matchOf = ({ entry, set }: Now) => matchPrevious(entry.sets, previous?.get(entry.exercise_id) ?? []).get(set.id);
+  const match = now ? matchOf(now) : undefined;
   const own: SetValues = set
     ? { weight_kg: set.weight_kg, reps: set.reps, seconds: set.seconds, ...patch }
     : none;
@@ -185,6 +188,20 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
   const plates = weighed ? platesShown(exercise!, toDisplayWeight(values.weight_kg ?? 0, unit), unit) : [];
   const goal = values.seconds;
 
+  // The pictures the phone draws: this set's, and the one's that comes after it.
+  const scene = empty ? 'empty' : now === null ? 'end' : resting ? 'rest' : `set:${now.set.id}`;
+  const next = now ? setAfter(workout, now) : null;
+  const pictureOf = ({ entry }: Now, plates: number[]): Order | null =>
+    lookOf(entry.exercise) === 'drawn' ? orderOf(entry.exercise, plates, entry.exercise.unit ?? settings.unit, paper.dark) : null;
+  const picture = now && pictureOf(now, plates);
+  const upNext = next && pictureOf(next, platesOf(next));
+  function platesOf({ entry, set }: Now): number[] {
+    const own = entry.exercise.unit ?? settings.unit;
+    const { weight_kg } = filledFrom(set, matchOf({ entry, set }));
+    return platesShown(entry.exercise, toDisplayWeight(weight_kg ?? 0, own), own);
+  }
+  const draws = useDarkroom([picture, upNext].filter((order) => order !== null), scene, !focused);
+
   const everything = workedMuscles(
     workout.exercises.map((e) => ({
       name: e.exercise.name,
@@ -198,10 +215,10 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
   const lifted = totals.volumeKg > 0;
 
   const showing: Showing = empty
-    ? { key: 'empty', kind: 'empty', glow: glowOf([]) }
+    ? { key: scene, kind: 'empty', glow: glowOf([]) }
     : now === null
       ? {
-          key: 'end',
+          key: scene,
           kind: 'end',
           glow: glowOf(everything),
           figures: lifted ? wholeWeight(totals.volumeKg, settings.unit) : String(totals.minutes),
@@ -209,17 +226,17 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
         }
       : resting
         ? {
-            key: 'rest',
+            key: scene,
             kind: 'rest',
             glow: exerciseGlow(resters!.entry.exercise),
             endsAt: workout.rest_ends_at!,
             total: workout.rest_seconds ?? 1,
           }
         : {
-            key: `set:${now.set.id}`,
+            key: scene,
             kind: 'set',
             glow: exerciseGlow(now.entry.exercise),
-            look: lookOf(now.entry.exercise),
+            look: (draws && picture) || lookOf(now.entry.exercise, false),
             ...shown,
             by,
             changing: doing?.kind === 'change',
@@ -230,7 +247,6 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
           };
 
   const straight = now && group.length > 1 && restAfter(workout, now.entry, settings.default_rest_seconds) === 0;
-  const next = now ? setAfter(workout, now) : null;
   const partner = straight && next && next.entry.id !== now.entry.id ? next.entry.exercise.name : undefined;
   const mode = empty
     ? 'empty'

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { clockFigures, parts, place, spread, type Widths } from './figures';
+import { clockFigures, extentOf, parts, place, spread, type Widths } from './figures';
 
 // About the system font's bold figures.
 const widths: Widths = { '.': 0.3, ',': 0.3, ':': 0.3, '+': 0.65, '−': 0.65 };
@@ -35,6 +35,20 @@ describe('place', () => {
     const [a, b] = [place('80', true, 220, widths), place('82.5', true, 220, widths)];
     assert.equal(a.x, b.x);
     assert.equal(a.size, b.size);
+  });
+});
+
+describe('extentOf', () => {
+  it('runs from the first figure to the last, and says where a point is', () => {
+    for (const roomy of [false, true]) {
+      const drawn = spread('102.5', place('102.5', roomy, 196, widths), widths);
+      const { left, right, point } = extentOf('102.5', roomy, 196, widths);
+      assert.equal(left, drawn[0].x);
+      assert.equal(right, drawn[4].x + widths['5'] * drawn[4].size);
+      assert.equal(point?.left, drawn[3].x);
+      assert.ok(point!.right < drawn[4].x + widths['5'] * drawn[4].size);
+    }
+    assert.equal(extentOf('100', true, 196, widths).point, null);
   });
 });
 

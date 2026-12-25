@@ -14,22 +14,26 @@ const BEYOND = 1.62;
 /** The hot part of the bar on the stage: its middle, which way it runs, its half thickness there and per point along it. */
 export type HotBar = { x: number; y: number; dx: number; dy: number; half: number; grows: number; from: number; to: number };
 
-type Ends = { middle: Spot; left: Spot; right: Spot };
+/** A bar on the stage: its middle, and its ends from left to right. */
+export type Ends = { middle: Spot; left: Spot; right: Spot };
 
-const hung = (u: number) => spot(RESTING, HUNG[0] + u * REACH, HUNG[1], HUNG[2]);
-
-/** The bar over the rest, whose left is the near end of the bar in the lifter's hands. */
-const over: Ends = { middle: hung(0), left: hung(-BEYOND), right: hung(BEYOND) };
-
-/** The bar as a lift leaves it, `lower` points down where the lifter stands lower. Null for work without a bar: it's lit where it hangs. */
-export function barLeft(lift: Lift | null, lower = 0): Ends {
-  if (lift === null) return over;
-  const held = (u: number) => {
-    const p = inHands(lift, -u * REACH);
-    return { ...p, y: p.y + lower };
-  };
-  return { middle: held(0), left: held(-BEYOND), right: held(BEYOND) };
+/** The bar whose places, so many metres along it from its middle, are `at` on the stage. */
+export function endsOf(at: (along: number) => Spot): Ends {
+  const [left, right] = [-1, 1].map((way) => at(way * BEYOND * REACH)).sort((a, b) => a.x - b.x);
+  return { middle: at(0), left, right };
 }
+
+/** The bar over the rest: where it's lit after work without one. */
+export const over: Ends = endsOf((along) => spot(RESTING, HUNG[0] + along, HUNG[1], HUNG[2]));
+
+/** A bar this many points further down the stage. */
+export function lowered({ middle, left, right }: Ends, by: number): Ends {
+  const down = (at: Spot): Spot => ({ ...at, y: at.y + by });
+  return { middle: down(middle), left: down(left), right: down(right) };
+}
+
+/** The bar as a lift with pictures of its own leaves it. */
+export const barLeft = (lift: Lift): Ends => endsOf((along) => inHands(lift, along));
 
 const mix = (a: number, b: number, t: number) => {
   'worklet';

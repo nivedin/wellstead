@@ -27,9 +27,9 @@ import type { AccentId } from '@/constants/accents';
 import { HUNG, RESTING, spot, STAGE, warp } from '@/lib/one/camera';
 import { clockFigures } from '@/lib/one/figures';
 import { restIn, restOut, restStill } from '@/lib/one/handover';
-import { barLeft, GLOWING, hotBar } from '@/lib/one/hot-bar';
+import { GLOWING, hotBar, over, type Ends } from '@/lib/one/hot-bar';
 import { recolored } from '@/lib/one/recolor';
-import type { Fit, Glow, Lift } from '@/lib/one/scenes';
+import type { Fit, Glow } from '@/lib/one/scenes';
 import { useSeconds } from '@/lib/one/use-seconds';
 import { systemFont } from '@/lib/system-font';
 import { formatDuration } from '@/lib/units';
@@ -44,9 +44,8 @@ type Props = Passing & {
   accent: AccentId;
   /** The muscles just worked. */
   glow: Glow;
-  /** The lift whose bar comes over to glow, `lower` points down; null after work without pictures of its own. */
-  from: Lift | null;
-  lower: number;
+  /** Where the lift left the bar that comes over to glow; null after work without one, when it's lit where it hangs. */
+  from: Ends | null;
   endsAt: number;
   /** How long the whole rest is, in seconds: the bar is as hot as the share of it that's left. */
   total: number;
@@ -138,16 +137,20 @@ const clamp = (t: number) => {
   'worklet';
   return Math.min(1, Math.max(0, t));
 };
+/** A bar left further than this from where it hangs, in points, takes longer to get there. */
+const FAR = 110;
 const never = ReduceMotion.Never;
 const inOut = Easing.inOut(Easing.cubic);
 
 /** The rest: the bar still glows from the set, the time stands on it, and both go down with what's left. */
-export function RestScene({ fit, dark, accent, glow, from, lower, endsAt, total, into, out }: Props) {
+export function RestScene({ fit, dark, accent, glow, from, endsAt, total, into, out }: Props) {
   const still = useReducedMotion();
   const { pictures, where, bar } = useRestPictures(dark);
 
-  // After a row the bar has further to come.
-  const later = from === 'row' && !still ? 260 : 0;
+  // After a lift from the floor, or a row, the bar has further to come.
+  const start = from ?? over;
+  const far = Math.hypot(start.middle.x - over.middle.x, start.middle.y - over.middle.y) > FAR;
+  const later = far && !still ? 260 : 0;
   const heat = useSharedValue(into ? 0 : 1);
   const swing = useSharedValue(into && from !== null && !still ? 0 : 1);
   const clock = useSharedValue(into ? 0 : 1);
@@ -219,7 +222,6 @@ export function RestScene({ fit, dark, accent, glow, from, lower, endsAt, total,
     deep,
     pixel: 1 / (fit.k * PixelRatio.get()),
   };
-  const start = barLeft(from, lower);
   const uniforms = useDerivedValue(() => {
     // In half points of its reach, so it isn't drawn again for less.
     const reach = Math.round(GLOWING * 2 * heat.get()) / 2;

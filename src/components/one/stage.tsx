@@ -5,17 +5,21 @@ import { useReducedMotion } from 'react-native-reanimated';
 import type { AccentId } from '@/constants/accents';
 import type { Unit } from '@/db/types';
 import { handover, type Handover, type SceneKind } from '@/lib/one/handover';
+import { barLeft, lowered, type Ends } from '@/lib/one/hot-bar';
+import type { Order } from '@/lib/one/orders';
 import { BLEED, isLift, type Fit, type Glow, type Look } from '@/lib/one/scenes';
 
+import { DrawnScene, standsDown } from './drawn-scene';
 import { FigureScene } from './figure-scene';
 import { LiftScene, LOWER, standsLower } from './lift-scene';
 import { RestScene } from './rest-scene';
+import { usePrints, type Prints } from './studio/darkroom';
 
 /** What the stage shows. Another `key` is another scene, which takes over from this one; the same one changes in place. */
 export type Showing = { key: string; glow: Glow } & (
   | {
       kind: 'set';
-      look: Look;
+      look: Exclude<Look, 'drawn'> | Order;
       /** The big number, its unit, which way it last went, and whether it's been said. */
       figures: string;
       word: string;
@@ -35,11 +39,30 @@ export type Showing = { key: string; glow: Glow } & (
   | { kind: 'empty' }
 );
 
-type Held = { id: number; showing: Showing; into: Handover | null; after: Showing | null };
+/** A scene, how it comes in, and where the one before left its bar. */
+type Held = { id: number; showing: Showing; into: Handover | null; bar: Ends | null };
 type Leaving = Held & { out: Handover };
 
-const kindOf = (s: Showing): SceneKind =>
-  s.kind === 'rest' ? 'rest' : s.kind === 'set' && isLift(s.look) ? 'lift' : 'figure';
+/** The order of a scene that's drawn on the phone. */
+const orderOf = (s: Showing): Order | null => (s.kind === 'set' && typeof s.look === 'object' ? s.look : null);
+
+/** A scene that can be seen doing a rep is a lift; of a drawn one, `prints` is what's drawn. */
+function kindOf(s: Showing, prints: Prints | null): SceneKind {
+  if (s.kind === 'rest') return 'rest';
+  return s.kind === 'set' && (typeof s.look === 'object' ? prints?.rep : isLift(s.look)) ? 'lift' : 'figure';
+}
+
+function barOf(s: Showing, prints: Prints | null, dark: boolean): Ends | null {
+  if (s.kind !== 'set') return null;
+  if (typeof s.look === 'object') {
+    if (!prints?.barbell) return null;
+    return lowered(prints.barbell.ends, standsDown(prints, s.look.exercise.name, s.figures));
+  }
+  return isLift(s.look) ? lowered(barLeft(s.look), standsLower(s.look, s.figures, dark) ? LOWER : 0) : null;
+}
+
+/** A scene that's gone is only taken down this much later, in ms: that takes a moment, and by then nothing moves. */
+const TAKEN_DOWN = 1000;
 
 type Props = {
   showing: Showing;
@@ -55,23 +78,25 @@ type Props = {
 /** The room everything happens in. One scene gives way to the next, both there for as long as that takes. */
 export function Stage({ showing, logged, fit, dark, accent, page }: Props) {
   const still = useReducedMotion();
-  const [held, setHeld] = useState<Held>({ id: 0, showing, into: null, after: null });
+  const [held, setHeld] = useState<Held>({ id: 0, showing, into: null, bar: null });
   const [leaving, setLeaving] = useState<Leaving[]>([]);
+  const prints = usePrints(orderOf(held.showing));
   if (held.showing !== showing) {
     const before = held.showing;
     if (before.key === showing.key) {
       setHeld({ ...held, showing });
     } else {
-      const passing = handover(kindOf(before), kindOf(showing), before.kind === 'set' && before.key === logged, still);
+      const done = before.kind === 'set' && before.key === logged;
+      const passing = handover(kindOf(before, prints), kindOf(showing, null), done, still);
       setLeaving([...leaving, { ...held, out: passing }]);
-      setHeld({ id: held.id + 1, showing, into: passing, after: before });
+      setHeld({ id: held.id + 1, showing, into: passing, bar: barOf(before, prints, dark) });
     }
   }
 
   const first = leaving[0];
   useEffect(() => {
     if (!first) return;
-    const timer = setTimeout(() => setLeaving((all) => all.filter((s) => s !== first)), first.out.gone + 60);
+    const timer = setTimeout(() => setLeaving((all) => all.filter((s) => s !== first)), first.out.gone + TAKEN_DOWN);
     return () => clearTimeout(timer);
   }, [first]);
 
@@ -93,14 +118,9 @@ export function Stage({ showing, logged, fit, dark, accent, page }: Props) {
 
 type SceneProps = Held & { out: Handover | null; fit: Fit; dark: boolean; accent: AccentId };
 
-function Scene({ showing: s, into, after, out, ...common }: SceneProps) {
+function Scene({ showing: s, into, bar, out, ...common }: SceneProps) {
   const passing = { into, out, glow: s.glow, ...common };
-  if (s.kind === 'rest') {
-    const lift = after?.kind === 'set' && isLift(after.look) ? after : null;
-    const from = lift && isLift(lift.look) ? lift.look : null;
-    const lower = lift && from && standsLower(from, lift.figures, common.dark) ? LOWER : 0;
-    return <RestScene {...passing} from={from} lower={lower} endsAt={s.endsAt} total={s.total} />;
-  }
+  if (s.kind === 'rest') return <RestScene {...passing} from={bar} endsAt={s.endsAt} total={s.total} />;
   if (s.kind === 'end') {
     return (
       <FigureScene
@@ -134,6 +154,11 @@ function Scene({ showing: s, into, after, out, ...common }: SceneProps) {
     );
   }
   const number = { figures: s.figures, word: s.word, by: s.by, known: s.known };
+  if (typeof s.look === 'object') {
+    const { fit, accent } = common;
+    const hand = { changing: s.changing, typing: s.typing };
+    return <DrawnScene {...number} {...hand} order={s.look} fit={fit} accent={accent} into={into} out={out} />;
+  }
   if (isLift(s.look)) {
     return (
       <LiftScene

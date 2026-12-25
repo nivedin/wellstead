@@ -6,6 +6,8 @@ import { accentMatrix } from '@/lib/one/recolor';
 import type { Glow } from '@/lib/one/scenes';
 
 import type { Picture } from './pictures';
+import type { Part } from './studio/darkroom';
+import type { Area } from './studio/shoot';
 
 // Each mask's red, green and blue are three muscles, in the order of a glow.
 const LIT = `
@@ -26,10 +28,12 @@ uniform float3 red;
 uniform float3 green;
 uniform float3 blue;
 // Only what leans to burgundy is turned: a cool grey stays the grey it is.
+float leans(half4 c) {
+  return clamp((c.r - max(c.g, c.b)) / max(c.r, 0.001) * 20.0, 0.0, 1.0);
+}
 half4 tinted(half4 c) {
   float3 rgb = float3(dot(red, c.rgb), dot(green, c.rgb), dot(blue, c.rgb));
-  float leans = clamp((c.r - max(c.g, c.b)) / max(c.r, 0.001) * 20.0, 0.0, 1.0);
-  return half4(clamp(mix(c.rgb, rgb, leans), 0.0, c.a), c.a);
+  return half4(clamp(mix(c.rgb, rgb, leans(c)), 0.0, c.a), c.a);
 }`;
 
 const make = (code: string) => {
@@ -80,6 +84,26 @@ half4 main(float2 p) {
   return tinted(plain.eval(p));
 }`);
 
+/** One picture turning into the next, its muscles lit already. The plates may be sliding over the first, in one `area` of it. */
+const turning = make(`uniform shader was;
+uniform shader now;
+uniform shader plates;
+uniform float4 area;
+uniform float turned;
+uniform float heat;${TINT}
+half4 main(float2 p) {
+  half4 c = now.eval(p);
+  if (turned < 1.0) {
+    half4 b = was.eval(p);
+    float2 inside = min(p - area.xy, area.zw - p);
+    float over = clamp(min(inside.x, inside.y) / 16.0, 0.0, 1.0);
+    if (over > 0.0) b = mix(b, plates.eval(p), over);
+    c = mix(b, c, turned);
+  }
+  c.rgb *= 1.0 + leans(c) * max(heat - 1.0, 0.0);
+  return tinted(c);
+}`);
+
 const tintOf = (accent: AccentId) => {
   const m = accentMatrix(accent);
   return { red: m.slice(0, 3), green: m.slice(3, 6), blue: m.slice(6, 9) };
@@ -101,6 +125,40 @@ export function Tinted({ image, on, accent }: { image: SharedValue<SkImage>; on:
     <Rect {...on}>
       <Shader source={plain} uniforms={tintOf(accent)}>
         <Layer image={image} on={on} />
+      </Shader>
+    </Rect>
+  );
+}
+
+type PrintProps = {
+  was: SharedValue<SkImage>;
+  now: SharedValue<SkImage>;
+  /** How far the first has turned into the second, and how much its muscles are lit, flaring past 1. */
+  turned: SharedValue<number>;
+  heat: SharedValue<number>;
+  part: Part;
+  /** The plates on the move over the first, and where; null while they aren't. */
+  plates?: SharedValue<SkImage | null>;
+  area?: Area;
+  accent: AccentId;
+};
+
+/** Part of a picture drawn on the phone, in the accent. */
+export function Print({ was, now, turned, heat, part: { clip, on }, plates, area, accent }: PrintProps) {
+  const tint = tintOf(accent);
+  const uniforms = useDerivedValue(() => ({
+    ...tint,
+    turned: turned.get(),
+    heat: heat.get(),
+    area: area && plates?.get() ? [area.x, area.y, area.x + area.width, area.y + area.height] : [0, 0, 0, 0],
+  }));
+  const over = useDerivedValue(() => plates?.get() ?? was.get());
+  return (
+    <Rect {...clip}>
+      <Shader source={turning} uniforms={uniforms}>
+        <Layer image={was} on={on} />
+        <Layer image={now} on={on} />
+        <Layer image={over} on={area ?? on} />
       </Shader>
     </Rect>
   );
