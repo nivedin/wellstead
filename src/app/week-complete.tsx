@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, BackHandler, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -24,15 +24,14 @@ export default function WeekComplete() {
   const streak = useQuery((db) => getStreakAfter(db, id, Date.now()), [id], { live: false });
   const [landed, setLanded] = useState(false);
 
-  // One way out: Android back does what Continue does.
-  const [on] = useState(() => () => router.replace({ pathname: '/next-workout', params: { id } }));
+  // One way out: Android back does what Done does.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      on();
+      toToday();
       return true;
     });
     return () => sub.remove();
-  }, [on]);
+  }, []);
 
   // Nothing to celebrate after all, as when the workout was deleted meanwhile.
   const nothing = streak !== undefined && !streak.complete;
@@ -86,7 +85,7 @@ export default function WeekComplete() {
         </Animated.Text>
       </View>
       <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.md }]}>
-        <Button title="Continue" onPress={on} style={styles.button} />
+        <Button title="Done" onPress={toToday} style={styles.button} />
       </View>
     </View>
   );

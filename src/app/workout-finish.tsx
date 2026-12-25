@@ -7,26 +7,35 @@ import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BarPicture } from '@/components/bar/bar-picture';
+import { WeekDays } from '@/components/bar/week-days';
 import { LitBody } from '@/components/body/lit-body-view';
 import { Button } from '@/components/button';
 import { StatusBarCover } from '@/components/gradient-header';
 import { HeartRateCard } from '@/components/heart-rate-card';
 import { Icon } from '@/components/icon';
-import { spacing, useColors } from '@/constants/theme';
+import { PressScale } from '@/components/press-scale';
+import { radius, spacing, useColors } from '@/constants/theme';
 import { getWorkoutRecap, type WorkoutRecap } from '@/db/recap';
 import { getWorkoutWork } from '@/db/recommend';
-import { finishedWeek, getStreakAfter } from '@/db/streak';
+import { getPlannedNames } from '@/db/schedule';
+import { finishedWeek, getStreakAfter, getWeekDays, type DayWorkout } from '@/db/streak';
 import type { ExerciseWork } from '@/lib/recommend';
 import type { Unit } from '@/db/types';
 import { useQuery, useSettings } from '@/db/use-query';
-import { getFinishSummary, type FinishExercise, type FinishSummary } from '@/db/workouts';
-import { withoutEquipment } from '@/lib/labels';
+import { getFinishSummary, type FinishExercise, type FinishRecord, type FinishSummary } from '@/db/workouts';
+import { toToday } from '@/lib/after-workout';
+import { startOfDay, startOfWeek } from '@/lib/days';
+import { muscleLabel, withoutEquipment } from '@/lib/labels';
 import { litWork } from '@/lib/lit-work';
-import { riseIn } from '@/lib/motion';
+import { fadeIn, riseIn } from '@/lib/motion';
+import { workedMuscles } from '@/lib/muscle-progress';
+import { nextLine } from '@/lib/next-template';
 import { setChange, workChange, workText } from '@/lib/set-change';
 import { formatSetWithUnit } from '@/lib/set-format';
 import { barLoad, weekDone, type Streak } from '@/lib/streak';
 import { toDisplayWeight } from '@/lib/units';
+import { useNow } from '@/lib/use-now';
+import { useUpNext } from '@/lib/use-up-next';
 import { useWorkoutHeart } from '@/lib/use-workout-heart';
 
 type Data = {
@@ -34,11 +43,14 @@ type Data = {
   recap: WorkoutRecap;
   work: ExerciseWork[];
   streak: Streak;
-  /** It finished its week, which comes next. */
+  /** The day it was begun, and that week's days. */
+  day: number;
+  days: { workouts: (DayWorkout | null)[]; planned: Set<number> };
+  /** It finished its week, which has the next screen. */
   week: boolean;
 };
 
-/** How the workout went, shown once after Finish. Next, or Android back, goes on to the week or the next workout. */
+/** How the workout went, shown once after Finish. Done, or Android back, goes on to the week it finished, or Today. */
 export default function WorkoutFinish() {
   const c = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -48,18 +60,24 @@ export default function WorkoutFinish() {
       const summary = await getFinishSummary(db, id);
       if (!summary) return null;
       const now = Date.now();
+      const day = startOfDay(summary.started_at);
       return {
         summary,
         recap: await getWorkoutRecap(db, id),
         work: await getWorkoutWork(db, id),
         streak: await getStreakAfter(db, id, now),
+        day,
+        days: {
+          workouts: await getWeekDays(db, startOfWeek(day)),
+          planned: new Set((await getPlannedNames(db)).keys()),
+        },
         week: await finishedWeek(db, id, now),
       };
     },
     [id],
   );
 
-  // One way out: Android back does what Next does.
+  // One way out: Android back does what Done does.
   const week = data?.week ?? false;
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -83,13 +101,18 @@ export default function WorkoutFinish() {
   );
 }
 
-const goOn = (id: string, week: boolean) =>
-  router.replace({ pathname: week ? '/week-complete' : '/next-workout', params: { id } });
+function goOn(id: string, week: boolean) {
+  if (week) router.replace({ pathname: '/week-complete', params: { id } });
+  else toToday();
+}
+
+/** Muscles named under the workout's name. */
+const NAMED = 3;
 
 type DoneProps = { id: string; data: Data; settings: NonNullable<ReturnType<typeof useSettings>> };
 
 function Done({ id, data, settings }: DoneProps) {
-  const { summary, recap, work, streak, week } = data;
+  const { summary, recap, work, streak, day, days, week } = data;
   const { unit } = settings;
   const trained = weekDone(streak.done, streak.target);
   const c = useColors();
@@ -98,6 +121,14 @@ function Done({ id, data, settings }: DoneProps) {
   const still = useReducedMotion();
   const heart = useWorkoutHeart({ id, started_at: summary.started_at, ended_at: summary.ended_at }, settings);
   const lit = useMemo(() => litWork(work), [work]);
+  const muscles = useMemo(
+    () =>
+      workedMuscles(work)
+        .slice(0, NAMED)
+        .map((w) => muscleLabel[w.muscle])
+        .join(' · '),
+    [work],
+  );
   const [covered, setCovered] = useState(false);
 
   useEffect(() => {
@@ -110,6 +141,13 @@ function Done({ id, data, settings }: DoneProps) {
   const change = trend.length > 1 ? workChange(value, trend[trend.length - 2].value, measure, unit) : null;
   // Time is told below for every workout, so it's no headline.
   const headline = value > 0 && measure !== 'seconds';
+  const strongest = `Your strongest ${summary.name} yet`;
+  const news =
+    summary.record_count > 0
+      ? `${summary.record_count} new ${summary.record_count === 1 ? 'record' : 'records'}`
+      : summary.strongest
+        ? strongest
+        : null;
   const body = { width: Math.min(width * 0.66, 300), height: 400 };
 
   // Each part comes up a little after the one before.
@@ -141,17 +179,13 @@ function Done({ id, data, settings }: DoneProps) {
                 <Icon ios="checkmark" android="check" size={18} weight="bold" color={c.accent} />
                 <Text style={[styles.numberText, { color: c.text }]}>Workout {summary.number.toLocaleString()}</Text>
               </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Share"
-                hitSlop={4}
-                onPress={() => {
-                  Haptics.selectionAsync();
-                  router.push({ pathname: '/workout-share', params: { id } });
-                }}
-                style={({ pressed }) => [styles.share, { backgroundColor: c.surface, opacity: pressed ? 0.6 : 1 }]}>
-                <Icon ios="square.and.arrow.up" android="share" size={20} weight="semibold" color={c.text} />
-              </Pressable>
+              <Text style={[styles.detail, { color: c.textSecondary }]}>
+                {new Date(summary.started_at).toLocaleDateString(undefined, {
+                  weekday: 'short',
+                  day: 'numeric',
+                  month: 'short',
+                })}
+              </Text>
             </View>
             <View style={{ width: width * 0.52 }} pointerEvents="none">
               <Text
@@ -163,6 +197,7 @@ function Done({ id, data, settings }: DoneProps) {
                 maxFontSizeMultiplier={1.2}>
                 {summary.name}
               </Text>
+              {muscles !== '' && <Text style={[styles.what, { color: c.textSecondary }]}>{muscles}</Text>}
               {headline && (
                 <View style={styles.figure} accessible>
                   <Text
@@ -202,22 +237,46 @@ function Done({ id, data, settings }: DoneProps) {
           </View>
         </View>
 
-        {/* The week it finishes has the next screen to itself. */}
-        {!week && (
-          <Animated.View entering={enter()} style={[styles.inset, styles.week]} accessible>
-            <Text style={[styles.mid, { color: c.text }]} maxFontSizeMultiplier={1.3}>
-              {trained.count}
-            </Text>
-            <Text style={[styles.change, { color: c.accent }]}>{trained.unit} this week</Text>
-            <BarPicture what={barLoad(streak)} width={204} height={184} style={styles.bar} />
+        {news && (
+          <Animated.View entering={enter()} style={[styles.inset, styles.news]} accessible>
+            <Text style={[styles.newsText, { color: c.text }]}>{news}</Text>
+            {summary.record_count > 0 && summary.strongest && (
+              <Text style={[styles.what, { color: c.textSecondary }]}>{strongest}</Text>
+            )}
           </Animated.View>
         )}
+
+        <Animated.View entering={enter()} style={[styles.inset, week ? styles.section : styles.week]}>
+          {week ? (
+            // Its bar has the next screen to itself.
+            <Heading title="This Week" detail={`${trained.count} ${trained.unit}`} />
+          ) : (
+            <View style={styles.load} accessible>
+              <Text style={[styles.mid, { color: c.text }]} maxFontSizeMultiplier={1.3}>
+                {trained.count}
+              </Text>
+              <Text style={[styles.change, styles.beside, { color: c.accent }]} maxFontSizeMultiplier={1.3}>
+                {trained.unit} this week
+              </Text>
+              <BarPicture what={barLoad(streak)} width={204} height={184} style={styles.bar} />
+            </View>
+          )}
+          <View style={styles.days}>
+            <WeekDays today={day} week={days} />
+          </View>
+        </Animated.View>
 
         {summary.exercises.length > 0 && (
           <Animated.View entering={enter()} style={[styles.inset, styles.section]}>
             <Heading title="Exercises" detail="Best Set" />
             {summary.exercises.map((exercise) => (
-              <ExerciseRow key={exercise.id} exercise={exercise} before={recap.before[exercise.exercise_id]} unit={unit} />
+              <ExerciseRow
+                key={exercise.id}
+                exercise={exercise}
+                before={recap.before[exercise.exercise_id]}
+                record={exercise.record ? summary.records.find((r) => r.exercise_id === exercise.exercise_id) : undefined}
+                unit={unit}
+              />
             ))}
           </Animated.View>
         )}
@@ -226,7 +285,7 @@ function Done({ id, data, settings }: DoneProps) {
           <Animated.View entering={enter()} style={[styles.inset, styles.section]}>
             <Heading
               title={`Last ${trend.length} ${summary.name}`}
-              detail={summary.strongest ? 'Strongest Yet' : measure === 'volume' ? `${unit} Lifted` : undefined}
+              detail={measure === 'volume' ? `${unit} Lifted` : undefined}
             />
             <Trend recap={recap} unit={unit} />
           </Animated.View>
@@ -241,9 +300,45 @@ function Done({ id, data, settings }: DoneProps) {
 
       <StatusBarCover shown={covered} plain />
       <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.md, backgroundColor: c.background }]}>
-        <Button title="Next" onPress={() => goOn(id, week)} style={styles.next} />
+        <NextUp />
+        <View style={styles.buttons}>
+          <PressScale
+            scale={0.96}
+            onPress={() => {
+              Haptics.selectionAsync();
+              router.push({ pathname: '/workout-share', params: { id } });
+            }}
+            style={[styles.button, styles.share, { backgroundColor: c.surface }]}>
+            <Icon ios="square.and.arrow.up" android="share" size={18} weight="semibold" color={c.text} />
+            <Text style={[styles.shareText, { color: c.text }]}>Share</Text>
+          </PressScale>
+          <Button title="Done" onPress={() => goOn(id, week)} style={styles.button} />
+        </View>
       </View>
     </>
+  );
+}
+
+/** Tomorrow in a line. Its room is kept until it's known, and given up when there's nothing next. */
+function NextUp() {
+  const c = useColors();
+  const now = useNow(true, 60_000);
+  const today = startOfDay(now);
+  const pick = useUpNext(now, today);
+  if (pick === null) return null;
+  const name = pick?.template?.name ?? pick?.plan?.name;
+  return (
+    <View style={styles.next}>
+      {name && (
+        <Animated.Text
+          entering={fadeIn(200)}
+          style={[styles.detail, { color: c.textSecondary }]}
+          numberOfLines={1}
+          maxFontSizeMultiplier={1.4}>
+          {nextLine(name, pick?.daysAway, today)}
+        </Animated.Text>
+      )}
+    </View>
   );
 }
 
@@ -259,19 +354,21 @@ function Heading({ title, detail }: { title: string; detail?: string }) {
   );
 }
 
-/** An exercise's best set, and what it did against the time before. */
+/** An exercise's best set and sets, and what it did against the time before, or for a record, the best it beat. */
 function ExerciseRow({
   exercise,
   before,
+  record,
   unit,
 }: {
   exercise: FinishExercise;
   before: WorkoutRecap['before'][string] | undefined;
+  record: FinishRecord | undefined;
   unit: Unit;
 }) {
   const c = useColors();
   const shownIn = exercise.unit ?? unit;
-  const change = exercise.best && setChange(exercise.best, before ?? null, exercise.kind, shownIn);
+  const change = exercise.best && setChange(exercise.best, record?.before ?? before ?? null, exercise.kind, shownIn);
   return (
     <View style={styles.exercise} accessible>
       <View style={styles.exerciseText}>
@@ -284,14 +381,25 @@ function ExerciseRow({
           )}
         </View>
         {change && (
-          <Text style={[styles.detail, { color: change.better ? c.accent : c.textSecondary }]} numberOfLines={1}>
+          <Text style={[styles.detail, { color: change.better ? c.accent : c.textSecondary }]} numberOfLines={2}>
             {change.text}
+            {record && (
+              <Text style={{ color: c.textSecondary }}>
+                {' · was '}
+                {formatSetWithUnit(record.before, record.kind, shownIn)}
+              </Text>
+            )}
           </Text>
         )}
       </View>
-      <Text style={[styles.best, { color: c.text }]} numberOfLines={1} maxFontSizeMultiplier={1.4}>
-        {exercise.best ? formatSetWithUnit(exercise.best, exercise.kind, shownIn) : '–'}
-      </Text>
+      <View style={styles.exerciseEnd}>
+        <Text style={[styles.best, { color: c.text }]} numberOfLines={1} maxFontSizeMultiplier={1.4}>
+          {exercise.best ? formatSetWithUnit(exercise.best, exercise.kind, shownIn) : '–'}
+        </Text>
+        <Text style={[styles.detail, { color: c.textSecondary }]}>
+          {exercise.set_count} {exercise.set_count === 1 ? 'set' : 'sets'}
+        </Text>
+      </View>
     </View>
   );
 }
@@ -354,10 +462,9 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   inset: { paddingHorizontal: spacing.lg },
   body: { position: 'absolute', right: -44, top: 44 },
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
   number: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   numberText: { fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  share: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   name: { fontSize: 44, lineHeight: 50, fontWeight: '700', letterSpacing: -1, marginTop: spacing.xs },
   figure: { marginTop: 28 },
   big: { fontSize: 56, lineHeight: 62, fontWeight: '700', letterSpacing: -1.5, fontVariant: ['tabular-nums'] },
@@ -365,8 +472,14 @@ const styles = StyleSheet.create({
   what: { fontSize: 17, lineHeight: 22 },
   change: { fontSize: 17, lineHeight: 22, fontWeight: '600', fontVariant: ['tabular-nums'] },
   figures: { flexDirection: 'row', gap: 32, marginTop: 28 },
-  week: { height: 120, justifyContent: 'center', marginTop: spacing.md },
+  news: { marginTop: spacing.lg },
+  newsText: { fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.4 },
+  week: { marginTop: spacing.md },
+  load: { height: 120, justifyContent: 'center' },
+  days: { marginTop: 20 },
   bar: { position: 'absolute', right: -24, top: -32 },
+  /** Clear of the bar, on a second line if it must. */
+  beside: { marginRight: 164 },
   section: { marginTop: 36 },
   heart: { marginHorizontal: spacing.md },
   headingRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.md },
@@ -377,10 +490,15 @@ const styles = StyleSheet.create({
   exerciseText: { flex: 1 },
   exerciseTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   exerciseName: { flexShrink: 1, fontSize: 17, lineHeight: 22, fontWeight: '600' },
+  exerciseEnd: { alignItems: 'flex-end' },
   best: { fontSize: 20, fontWeight: '600', fontVariant: ['tabular-nums'] },
   bars: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm, height: PLOT, marginTop: 20 },
   column: { flex: 1, maxWidth: 64, borderTopLeftRadius: 4, borderTopRightRadius: 4 },
   ends: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.sm },
   footer: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
-  next: { minHeight: 56 },
+  next: { minHeight: 20, alignItems: 'center', marginBottom: 12 },
+  buttons: { flexDirection: 'row', gap: 12 },
+  button: { flex: 1, minHeight: 56 },
+  share: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, paddingHorizontal: 20, borderRadius: radius.pill },
+  shareText: { fontSize: 17, fontWeight: '600' },
 });

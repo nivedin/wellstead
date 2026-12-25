@@ -7,6 +7,7 @@ import {
   type PlannedExercise,
 } from '@/db/recommend';
 import { getPlannedNames } from '@/db/schedule';
+import { getWeekDays, streakTables } from '@/db/streak';
 import type { TemplateSummary } from '@/db/templates';
 import type { Muscle } from '@/db/types';
 import { templateTables, useActiveWorkout, useQuery, useSettings, workoutTables } from '@/db/use-query';
@@ -98,7 +99,7 @@ export type TodayMore = {
 const named = (muscle: Muscle) => muscle !== 'full_body' && muscle !== 'cardio';
 
 /**
- * Everything Today shows about training: its card, what's under the card, and what Start
+ * Everything Today shows about training: its card, this week, what's under the card, and what Start
  * begins. Each is undefined until known. `paused` holds what's only for starting, while Today isn't in
  * view.
  */
@@ -109,6 +110,7 @@ export function useToday(now: number, today: number, paused: boolean) {
   const pick = inputs && upNext(inputs, now, today);
   const last = useQuery(getLastWorkout, [], { tables: ['workout'] });
   const planned = useQuery(getPlannedNames, [], { tables: ['schedule', 'template'] });
+  const workouts = useQuery((db) => getWeekDays(db, startOfWeek(today)), [today], { tables: streakTables });
 
   const plannedDays = planned && new Set(planned.keys());
   const state =
@@ -162,6 +164,8 @@ export function useToday(now: number, today: number, paused: boolean) {
   const log = inputs?.log;
   // Found an hour at a time, so worked out once a minute rather than at every render.
   const restTimes = useMemo(() => log && restedAt(log, now), [log, now]);
+
+  const week = workouts && plannedDays ? { workouts, planned: plannedDays } : undefined;
 
   const targetOf = (exercise: PlannedExercise) => {
     const past = sessions?.get(exercise.id);
@@ -376,5 +380,5 @@ export function useToday(now: number, today: number, paused: boolean) {
     return more;
   })();
 
-  return { hero, pick, more };
+  return { hero, pick, week, more };
 }

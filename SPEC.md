@@ -94,9 +94,8 @@ Tabs: **Today · Workout**. History is a section of the Workout tab. Tabs keep t
 | `exercise/[id]` | push | How-To: one rep on our 3D body (or the body with its muscles lit), the cues, then the exercise's progress; opened in a workout from **How To** in an exercise's ⋯ menu or by tapping its body figure, or from its name in a finished one |
 | `exercise-sessions/[id]` | push | Every workout with the exercise, newest first |
 | `workout` | modal, swipe down to minimize | Active workout |
-| `workout-finish` | replace (one-way) | Workout Done: volume, time and sets, the body, the week, each exercise's best set against last time, the last eight, heart rate |
-| `week-complete` | replace (one-way) | After the workout that finishes the week: its plate goes onto the bar |
-| `next-workout` | replace (one-way) | After that: tomorrow's workout, or Rest → lands on Today |
+| `workout-finish` | replace (one-way) | Workout Done: volume, time and sets, the body, records, the week, each exercise's best set against last time, the last eight, heart rate; Share, and what's next in a line |
+| `week-complete` | replace (one-way) | After the workout that finishes the week: its plate goes onto the bar → lands on Today |
 | `streak` | push | The bar, the count, the next step with Start, this week's workouts and the plates earned |
 | `workout-body` | full-screen modal | The finished workout's muscles on the 3D body, to turn and pick from |
 | `exercise-picker` | form sheet | Search + multi-select; used by workout and template editor |
@@ -184,20 +183,19 @@ Decided before phase 1b, to make 1a's UI best in class. Phase 1b waits until thi
 
 ### After Finish
 
-Up to three full screens, each in place of the one before, in the page's own light or dark. Each has one button, and Android back does the same.
+One full screen, or two when the workout finishes the week, the second in place of the first, in the page's own light or dark. **Done**, or Android back, goes on, and lands on Today.
 
 **Workout Done** (`workout-finish`), as it scrolls, with a success haptic:
 
-- **The workout:** a check with "Workout 97", Share (see the share screen), the name, what was lifted counting up from zero (reps for a workout without weights; nothing for a timed one, whose time is below) and its change on the last one from the same template, or of the same name without one; then minutes and sets. Beside it, the 3D body with every muscle it trained lit. Tapping the body opens it full screen.
-- **The week:** "3 of 4 workouts this week" and the bar. Not for the workout that finishes the week, which has Week Complete next.
-- **Exercises:** each with its best set, the change on that exercise's last time ("+2.5 kg", "+2 reps", "First time"), and a trophy for a new best.
-- **Last 8:** the same workout's last times as bars, this one in the accent, from the second on. **Strongest Yet** when it beats them all.
+- **The workout:** a check with "Workout 97", the date, the name with its top three muscles, what was lifted counting up from zero (reps for a workout without weights; nothing for a timed one, whose time is below) and its change on the last one from the same template, or of the same name without one; then minutes and sets. Beside it, the 3D body with every muscle it trained lit. Tapping the body opens it full screen.
+- **Records:** "2 new records", with "Your strongest Pull B yet" under it when it beat every earlier one, or that alone without a record. Nothing with neither.
+- **The week:** "3 of 4 workouts this week" and the bar, then the seven days as on Today, this workout's lit. The workout that finishes the week has the days without the bar, which Week Complete has next.
+- **Exercises:** each with its best set, how many sets, and the change on that exercise's last time ("+2.5 kg", "+2 reps", "First time"). A new best has a trophy, and is told against the best it beat instead: "+2.5 kg · was 80 kg × 8".
+- **Last 8:** the same workout's last times as bars, this one in the accent, from the second on.
 - **Heart Rate**, when there's a line to draw: the same card as the history detail.
-- **Next** stays below it.
+- **Below it, always there:** what's next in one grey line ("Tomorrow · Push A", "Rest tomorrow · Push A on Saturday", or "Up Next · Push A" for the recommendation without a plan; none without either), then **Share** (see the share screen) and **Done**.
 
 **Week Complete** (`week-complete`), only after the workout that finishes the week: the last part of the week's plate slides onto the bar with a heavy haptic, the plate is whole, and the count goes up. With Reduce Motion it's there already.
-
-**Next** (`next-workout`): **Tomorrow** and the workout with its size and body; or **Rest** with the next planned one ("Legs on Monday") and the body unlit. Without a plan it's **Up Next**, the recommendation. With neither it's skipped.
 
 The **full-screen body** (`workout-body`) is the 3D body with the workout's muscles lit by sets: dragged round, or turned by Front and Back, which follow it as it turns. Tapping a muscle on it, or one of the muscles listed under it with their sets, lights that one and fades the rest; a listed one turns to face you.
 
@@ -375,6 +373,8 @@ They come without the app being opened. None is about a streak or losing one.
 ### Streak
 
 Counted in weeks, not days, so rest days are part of it. A week is finished when it has as many workouts as the plan asks for, whichever days they fall on; without a plan, one. Each day counts as the plan had it at that day's end, so changing the plan never changes a week gone by. One missed week **pauses** the streak: the count stays and the next finished week goes on from it. Two in a row end it. It's worked out from the workouts and the schedule each time (`src/lib/streak.ts`, `src/db/streak.ts`), so nothing is stored or synced, and an edited or imported workout counts by itself. Weeks go by the phone's time zone.
+
+**This week** stands under Today's card as seven plates, Monday first: a tick on each day trained, a moon on each rest day, an empty rim on a day still planned, or gone by without a workout, and today's rim lit. Rest days still to come, and days nothing was planned for, stand back. A day trained opens its workout, the last one if there were more. Under it is the streak. Workout Done shows the same row.
 
 It's drawn as a barbell (`src/components/bar/`): a plate for each finished week, every fourth one steel, and this week's plate in as many parts as it asks for workouts, those done filled in. **`streak`** shows the bar, the count, the next step, a button that starts the workout Up Next has (Continue Workout while one runs, none once one is done today), **This Week** with what's done and what's planned, and **Plates**, the ones for 4, 12, 26 and 52 weeks and each year after, kept once earned.
 

@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, ExtrudeGeometry, Matrix4, ShapePath, ShapeUtils, Vector2, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, ExtrudeGeometry, Matrix4, Shape, ShapePath, ShapeUtils, Vector2, Vector3 } from 'three';
 
 import outlines from './letters.json';
 
@@ -129,6 +129,66 @@ export const collarShape = () => lathe([[0.02, 0], [0.02, 0.02], [0.04, 0.02], [
 /** A solid rod, its end rounded off. */
 export const rodShape = (radius: number, from: number, to: number) =>
   lathe([[0.0001, from], [0.0001, to], [radius, to], [radius, from]], { segments: 64, bevel: 0.0016 });
+
+/** A day's plate: a rim, and a dish without a hole that fills it. */
+const DISH = 0.024;
+export const rimShape = () =>
+  lathe([[0.188, 0], [0.188, PLATE.thickness], [PLATE.radius, PLATE.thickness], [PLATE.radius, 0]], { bevel: 0.006 });
+export const dishShape = () => lathe([[0.0001, 0], [0.0001, DISH], [0.19, DISH], [0.19, 0]], { segments: 96 });
+
+/** A mark standing in a day's dish, drawn a unit across and `size` metres wide, its edges eased. */
+function markShape(shape: Shape, size: number) {
+  const mark = new ExtrudeGeometry(shape, {
+    depth: 0.06,
+    bevelThickness: 0.035,
+    bevelSize: 0.03,
+    bevelSegments: 4,
+    curveSegments: 32,
+  });
+  // Drawn facing you, and turned to face along the bar.
+  mark.applyMatrix4(
+    new Matrix4()
+      .makeBasis(new Vector3(0, 0, -size), new Vector3(0, size, 0), new Vector3(size, 0, 0))
+      .setPosition(DISH, 0, 0),
+  );
+  mark.setAttribute('open', new BufferAttribute(new Float32Array(mark.getAttribute('position').count).fill(1), 1));
+  return mark;
+}
+
+export function tickShape() {
+  const half = 0.085;
+  // Down the short arm, up the long one, and back along the other side, each end square.
+  const [a, b, c] = [new Vector2(-0.42, 0.0), new Vector2(-0.12, -0.3), new Vector2(0.44, 0.32)];
+  const side = (from: Vector2, to: Vector2) => {
+    const way = to.clone().sub(from).normalize();
+    return new Vector2(-way.y, way.x).multiplyScalar(half);
+  };
+  const [s, l] = [side(a, b), side(b, c)];
+  /** Where the two arms' edges meet at the corner. */
+  const corner = s.clone().add(l).multiplyScalar((half * half) / (half * half + s.dot(l)));
+  const shape = new Shape([
+    a.clone().add(s),
+    b.clone().add(corner),
+    c.clone().add(l),
+    c.clone().sub(l),
+    b.clone().sub(corner),
+    a.clone().sub(s),
+  ]);
+  return markShape(shape, 0.24);
+}
+
+export function moonShape() {
+  // A disc with a smaller one, up and to the right, taken out of it.
+  const [R, r, d] = [0.46, 0.38, 0.27];
+  const along = (R * R - r * r + d * d) / (2 * d);
+  const half = Math.acos(along / R);
+  const inner = Math.atan2(R * Math.sin(half), along - d);
+  const tilt = Math.PI / 4.5;
+  const shape = new Shape();
+  shape.absarc(0, 0, R, tilt + half, tilt - half + Math.PI * 2, false);
+  shape.absarc(d * Math.cos(tilt), d * Math.sin(tilt), r, tilt - inner + Math.PI * 2, tilt + inner, true);
+  return markShape(shape, 0.22);
+}
 
 const letters = new Map<string, BufferGeometry>();
 

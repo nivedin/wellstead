@@ -1,4 +1,4 @@
 import { router } from 'expo-router';
 
-/** Back to Today, from the last screen after a workout. */
+/** Back to Today, once a finished workout has been summed up. */
 export const toToday = () => router.dismissTo('/');

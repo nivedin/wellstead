@@ -7,7 +7,7 @@ import { addDays, startOfDay, startOfWeek } from '../lib/days';
 import { findExerciseByName } from './exercises';
 import { newId } from './id';
 import { setScheduleDay } from './schedule';
-import { finishedWeek, getStreak, getStreakAfter } from './streak';
+import { finishedWeek, getStreak, getStreakAfter, getWeekDays } from './streak';
 import { deleteTemplate, newTemplateDraft, saveTemplate } from './templates';
 import { openTestDb } from './test-db';
 import type { Db } from './types';
@@ -47,6 +47,22 @@ async function plan(db: Db, weekdays: number[]): Promise<string> {
 }
 
 const on = (weeksAgo: number, day: number) => addDays(MONDAY, day - 7 * weeksAgo) + 10 * HOUR;
+
+describe('getWeekDays', () => {
+  it('gives each day the last workout begun on it', async () => {
+    const db = await openTestDb();
+    await workout(db, on(0, 0));
+    const second = await workout(db, on(0, 0) + 4 * HOUR);
+    const sunday = await workout(db, on(0, 6));
+    // Another week's, one with nothing done and one still running don't count.
+    await workout(db, on(1, 2));
+    await workout(db, on(0, 3), { done: false });
+    await workout(db, on(0, 4), { finished: false });
+    const days = await getWeekDays(db, MONDAY);
+    assert.deepEqual(days.map((day) => day?.id ?? null), [second, null, null, null, null, null, sunday]);
+    assert.equal(days[0]?.name, 'Push');
+  });
+});
 
 describe('getStreak', () => {
   it('counts finished workouts against the weekly schedule', async () => {

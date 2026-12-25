@@ -262,14 +262,11 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
               gestureEnabled: false,
             }}
           />
-          {/* What follows it, each in place of the one before. */}
-          {['week-complete', 'next-workout'].map((name) => (
-            <Stack.Screen
-              key={name}
-              name={name}
-              options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false }}
-            />
-          ))}
+          {/* Follows it, in its place, when the workout finished the week. */}
+          <Stack.Screen
+            name="week-complete"
+            options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false }}
+          />
           <Stack.Screen
             name="workout-body"
             options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }}

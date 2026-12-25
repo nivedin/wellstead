@@ -5,12 +5,14 @@ import { PixelRatio, View, type StyleProp, type ViewStyle } from 'react-native';
 import { stillsOf } from '@/components/body/stills';
 import { useColors } from '@/constants/theme';
 
-import type { BarLoad, BarLook } from './bar-scene';
+import type { BarLoad, BarLook, DayPlate } from './bar-scene';
+
+type Pictured = BarLoad | { medal: number } | DayPlate;
 
 const barStill = stillsOf(async (gl) => {
   const { createBarStills } = await import('./bar-scene');
   const bar = createBarStills(gl);
-  return (what: BarLoad | { medal: number }, look: BarLook, width: number, height: number) =>
+  return (what: Pictured, look: BarLook, width: number, height: number) =>
     bar.draw(what, look, width, height);
 });
 
@@ -24,8 +26,8 @@ export function useBarLook(): BarLook {
 }
 
 type Props = {
-  /** The streak's plates, or one milestone's. */
-  what: BarLoad | { medal: number };
+  /** The streak's plates, one milestone's, or a day's. */
+  what: Pictured;
   width: number;
   height: number;
   style?: StyleProp<ViewStyle>;

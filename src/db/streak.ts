@@ -69,3 +69,19 @@ export async function getWeekWorkouts(db: Db, weekStart: number) {
     addDays(weekStart, 7),
   );
 }
+
+export type DayWorkout = { id: string; name: string };
+
+/** The week's seven days, Monday first, each with the last workout begun on it, or null. */
+export async function getWeekDays(db: Db, weekStart: number): Promise<(DayWorkout | null)[]> {
+  const rows = await db.getAllAsync<DayWorkout & { at: number }>(
+    `SELECT w.id, w.name, w.started_at AS at FROM workout w
+     WHERE ${trained} AND w.started_at >= ? AND w.started_at < ? ORDER BY w.started_at`,
+    weekStart,
+    addDays(weekStart, 7),
+  );
+  return Array.from({ length: 7 }, (_, day) => {
+    const row = rows.findLast((r) => r.at >= addDays(weekStart, day) && r.at < addDays(weekStart, day + 1));
+    return row ? { id: row.id, name: row.name } : null;
+  });
+}

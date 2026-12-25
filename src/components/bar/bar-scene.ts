@@ -5,7 +5,7 @@ import { canvasOf, createSmoothing } from '@/components/body/body-scene';
 import { createOffscreen } from '@/components/body/offscreen';
 import { STEEL_EVERY } from '@/lib/streak';
 
-import { collarShape, hubShape, partShape, PLATE, plateShape, rodShape, wordsRound } from './bar-shape';
+import { collarShape, dishShape, hubShape, moonShape, partShape, PLATE, plateShape, rimShape, rodShape, tickShape, wordsRound } from './bar-shape';
 
 /** The streak as a loaded bar: a plate for each week, this week's in as many parts as the plan has workouts. */
 export type BarLoad = {
@@ -17,6 +17,12 @@ export type BarLoad = {
   /** After a missed week the bar is dark until the next is finished. */
   paused: boolean;
 };
+
+/**
+ * A day of the week as a plate: trained, whole with a tick; rest, bare metal with a moon; or still an
+ * empty rim. `lit` is today, its rim in the accent.
+ */
+export type DayPlate = { day: 'done' | 'rest' | 'open'; lit: boolean; dark: boolean };
 
 /** `paint` for the weeks, `bright` for what's done of this one, `behind` for the light at the back. */
 export type BarLook = { paint: string; bright: string; behind: string };
@@ -149,6 +155,11 @@ export function createBar() {
   const shapes = { plate: plateShape(), hub: hubShape(), collar: collarShape(), shaft: rodShape(0.0145, -1.6, -0.02) };
   /** Shapes that depend on the load, let go when it changes. */
   let own: BufferGeometry[] = [];
+  /**
+   * The last load's materials, let go only once the next has drawn: the shader goes with the last material
+   * using it, and would be compiled again just as a plate lands.
+   */
+  let retired: RawShaderMaterial[] = [];
   /** Where the outermost plate begins, and where the sleeve ends. */
   let outer = 0;
   let end = 0;
@@ -189,7 +200,8 @@ export function createBar() {
   }
 
   function clear() {
-    for (const mesh of load.children as Mesh[]) (mesh.material as RawShaderMaterial).dispose();
+    retired.forEach((material) => material.dispose());
+    retired = (load.children as Mesh[]).map((mesh) => mesh.material as RawShaderMaterial);
     load.clear();
     own.forEach((shape) => shape.dispose());
     own = [];
@@ -281,6 +293,31 @@ export function createBar() {
     light(look);
   }
 
+  function setDay({ day, lit, dark }: DayPlate, look: BarLook) {
+    clear();
+    lamps.exposure.value = dark ? 1.15 : 1.3;
+    const paint: Finish = { color: look.paint, metal: 0.55, rough: 0.36, coat: 0.4, glow: dark ? 0.35 : 0.2 };
+    const bright: Finish = { color: look.bright, metal: 0.4, rough: 0.4, coat: 0.4, glow: 0.5 };
+    const bare: Finish = dark
+      ? { color: '#3A3A42', metal: 0.4, rough: 0.42, coat: 0.3 }
+      : { color: '#D9D9E0', metal: 0, rough: 0.5, coat: 0.3, glow: 0.35 };
+    // Nothing fills it, so the rim alone has to be seen.
+    const empty: Finish = dark ? { ...bare, color: '#6A6A76' } : { ...bare, color: '#B4B4C0' };
+    const mark: Finish = dark ? steel : { color: '#8A8A96', metal: 0.2, rough: 0.4, coat: 0.3 };
+    outer = 0;
+    end = 0;
+    const [rim, dish] = [rimShape(), dishShape()];
+    own.push(rim, dish);
+    add(rim, lit ? bright : { done: paint, rest: bare, open: empty }[day], 0);
+    if (day !== 'open') {
+      add(dish, day === 'done' ? paint : bare, 0);
+      const sign = day === 'done' ? tickShape() : moonShape();
+      own.push(sign);
+      add(sign, day === 'done' ? { ...steel, color: '#FFFFFF', glow: 0.9 } : mark, 0);
+    }
+    light(look);
+  }
+
   /** Looks from `azimuth` round from the bar's end, `elevation` up, both in degrees, as near as keeps the plates and sleeve within `margin` of the edges. */
   function frame(azimuth: number, elevation: number, aspect: number, margin = 0.06) {
     camera.aspect = aspect;
@@ -319,10 +356,12 @@ export function createBar() {
     camera,
     setLoad,
     setMedal,
+    setDay,
     frame,
     latest: () => latest,
     dispose() {
       clear();
+      retired.forEach((material) => material.dispose());
       Object.values(shapes).forEach((shape) => shape.dispose());
     },
   };
@@ -343,16 +382,16 @@ const SIDE = { azimuth: 46, elevation: 11 };
 const FACING = 32;
 const MEDAL = { azimuth: 14, elevation: 8 };
 
-/** Draws the bar, or a milestone's plate, into an offscreen image on a transparent background. */
+/** Draws the bar, a milestone's plate or a day's, into an offscreen image on a transparent background. */
 export function createBarStills(gl: ExpoWebGLRenderingContext) {
   const offscreen = createOffscreen(gl);
   const bar = createBar();
   return {
-    draw(what: BarLoad | { medal: number }, look: BarLook, width: number, height: number) {
-      const medal = 'medal' in what;
-      if (medal) bar.setMedal(what.medal, medalOf(what.medal), look);
+    draw(what: BarLoad | { medal: number } | DayPlate, look: BarLook, width: number, height: number) {
+      if ('medal' in what) bar.setMedal(what.medal, medalOf(what.medal), look);
+      else if ('day' in what) bar.setDay(what, look);
       else bar.setLoad(what, look);
-      const { azimuth, elevation } = medal ? MEDAL : SIDE;
+      const { azimuth, elevation } = 'weeks' in what ? SIDE : MEDAL;
       bar.frame(azimuth, elevation, width / height, 0.03);
       return offscreen(bar.scene, bar.camera, width, height);
     },

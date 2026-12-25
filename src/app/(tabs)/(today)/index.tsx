@@ -4,6 +4,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'r
 import Animated, { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { WeekDays } from '@/components/bar/week-days';
 import { ChooseWorkout } from '@/components/choose-workout';
 import { StatusBarCover, useTabPagePadding } from '@/components/gradient-header';
 import { Icon } from '@/components/icon';
@@ -46,7 +47,7 @@ export default function TodayTab() {
   const today = startOfDay(now);
   const focused = useIsFocused();
   const settings = useSettings();
-  const { hero, pick, more } = useToday(now, today, !focused);
+  const { hero, pick, week, more } = useToday(now, today, !focused);
   const streak = useQuery((db) => getStreak(db, Date.now()), [today], { tables: streakTables, keep: true });
   const water = useQuery((db) => waterByDay(db, today, 1), [today], { tables: ['water'] });
   const weights = useQuery(listBodyWeight, [], { tables: ['body_weight'] });
@@ -138,6 +139,10 @@ export default function TodayTab() {
         </View>
 
         <View style={styles.below}>
+          <View style={styles.days}>
+            <WeekDays today={today} week={week} opens />
+          </View>
+
           <StreakRow streak={streak} />
 
           <TodayRow
@@ -208,6 +213,7 @@ const styles = StyleSheet.create({
   header: { paddingHorizontal: 20, paddingTop: spacing.xs, paddingBottom: 12 },
   greeting: { fontSize: 32, lineHeight: 40, fontWeight: '700', letterSpacing: -0.32 },
   date: { fontSize: 15, lineHeight: 20, marginTop: 2 },
+  days: { paddingHorizontal: 6 },
   below: { paddingHorizontal: spacing.md, paddingTop: 20, gap: 20 },
   // Sections stand further apart than the rows above them.
   more: { marginTop: spacing.xs },
