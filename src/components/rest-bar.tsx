@@ -47,7 +47,7 @@ export function RestEnd() {
   return null;
 }
 
-/** Sits on the bottom edge of the workout page, or on the tab bar when given its height, where tapping the time opens the workout. */
+/** Sits on the bottom edge of a page over the workout, or on the tab bar when given its height, where tapping the time opens the workout. */
 export function RestBar({ workout, tabBarHeight }: { workout: Workout; tabBarHeight?: number }) {
   const db = useSQLiteContext();
   const c = useColors();
@@ -149,8 +149,6 @@ export function RestBar({ workout, tabBarHeight }: { workout: Workout; tabBarHei
 
 const TRACK = 3;
 const CONTROL = 44;
-/** How tall the bar stands above the bottom inset, for what floats over it. */
-export const REST_BAR_HEIGHT = TRACK + CONTROL + spacing.md * 2;
 
 const styles = StyleSheet.create({
   bar: { position: 'absolute', left: 0, right: 0 },

@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { createContext, use, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, type ColorValue } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   useAnimatedReaction,
@@ -37,10 +37,16 @@ const GAP = spacing.sm;
 export function ReorderArea({
   items,
   onMove,
+  onDragging,
+  ink,
   children,
 }: {
   items: ReorderItem[];
   onMove: (id: string, toIndex: number) => void;
+  /** Told when a card is picked up and once it's been put down, for what's drawn over the list to give way. */
+  onDragging?: (dragging: boolean) => void;
+  /** The names' colour, where the cards don't have them in the accent. */
+  ink?: ColorValue;
   children: ReactNode;
 }) {
   const c = useColors();
@@ -91,6 +97,7 @@ export function ReorderArea({
       released.set(false);
       from.set(index);
       setDragging(true);
+      onDragging?.(true);
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     });
   };
@@ -105,6 +112,7 @@ export function ReorderArea({
     setTimeout(() => {
       from.set(-1);
       setDragging(false);
+      onDragging?.(false);
     }, 140);
   };
 
@@ -122,6 +130,7 @@ export function ReorderArea({
               <Row
                 key={item.id}
                 item={item}
+                ink={ink ?? c.accent}
                 index={i}
                 from={from}
                 target={target}
@@ -140,6 +149,7 @@ export function ReorderArea({
 
 function Row({
   item,
+  ink,
   index,
   from,
   target,
@@ -149,6 +159,7 @@ function Row({
   released,
 }: {
   item: ReorderItem;
+  ink: ColorValue;
   index: number;
   from: SharedValue<number>;
   target: SharedValue<number>;
@@ -192,7 +203,7 @@ function Row({
           <Text style={[styles.badgeText, { color: c.accent }]}>{item.badge}</Text>
         </View>
       )}
-      <Text style={[styles.title, { color: c.accent }]} numberOfLines={1}>
+      <Text style={[styles.title, { color: ink }]} numberOfLines={1}>
         {item.title}
       </Text>
     </Animated.View>

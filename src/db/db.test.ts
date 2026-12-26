@@ -39,6 +39,7 @@ import {
   addSet,
   adjustRest,
   carryDown,
+  changeSet,
   completeSet,
   copyWorkout,
   countWorkouts,
@@ -1168,6 +1169,22 @@ describe('workouts', () => {
     await updateSet(db, first.id, { weight_kg: 35 });
     await carryDown(db, first.id, { weight_kg: null, reps: null, seconds: null });
     assert.deepEqual((await getWorkoutDetail(db, id))!.exercises[0].sets.map((s) => s.weight_kg), [35, 35]);
+  });
+
+  it('a change and what it carries down are one write', async () => {
+    const db = await openTestDb();
+    const id = await startWorkout(db);
+    await addExercisesToWorkout(db, id, ['squat-barbell']);
+    const we = (await getWorkoutDetail(db, id))!.exercises[0];
+    for (let i = 0; i < 2; i++) await addSet(db, we.id);
+    const sets = (await getWorkoutDetail(db, id))!.exercises[0].sets;
+    for (const set of sets) await updateSet(db, set.id, { weight_kg: 40, reps: 8 });
+    await changeSet(db, sets[0].id, { weight_kg: 42.5 }, { weight_kg: 40, reps: 8, seconds: null });
+    const after = (await getWorkoutDetail(db, id))!.exercises[0].sets.map((s) => [s.weight_kg, s.reps]);
+    assert.deepEqual(after, [[42.5, 8], [42.5, 8], [42.5, 8]]);
+    // A value taken away goes too.
+    await changeSet(db, sets[1].id, { reps: null }, { weight_kg: 42.5, reps: 8, seconds: null });
+    assert.deepEqual((await getWorkoutDetail(db, id))!.exercises[0].sets.map((s) => s.reps), [8, null, null]);
   });
 
   it('two quick rest adjustments each build on the other', async () => {

@@ -76,6 +76,7 @@ import { ExercisesSheet, SetsSheet } from './sheets';
 import { Stage, type Showing } from './stage';
 import { useDarkroom } from './studio/darkroom';
 import { useDraft } from './use-draft';
+import { useTouched } from './use-touched';
 
 type Props = {
   workout: WorkoutDetail;
@@ -123,14 +124,14 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
   const empty = workout.exercises.length === 0;
   const resting = now !== null && workout.rest_ends_at != null;
 
-  const { patch, edit, save } = useDraft(set);
+  const { patch, newest, edit, save } = useDraft(set);
   const exercise = now?.entry.exercise;
   const unit = exercise?.unit ?? settings.unit;
   const matchOf = ({ entry, set }: Now) => matchPrevious(entry.sets, previous?.get(entry.exercise_id) ?? []).get(set.id);
   const match = now ? matchOf(now) : undefined;
-  const own: SetValues = set
-    ? { weight_kg: set.weight_kg, reps: set.reps, seconds: set.seconds, ...patch }
-    : none;
+  const ownWith = (patch: Partial<SetValues>): SetValues =>
+    set ? { weight_kg: set.weight_kg, reps: set.reps, seconds: set.seconds, ...patch } : none;
+  const own = ownWith(patch);
   const values = filledFrom(own, match);
   const timed = exercise?.kind === 'duration';
   const weighed =
@@ -144,8 +145,8 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
   const counted = useSeconds(running);
   const held = over?.seconds ?? counted;
 
-  const [hand, setHand] = useState<Hand | null>(null);
-  if (hand && (resting || hand.setId !== set?.id)) setHand(null);
+  const { drawn: hand, latest, set: setHand, drop } = useTouched<Hand>();
+  if (hand && (resting || hand.setId !== set?.id)) drop();
   const doing = hand && !resting && hand.setId === set?.id ? hand : null;
   // Which way the number last went, for its figures to roll.
   const [by, setBy] = useState(0);
@@ -270,10 +271,11 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
 
   /** The set's own values once what's being typed is done with: nothing typed is what it was. */
   const settle = (): SetValues => {
-    if (typing?.typed.text !== '') return own;
-    const back = { [column[typing.field]]: typing.was };
+    const at = latest();
+    if (at?.kind !== 'type' || at.typed.text !== '') return ownWith(newest());
+    const back = { [column[at.field]]: at.was };
     edit(back, true);
-    return { ...own, ...back };
+    return { ...ownWith(newest()), ...back };
   };
 
   const close = () => {
@@ -286,30 +288,33 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
     if (!set || !exercise) return;
     Haptics.selectionAsync();
     setBy(0);
+    const from = settle();
     setHand({
       setId: set.id,
       kind: 'type',
       field,
-      typed: startEntry(field, typedText(field, values, unit, exercise)),
-      was: own[column[field]],
+      typed: startEntry(field, typedText(field, filledFrom(from, match), unit, exercise)),
+      was: from[column[field]],
     });
   };
 
   const press = (key: Key) => {
-    if (!typing || !exercise) return;
-    const typed = pressKey(typing.field, typing.typed, key);
-    setHand({ ...typing, typed });
-    edit(typedValue(typing.field, entryText(typing.field, typed.text), unit, exercise), true);
+    const at = latest();
+    if (at?.kind !== 'type' || !exercise) return;
+    const typed = pressKey(at.field, at.typed, key);
+    setHand({ ...at, typed });
+    edit(typedValue(at.field, entryText(at.field, typed.text), unit, exercise), true);
   };
 
   const step = (field: FieldKind, direction: 1 | -1) => {
     if (!set || !exercise) return;
-    let next = stepped(field, values, direction, unit, exercise);
+    const from = filledFrom(ownWith(newest()), match);
+    let next = stepped(field, from, direction, unit, exercise);
     if (field === 'time') {
-      if (values.seconds == null && direction < 0) return;
-      next = { seconds: values.seconds == null ? FIRST_GOAL : Math.max(LEAST_GOAL, next.seconds ?? 0) };
+      if (from.seconds == null && direction < 0) return;
+      next = { seconds: from.seconds == null ? FIRST_GOAL : Math.max(LEAST_GOAL, next.seconds ?? 0) };
     }
-    if (next[column[field]] === values[column[field]]) return;
+    if (next[column[field]] === from[column[field]]) return;
     Haptics.selectionAsync();
     setBy(direction);
     edit(next);
@@ -538,8 +543,11 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
         text,
         more: {
           text: `Try ${formatSet(target, kind, unit)}`,
-          onPress: () => {
+          onPress: async () => {
             Haptics.selectionAsync();
+            // Its own first, over what's being changed in it.
+            edit({ weight_kg: target.weight_kg, reps: target.reps, seconds: target.seconds });
+            await save();
             fillSets(db, fill, target);
           },
         },

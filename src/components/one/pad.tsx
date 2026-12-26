@@ -22,20 +22,27 @@ export function Pad({ kind, note, onKey }: { kind: FieldKind; note: ReactNode; o
   return (
     <Animated.View entering={riseIn(26, still).duration(300)} exiting={fadeOut(140)} style={styles.pad}>
       <View style={styles.note}>{note}</View>
-      <View style={styles.keys}>
-        {KEYS.map((key) =>
-          key === '.' && kind !== 'weight' ? (
-            <View key={key} style={styles.key} />
-          ) : (
-            <PadKey key={key} value={key} onPress={() => onKey(key)} />
-          ),
-        )}
-      </View>
+      <Keys kind={kind} row={ROW} onKey={onKey} />
     </Animated.View>
   );
 }
 
-function PadKey({ value, onPress }: { value: Key; onPress: () => void }) {
+/** Only the keys, in rows `row` high. */
+export function Keys({ kind, row, onKey }: { kind: FieldKind; row: number; onKey: (key: Key) => void }) {
+  return (
+    <View style={styles.keys}>
+      {KEYS.map((key) =>
+        key === '.' && kind !== 'weight' ? (
+          <View key={key} style={[styles.key, { height: row }]} />
+        ) : (
+          <PadKey key={key} value={key} row={row} onPress={() => onKey(key)} />
+        ),
+      )}
+    </View>
+  );
+}
+
+function PadKey({ value, row, onPress }: { value: Key; row: number; onPress: () => void }) {
   const paper = usePaper();
   const pressed = useSharedValue(0);
   const lit = useAnimatedStyle(() => ({ opacity: pressed.get(), transform: [{ scale: 0.8 + 0.2 * pressed.get() }] }));
@@ -49,8 +56,8 @@ function PadKey({ value, onPress }: { value: Key; onPress: () => void }) {
         Haptics.selectionAsync();
         onPress();
       }}
-      style={styles.key}>
-      <Animated.View style={[styles.lit, { backgroundColor: paper.press }, lit]} />
+      style={[styles.key, { height: row }]}>
+      <Animated.View style={[styles.lit, { height: row - 4, borderRadius: row / 2 - 2, backgroundColor: paper.press }, lit]} />
       {value === 'back' ? (
         <Icon ios="delete.left" android="backspace" size={26} color={paper.ink} />
       ) : (
@@ -66,7 +73,7 @@ const styles = StyleSheet.create({
   pad: { height: PAD },
   note: { height: NOTE, alignItems: 'center', justifyContent: 'center' },
   keys: { flexDirection: 'row', flexWrap: 'wrap' },
-  key: { width: '33.33%', height: ROW, alignItems: 'center', justifyContent: 'center' },
-  lit: { position: 'absolute', width: 84, height: 50, borderRadius: 25, borderCurve: 'continuous' },
+  key: { width: '33.33%', alignItems: 'center', justifyContent: 'center' },
+  lit: { position: 'absolute', width: 84, borderCurve: 'continuous' },
   digit: { fontSize: 30, fontWeight: '600', letterSpacing: -0.6 },
 });

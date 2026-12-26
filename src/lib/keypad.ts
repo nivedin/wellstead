@@ -77,7 +77,7 @@ export function stepEntry(
 }
 
 /** The nearest multiple of `step` past `value` in `direction`. The margin keeps 62.5 a multiple of 2.5 in floats. */
-function nextMultiple(value: number, step: number, direction: 1 | -1): number {
+export function nextMultiple(value: number, step: number, direction: 1 | -1): number {
   const steps = value / step;
   const margin = 1e-9;
   return (direction > 0 ? Math.floor(steps + margin) + 1 : Math.ceil(steps - margin) - 1) * step;

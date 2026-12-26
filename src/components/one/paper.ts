@@ -1,17 +1,22 @@
 import { useColorScheme } from 'react-native';
 
-/** One at a Time's own page, ink and surfaces by night and by day. The accent comes from `useColors()`. */
+/** The workout's own page, ink and surfaces by night and by day. The accent comes from `useColors()`. */
 const papers = {
   dark: {
     page: '#000000',
     ink: '#FFFFFF',
     dim: 'rgba(255, 255, 255, 0.62)',
+    /** Fainter than `dim`: headings, last time's numbers; and what's still to come. */
+    faint: 'rgba(255, 255, 255, 0.42)',
+    off: 'rgba(255, 255, 255, 0.17)',
+    /** The light that falls on the page behind what's in hand. */
+    pool: 'rgba(255, 255, 255, 0.1)',
     /** A round button on the page, and what it lights up to under a finger. */
     quiet: 'rgba(255, 255, 255, 0.11)',
     press: 'rgba(255, 255, 255, 0.2)',
     line: 'rgba(255, 255, 255, 0.1)',
     sheet: '#151517',
-    menu: 'rgba(42, 42, 46, 0.97)',
+    menu: '#29292D',
     menuShadow: '0 0 0 0.5px rgba(255, 255, 255, 0.16), 0 18px 60px rgba(0, 0, 0, 0.5)',
     /** The one main button, its ink and its light; and while resting, when skipping isn't the thing to do. */
     go: 'linear-gradient(#FFFFFF, #F0ECEB)',
@@ -24,11 +29,14 @@ const papers = {
     page: '#F2F2F7',
     ink: '#131316',
     dim: 'rgba(52, 52, 60, 0.78)',
+    faint: 'rgba(60, 60, 67, 0.5)',
+    off: 'rgba(60, 60, 67, 0.18)',
+    pool: 'rgba(255, 255, 255, 0.95)',
     quiet: 'rgba(118, 118, 128, 0.15)',
     press: 'rgba(118, 118, 128, 0.3)',
     line: 'rgba(60, 60, 67, 0.16)',
     sheet: '#FFFFFF',
-    menu: 'rgba(251, 251, 253, 0.97)',
+    menu: '#FBFBFD',
     menuShadow: '0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 18px 60px rgba(20, 20, 40, 0.2)',
     go: 'linear-gradient(#26262A, #101012)',
     goInk: '#FFFFFF',

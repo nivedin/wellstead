@@ -8,7 +8,7 @@ import { ringRestOver } from './sounds';
 import { formatDuration } from './units';
 
 /** The one timed set being counted. It's kept as when it started, so it reads right after time away from the page. */
-type Running = { setId: string; startedAt: number };
+export type Running = { setId: string; startedAt: number };
 
 const REACHED = 'stopwatch-reached';
 const AWAKE = 'stopwatch';
@@ -70,14 +70,18 @@ export function stopStopwatch(setId?: string): number | null {
   return seconds >= 1 ? seconds : null;
 }
 
-/** When this set's count started, or null while it isn't the one counting. */
-export function useStopwatch(setId: string): number | null {
-  const current = useSyncExternalStore(
+/** The set being timed and when its count started, or null with none. */
+export const useRunning = (): Running | null =>
+  useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
     () => running,
   );
+
+/** When this set's count started, or null while it isn't the one counting. */
+export function useStopwatch(setId: string): number | null {
+  const current = useRunning();
   return current?.setId === setId ? current.startedAt : null;
 }

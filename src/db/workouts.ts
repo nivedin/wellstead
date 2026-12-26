@@ -481,24 +481,36 @@ export async function uncompleteSet(db: Db, id: string): Promise<boolean> {
  * below with its tag that still held what it held, down to the first that didn't. So a new weight
  * on the first set reaches the sets still to do, and a set given its own weight keeps it.
  */
-export async function carryDown(db: Db, id: string, before: SetValues): Promise<void> {
-  await transaction(db, async () => {
-    const set = await db.getFirstAsync<WorkoutSet>('SELECT * FROM workout_set WHERE id = ?', id);
-    if (!set) return;
-    const below = await db.getAllAsync<WorkoutSet>(
-      `SELECT * FROM workout_set WHERE workout_exercise_id = ? AND tag = ? AND position > ? AND ${live} ORDER BY position`,
-      set.workout_exercise_id,
-      set.tag,
-      set.position,
-    );
-    const now = Date.now();
-    for (const field of ['weight_kg', 'reps', 'seconds'] as const) {
-      if (set[field] === before[field]) continue;
-      for (const next of below) {
-        if (next.completed_at != null || next[field] !== before[field]) break;
-        await db.runAsync(`UPDATE workout_set SET ${field} = ?, updated_at = ? WHERE id = ?`, set[field], now, next.id);
-      }
+export const carryDown = (db: Db, id: string, before: SetValues): Promise<void> => transaction(db, () => carry(db, id, before));
+
+async function carry(db: Db, id: string, before: SetValues): Promise<void> {
+  const set = await db.getFirstAsync<WorkoutSet>('SELECT * FROM workout_set WHERE id = ?', id);
+  if (!set) return;
+  const below = await db.getAllAsync<WorkoutSet>(
+    `SELECT * FROM workout_set WHERE workout_exercise_id = ? AND tag = ? AND position > ? AND ${live} ORDER BY position`,
+    set.workout_exercise_id,
+    set.tag,
+    set.position,
+  );
+  const now = Date.now();
+  for (const field of ['weight_kg', 'reps', 'seconds'] as const) {
+    if (set[field] === before[field]) continue;
+    for (const next of below) {
+      if (next.completed_at != null || next[field] !== before[field]) break;
+      await db.runAsync(`UPDATE workout_set SET ${field} = ?, updated_at = ? WHERE id = ?`, set[field], now, next.id);
     }
+  }
+}
+
+/** Changes a set's values and carries the change down in one go, so no screen shows one without the other. */
+export async function changeSet(db: Db, id: string, patch: Partial<SetValues>, before: SetValues): Promise<void> {
+  await transaction(db, async () => {
+    for (const field of ['weight_kg', 'reps', 'seconds'] as const) {
+      const value = patch[field];
+      if (value === undefined) continue;
+      await db.runAsync(`UPDATE workout_set SET ${field} = ?, updated_at = ? WHERE id = ?`, value, Date.now(), id);
+    }
+    await carry(db, id, before);
   });
 }
 

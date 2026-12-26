@@ -148,16 +148,19 @@ function SetRow({
 }) {
   const db = useSQLiteContext();
   const paper = usePaper();
-  const { patch, edit } = useDraft(set);
-  const own: SetValues = { weight_kg: set.weight_kg, reps: set.reps, seconds: set.seconds, ...patch };
+  const { patch, newest, edit } = useDraft(set);
   const done = set.completed_at != null;
   // What it would log: last time's where it has none of its own. What's logged is as it was logged.
-  const values = done ? own : filledFrom(own, previous);
+  const valuesWith = (patch: Partial<SetValues>): SetValues => {
+    const own = { weight_kg: set.weight_kg, reps: set.reps, seconds: set.seconds, ...patch };
+    return done ? own : filledFrom(own, previous);
+  };
+  const values = valuesWith(patch);
   const kind = entry.exercise.kind;
   const text = hasValues(values, kind) || values.weight_kg != null ? formatSetWithUnit(values, kind, unit) : '–';
   const step = (field: FieldKind, direction: 1 | -1) => {
     Haptics.selectionAsync();
-    edit(stepped(field, values, direction, unit, entry.exercise));
+    edit(stepped(field, valuesWith(newest()), direction, unit, entry.exercise));
   };
   return (
     <Animated.View

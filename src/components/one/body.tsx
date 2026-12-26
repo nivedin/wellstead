@@ -23,7 +23,8 @@ float litAt(float2 p) {
   return clamp(dot(mask0.eval(p).rgb, glow0) + dot(mask1.eval(p).rgb, glow1)
     + dot(mask2.eval(p).rgb, glow2) + dot(mask3.eval(p).rgb, glow3), 0.0, 1.0);
 }`;
-const TINT = `
+/** Turns the pictures' burgundy to the accent: `tinted`, for a shader to call. */
+export const TINT = `
 uniform float3 red;
 uniform float3 green;
 uniform float3 blue;
@@ -36,7 +37,7 @@ half4 tinted(half4 c) {
   return half4(clamp(mix(c.rgb, rgb, leans(c)), 0.0, c.a), c.a);
 }`;
 
-const make = (code: string) => {
+export const make = (code: string) => {
   const effect = Skia.RuntimeEffect.Make(code);
   if (!effect) throw new Error("One at a Time's shader didn't compile");
   return effect;
@@ -104,7 +105,7 @@ half4 main(float2 p) {
   return tinted(c);
 }`);
 
-const tintOf = (accent: AccentId) => {
+export const tintOf = (accent: AccentId) => {
   const m = accentMatrix(accent);
   return { red: m.slice(0, 3), green: m.slice(3, 6), blue: m.slice(6, 9) };
 };
@@ -115,7 +116,7 @@ const glowParts = (glow: Glow) => ({
   glow3: glow.slice(9, 12),
 });
 
-const Layer = ({ image, on }: { image: SkImage | SharedValue<SkImage>; on: Picture['to'] }) => (
+export const Layer = ({ image, on }: { image: SkImage | SharedValue<SkImage>; on: Picture['to'] }) => (
   <ImageShader image={image} {...on} fit="fill" tx="clamp" ty="clamp" />
 );
 

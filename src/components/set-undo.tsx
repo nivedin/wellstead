@@ -6,11 +6,10 @@ import { spacing } from '@/constants/theme';
 
 /**
  * Undo for a set that was swiped away, on a page with a keypad. Render it inside the `KeypadArea`:
- * it sits just above the keypad when that's open, the bottom inset otherwise, and `above`, the
- * height of anything else docked there.
+ * it sits just above the keypad when that's open, and the bottom inset otherwise.
  */
-export function SetUndo({ above = 0 }: { above?: number }) {
+export function SetUndo() {
   const insets = useSafeAreaInsets();
   const keypadOpen = useKeypadOpen();
-  return <UndoPill bottom={above + (keypadOpen ? 0 : insets.bottom) + spacing.md} />;
+  return <UndoPill bottom={(keypadOpen ? 0 : insets.bottom) + spacing.md} />;
 }

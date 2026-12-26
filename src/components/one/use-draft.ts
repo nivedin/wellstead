@@ -2,7 +2,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { SetValues } from '@/db/types';
-import { carryDown, updateSet } from '@/db/workouts';
+import { changeSet } from '@/db/workouts';
 
 type Held = { id: string; before: SetValues; patch: Partial<SetValues> };
 
@@ -14,6 +14,7 @@ const IDLE = 900;
 /**
  * A set's values as they're being changed: shown at once, and saved when the changing stops, when another set takes
  * its place or the page goes. `typed` changes wait for `save`, as a number half typed isn't one to carry down.
+ * A touch can come before what the last one did is drawn: what it does goes on from `newest()`, never from `patch`.
  */
 export function useDraft(set: (SetValues & { id: string }) | null) {
   const db = useSQLiteContext();
@@ -31,22 +32,24 @@ export function useDraft(set: (SetValues & { id: string }) | null) {
     const change = pending.current;
     pending.current = null;
     if (!change) return;
-    await updateSet(db, change.id, change.patch);
-    await carryDown(db, change.id, change.before);
+    await changeSet(db, change.id, change.patch, change.before);
   }, [db]);
 
   useEffect(() => () => void save(), [id, save]);
 
+  const newest = (): Partial<SetValues> => (pending.current?.id === id ? pending.current?.patch : own?.patch) ?? {};
+
   const edit = (patch: Partial<SetValues>, typed = false) => {
     if (!set) return;
     const { weight_kg, reps, seconds } = set;
-    const before = pending.current?.id === set.id ? pending.current.before : { weight_kg, reps, seconds, ...own?.patch };
-    const next = { id: set.id, before, patch: { ...own?.patch, ...patch } };
+    const so = newest();
+    const before = pending.current?.id === set.id ? pending.current.before : { weight_kg, reps, seconds, ...so };
+    const next = { id: set.id, before, patch: { ...so, ...patch } };
     pending.current = next;
     setHeld(next);
     clearTimeout(timer.current);
     if (!typed) timer.current = setTimeout(save, IDLE);
   };
 
-  return { patch: own?.patch ?? {}, edit, save };
+  return { patch: own?.patch ?? {}, newest, edit, save };
 }

@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, type ColorValue } from 'react-native';
+import { StyleSheet, View, type ColorValue } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
@@ -27,12 +27,15 @@ const THRESHOLD = 0.35;
 export function SwipeToDelete({
   onDelete,
   background,
+  bare = false,
   label,
   children,
 }: {
   onDelete: () => void;
   /** What the row sits on; the card colour when left out. */
   background?: ColorValue;
+  /** For a row straight on the page, with what's behind it showing: the red comes in from the side with it. */
+  bare?: boolean;
   /**
    * What a screen reader says for the row, which then offers Delete as an action. For rows of
    * plain text: one with controls inside keeps them reachable and has its own way to delete.
@@ -83,6 +86,12 @@ export function SwipeToDelete({
     transform: [{ scale: armed.get() ? withSpring(1.15) : withSpring(1) }],
   }));
 
+  const bin = (
+    <Animated.View style={icon}>
+      <Icon ios="trash" android="delete" color={c.onAccent} />
+    </Animated.View>
+  );
+
   return (
     <Animated.View
       // Fades in once the rows below have slid out of its way.
@@ -90,11 +99,11 @@ export function SwipeToDelete({
       layout={LinearTransition.duration(200)}
       style={styles.clip}
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-      <Animated.View style={[StyleSheet.absoluteFill, styles.behind, { backgroundColor: c.destructive }, behind]}>
-        <Animated.View style={icon}>
-          <Icon ios="trash" android="delete" color={c.onAccent} />
+      {!bare && (
+        <Animated.View style={[StyleSheet.absoluteFill, styles.behind, { backgroundColor: c.destructive }, behind]}>
+          {bin}
         </Animated.View>
-      </Animated.View>
+      )}
       <GestureDetector gesture={pan}>
         <Animated.View
           accessible={label !== undefined}
@@ -103,8 +112,9 @@ export function SwipeToDelete({
           onAccessibilityAction={(e) => {
             if (e.nativeEvent.actionName === 'delete') onDelete();
           }}
-          style={[{ backgroundColor: background ?? c.surface }, row]}>
+          style={[{ backgroundColor: bare ? 'transparent' : (background ?? c.surface) }, row]}>
           {children}
+          {bare && <View style={[styles.beside, { backgroundColor: c.destructive }]}>{bin}</View>}
         </Animated.View>
       </GestureDetector>
     </Animated.View>
@@ -114,4 +124,5 @@ export function SwipeToDelete({
 const styles = StyleSheet.create({
   clip: { overflow: 'hidden' },
   behind: { alignItems: 'flex-end', justifyContent: 'center', paddingHorizontal: 20 },
+  beside: { position: 'absolute', left: '100%', top: 0, bottom: 0, width: '100%', justifyContent: 'center', paddingHorizontal: 20 },
 });

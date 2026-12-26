@@ -45,7 +45,7 @@ export function useWorkoutBarPadding() {
 /**
  * The workout in progress, floating above the tab bar on every tab once the workout page is left or
  * minimised; tapping it opens the workout. A running rest replaces it with the rest controls, which
- * also sit at the bottom of the workout page itself, with no `tabBarHeight`.
+ * also sit at the bottom of a page opened over the workout, with no `tabBarHeight`.
  */
 export function WorkoutBar({ tabBarHeight }: { tabBarHeight?: number }) {
   const c = useColors();

@@ -23,7 +23,6 @@ import { WidgetSync } from '@/components/widget-sync';
 import { accents } from '@/constants/accents';
 import { AccentProvider, hex, radius, spacing, useColors } from '@/constants/theme';
 import { migrate } from '@/db/migrations';
-import type { Settings } from '@/db/settings';
 import { useSettings } from '@/db/use-query';
 import { setRestCountdownColor } from '@/lib/rest-countdown';
 import { opensAsSheet } from '@/lib/sheet-route';
@@ -108,7 +107,7 @@ function Accented() {
     <AccentProvider value={settings.accent}>
       {/* The app's own default, under any screen's that comes later: onboarding's, the finish screen's. */}
       <StatusBar style="auto" />
-      <Home onboarded={settings.onboarded} view={settings.workout_view} />
+      <Home onboarded={settings.onboarded} />
       <VoiceHeard />
       <RestEnd />
       <VoiceLogging />
@@ -129,7 +128,7 @@ const COVERED = 300;
  * The stack, and the way home from onboarding. Onboarding ends on its mark alone, over the lights;
  * the same comes down over it here, the tabs take onboarding's place underneath, and it lifts off them.
  */
-function Home({ onboarded, view }: { onboarded: boolean; view: Settings['workout_view'] }) {
+function Home({ onboarded }: { onboarded: boolean }) {
   const [home, setHome] = useState(onboarded);
   const [lifting, setLifting] = useState(false);
   const cover = useSharedValue(0);
@@ -166,7 +165,7 @@ function Home({ onboarded, view }: { onboarded: boolean; view: Settings['workout
   return (
     <>
       {/* SQLiteProvider never re-renders its children, so the stack reads the scheme itself. */}
-      <RootStack onboarded={home} view={view} />
+      <RootStack onboarded={home} />
       {/* There all through onboarding, unseen, so its lights are lit by the time it's wanted. */}
       {(!home || lifting) && (
         <Animated.View
@@ -182,7 +181,7 @@ function Home({ onboarded, view }: { onboarded: boolean; view: Settings['workout
   );
 }
 
-function RootStack({ onboarded, view }: { onboarded: boolean; view: Settings['workout_view'] }) {
+function RootStack({ onboarded }: { onboarded: boolean }) {
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   const c = hex[scheme];
@@ -295,20 +294,14 @@ function RootStack({ onboarded, view }: { onboarded: boolean; view: Settings['wo
           <Stack.Screen name="start" options={{ headerShown: false, animation: 'none' }} />
           <Stack.Screen name="template/[id]" />
           <Stack.Screen name="template-reorder" options={{ title: 'Reorder Templates' }} />
-          {/* Its header comes with its data; until then the default back arrow would flash. */}
+          {/* The one in progress has the whole screen, a finished one a sheet. Either has a header of its own. */}
           <Stack.Screen
             name="workout"
             options={({ route }) => ({
-              title: '',
-              headerBackVisible: false,
+              headerShown: false,
               // Minimizing tucks the page down into the bar it opened from.
               animation: process.env.EXPO_OS === 'android' ? 'slide_from_bottom' : 'default',
-              // One at a Time has the whole screen. A finished workout is always the table, on a sheet.
-              ...(view === 'one' &&
-                !(route.params as { id?: string } | undefined)?.id && {
-                  presentation: 'fullScreenModal',
-                  headerShown: false,
-                }),
+              ...(!(route.params as { id?: string } | undefined)?.id && { presentation: 'fullScreenModal' }),
             })}
           />
         </Stack.Protected>

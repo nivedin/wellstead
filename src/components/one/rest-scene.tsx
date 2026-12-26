@@ -222,9 +222,12 @@ export function RestScene({ fit, dark, accent, glow, from, endsAt, total, into, 
     deep,
     pixel: 1 / (fit.k * PixelRatio.get()),
   };
+  // In steps no one could see, each read by what it's for, so nothing's drawn again with every frame of a rest.
+  const reached = useDerivedValue(() => Math.round(GLOWING * 2 * heat.get()) / 2);
+  const level = useDerivedValue(() => Math.round(heat.get() * 75) / 75);
+  const steady = useDerivedValue(() => Math.ceil(heat.get() * 240) / 240);
   const uniforms = useDerivedValue(() => {
-    // In half points of its reach, so it isn't drawn again for less.
-    const reach = Math.round(GLOWING * 2 * heat.get()) / 2;
+    const reach = reached.get();
     const b = hotBar(start, swing.get());
     const shown = reach > 0.5;
     return {
@@ -246,7 +249,7 @@ export function RestScene({ fit, dark, accent, glow, from, endsAt, total, into, 
   const ember = tone(EMBER[by]);
   const time = useDerivedValue(() => {
     beat.get();
-    const h = Math.round(heat.get() * 75) / 75;
+    const h = level.get();
     const tint = h > 0 ? 0.25 + 0.75 * h : 0;
     const at = (share: number) => Float32Array.of(...ink.map((v, i) => v + (ember[i] - v) * share * tint), 1);
     const tints = [at(1), at(0.42), at(0)];
@@ -254,10 +257,10 @@ export function RestScene({ fit, dark, accent, glow, from, endsAt, total, into, 
     const light = clock.get();
     return createPicture((canvas) => drawClock(canvas, now, tints, light));
   });
-  const warmth = useAnimatedStyle(() => ({ opacity: heat.get() > 0 ? lit.get() * (0.2 + 0.8 * heat.get()) : 0 }));
+  const warmth = useAnimatedStyle(() => ({ opacity: steady.get() > 0 ? lit.get() * (0.2 + 0.8 * steady.get()) : 0 }));
   const seen = useAnimatedStyle(() => showing(lifter.get()));
   // Its muscles are lit as much by the cold light as by the bar's.
-  const warm = useDerivedValue(() => (heat.get() > 0 ? 0.16 + 0.84 * heat.get() : 0));
+  const warm = useDerivedValue(() => (steady.get() > 0 ? 0.16 + 0.84 * steady.get() : 0));
 
   return (
     <>

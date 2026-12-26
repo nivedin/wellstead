@@ -2,7 +2,7 @@
 
 Every screen of the app, new or reworked, is held to this. It comes from One at a Time, the workout view seen from beside the bar, which the owner made the standard for the whole app on 2026-12-25.
 
-See it: the design canvas's page "One at a Time", twelve boards (https://claude.ai/artifact/SsNCqxecGwQTrCi8GGHe7m#page-one), and the same screens live on one phone (https://claude.ai/artifact/1p2vyuaLnoR2ExKvk1Wk81).
+See it: the design canvas's page "One at a Time" (https://claude.ai/artifact/SsNCqxecGwQTrCi8GGHe7m#page-one), the same screens live on one phone (https://claude.ai/artifact/1p2vyuaLnoR2ExKvk1Wk81), and the Table in the app itself (`src/components/table/`), a list brought up to it.
 
 ## The rules
 
@@ -10,16 +10,19 @@ See it: the design canvas's page "One at a Time", twelve boards (https://claude.
 2. **Depth, not boxes.** The hero number stands inside the scene, behind the near object and in front of the far one. No card, outline or divider goes round the hero. The page is a plain stage with one soft pool of light.
 3. **Real things, really lit.** Our own body and our own equipment, rendered in Blender or drawn on the phone to match it, with one family of lights and cameras, sharp at the phone's own scale. No stock pictures, no clip art, no gradient standing in for a picture.
 4. **The object is the interface.** A change of state happens to something in the picture. Plates slide on as the weight goes up. The bar heats up when a set is logged, then it is the rest timer. Muscles light up as they work. A new panel or badge comes only when no object can say it.
-5. **Colour means something is alive.** The page is black and white. The accent goes on working muscles, a gain, the bar's glow, a caret and a text link, and nowhere else. The main button is white on dark and ink on light, never the accent. Heart red is only for heart rate.
+5. **Colour means something is alive.** The page is black and white. The accent goes on working muscles, a gain, the bar's glow, the line a rest runs down, the field being typed in, a caret and a text link, and nowhere else. The main button is white on dark and ink on light, never the accent. Heart red is only for heart rate.
 6. **One main button, always in the same place,** and it says exactly what it will do: "Log Set 3 of 4". Next to it, at most two round quiet buttons. The rest is in the ••• menu.
 7. **Few words.** No helper text, no captions, no label the picture already gives.
 8. **Motion has a cause.** The bar goes down and comes up, then it glows; the clock appears on it. Things come from where they were. No bounce, no loops for show, nothing longer than it needs to be.
 9. **Light mode is its own picture,** not dark mode turned over: a porcelain body, an ink number, an accent bar.
 10. **It still behaves like the phone.** 60 frames a second, touches 44 pt or larger, safe areas, the system's text size, screen readers, and Reduce Motion, where scenes only fade.
+11. **A new look never loses anything.** A screen that's restyled keeps everything it showed and did, each in a place as easy to find. List it all before the first mock-up, and check the list again at the end.
 
 ## Screens that are mostly lists
 
 Settings, the Table, History and pickers are lists because a list is their job. The standard there is the same discipline, not a scene in every page: one hero at most, one accent, quiet rows, nothing decorative, few words. A 3D scene goes in only where it says something the list can't.
+
+The Table is the example. Its rows are plain text on the stage, with no boxes: done ones in full light, the next one in a pool of it, the rest dim. The one box is round the number being typed, a ring in the accent with the caret in it. With nothing being typed there's no mark on any number, as a small lit line under one was taken for a cursor; − and + say what they change instead. At the foot are the main button and one line of words, and the table fades out over them; a rest, or a set being timed, stands there as one large clock on a line that runs. A loaded bar stood there first, saying the set over again, and the owner took it out: beside a list, an object that only repeats what a row says is decoration, and it takes the room of two exercises.
 
 ## Values
 
