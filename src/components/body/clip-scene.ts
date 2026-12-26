@@ -11,6 +11,7 @@ import {
   WebGLRenderer,
 } from 'three';
 
+import { freeNow, nextFrame } from '@/lib/gl';
 import { phase, poseAt, type Clip } from '@/lib/motion/clips';
 import { anglesOf, bandShift, clipReach, directionOf, orbitFraming, type Band } from '@/lib/motion/framing';
 import { createMechanism, movingMatrix, pulleyAxle } from '@/lib/motion/mechanism';
@@ -344,7 +345,7 @@ export function createClipScene(gl: ExpoWebGLRenderingContext, bodyData: ArrayBu
     if (scheduled || disposed) return;
     scheduled = true;
     if (last === 0) last = performance.now();
-    requestAnimationFrame(frame);
+    nextFrame(gl, frame);
   }
 
   return {
@@ -414,6 +415,7 @@ export function createClipScene(gl: ExpoWebGLRenderingContext, bodyData: ArrayBu
       pulley.wheel.dispose();
       pulley.cheeks.dispose();
       renderer.dispose();
+      freeNow(gl);
     },
   };
 }

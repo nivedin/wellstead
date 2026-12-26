@@ -2,22 +2,27 @@ import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useSyncExternalStore } from 'react';
 import { StyleSheet, Text } from 'react-native';
-import Animated from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, type SharedValue } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useKeypadOpen } from '@/components/keypad';
+import { usePaper } from '@/components/one/paper';
 import { PressScale } from '@/components/press-scale';
-import { RestBar } from '@/components/rest-bar';
-import { spacing, useColors } from '@/constants/theme';
-import { useActiveWorkout } from '@/db/use-query';
-import { fadeIn, fadeOut } from '@/lib/motion';
+import { FootLine, RestControls } from '@/components/rest-bar';
+import { spacing } from '@/constants/theme';
+import type { Workout } from '@/db/types';
+import { useActiveWorkout, useQuery } from '@/db/use-query';
+import { getShareDone } from '@/db/workouts';
+import { fadeIn, fadeOut, riseIn } from '@/lib/motion';
 import { formatDuration } from '@/lib/units';
 import { useNow } from '@/lib/use-now';
 
-const HEIGHT = 56;
-/** The most its text grows with the system's text size: as big as still fits in the pill. */
-const MAX_SCALE = 2;
-// The rest controls, which are taller than the pill.
-const ROOM = 80 + spacing.md;
+/** The most its text grows with the system's text size: as big as still fits in the bar. */
+const MAX_SCALE = 1.4;
+const HEIGHT = 58;
+/** From the screen's sides, and over what's under it. */
+const SIDE = 20;
+const OVER = 10;
 
 // Whether a page showing the workout itself, Today's card in progress, has asked for the bar to step aside.
 let hidden = false;
@@ -39,61 +44,89 @@ export function hideWorkoutBar(hide: boolean) {
 /** The extra room a page needs at its end, so the bar never covers its last row. */
 export function useWorkoutBarPadding() {
   const active = useActiveWorkout();
-  return active ? ROOM : 0;
+  return active ? OVER + HEIGHT + spacing.lg : 0;
 }
 
 /**
  * The workout in progress, floating above the tab bar on every tab once the workout page is left or
- * minimised; tapping it opens the workout. A running rest replaces it with the rest controls, which
- * also sit at the bottom of a page opened over the workout, with no `tabBarHeight`.
+ * minimised; tapping it opens the workout. While a rest runs it holds the rest's controls, and does so
+ * at the foot of a page opened over the workout too, which gives no `tabBarHeight`.
  */
 export function WorkoutBar({ tabBarHeight }: { tabBarHeight?: number }) {
-  const c = useColors();
   const active = useActiveWorkout();
   const keypadOpen = useKeypadOpen();
   const stepAside = useSyncExternalStore(subscribe, () => hidden);
-  const now = useNow(!!active);
+  const insets = useSafeAreaInsets();
+  const paper = usePaper();
+  const still = useReducedMotion();
+  const pressed = useSharedValue(0);
+  const sink = useAnimatedStyle(() => ({ transform: [{ scale: 1 - 0.03 * pressed.get() }] }));
 
   if (!active) return null;
-  if (active.rest_ends_at != null) return <RestBar workout={active} tabBarHeight={tabBarHeight} />;
+  const resting = active.rest_ends_at != null;
   // The workout page has its own clock, and its own way out.
-  if (keypadOpen || tabBarHeight == null || stepAside) return null;
+  if (!resting && (keypadOpen || tabBarHeight == null || stepAside)) return null;
 
+  const open = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    router.push('/workout');
+  };
   return (
     <Animated.View
-      entering={fadeIn(200)}
+      entering={riseIn(12, still).duration(240)}
       exiting={fadeOut(150)}
-      style={[styles.bar, { bottom: tabBarHeight + spacing.sm }]}>
-      <PressScale
-        accessibilityLabel={`Resume ${active.name}`}
-        onPress={() => {
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-          router.push('/workout');
-        }}
-        style={[styles.pill, { backgroundColor: c.accentFill }]}>
-        <Text style={[styles.name, { color: c.onAccent }]} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>
-          {active.name}
-        </Text>
-        <Text style={[styles.clock, { color: c.onAccent }]} maxFontSizeMultiplier={MAX_SCALE}>
-          {formatDuration((now - active.started_at) / 1000)}
-        </Text>
-      </PressScale>
+      style={[styles.bar, { bottom: OVER + (tabBarHeight ?? (keypadOpen ? 0 : insets.bottom)) }]}>
+      <Animated.View style={[styles.surface, { backgroundColor: paper.menu, boxShadow: paper.menuShadow }, sink]}>
+        {resting ? (
+          <Animated.View key="rest" entering={fadeIn(160)} exiting={fadeOut(100)} style={styles.inside}>
+            <RestControls workout={active} onOpen={tabBarHeight == null ? undefined : open} />
+          </Animated.View>
+        ) : (
+          <Animated.View key="running" entering={fadeIn(160)} exiting={fadeOut(100)} style={styles.inside}>
+            <Running workout={active} pressed={pressed} onOpen={open} />
+          </Animated.View>
+        )}
+      </Animated.View>
     </Animated.View>
   );
 }
 
+/** What's running, for how long, and how far along it is. */
+function Running({ workout, pressed, onOpen }: { workout: Workout; pressed: SharedValue<number>; onOpen: () => void }) {
+  const paper = usePaper();
+  const now = useNow();
+  const share = useQuery((db) => getShareDone(db, workout.id), [workout.id], { tables: ['workout_set', 'workout_exercise'] }) ?? 0;
+  return (
+    <PressScale
+      accessibilityLabel={`Resume ${workout.name}`}
+      onPress={onOpen}
+      // The whole bar sinks, not only what's in it.
+      pressed={pressed}
+      scale={1}
+      style={styles.running}>
+      <Text style={[styles.text, styles.name, { color: paper.ink }]} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>
+        {workout.name}
+      </Text>
+      <Text style={[styles.text, styles.clock, { color: paper.dim }]} maxFontSizeMultiplier={MAX_SCALE}>
+        {formatDuration((now - workout.started_at) / 1000)}
+      </Text>
+      <Text style={[styles.text, styles.resume, { color: paper.ink }]} maxFontSizeMultiplier={MAX_SCALE}>
+        Resume
+      </Text>
+      {share > 0 && <FootLine style={{ width: `${share * 100}%` }} />}
+    </PressScale>
+  );
+}
+
 const styles = StyleSheet.create({
-  bar: { position: 'absolute', left: spacing.md, right: spacing.md },
-  pill: {
-    height: HEIGHT,
-    borderRadius: HEIGHT / 2,
-    borderCurve: 'continuous',
-    paddingHorizontal: spacing.lg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    boxShadow: '0 8px 24px rgba(0, 0, 0, 0.28)',
-  },
-  name: { flex: 1, fontSize: 17, fontWeight: '600' },
-  clock: { fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  bar: { position: 'absolute', left: SIDE, right: SIDE, height: HEIGHT },
+  surface: { flex: 1, borderRadius: HEIGHT / 2 },
+  // The line at its foot is cut to its corners.
+  inside: { ...StyleSheet.absoluteFill, borderRadius: HEIGHT / 2, overflow: 'hidden' },
+  running: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 22 },
+  text: { fontSize: 17, lineHeight: 24, fontWeight: '700', letterSpacing: -0.2 },
+  // A long name gives way to the clock.
+  name: { flexShrink: 1 },
+  clock: { fontWeight: '400', fontVariant: ['tabular-nums'] },
+  resume: { marginLeft: 'auto' },
 });

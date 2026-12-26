@@ -10,10 +10,10 @@ import { BarPicture, ROW_BAR } from '@/components/bar/bar-picture';
 import { WeekDays } from '@/components/bar/week-days';
 import { LitBody } from '@/components/body/lit-body-view';
 import { Button } from '@/components/button';
-import { StatusBarCover } from '@/components/gradient-header';
 import { HeartRateCard } from '@/components/heart-rate-card';
 import { Icon } from '@/components/icon';
 import { PressScale } from '@/components/press-scale';
+import { StatusBarCover } from '@/components/tab-page';
 import { radius, spacing, useColors } from '@/constants/theme';
 import type { WorkoutRecap } from '@/db/recap';
 import type { Unit } from '@/db/types';
@@ -266,7 +266,7 @@ function Done({ id, data, settings }: DoneProps) {
         )}
       </ScrollView>
 
-      <StatusBarCover shown={covered} plain />
+      <StatusBarCover shown={covered} />
       <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.md, backgroundColor: c.background }]}>
         <NextUp />
         <View style={styles.buttons}>

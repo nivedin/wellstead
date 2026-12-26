@@ -4,6 +4,7 @@ import { AppState, useColorScheme, type StyleProp, type ViewStyle } from 'react-
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 
 import { hex } from '@/constants/theme';
+import { whileThere } from '@/lib/gl';
 
 import { useBarLook } from './bar-picture';
 import type { Landing } from './bar-scene';
@@ -52,15 +53,18 @@ export function WeekLanding({ weeks, parts, onLand, style }: Props) {
     const { createLanding } = await import('./bar-scene');
     if (gone.current) return;
     landing.current?.dispose();
-    landing.current = createLanding(gl, {
-      weeks,
-      parts,
-      look,
-      background: hex[scheme].background,
-      still: still || landed.current,
-      onLand: land,
-    });
-    setReady(true);
+    landing.current =
+      whileThere(gl, () =>
+        createLanding(gl, {
+          weeks,
+          parts,
+          look,
+          background: hex[scheme].background,
+          still: still || landed.current,
+          onLand: land,
+        }),
+      ) ?? null;
+    if (landing.current) setReady(true);
   };
 
   return (

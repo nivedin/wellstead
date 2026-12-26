@@ -5,24 +5,24 @@ import { equipmentLabel, muscleLabel, withoutEquipment } from './labels';
 import { bodyMuscles, facingOf, workedMuscles, type BodyMuscle, type WorkedMuscle } from './muscle-progress';
 import { setScore } from './progress';
 import { endsBreak, type PastSet, type Target } from './progression';
-import { formatSetWithUnit, setLabels, signedWeight } from './set-format';
+import { formatSetWithUnit, signedWeight } from './set-format';
 import { formatDuration, formatHoursMinutes, toDisplayWeight } from './units';
 
-/** What Today's workout card is about. */
+/** What Today is about. */
 export type TodayState = 'progress' | 'done' | 'first' | 'back' | 'rest' | 'ready';
 
-/** A part of Today under the card. */
+/** A part of Today under its first screen. */
 export type TodaySection = 'plan' | 'since' | 'next' | 'recovery' | 'bests' | 'others';
 
 /**
- * What Today shows under the card, in order: before a workout, what it holds; after one, what it did
- * and what comes next; on a rest day, what is still recovering. A workout in progress has the card alone.
+ * What Today shows under its first screen, in order: before a workout, what it holds, and during one, how far each
+ * exercise has got; after one, what it did and what comes next; on a rest day, what is still recovering.
  */
 export const todaySections: Record<TodayState, TodaySection[]> = {
   ready: ['plan', 'recovery', 'bests', 'others'],
   back: ['plan', 'others'],
   first: ['plan', 'others'],
-  progress: [],
+  progress: ['plan'],
   done: ['since', 'next', 'recovery', 'others'],
   rest: ['recovery', 'next', 'others'],
 };
@@ -122,41 +122,25 @@ export function targetGain(target: Target, last: PastSet[], unit: Unit): string 
 
 type Entry = { sets: { tag: SetTag; completed_at: number | null }[] };
 
-const otherSets: Record<string, string> = { W: 'Warm-up', D: 'Drop Set', F: 'Failure Set' };
-
-/** Where a running workout has got to: the first exercise with a set left, and that set as its table labels it. */
-export function nextSet<T extends Entry & { exercise: { name: string } }>(
-  exercises: T[],
-): { name: string; set: string } | null {
-  for (const entry of exercises) {
-    const index = entry.sets.findIndex((set) => set.completed_at == null);
-    if (index < 0) continue;
-    const label = setLabels(entry.sets)[index];
-    const numbered = entry.sets.filter((set) => set.tag !== 'warmup').length;
-    return { name: entry.exercise.name, set: otherSets[label] ?? `Set ${label} of ${numbered}` };
-  }
-  return null;
-}
-
 /** A running workout's sets: how many are done, of how many. */
 export function setProgress(exercises: Entry[]): { done: number; total: number } {
   const sets = exercises.flatMap((entry) => entry.sets);
   return { done: sets.filter((set) => set.completed_at != null).length, total: sets.length };
 }
 
-/** Where an exercise stands in the workout on Today. */
-export type Step = 'done' | 'current' | 'next';
+/** The most letters a greeting has beside the date before it's too small, or cut short. */
+const GREETING = 26;
 
-/** Each exercise of a running workout: done once all its sets are, current for the first with any left. */
-export function exerciseSteps(exercises: Entry[]): Step[] {
-  let current = false;
-  return exercises.map((entry) => {
-    if (entry.sets.length > 0 && entry.sets.every((set) => set.completed_at != null)) return 'done';
-    if (current) return 'next';
-    current = true;
-    return 'current';
-  });
+/** What a page says hello with: the whole name, or its first word when that would be too long. */
+export function greetingFor(hello: string, name: string): string {
+  const [first, ...rest] = name.trim().split(/\s+/);
+  if (!first) return hello;
+  const whole = `${hello}, ${[first, ...rest].join(' ')}`;
+  return whole.length <= GREETING ? whole : `${hello}, ${first}`;
 }
+
+/** Every one of an exercise's sets is done. */
+export const allDone = ({ sets }: Entry) => sets.length > 0 && sets.every((set) => set.completed_at != null);
 
 /** What a workout's exercises train, each counting its sets, or one before it has any. */
 export function plannedWork(exercises: { name: string; muscle: Muscle; sets: number }[]): WorkedMuscle[] {
@@ -195,10 +179,20 @@ export function workoutSize(exercises: number, sets: number, seconds: number | n
   return sets > 0 ? `${count} · ${sets} ${sets === 1 ? 'set' : 'sets'}` : count;
 }
 
-/** A finished workout in a line: "52min · 16 sets · 6,840 kg". */
-export function doneLine(seconds: number, sets: number, volumeKg: number, unit: Unit): string {
-  const volume = Math.round(toDisplayWeight(volumeKg, unit)).toLocaleString();
-  return `${formatHoursMinutes(seconds)} · ${sets} ${sets === 1 ? 'set' : 'sets'} · ${volume} ${unit}`;
+/** A finished workout's big number and the word beside it: the weight lifted or, with none, its minutes. */
+export function doneTotal(volumeKg: number, minutes: number, unit: Unit): { figures: string; word: string } {
+  const whole = Math.round(toDisplayWeight(volumeKg, unit));
+  return whole > 0 ? { figures: whole.toLocaleString(), word: unit } : { figures: String(minutes), word: 'min' };
+}
+
+/**
+ * The first few names in a line, and how many more there are: "Squat, Bench Press, Row +2". With `room` for only so
+ * many characters fewer are named, so that how many more there are is still said.
+ */
+export function firstNames(names: string[], count = 3, room = Infinity): string {
+  const more = names.length - count;
+  const line = `${names.slice(0, count).join(', ')}${more > 0 ? ` +${more}` : ''}`;
+  return line.length > room && count > 1 && names.length > 1 ? firstNames(names, Math.min(count, names.length) - 1, room) : line;
 }
 
 /**
@@ -226,13 +220,13 @@ export function lastSets(sets: PastSet[], kind: ExerciseKind, unit: Unit): strin
   return `${signedWeight(weights[0], unit, kind === 'bodyweight_reps')} ${unit} × ${reps}`;
 }
 
-/** What the plan needs to hand, in the order it's first needed: "Barbell · Cable". Bodyweight needs nothing. */
+/** What the plan needs to hand, in the order it's first needed: "Barbell, Cable". Bodyweight needs nothing. */
 export function planEquipment(exercises: { equipment: Equipment }[]): string | undefined {
   const needed = [...new Set(exercises.map((e) => e.equipment))].filter((e) => e !== 'bodyweight' && e !== 'other');
-  return needed.length > 0 ? needed.map((e) => equipmentLabel[e]).join(' · ') : undefined;
+  return needed.length > 0 ? needed.map((e) => equipmentLabel[e]).join(', ') : undefined;
 }
 
-/** A template's muscles by the sets aimed at them, most first: "Quads · Glutes". */
+/** A template's muscles by the sets aimed at them, most first: "Quads, Glutes". */
 export function templateMuscles(
   work: { template_id: string; muscle: Muscle; sets: number }[],
   templateId: string,
@@ -246,7 +240,7 @@ export function templateMuscles(
     .sort((a, b) => b[1] - a[1])
     .slice(0, count)
     .map(([muscle]) => muscleLabel[muscle])
-    .join(' · ');
+    .join(', ');
 }
 
 /**

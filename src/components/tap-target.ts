@@ -12,6 +12,11 @@ export function tapTarget(size: number) {
 
 /**
  * The same for an icon in a native header, which only takes touches inside what it lays out: a
- * real 44pt box, the icon against the edge it had.
+ * real 44pt box, the icon against the edge it had, or in the middle of the glass iOS puts round it.
  */
-export const headerIcon = { width: FINGER, height: FINGER, alignItems: 'flex-end', justifyContent: 'center' } as const;
+export const headerIcon = {
+  width: FINGER,
+  height: FINGER,
+  alignItems: process.env.EXPO_OS === 'ios' ? 'center' : 'flex-end',
+  justifyContent: 'center',
+} as const;

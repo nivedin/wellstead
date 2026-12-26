@@ -278,6 +278,8 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
           <Stack.Screen
             name="folder"
             options={{
+              // Said here, not by the page: a sheet that loses its header once it's up is mounted afresh, or keeps it.
+              headerShown: false,
               presentation: 'formSheet',
               sheetAllowedDetents: 'fitToContents',
               sheetCornerRadius: radius.sheet,

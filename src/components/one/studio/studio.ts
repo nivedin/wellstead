@@ -205,6 +205,9 @@ export function createStudio(gl: WebGL2RenderingContext, model: ArrayBuffer, ink
     UNSIGNED_INT, UNSIGNED_SHORT, VERTEX_SHADER,
   } = gl;
 
+  /** What lets go of everything made here, one by one. */
+  const letGo: (() => void)[] = [];
+
   // ---- Its programs. What each asks for is only looked up once they've had time to be made, as that waits for them.
 
   function program(vertex: string, fragment: string) {
@@ -220,6 +223,10 @@ export function createStudio(gl: WebGL2RenderingContext, model: ArrayBuffer, ink
       return shader;
     });
     gl.linkProgram(made);
+    letGo.push(() => {
+      shaders.forEach((shader) => gl.deleteShader(shader));
+      gl.deleteProgram(made);
+    });
     return { made, shaders, at: {} as Record<string, WebGLUniformLocation | null> };
   }
   const tints = 13;
@@ -243,6 +250,7 @@ export function createStudio(gl: WebGL2RenderingContext, model: ArrayBuffer, ink
 
   function texture(unit: number, filter: number) {
     const made = gl.createTexture();
+    letGo.push(() => gl.deleteTexture(made));
     gl.activeTexture(TEXTURE0 + unit);
     gl.bindTexture(TEXTURE_2D, made);
     gl.texParameteri(TEXTURE_2D, TEXTURE_MIN_FILTER, filter);
@@ -253,14 +261,25 @@ export function createStudio(gl: WebGL2RenderingContext, model: ArrayBuffer, ink
   }
   function vertexArray(set: () => void) {
     const made = gl.createVertexArray();
+    letGo.push(() => gl.deleteVertexArray(made));
     gl.bindVertexArray(made);
     set();
     gl.bindVertexArray(null);
     return made;
   }
+  function buffer() {
+    const made = gl.createBuffer();
+    letGo.push(() => gl.deleteBuffer(made));
+    return made;
+  }
+  function framebuffer() {
+    const made = gl.createFramebuffer();
+    letGo.push(() => gl.deleteFramebuffer(made));
+    return made;
+  }
   /** One of a shape's attributes, from a buffer of its own. */
   function attribute(at: number, size: number, type: number, normalized: boolean, data?: ArrayBufferView) {
-    const own = gl.createBuffer();
+    const own = buffer();
     gl.bindBuffer(ARRAY_BUFFER, own);
     if (data) gl.bufferData(ARRAY_BUFFER, data, STATIC_DRAW);
     gl.enableVertexAttribArray(at);
@@ -277,7 +296,7 @@ export function createStudio(gl: WebGL2RenderingContext, model: ArrayBuffer, ink
     attribute(2, 4, UNSIGNED_BYTE, true, body.baked);
     attribute(3, 4, UNSIGNED_BYTE, false, body.bone);
     attribute(4, 4, UNSIGNED_BYTE, true, body.weight);
-    gl.bindBuffer(ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bindBuffer(ELEMENT_ARRAY_BUFFER, buffer());
     gl.bufferData(ELEMENT_ARRAY_BUFFER, body.index, STATIC_DRAW);
   });
   let things = { position: null, normal: null, print: null, which: null, index: null } as unknown as Record<
@@ -290,7 +309,7 @@ export function createStudio(gl: WebGL2RenderingContext, model: ArrayBuffer, ink
       normal: attribute(1, 4, SHORT, true),
       print: attribute(2, 2, UNSIGNED_SHORT, true),
       which: attribute(3, 4, UNSIGNED_BYTE, false),
-      index: gl.createBuffer(),
+      index: buffer(),
     };
     gl.bindBuffer(ELEMENT_ARRAY_BUFFER, things.index);
   });
@@ -300,7 +319,7 @@ export function createStudio(gl: WebGL2RenderingContext, model: ArrayBuffer, ink
 
   const shadeTexture = texture(UNIT.shade, NEAREST);
   gl.texImage2D(TEXTURE_2D, 0, DEPTH_COMPONENT24, ACROSS * SHADOW, DOWN * SHADOW, 0, DEPTH_COMPONENT, UNSIGNED_INT, null);
-  const shade = gl.createFramebuffer();
+  const shade = framebuffer();
   gl.bindFramebuffer(FRAMEBUFFER, shade);
   gl.framebufferTexture2D(FRAMEBUFFER, DEPTH_ATTACHMENT, TEXTURE_2D, shadeTexture, 0);
   // Drawn to once before a shader that names it will run.
@@ -309,8 +328,9 @@ export function createStudio(gl: WebGL2RenderingContext, model: ArrayBuffer, ink
   // What's in front of the number, what's behind it, and by day the shadow on the floor.
   const onceTextures = [UNIT.near, UNIT.far, UNIT.ground].map((unit) => texture(unit, NEAREST));
   const sumTextures = [UNIT.nearSum, UNIT.farSum, UNIT.groundSum].map((unit) => texture(unit, NEAREST));
-  const [once, sum, paper] = [gl.createFramebuffer(), gl.createFramebuffer(), gl.createFramebuffer()];
+  const [once, sum, paper] = [framebuffer(), framebuffer(), framebuffer()];
   const depth = gl.createRenderbuffer();
+  letGo.push(() => gl.deleteRenderbuffer(depth));
   const paperTexture = texture(UNIT.paper, NEAREST);
   texture(UNIT.ink, LINEAR);
   gl.texImage2D(TEXTURE_2D, 0, RGBA8, ink.width, ink.height, 0, RGBA, UNSIGNED_BYTE, ink.pixels);
@@ -685,6 +705,11 @@ export function createStudio(gl: WebGL2RenderingContext, model: ArrayBuffer, ink
     wait() {
       gl.bindFramebuffer(FRAMEBUFFER, paper);
       gl.readPixels(0, 0, 1, 1, RGBA, UNSIGNED_BYTE, new Uint8Array(4));
+    },
+
+    /** Lets go of everything it made. It's no use after this. */
+    dispose() {
+      for (const free of letGo.splice(0)) free();
     },
   };
   return own;

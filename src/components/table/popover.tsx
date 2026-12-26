@@ -43,7 +43,8 @@ export function Popover({ choices, anchor, side, high, onClose }: Props) {
   const list = (inside?.actions ?? choices).filter((choice): choice is Choice => !!choice);
   const groups = [list.filter((a) => !a.destructive && !a.grid), list.filter((a) => a.grid), list.filter((a) => a.destructive)];
 
-  // It's measured before it's seen: under what opened it, or as far up as it takes to be whole.
+  // It's measured before it's seen: under what opened it, or as far up as it takes to be whole. What's measured is what
+  // it grows in, as it's still smaller itself.
   const box = useRef<ComponentRef<typeof View>>(null);
   const [tall, setTall] = useState<number | null>(null);
   useLayoutEffect(() => {
@@ -83,11 +84,11 @@ export function Popover({ choices, anchor, side, high, onClose }: Props) {
     <View style={StyleSheet.absoluteFill} accessibilityViewIsModal onAccessibilityEscape={onClose}>
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
       <Animated.View
+        ref={box}
         entering={fadeIn(140)}
         exiting={fadeOut(120)}
         style={[styles.place, { top: y, [side]: 14, width, maxHeight: foot - EDGE.top }]}>
         <Animated.View
-          ref={box}
           accessibilityRole="menu"
           style={[
             styles.menu,

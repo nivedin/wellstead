@@ -9,7 +9,7 @@ import {
 import { getPlannedNames } from '@/db/schedule';
 import { getWeekDays, streakTables } from '@/db/streak';
 import type { TemplateSummary } from '@/db/templates';
-import type { Muscle } from '@/db/types';
+import type { Muscle, Unit } from '@/db/types';
 import { templateTables, useActiveWorkout, useQuery, useSettings, workoutTables } from '@/db/use-query';
 import {
   getFinishSummary,
@@ -18,20 +18,24 @@ import {
   getPreviousWorkout,
   getWorkoutDetail,
   listRecordsSince,
+  matchPrevious,
 } from '@/db/workouts';
 
 import { addDays, daysAgo, startOfDay, startOfWeek, weekdayName } from './days';
-import { withoutEquipment } from './labels';
+import { equipmentLabel, withoutEquipment } from './labels';
 import type { WorkedMuscle } from './muscle-progress';
 import { nextPlanned, plannedDay } from './next-template';
-import { suggestTarget } from './progression';
+import { setNow, type Now } from './one/now';
+import { filledFrom } from './one/values';
+import { setTitle } from './one/words';
+import { suggestTarget, type PastSession } from './progression';
 import { rankTemplates, recovering, restedAt, restedMuscles } from './recommend';
-import { formatSetWithUnit } from './set-format';
+import { formatSetWithUnit, hasValues } from './set-format';
+import { stancesOf, type Stance } from './tabs/stance';
 import {
-  doneLine,
-  exerciseSteps,
+  allDone,
+  doneTotal,
   lastSets,
-  nextSet,
   planEquipment,
   plannedWork,
   planTarget,
@@ -45,63 +49,95 @@ import {
   todaySections,
   todayState,
   workoutSize,
-  type Step,
   type TodaySection,
-  type TodayState,
 } from './today';
 import { upNext, useUpNextInputs } from './use-up-next';
 
-/** An exercise on Today's card, and how far the workout has got with it. */
-export type HeroExercise = { id: string; name: string; muscle: Muscle; step: Step };
-
-/** Today's workout card. */
+/** What Today's first screen is about, and what it says of it. */
 export type Hero = {
-  state: TodayState;
-  label: string;
-  name: string;
-  reason?: string;
-  meta?: string;
-  /** A running workout's start, for its clock before `meta`. */
-  startedAt?: number;
-  /** The share of a running workout's sets done. */
-  progress?: number;
-  /** Today's target on the first lift, or the best set a finished workout beat. */
-  best?: { caption: string; value: string; gain: string | null; record: boolean };
+  /** What the workout trains, or on a rest day what's still recovering; and its exercises, for one that's all of the body. */
   worked: WorkedMuscle[];
-  exercises: HeroExercise[];
-  /** The running or finished workout the card is about. */
-  workoutId?: string;
+  exercises: { muscle: Muscle }[];
+} & (
+  | {
+      state: 'ready' | 'back' | 'first';
+      name: string;
+      /** Why this one, or what it trains. */
+      reason?: string;
+      /** What today asks of the first lift done before. */
+      lift?: { name: string; value: string; gain: string | null };
+      /** Its exercises, where nothing's asked of any yet. */
+      first?: string[];
+      size?: string;
+    }
+  | {
+      state: 'progress';
+      name: string;
+      workoutId: string;
+      startedAt: number;
+      /** The share of its sets done. */
+      share: number;
+      /** The set to do: the same the workout's page has in front. */
+      now?: { name: string; value: string | null };
+      sets?: string;
+    }
+  | {
+      state: 'done';
+      name: string;
+      workoutId: string;
+      total: { figures: string; word: string };
+      minutes: number;
+      sets: number;
+      /** The best set that beat every one before. */
+      best?: { name: string; set: string };
+    }
+  | { state: 'rest'; reason?: string; next?: { name: string; when: string; trains: string } }
+);
+
+/** An exercise of today's workout: what it asks, or how far it's got. */
+export type PlanRow = {
+  key: string;
+  id: string;
+  /** With its equipment, which its picture goes by. */
+  name: string;
+  muscle: Muscle;
+  /** "3 × 8 · 80 kg"; once it's done, what was: "80 kg × 8, 8, 8". */
+  ask: string | null;
+  /** How much more that is than last time. */
+  gain: string | null;
+  /** Its turn, and the set to do: "Set 1 of 4". */
+  now: string | null;
+  done: boolean;
+  /** What it did last time, or before there was one what it's done with. */
+  last: string;
 };
 
-/** What Today shows under the card: `sections` in order, each holding something. */
+/** What Today shows under its first screen: `sections` in order, each holding something. */
 export type TodayMore = {
   sections: TodaySection[];
-  /** The workout to start, an exercise a row: what it asks today and what it did last time. */
-  plan?: {
-    sets: string;
-    equipment?: string;
-    /** `name` with its equipment, which the tile's figure goes by. */
-    rows: { key: string; id: string; name: string; muscle: Muscle; target: string | null; last: string | null }[];
-  };
+  /** The workout to start or the one that's running, an exercise a row. */
+  plan?: { sets: string; equipment?: string; rows: PlanRow[] };
   /** What a finished workout did past the one before it, from that one's day. */
   since?: { day?: string; rows: { exercise_id: string; name: string; set: string; gain: string }[] };
-  /** The next planned days. */
-  next?: { day: number; template: TemplateSummary; muscles: string }[];
-  /** Muscles still recovering, soonest ready first, then those trained lately that are ready. */
-  recovery?: { recovering: { muscle: Muscle; ready: { text: string; spoken: string } }[]; ready: Muscle[] };
+  /** The next planned days; without a plan, what comes next, which has no day. */
+  next?: { day?: number; name: string; muscles: string; template?: TemplateSummary }[];
+  /** Muscles still recovering, soonest ready first, each with how tired it is, then those trained lately that are ready. */
+  recovery?: {
+    recovering: { muscle: Muscle; tiredness: number; ready: { text: string; spoken: string } }[];
+    ready: Muscle[];
+  };
   /** This week's new bests, the latest an exercise. */
   bests?: { exercise_id: string; name: string; day: string; set: string }[];
-  /** Templates other than the card's, best for today first. */
-  others?: { template: TemplateSummary; muscles: string; last?: string }[];
+  /** Templates other than today's, best for today first, each with the figure that stands for it. */
+  others?: { template: TemplateSummary; stance: Stance; last?: string }[];
 };
 
 /** Muscles Recovery names; full-body work and cardio aren't one. */
 const named = (muscle: Muscle) => muscle !== 'full_body' && muscle !== 'cardio';
 
 /**
- * Everything Today shows about training: its card, this week, what's under the card, and what Start
- * begins. Each is undefined until known. `paused` holds what's only for starting, while Today isn't in
- * view.
+ * Everything Today shows about training: its first screen, this week, what's under those, and what Start begins. Each
+ * is undefined until known. `paused` holds what's only for starting, while Today isn't in view.
  */
 export function useToday(now: number, today: number, paused: boolean) {
   const settings = useSettings();
@@ -155,6 +191,13 @@ export function useToday(now: number, today: number, paused: boolean) {
     [startIds],
     { tables: workoutTables, paused },
   );
+  // What the running workout's exercises did before it.
+  const runningIds = state === 'progress' && detail ? detail.exercises.map((entry) => entry.exercise_id) : null;
+  const before = useQuery(
+    (db) => (runningIds && shownId ? getSessionsByExercise(db, runningIds, shownId) : Promise.resolve(null)),
+    [runningIds, shownId],
+    { tables: workoutTables },
+  );
   const ready = state === 'ready';
   const records = useQuery(
     (db) => (ready ? listRecordsSince(db, startOfWeek(today)) : Promise.resolve(null)),
@@ -167,8 +210,7 @@ export function useToday(now: number, today: number, paused: boolean) {
 
   const week = workouts && plannedDays ? { workouts, planned: plannedDays } : undefined;
 
-  const targetOf = (exercise: PlannedExercise) => {
-    const past = sessions?.get(exercise.id);
+  const targetOf = (exercise: PlannedExercise, past: PastSession[] | undefined) => {
     if (!settings || !past?.length) return null;
     return suggestTarget({
       sessions: past,
@@ -181,20 +223,15 @@ export function useToday(now: number, today: number, paused: boolean) {
     });
   };
 
+  // The set the workout's page has in front.
+  const current = state === 'progress' && detail ? setNow(detail, null) : null;
+
   const hero = ((): Hero | undefined => {
     if (!settings || state === undefined) return undefined;
     const unit = settings.unit;
-    const nextName = pick?.template?.name ?? pick?.plan?.name;
 
     if (state === 'progress' || state === 'done') {
-      if (!detail || (state === 'done' && (!summary || pick === undefined))) return undefined;
-      const steps = exerciseSteps(detail.exercises);
-      const exercises = detail.exercises.map((entry, i) => ({
-        id: entry.exercise_id,
-        name: entry.exercise.name,
-        muscle: entry.exercise.muscle,
-        step: steps[i],
-      }));
+      if (!detail) return undefined;
       const work = (done: boolean) =>
         plannedWork(
           detail.exercises.map((entry) => ({
@@ -203,56 +240,62 @@ export function useToday(now: number, today: number, paused: boolean) {
             sets: entry.sets.filter((set) => set.tag !== 'warmup' && (!done || set.completed_at != null)).length,
           })),
         );
+      const about = { name: detail.name, workoutId: detail.id, exercises: detail.exercises.map((entry) => entry.exercise) };
 
       if (state === 'progress') {
-        const next = nextSet(detail.exercises);
+        if (before === undefined) return undefined;
         const { done, total } = setProgress(detail.exercises);
         return {
+          ...about,
           state,
-          label: 'In Progress',
-          name: detail.name,
-          reason: next ? `${withoutEquipment(next.name)} · ${next.set}` : undefined,
-          meta: `${done} of ${total} sets`,
           startedAt: detail.started_at,
-          progress: total > 0 ? done / total : 0,
+          share: total > 0 ? done / total : 0,
+          now: current ? { name: withoutEquipment(current.entry.exercise.name), value: valueOf(current, before, unit) } : undefined,
+          sets:
+            total > 0
+              ? [current && setTitle(current.entry.sets, current.set), `${done} of ${total} sets`].filter(Boolean).join(' · ')
+              : undefined,
           worked: work(false),
-          exercises,
-          workoutId: detail.id,
         };
       }
 
-      const record = summary!.records[0];
+      if (!summary) return undefined;
+      const minutes = Math.max(1, Math.round(summary.seconds / 60));
+      const record = summary.records[0];
       return {
+        ...about,
         state,
-        label: 'Done Today',
-        name: summary!.name,
-        reason: doneLine(summary!.seconds, summary!.set_count, summary!.volume_kg, unit),
-        meta: nextName ? `${pick?.daysAway != null ? plannedDay(pick.daysAway, today) : 'Up Next'} · ${nextName}` : undefined,
+        name: summary.name,
+        total: doneTotal(summary.volume_kg, minutes, unit),
+        minutes,
+        sets: summary.set_count,
         best: record && {
-          caption: `New Best · ${withoutEquipment(record.name)}`,
-          value: formatSetWithUnit(record.set, record.kind, record.unit ?? unit),
-          gain: null,
-          record: true,
+          name: withoutEquipment(record.name),
+          set: formatSetWithUnit(record.set, record.kind, record.unit ?? unit),
         },
         worked: work(true),
-        exercises,
-        workoutId: detail.id,
       };
     }
 
     if (pick === undefined || !toStart) return undefined;
+    const nextName = pick?.template?.name ?? pick?.plan?.name;
 
     if (state === 'rest') {
       if (!log) return undefined;
       const tired = recovering(log, now);
       return {
         state,
-        label: 'Rest Day',
-        name: 'Recover',
         reason: recoveringNote(tired),
-        meta: nextName && pick?.daysAway != null ? `${plannedDay(pick.daysAway, today)} · ${nextName}` : undefined,
+        next:
+          nextName && pick?.daysAway != null
+            ? {
+                name: nextName,
+                when: pick.daysAway === 1 ? 'tomorrow' : plannedDay(pick.daysAway, today),
+                trains: musclesIn(toStart),
+              }
+            : undefined,
         worked: recoveringWork(tired),
-        exercises: toStart.map((exercise) => ({ ...exercise, step: 'next' as const })),
+        exercises: [],
       };
     }
 
@@ -260,32 +303,31 @@ export function useToday(now: number, today: number, paused: boolean) {
     // The target is for the first lift done before.
     const lift = toStart.find((exercise) => (sessions?.get(exercise.id)?.length ?? 0) > 0);
     const liftUnit = lift?.unit ?? unit;
-    const target = lift ? targetOf(lift) : null;
+    const target = lift ? targetOf(lift, sessions?.get(lift.id)) : null;
     return {
       state,
-      label: state === 'back' ? 'Welcome Back' : state === 'first' ? 'Your First Workout' : 'Up Next',
       name: nextName ?? 'Empty Workout',
-      reason: state === 'back' && target?.why === 'Ease back' ? 'Lighter loads to ease back in' : pick?.reason,
-      meta: workoutSize(
+      reason: state === 'first' ? 'Your first workout' : target?.why === 'Ease back' && state === 'back' ? 'Lighter loads to ease back in' : (pick?.reason ?? (musclesIn(toStart) || undefined)),
+      lift:
+        lift && target
+          ? {
+              name: withoutEquipment(lift.name),
+              value: formatSetWithUnit(target, lift.kind, liftUnit),
+              gain: targetGain(target, sessions!.get(lift.id)![0].sets, liftUnit),
+            }
+          : undefined,
+      first: toStart.length > 0 ? toStart.map((exercise) => withoutEquipment(exercise.name)) : undefined,
+      size: workoutSize(
         toStart.length,
         toStart.reduce((sum, exercise) => sum + exercise.sets, 0),
         seconds,
       ),
-      best:
-        lift && target
-          ? {
-              caption: withoutEquipment(lift.name),
-              value: formatSetWithUnit(target, lift.kind, liftUnit),
-              gain: targetGain(target, sessions!.get(lift.id)![0].sets, liftUnit),
-              record: false,
-            }
-          : undefined,
       worked: plannedWork(toStart),
-      exercises: toStart.map((exercise, i) => ({ ...exercise, step: i === 0 ? ('current' as const) : ('next' as const) })),
+      exercises: toStart,
     };
   })();
 
-  // Everything under the card at once, so nothing below shifts as each part arrives.
+  // All of it at once, so nothing below shifts as each part arrives.
   const more = ((): TodayMore | undefined => {
     if (!settings || state === undefined || !inputs || !log || !restTimes) return undefined;
     const unit = settings.unit;
@@ -293,22 +335,40 @@ export function useToday(now: number, today: number, paused: boolean) {
     const more: TodayMore = { sections: [] };
 
     if (wanted.includes('plan')) {
-      if (!toStart || sessions === undefined) return undefined;
-      if (toStart.length > 0) {
-        const sets = toStart.reduce((sum, exercise) => sum + exercise.sets, 0);
+      const running = state === 'progress';
+      if (running ? !detail || before === undefined : !toStart || sessions === undefined) return undefined;
+      const exercises: PlannedExercise[] = running
+        ? detail!.exercises.map((entry) => ({ ...entry.exercise, sets: entry.sets.filter((set) => set.tag !== 'warmup').length }))
+        : toStart!;
+      if (exercises.length > 0) {
+        const sets = running ? setProgress(detail!.exercises).total : exercises.reduce((sum, exercise) => sum + exercise.sets, 0);
         more.plan = {
           sets: `${sets} ${sets === 1 ? 'set' : 'sets'}`,
-          equipment: planEquipment(toStart),
-          rows: toStart.map((exercise, i) => {
+          equipment: planEquipment(exercises),
+          rows: exercises.map((exercise, i) => {
             const shown = exercise.unit ?? unit;
-            const lastTime = sessions?.get(exercise.id)?.[0];
-            return {
+            const past = (running ? before : sessions)?.get(exercise.id);
+            const last = past?.[0] && lastSets(past[0].sets, exercise.kind, shown);
+            const row = {
               key: `${exercise.id}-${i}`,
               id: exercise.id,
               name: exercise.name,
               muscle: exercise.muscle,
-              target: planTarget(exercise.sets, targetOf(exercise), exercise.kind, shown),
-              last: lastTime ? lastSets(lastTime.sets, exercise.kind, shown) : null,
+              gain: null,
+              now: null,
+              done: false,
+              last: last ? `Last ${last}` : equipmentLabel[exercise.equipment],
+            };
+            const entry = running ? detail!.exercises[i] : null;
+            if (entry && allDone(entry))
+              return { ...row, done: true, ask: lastSets(entry.sets, exercise.kind, shown) };
+            if (entry && current?.entry.id === entry.id)
+              return { ...row, now: setTitle(entry.sets, current.set), ask: valueOf(current, before ?? null, unit) };
+            const target = targetOf(exercise, past);
+            return {
+              ...row,
+              ask: planTarget(exercise.sets, target, exercise.kind, shown),
+              gain: target && !running ? targetGain(target, past![0].sets, shown) : null,
             };
           }),
         };
@@ -332,15 +392,23 @@ export function useToday(now: number, today: number, paused: boolean) {
     }
 
     if (wanted.includes('next')) {
-      const next = nextPlanned(inputs.schedule, today, 2).flatMap(({ day, templateId }) => {
+      const next: TodayMore['next'] = nextPlanned(inputs.schedule, today, 2).flatMap(({ day, templateId }) => {
         const template = inputs.templates.find((t) => t.id === templateId);
-        return template ? [{ day, template, muscles: templateMuscles(inputs.work, template.id, 3) }] : [];
+        return template ? [{ day, name: template.name, template, muscles: templateMuscles(inputs.work, template.id, 3) }] : [];
       });
+      if (next.length === 0 && state === 'done') {
+        if (pick === undefined || !toStart) return undefined;
+        const name = pick?.template?.name ?? pick?.plan?.name;
+        if (name) next.push({ name, template: pick?.template, muscles: musclesIn(toStart) });
+      }
       if (next.length > 0) more.next = next;
     }
 
     if (wanted.includes('recovery')) {
-      const waiting = restTimes.filter((m) => named(m.muscle)).map((m) => ({ muscle: m.muscle, ready: readyLabel(m.at, now) }));
+      const tired = new Map(recovering(log, now).map((m) => [m.muscle, m.tiredness]));
+      const waiting = restTimes
+        .filter((m) => named(m.muscle))
+        .map((m) => ({ muscle: m.muscle, tiredness: tired.get(m.muscle) ?? 0, ready: readyLabel(m.at, now) }));
       const rested = restedMuscles(log, now);
       if (waiting.length > 0 || rested.length > 0) more.recovery = { recovering: waiting, ready: rested };
     }
@@ -364,14 +432,15 @@ export function useToday(now: number, today: number, paused: boolean) {
     }
 
     if (wanted.includes('others')) {
-      // The template the card is about isn't another; a rest day's card is about none.
+      // The template the page is about isn't another; a rest day is about none.
       const shown = state === 'done' ? detail?.template_id : state === 'rest' ? null : pick?.template?.id;
       if (state === 'done' && !detail) return undefined;
+      const stances = stancesOf(inputs.templates.map((template) => template.id), inputs.work);
       const others = rankTemplates({ ...inputs, now })
         .filter((template) => template.id !== shown)
         .map((template) => {
           const done = inputs.lastDone.get(template.id);
-          return { template, muscles: templateMuscles(inputs.work, template.id, 2), last: done ? daysAgo(done, today) : undefined };
+          return { template, stance: stances.get(template.id)!, last: done ? daysAgo(done, today) : undefined };
         });
       if (others.length > 0) more.others = others;
     }
@@ -382,3 +451,19 @@ export function useToday(now: number, today: number, paused: boolean) {
 
   return { hero, pick, week, more };
 }
+
+/** The set to do as it would be logged: what it holds, and last time's where it holds nothing. Null with neither. */
+function valueOf({ entry, set }: Now, before: Map<string, PastSession[]> | null, unit: Unit): string | null {
+  const { kind } = entry.exercise;
+  const last = matchPrevious(entry.sets, before?.get(entry.exercise_id)?.[0]?.sets ?? []).get(set.id);
+  const values = filledFrom(set, last);
+  return hasValues(values, kind) ? formatSetWithUnit(values, kind, entry.exercise.unit ?? unit) : null;
+}
+
+/** The muscles some exercises are aimed at, the most sets first: "Chest, Shoulders, Triceps". */
+const musclesIn = (exercises: PlannedExercise[]) =>
+  templateMuscles(
+    exercises.map((exercise) => ({ template_id: '', muscle: exercise.muscle, sets: exercise.sets })),
+    '',
+    3,
+  );

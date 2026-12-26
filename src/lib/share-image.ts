@@ -35,6 +35,6 @@ export async function cardPicture(
   if (!image) return null;
   const file = new File(Paths.cache, `${name}.png`);
   file.create({ overwrite: true });
-  file.write(atStorySize(image).encodeToBytes());
+  await file.write(atStorySize(image).encodeToBytes());
   return file;
 }

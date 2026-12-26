@@ -4,13 +4,18 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Button } from '@/components/button';
-import { Sheet } from '@/components/sheet';
-import { spacing, useColors } from '@/constants/theme';
+import { GoButton } from '@/components/one/controls';
+import { usePaper } from '@/components/one/paper';
+import { RoundButton, useLines, words } from '@/components/tabs/parts';
+import { PrintView } from '@/components/tabs/print';
+import { TabSheet } from '@/components/tabs/tab-sheet';
+import { useColors } from '@/constants/theme';
 import { duplicateTemplate, getTemplatePreview, type TemplateSummary } from '@/db/templates';
 import { useActiveWorkout, useQuery, useSettings } from '@/db/use-query';
 import { startWorkout } from '@/db/workouts';
+import { equipmentLabel, withoutEquipment } from '@/lib/labels';
 import { formatSet, hasValues, supersetLabels } from '@/lib/set-format';
+import { workoutSize } from '@/lib/today';
 
 type Props = {
   template: TemplateSummary | null;
@@ -89,60 +94,68 @@ export function TemplateSheet({
   startDisabled,
 }: Props) {
   const c = useColors();
+  const paper = usePaper();
+  const lines = useLines();
   const preview = useQuery(
     (db) => (template ? getTemplatePreview(db, template.id) : Promise.resolve(null)),
     [template?.id],
   );
   const settings = useSettings();
-  const labels = supersetLabels(preview?.exercises ?? []);
+  const exercises = preview?.exercises ?? [];
+  const labels = supersetLabels(exercises);
+  const sets = exercises.reduce((sum, e) => sum + e.sets.length, 0);
 
   return (
-    <Sheet
+    <TabSheet
       visible={visible}
       onClose={onClose}
       onClosed={onClosed}
       title={template?.name ?? ''}
+      detail={workoutSize(exercises.length, sets, null)}
       footer={
         <View style={styles.actions}>
-          <Button title="Start" disabled={startDisabled} onPress={onStart} />
-          <View style={styles.pair}>
-            <Button title="Edit" variant="plain" onPress={onEdit} style={styles.half} />
-            <Button title="Duplicate" variant="plain" onPress={onDuplicate} style={styles.half} />
+          <RoundButton icon={{ ios: 'pencil', android: 'edit' }} label="Edit" onPress={onEdit} />
+          <View style={styles.start}>
+            <GoButton kind="start" title="Start" disabled={startDisabled} onPress={onStart} />
           </View>
+          <RoundButton icon={{ ios: 'plus.square.on.square', android: 'content_copy' }} label="Duplicate" onPress={onDuplicate} />
         </View>
       }>
-      <View style={styles.list}>
-        {preview?.exercises.map((e) => {
-          // Sets with nothing in them yet, here or last time, are only counted.
-          const filled = settings != null && e.sets.some((s) => hasValues(s, e.kind));
-          const count = `${e.sets.length} ${e.sets.length === 1 ? 'set' : 'sets'}`;
-          return (
-            <View key={e.id} style={styles.exercise}>
-              <Text style={[styles.name, { color: c.text }]} numberOfLines={1}>
-                {labels.has(e.id) && <Text style={{ color: c.accent }}>{labels.get(e.id)} </Text>}
-                {e.name}
-              </Text>
-              <Text style={[styles.sets, { color: c.textSecondary }]} numberOfLines={1}>
-                {filled
-                  ? e.sets
-                      .map((s) => (hasValues(s, e.kind) ? formatSet(s, e.kind, e.unit ?? settings.unit) : '–'))
-                      .join('  ·  ')
-                  : count}
-              </Text>
-            </View>
-          );
-        })}
-      </View>
-    </Sheet>
+      {exercises.map((e) => {
+        // Sets with nothing in them yet, here or last time, are only counted.
+        const filled = settings != null && e.sets.some((s) => hasValues(s, e.kind));
+        const count = `${e.sets.length} ${e.sets.length === 1 ? 'set' : 'sets'}`;
+        return (
+          <View key={e.id} accessible style={styles.exercise}>
+            <PrintView print={{ of: 'lifter', name: e.name, muscle: e.muscle }} width={LIFTER} style={styles.lifter} />
+            <Text style={[words.text, words.strong, { color: paper.ink }]} numberOfLines={lines}>
+              {labels.has(e.id) && <Text style={{ color: c.accent, fontWeight: '700' }}>{labels.get(e.id)}  </Text>}
+              {withoutEquipment(e.name)}
+            </Text>
+            <Text style={[words.text, { color: paper.dim }]} numberOfLines={lines}>
+              {equipmentLabel[e.equipment]}
+            </Text>
+            <Text style={[words.text, { color: paper.dim }]} numberOfLines={3}>
+              {filled
+                ? e.sets
+                    .map((s) => (hasValues(s, e.kind) ? formatSet(s, e.kind, e.unit ?? settings.unit) : '–'))
+                    // Lines break between sets, never inside one.
+                    .map((set) => set.replaceAll(' ', '\u00A0'))
+                    .join('\u00A0· ')
+                : count}
+            </Text>
+          </View>
+        );
+      })}
+    </TabSheet>
   );
 }
 
+const LIFTER = 109;
+
 const styles = StyleSheet.create({
-  list: { gap: spacing.md, paddingHorizontal: spacing.xs },
-  exercise: { gap: 2 },
-  name: { fontSize: 17 },
-  sets: { fontSize: 15, fontVariant: ['tabular-nums'] },
-  actions: { paddingHorizontal: spacing.md, paddingTop: spacing.sm, gap: spacing.xs },
-  pair: { flexDirection: 'row', gap: spacing.xs },
-  half: { flex: 1 },
+  exercise: { minHeight: 92, paddingTop: 12, paddingRight: 104 },
+  lifter: { position: 'absolute', right: -6, top: -2 },
+  actions: { flexDirection: 'row', gap: 12, paddingHorizontal: 20, paddingTop: 14, paddingBottom: 6 },
+  start: { flex: 1 },
 });

@@ -11,6 +11,7 @@ import type {
   Db,
   Exercise,
   ExerciseKind,
+  Muscle,
   SetTag,
   SetValues,
   TemplateExercise,
@@ -27,7 +28,7 @@ export type WorkoutDetail = Workout & {
 
 export type WorkoutSummary = Workout & {
   /** Each entry with sets, in order. */
-  exercises: { name: string; set_count: number }[];
+  exercises: { name: string; muscle: Muscle; set_count: number }[];
   set_count: number;
   volume_kg: number;
   /** Exercises whose best set beat every earlier workout. */
@@ -42,6 +43,18 @@ export async function getActiveWorkout(db: Db): Promise<Workout | null> {
   return db.getFirstAsync<Workout>(
     `SELECT * FROM workout WHERE ended_at IS NULL AND ${live} ORDER BY started_at DESC LIMIT 1`,
   );
+}
+
+/** The share of a workout's sets that are done, as `setProgress` counts them, 0 before it has any. */
+export async function getShareDone(db: Db, workoutId: string): Promise<number> {
+  const row = await db.getFirstAsync<{ total: number; done: number }>(
+    `SELECT COUNT(*) AS total, COUNT(ws.completed_at) AS done
+     FROM workout_set ws
+     JOIN workout_exercise we ON we.id = ws.workout_exercise_id
+     WHERE we.workout_id = ? AND we.deleted_at IS NULL AND ws.deleted_at IS NULL`,
+    workoutId,
+  );
+  return row && row.total > 0 ? row.done / row.total : 0;
 }
 
 function defaultName(date: Date): string {
@@ -1070,10 +1083,11 @@ export async function listHistory(db: Db): Promise<WorkoutSummary[]> {
     workout_id: string;
     exercise_id: string;
     name: string;
+    muscle: Muscle;
     set_count: number;
     best: number;
   }>(
-    `SELECT w.id AS workout_id, e.id AS exercise_id, e.name, COUNT(ws.id) AS set_count, MAX(${scoreSql}) AS best
+    `SELECT w.id AS workout_id, e.id AS exercise_id, e.name, e.muscle, COUNT(ws.id) AS set_count, MAX(${scoreSql}) AS best
      FROM workout_set ws
      JOIN workout_exercise we ON we.id = ws.workout_exercise_id
      JOIN workout w ON w.id = we.workout_id
@@ -1094,7 +1108,7 @@ export async function listHistory(db: Db): Promise<WorkoutSummary[]> {
       if (before > 0 && best > before) record_count++;
       earlierBest.set(exerciseId, Math.max(before, best));
     }
-    details.set(workoutId, { exercises: mine.map(({ name, set_count }) => ({ name, set_count })), record_count });
+    details.set(workoutId, { exercises: mine.map(({ name, muscle, set_count }) => ({ name, muscle, set_count })), record_count });
   }
   return workouts.map((w) => ({ ...w, ...(details.get(w.id) ?? { exercises: [], record_count: 0 }) }));
 }
@@ -1174,16 +1188,16 @@ export function fillFromPrevious<T extends SetValues & { tag: SetTag }>(sets: T[
  * Pairs each set with the previous workout's set that has the same tag and the same
  * position among sets with that tag: the 2nd warm-up matches the previous 2nd warm-up.
  */
-export function matchPrevious<T extends Pick<WorkoutSet, 'id' | 'tag'>>(
+export function matchPrevious<T extends Pick<WorkoutSet, 'id' | 'tag'>, P extends Pick<WorkoutSet, 'tag'>>(
   sets: T[],
-  previous: WorkoutSet[],
-): Map<string, WorkoutSet> {
-  const pools = new Map<SetTag, WorkoutSet[]>();
+  previous: P[],
+): Map<string, P> {
+  const pools = new Map<SetTag, P[]>();
   for (const p of previous) {
     pools.set(p.tag, [...(pools.get(p.tag) ?? []), p]);
   }
   const seen = new Map<SetTag, number>();
-  const matches = new Map<string, WorkoutSet>();
+  const matches = new Map<string, P>();
   for (const s of sets) {
     const index = seen.get(s.tag) ?? 0;
     seen.set(s.tag, index + 1);

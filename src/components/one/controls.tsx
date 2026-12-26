@@ -127,11 +127,12 @@ type GoProps = {
   kind: string;
   /** While resting, when the thing to do is wait. */
   hushed?: boolean;
+  disabled?: boolean;
   onPress: () => void;
 };
 
 /** The one main button. */
-export function GoButton({ title, detail, above, kind, hushed = false, onPress }: GoProps) {
+export function GoButton({ title, detail, above, kind, hushed = false, disabled = false, onPress }: GoProps) {
   const paper = usePaper();
   const lit = useSharedValue(hushed ? 0 : 1);
   useEffect(() => {
@@ -143,6 +144,8 @@ export function GoButton({ title, detail, above, kind, hushed = false, onPress }
   return (
     <PressScale
       scale={0.975}
+      disabled={disabled}
+      accessibilityState={{ disabled }}
       onPress={() => {
         const at = Date.now();
         if (turned() || at - pressedAt.current < SLIP) return;
@@ -150,7 +153,7 @@ export function GoButton({ title, detail, above, kind, hushed = false, onPress }
         onPress();
       }}
       accessibilityLabel={[above, title, detail].filter(Boolean).join(', ')}
-      style={styles.go}>
+      style={[styles.go, disabled && styles.cannot]}>
       <View style={[StyleSheet.absoluteFill, styles.face, { backgroundColor: paper.hush }]} />
       <Animated.View
         style={[
@@ -195,6 +198,7 @@ const styles = StyleSheet.create({
   stepOver: { lineHeight: 22 },
   stepOf: { fontSize: 13, lineHeight: 15, fontWeight: '500' },
   go: { height: GO },
+  cannot: { opacity: 0.3 },
   face: { borderRadius: GO / 2, borderCurve: 'continuous' },
   goTitle: { fontSize: 21, fontWeight: '700', letterSpacing: -0.3, paddingHorizontal: 20 },
   goAbove: { fontSize: 13, lineHeight: 17, fontWeight: '500', letterSpacing: -0.1, paddingHorizontal: 24 },

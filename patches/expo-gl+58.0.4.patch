@@ -1,0 +1,15 @@
+diff --git a/node_modules/expo-gl/android/src/main/java/expo/modules/gl/GLContext.java b/node_modules/expo-gl/android/src/main/java/expo/modules/gl/GLContext.java
+index 082c40f..aa8a1f8 100644
+--- a/node_modules/expo-gl/android/src/main/java/expo/modules/gl/GLContext.java
++++ b/node_modules/expo-gl/android/src/main/java/expo/modules/gl/GLContext.java
+@@ -427,6 +427,10 @@ public class GLContext {
+ 
+     private void deinitEGL() {
+       makeEGLContextCurrent();
++      // A context that's still current to a thread is only marked as deleted, and this thread is about to end: neither it
++      // nor anything made in it would ever be freed.
++      mEGL.eglMakeCurrent(mEGLDisplay, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_CONTEXT);
++      checkEGLError();
+       destroySurface(mEGLSurface);
+       checkEGLError();
+       mEGL.eglDestroyContext(mEGLDisplay, mEGLContext);

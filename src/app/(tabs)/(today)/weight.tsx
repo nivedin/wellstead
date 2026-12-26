@@ -4,10 +4,10 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LayoutAnimationConfig } from 'react-native-reanimated';
 
 import { Button } from '@/components/button';
-import { useUndoBottom } from '@/components/gradient-header';
 import { Icon } from '@/components/icon';
 import { Menu } from '@/components/menu';
 import { SwipeToDelete } from '@/components/swipe-to-delete';
+import { useUndoBottom } from '@/components/tab-page';
 import { UndoPill } from '@/components/undo-pill';
 import { WeightChart } from '@/components/weight-chart';
 import { useWeightLog } from '@/components/weight-log';

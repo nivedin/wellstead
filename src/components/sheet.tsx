@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { Modal, Pressable, StyleSheet, Text, useColorScheme, useWindowDimensions, View } from 'react-native';
-import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
+import { GestureDetector, GestureHandlerRootView, useNativeGesture, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
   interpolate,
@@ -10,11 +10,11 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { Icon, type IconName } from '@/components/icon';
 import { hex, radius, spacing, useColors } from '@/constants/theme';
+import { useWindowInsets } from '@/lib/window-insets';
 
 const spring = { damping: 30, stiffness: 320, mass: 0.9, overshootClamping: true };
 
@@ -25,6 +25,8 @@ type SheetProps = {
   /** Called once the closing animation has finished. */
   onClosed?: () => void;
   title?: string;
+  /** A page's own heading in place of the title. */
+  heading?: ReactNode;
   /** A line under the title. */
   message?: string;
   /** Shows a back chevron before the title, for nested lists. */
@@ -42,11 +44,23 @@ type SheetProps = {
  * A bottom sheet used for every menu, picker and confirmation.
  * Closes on swipe down, tapping outside, Android back, or VoiceOver's escape.
  */
-export function Sheet({ visible, onClose, onClosed, title, message, onBack, fixed, footer, surface, children }: SheetProps) {
+export function Sheet({
+  visible,
+  onClose,
+  onClosed,
+  title,
+  heading,
+  message,
+  onBack,
+  fixed,
+  footer,
+  surface,
+  children,
+}: SheetProps) {
   const c = useColors();
   const plain = hex[useColorScheme() === 'dark' ? 'dark' : 'light'].sheet;
   const sheet = surface?.color ?? plain;
-  const insets = useSafeAreaInsets();
+  const insets = useWindowInsets();
   const { height: screenHeight } = useWindowDimensions();
   const [mounted, setMounted] = useState(visible);
   if (visible && !mounted) setMounted(true);
@@ -88,10 +102,14 @@ export function Sheet({ visible, onClose, onClosed, title, message, onBack, fixe
     );
   }, [visible, mounted, translateY, panelHeight]);
 
+  // A list too long for the sheet takes every drag on it. At its top there's nothing more to scroll, so the sheet
+  // follows the finger too.
+  const scroll = useNativeGesture();
   const pan = usePanGesture({
     activeOffsetY: 8,
     failOffsetX: [-24, 24],
     enabled: fixed ? false : atTop,
+    simultaneousWith: scroll,
     onUpdate: (e) => {
       'worklet';
       translateY.set(Math.max(0, e.translationY));
@@ -113,6 +131,10 @@ export function Sheet({ visible, onClose, onClosed, title, message, onBack, fixe
   const panelStyle = useAnimatedStyle(() => ({ transform: [{ translateY: translateY.get() }] }));
 
   if (!mounted) return null;
+
+  // Clear of the home indicator. A list with nothing pinned under it runs on beneath it to the screen's edge.
+  const foot = insets.bottom + spacing.sm;
+  const scrollsUnder = !fixed && !footer;
 
   return (
     <Modal
@@ -139,13 +161,14 @@ export function Sheet({ visible, onClose, onClosed, title, message, onBack, fixe
               styles.panel,
               {
                 backgroundColor: surface?.color ?? c.sheet,
-                paddingBottom: insets.bottom + spacing.sm,
+                paddingBottom: scrollsUnder ? 0 : foot,
                 maxHeight: screenHeight * 0.7 + insets.bottom,
               },
               surface && { borderTopLeftRadius: surface.radius, borderTopRightRadius: surface.radius },
               panelStyle,
             ]}>
             {!fixed && <View style={[styles.grabber, { backgroundColor: c.textSecondary }]} />}
+            {heading}
             {title !== undefined && (
               <View style={styles.header}>
                 {onBack && (
@@ -162,13 +185,16 @@ export function Sheet({ visible, onClose, onClosed, title, message, onBack, fixe
             {fixed ? (
               <View style={styles.content}>{children}</View>
             ) : (
-              <Animated.ScrollView
-                onScroll={onScroll}
-                scrollEventThrottle={16}
-                bounces={false}
-                contentContainerStyle={styles.content}>
-                {children}
-              </Animated.ScrollView>
+              <GestureDetector gesture={scroll}>
+                <Animated.ScrollView
+                  onScroll={onScroll}
+                  scrollEventThrottle={16}
+                  bounces={false}
+                  overScrollMode="never"
+                  contentContainerStyle={[styles.content, scrollsUnder && { paddingBottom: spacing.md + foot }]}>
+                  {children}
+                </Animated.ScrollView>
+              </GestureDetector>
             )}
             {footer && (
               <View>

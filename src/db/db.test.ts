@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { addDays, startOfDay, startOfWeek } from '../lib/days';
+import { setProgress } from '../lib/today';
 import { exerciseLibrary } from './exercise-library';
 import {
   createExercise,
@@ -20,6 +21,7 @@ import {
   createFolder,
   deleteFolder,
   duplicateTemplate,
+  exerciseNamesByTemplate,
   getTemplateDraft,
   getTemplatePreview,
   lastDoneByTemplate,
@@ -47,6 +49,7 @@ import {
   deleteWorkout,
   finishWorkout,
   getActiveWorkout,
+  getShareDone,
   getFinishSummary,
   getPreviousWorkout,
   getPreviousSets,
@@ -544,6 +547,24 @@ describe('workouts', () => {
     await assert.rejects(startWorkout(db));
   });
 
+  it('tells the share of a workout that is done, without what was taken out of it', async () => {
+    const db = await openTestDb();
+    const id = await startWorkout(db);
+    assert.equal(await getShareDone(db, id), 0);
+    await addExercisesToWorkout(db, id, ['squat-barbell', 'leg-press-machine']);
+    const [squat, press] = (await getWorkoutDetail(db, id))!.exercises;
+    await addSet(db, squat.id);
+    const [one, two] = (await getWorkoutDetail(db, id))!.exercises[0].sets;
+    await completeSet(db, one.id, { weight_kg: 100, reps: 5, seconds: null });
+    const detail = (await getWorkoutDetail(db, id))!;
+    const { done: checked, total } = setProgress(detail.exercises);
+    assert.equal(await getShareDone(db, id), checked / total);
+    await removeWorkoutExercise(db, press.id);
+    assert.equal(await getShareDone(db, id), 0.5);
+    await deleteSet(db, two.id);
+    assert.equal(await getShareDone(db, id), 1);
+  });
+
   it('finishing drops unchecked sets and empty exercises', async () => {
     const db = await openTestDb();
     const id = await startWorkout(db);
@@ -731,7 +752,7 @@ describe('workouts', () => {
     const [summary] = await listHistory(db);
     assert.equal(summary.set_count, 3);
     assert.equal(summary.volume_kg, 800);
-    assert.deepEqual(summary.exercises, [{ name: 'Bench Press (Barbell)', set_count: 3 }]);
+    assert.deepEqual(summary.exercises, [{ name: 'Bench Press (Barbell)', muscle: 'chest', set_count: 3 }]);
   });
 
   it('counts records in history against earlier workouts only', async () => {
@@ -1323,6 +1344,20 @@ describe('templates', () => {
     const draft = (await getTemplateDraft(db, templateId))!;
     assert.equal(draft.exercises[0].exercise_id, 'squat-barbell');
     assert.equal(draft.exercises[0].sets.length, 2);
+  });
+
+  it("names each template's exercises in order, one with a comma in its name as one", async () => {
+    const db = await openTestDb();
+    const curl = await createExercise(db, { name: 'Curl, Seated', kind: 'weight_reps', equipment: 'dumbbell', muscle: 'biceps' });
+    const draft = newTemplateDraft();
+    draft.name = 'Arms';
+    const plain = { superset_id: null, rest_seconds: null, notes: '', sets: [] };
+    draft.exercises = [
+      { id: 'te1', exercise_id: 'triceps-pushdown-cable', ...plain },
+      { id: 'te2', exercise_id: curl, ...plain },
+    ];
+    await saveTemplate(db, draft);
+    assert.deepEqual(await exerciseNamesByTemplate(db), new Map([[draft.id, ['Triceps Pushdown (Cable)', 'Curl, Seated']]]));
   });
 
   it('deleting a folder keeps its templates', async () => {

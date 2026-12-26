@@ -1,9 +1,10 @@
 import { AlphaType, ColorType, Skia, type SkImage } from '@shopify/react-native-skia';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import { useEffect, useEffectEvent, useSyncExternalStore } from 'react';
-import { AppState } from 'react-native';
 
 import { readModel } from '@/components/body/body-model';
+import { freeNow } from '@/lib/gl';
+import { inFront, isInFront } from '@/lib/in-front';
 import { STAGE } from '@/lib/one/camera';
 import { loaded, reload, slideTime, type Slide } from '@/lib/one/iron';
 import { nextJob, spare, type Job, type Order, type Progress } from '@/lib/one/orders';
@@ -85,7 +86,6 @@ function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => void listeners.delete(listener);
 }
-const active = () => AppState.currentState === 'active';
 
 // ---- The finished pictures
 
@@ -299,8 +299,7 @@ function* moved({ order, bar, show, done }: Move, { gl, studio }: Room): Steps {
 function step() {
   frame = 0;
   if (!room) return;
-  // iOS draws nothing for an app that isn't in front, and a wait for it to would hold everything up.
-  if (active() && performance.now() >= freeAt) {
+  if (isInFront() && performance.now() >= freeAt) {
     const next = move ?? nextJob(orders, progress, can.rep);
     if (doing && !same(doing.what, next)) giveUp();
     if (!next) return;
@@ -353,19 +352,12 @@ function printInk(): Ink {
   });
   surface.flush();
   const info = { width, height, alphaType: AlphaType.Unpremul, colorType: ColorType.RGBA_8888 };
-  const pixels = surface.makeImageSnapshot().readPixels(0, 0, info) as Uint8Array;
+  const sheet = surface.makeImageSnapshot();
+  const pixels = sheet.readPixels(0, 0, info) as Uint8Array;
+  sheet.dispose();
+  surface.dispose();
   return { pixels, width, height, labels: LABELS, across };
 }
-
-const inFront = () =>
-  new Promise<void>((resolve) => {
-    if (active()) return resolve();
-    const listening = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') return;
-      listening.remove();
-      resolve();
-    });
-  });
 
 /** A simulator without a graphics chip takes seconds for each pass. */
 const NO_CHIP = /software|swiftshader|llvmpipe/i;
@@ -374,6 +366,7 @@ async function open() {
   if (room || opening || !can.draw) return;
   opening = true;
   let gl: ExpoWebGLRenderingContext | null = null;
+  let studio: Studio | null = null;
   try {
     const [made, model] = await Promise.all([GLView.createContextAsync(), readModel()]);
     gl = made;
@@ -385,7 +378,7 @@ async function open() {
     }
     gl.getExtension('EXT_color_buffer_float');
     gl.getExtension('EXT_color_buffer_half_float');
-    const studio = createStudio(gl, model, printInk());
+    studio = createStudio(gl, model, printInk());
     gl.endFrameEXP();
     // Its shaders are made meanwhile, off this thread.
     await new Promise((resolve) => setTimeout(resolve, 120));
@@ -399,18 +392,26 @@ async function open() {
     else stop();
   } catch (error) {
     opening = false;
-    if (gl) shut(gl);
+    if (gl) shut(gl, studio);
     fail(error);
   }
 }
 
-/** Once the app is in front: iOS ends an app that draws, or clears up after drawing, behind another. */
-const shut = (gl: ExpoWebGLRenderingContext) => inFront().then(() => GLView.destroyContextAsync(gl));
+/**
+ * Ends a studio and what it draws in, once the app is in front: iOS ends an app that draws, or clears up after drawing,
+ * behind another. What it made is let go of first, as Android may keep that for good when only what it's in goes.
+ */
+async function shut(gl: ExpoWebGLRenderingContext, studio: Studio | null) {
+  await inFront();
+  studio?.dispose();
+  freeNow(gl);
+  await GLView.destroyContextAsync(gl);
+}
 
 function stop() {
   pause();
   giveUp();
-  if (room) shut(room.gl);
+  if (room) shut(room.gl, room.studio);
   room = null;
 }
 

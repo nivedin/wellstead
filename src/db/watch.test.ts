@@ -391,7 +391,7 @@ describe('applyWatchWorkout', () => {
     assert.equal(entry.name, 'Watch Push');
     assert.equal(entry.set_count, 1);
     assert.equal(entry.volume_kg, 480);
-    assert.deepEqual(entry.exercises, [{ name: 'Bench Press (Barbell)', set_count: 1 }]);
+    assert.deepEqual(entry.exercises, [{ name: 'Bench Press (Barbell)', muscle: 'chest', set_count: 1 }]);
   });
 
   it('puts a shared workout finished on the watch in History', async () => {

@@ -10,7 +10,8 @@ import type { Part } from './studio/darkroom';
 import type { Area } from './studio/shoot';
 
 // Each mask's red, green and blue are three muscles, in the order of a glow.
-const LIT = `
+/** How lit a place is, by whose muscle it is: `litAt`, for a shader to call. Its uniforms are `glowParts`. */
+export const LIT = `
 uniform float3 glow0;
 uniform float3 glow1;
 uniform float3 glow2;
@@ -109,7 +110,7 @@ export const tintOf = (accent: AccentId) => {
   const m = accentMatrix(accent);
   return { red: m.slice(0, 3), green: m.slice(3, 6), blue: m.slice(6, 9) };
 };
-const glowParts = (glow: Glow) => ({
+export const glowParts = (glow: Glow) => ({
   glow0: glow.slice(0, 3),
   glow1: glow.slice(3, 6),
   glow2: glow.slice(6, 9),

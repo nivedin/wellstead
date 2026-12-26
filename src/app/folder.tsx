@@ -31,7 +31,7 @@ export default function FolderScreen() {
   return (
     <View style={[styles.content, { paddingBottom: spacing.md + insets.bottom }]}>
       {/* The sheet's own background, so its rounded corners show. */}
-      <Stack.Screen options={{ headerShown: false, contentStyle: { backgroundColor: c.sheet } }} />
+      <Stack.Screen options={{ contentStyle: { backgroundColor: c.sheet } }} />
       <TextInput
         value={value}
         onChangeText={setName}

@@ -36,6 +36,13 @@ export const sideOf = (dark: boolean): Side => (dark ? art.dark : art.light);
 /** Where each muscle is, on each picture of the body. */
 export const masks: Side = art.mask;
 
+/** These pictures, in this order. */
+export async function loadPictures(side: Side, names: string[]): Promise<Picture[]> {
+  const pictures = await Promise.all(names.map((name) => load(side[name])));
+  if (pictures.includes(null)) throw new Error('A picture couldn\u2019t be read');
+  return pictures as Picture[];
+}
+
 /** These pictures, in this order, or null until they're all here. */
 export function usePictures(side: Side, names: string[]): Picture[] | null {
   const key = names.map((name) => side[name]?.source).join();

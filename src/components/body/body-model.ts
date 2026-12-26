@@ -1,7 +1,7 @@
 import { Asset } from 'expo-asset';
 import { File } from 'expo-file-system';
 
-/** A file read once and kept: the body is drawn on several pages, and its files are 1.4 and 1.8 MB. */
+/** A file read once and kept: the body is drawn on several pages, and its files are 1.4 to 1.9 MB. */
 function kept(asset: number) {
   let bytes: Promise<ArrayBuffer> | null = null;
   return () => {
@@ -22,3 +22,5 @@ function kept(asset: number) {
 export const readModel = kept(require('../../../assets/body/body.bin'));
 /** The bytes of `assets/body/body-lit.bin`, the body standing by one lamp. */
 export const readLitModel = kept(require('../../../assets/body/body-lit.bin'));
+/** The bytes of `assets/body/turntable.bin`, the body on Profile's turntable. */
+export const readTurntableModel = kept(require('../../../assets/body/turntable.bin'));

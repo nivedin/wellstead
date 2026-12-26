@@ -6,9 +6,9 @@ import { LayoutAnimationConfig } from 'react-native-reanimated';
 
 import { GoalDays, GoalRing, GoalWeek } from '@/components/goal';
 import { WaterGoalMenu } from '@/components/goal-rows';
-import { useUndoBottom } from '@/components/gradient-header';
 import { PressScale } from '@/components/press-scale';
 import { SwipeToDelete } from '@/components/swipe-to-delete';
+import { useUndoBottom } from '@/components/tab-page';
 import { UndoPill } from '@/components/undo-pill';
 import { useWaterLog } from '@/components/water-log';
 import { useWorkoutBarPadding } from '@/components/workout-bar';

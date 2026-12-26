@@ -132,6 +132,9 @@ const AccentContext = createContext<AccentId>('burgundy');
 /** Set once at the root, from settings. */
 export const AccentProvider = AccentContext.Provider;
 
+/** Which accent it is, for what's drawn in it: the pictures of the body. */
+export const useAccent = () => useContext(AccentContext);
+
 export function useColors() {
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
   return palettes[useContext(AccentContext)][scheme];

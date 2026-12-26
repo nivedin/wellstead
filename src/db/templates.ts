@@ -74,6 +74,20 @@ export async function listTemplates(db: Db): Promise<TemplateSummary[]> {
   );
 }
 
+/** Each template's exercises by name, in their order. A name can hold a comma, so they aren't joined. */
+export async function exerciseNamesByTemplate(db: Db): Promise<Map<string, string[]>> {
+  const rows = await db.getAllAsync<{ template_id: string; name: string }>(
+    `SELECT te.template_id, e.name FROM template t
+     JOIN template_exercise te ON te.template_id = t.id AND te.deleted_at IS NULL
+     JOIN exercise e ON e.id = te.exercise_id
+     WHERE t.deleted_at IS NULL
+     ORDER BY te.position`,
+  );
+  const names = new Map<string, string[]>();
+  for (const { template_id, name } of rows) names.set(template_id, [...(names.get(template_id) ?? []), name]);
+  return names;
+}
+
 /**
  * When each template was last done: its latest finished workout started from it, or with its name
  * (a workout saved as the template, or imported).
@@ -120,18 +134,19 @@ export async function getTemplateDraft(db: Db, id: string): Promise<TemplateDraf
 }
 
 export type TemplatePreview = Omit<TemplateDraft, 'exercises'> & {
-  exercises: (TemplateDraft['exercises'][number] & Pick<Exercise, 'name' | 'kind' | 'unit'>)[];
+  exercises: (TemplateDraft['exercises'][number] & Pick<Exercise, 'name' | 'muscle' | 'equipment' | 'kind' | 'unit'>)[];
 };
 
 /**
- * The template with exercise names and kinds, for showing it before starting. Its sets hold what a
+ * The template with its exercises' names and kinds, for showing it before starting. Its sets hold what a
  * workout started from it now would: last time's values first, as `startWorkout` fills them.
  */
 export async function getTemplatePreview(db: Db, id: string): Promise<TemplatePreview | null> {
   const draft = await getTemplateDraft(db, id);
   if (!draft) return null;
-  const rows = await db.getAllAsync<Pick<Exercise, 'id' | 'name' | 'kind' | 'unit'>>(
-    'SELECT id, name, kind, unit FROM exercise WHERE id IN (SELECT exercise_id FROM template_exercise WHERE template_id = ?)',
+  const rows = await db.getAllAsync<Pick<Exercise, 'id' | 'name' | 'muscle' | 'equipment' | 'kind' | 'unit'>>(
+    `SELECT id, name, muscle, equipment, kind, unit FROM exercise
+     WHERE id IN (SELECT exercise_id FROM template_exercise WHERE template_id = ?)`,
     id,
   );
   const byId = new Map(rows.map((r) => [r.id, r]));
@@ -142,6 +157,8 @@ export async function getTemplatePreview(db: Db, id: string): Promise<TemplatePr
         ...e,
         sets: lastTimeFirst(e.sets, await getPreviousSets(db, e.exercise_id, null)),
         name: byId.get(e.exercise_id)?.name ?? '',
+        muscle: byId.get(e.exercise_id)?.muscle ?? 'full_body',
+        equipment: byId.get(e.exercise_id)?.equipment ?? 'other',
         kind: byId.get(e.exercise_id)?.kind ?? 'weight_reps',
         unit: byId.get(e.exercise_id)?.unit ?? null,
       })),

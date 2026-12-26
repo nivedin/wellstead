@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+import { bodyMuscles } from '../muscle-progress';
+import { FOURS, LIT, muscleAt, NUMBERS, PART, readTurntable, rowsAt, STAGE, TURNED, WAVES, writeTurntable, type Model } from './turntable';
+
+const file = readFileSync(new URL('../../../assets/body/turntable.bin', import.meta.url));
+const body = readTurntable(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
+
+/** What each lamp gives a point whose numbers are these. */
+const lightOn = (numbers: number[], turn: number) => rowsAt(turn).map((row) => row.reduce((sum, times, i) => sum + times * numbers[i], 0));
+
+test('a model is read back as it was written', () => {
+  const small: Model = {
+    points: 3,
+    scale: 1.5,
+    position: Int16Array.from({ length: 12 }, (_, i) => i * 100 - 500),
+    normal: Int8Array.from({ length: 12 }, (_, i) => i - 6),
+    waves: Array.from({ length: FOURS }, (_, four) => Int8Array.from({ length: 12 }, (_, i) => four * 10 + i)),
+    most: Float32Array.from({ length: NUMBERS }, (_, i) => i / 4),
+    index: Uint16Array.from([0, 1, 2]),
+  };
+  const again = readTurntable(writeTurntable(small));
+  assert.deepEqual(again, small);
+});
+
+test('the body in the app is whole: every corner, part and number is in its place', () => {
+  assert.ok(body.points > 20_000 && body.points < 65_536);
+  assert.equal(body.index.length % 3, 0);
+  assert.ok(body.index.every((point) => point < body.points));
+  const parts = new Set(Array.from({ length: body.points }, (_, i) => body.normal[i * 4 + 3]));
+  assert.deepEqual(
+    [...parts].sort((a, b) => a - b),
+    [0, ...bodyMuscles.map((_, i) => i + 1), PART.core, PART.disc, PART.tick],
+  );
+  assert.ok(body.most.every((most) => Number.isFinite(most)));
+  assert.equal(body.waves.length, FOURS);
+});
+
+test('each lamp has a row of its own, and a full turn brings the light back', () => {
+  const starts = LIT.map((_, i) => LIT.slice(0, i).reduce((sum, light) => sum + 1 + 2 * WAVES[light], 0));
+  const means = Array.from({ length: NUMBERS }, (_, i) => (starts.includes(i) ? starts.indexOf(i) + 1 : 0));
+  // The rims are one light seen from two sides.
+  assert.deepEqual(lightOn(means, 1), [1, 2, 3, 3, 4]);
+  const numbers = Array.from({ length: NUMBERS }, (_, i) => Math.sin(i));
+  const [once, again] = [lightOn(numbers, 0.7), lightOn(numbers, 0.7 + Math.PI * 2)];
+  once.forEach((light, i) => assert.ok(Math.abs(light - again[i]) < 1e-9));
+});
+
+test('a tap finds the muscle that faces you there', () => {
+  const at = (turn: number, x: number, y: number) => bodyMuscles[muscleAt(body, turn + TURNED, x, y) - 1] ?? null;
+  assert.equal(at(0, 112, 145), 'chest');
+  assert.equal(at(0, 105, 330), 'quads');
+  assert.equal(at(Math.PI, 125, 180), 'back');
+  assert.equal(at(Math.PI, 118, 275), 'glutes');
+  assert.equal(at(Math.PI, 112, 350), 'hamstrings');
+  // The head, the disc and the room round the body are no muscle.
+  assert.equal(at(0, 126, 70), null);
+  assert.equal(at(0, STAGE.width / 2, 530), null);
+  assert.equal(at(0, 10, 200), null);
+});
+
+test('a tap just off a muscle still means it', () => {
+  const across = Array.from({ length: 60 }, (_, x) => bodyMuscles[muscleAt(body, TURNED, 20 + x, 140) - 1] ?? null);
+  const first = across.findIndex((muscle) => muscle !== null);
+  assert.ok(first > 10);
+  assert.deepEqual(new Set(across.slice(first, first + 12)), new Set(['shoulders']));
+});

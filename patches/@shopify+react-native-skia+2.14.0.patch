@@ -1,0 +1,16 @@
+diff --git a/node_modules/@shopify/react-native-skia/android/cpp/rnskia-android/RNSkOpenGLCanvasProvider.cpp b/node_modules/@shopify/react-native-skia/android/cpp/rnskia-android/RNSkOpenGLCanvasProvider.cpp
+index afce519..a46e216 100644
+--- a/node_modules/@shopify/react-native-skia/android/cpp/rnskia-android/RNSkOpenGLCanvasProvider.cpp
++++ b/node_modules/@shopify/react-native-skia/android/cpp/rnskia-android/RNSkOpenGLCanvasProvider.cpp
+@@ -114,6 +114,11 @@ void RNSkOpenGLCanvasProvider::surfaceAvailable(jobject jSurfaceTexture,
+ #else
+   _surfaceHolder =
+       OpenGLContext::getInstance().MakeWindow(window, highBitDepth);
++  // The window context has taken a reference of its own. This gives back the one from ANativeWindow_fromSurface, without
++  // which every canvas's window, and the last of its fences, stayed for good.
++  if (window != nullptr) {
++    ANativeWindow_release(window);
++  }
+ #endif
+ 
+   // Post redraw request to ensure we paint in the next draw cycle.

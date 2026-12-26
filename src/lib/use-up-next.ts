@@ -1,4 +1,4 @@
-import { getMuscleLog, getTemplateWork } from '@/db/recommend';
+import { getExercisesInOrder, getMuscleLog, getTemplateWork } from '@/db/recommend';
 import { getSchedule } from '@/db/schedule';
 import { lastDoneByTemplate, listTemplates, type TemplateSummary } from '@/db/templates';
 import { templateTables, useQuery, useSettings, workoutTables } from '@/db/use-query';
@@ -6,6 +6,7 @@ import { getLastWorkout, lastSecondsByTemplate } from '@/db/workouts';
 
 import { addDays } from './days';
 import { pickUpNext, rankTemplates, templateReason, type UpNextPick } from './recommend';
+import { stanceOf, stancesOf, unlit, type Stance } from './tabs/stance';
 import { todayChoice } from './today';
 import { formatHoursMinutes } from './units';
 
@@ -67,6 +68,8 @@ export type ChoiceRow = {
   key: string;
   name: string;
   detail?: string;
+  /** The figure that stands for it. */
+  stance: Stance;
   selected: boolean;
   choice: string | null | undefined;
 };
@@ -81,10 +84,14 @@ const exercises = (count: number) => (count > 0 ? `${count} ${count === 1 ? 'exe
 export function useChoices(now: number, today: number): { workouts: ChoiceRow[]; empty: ChoiceRow } | undefined {
   const inputs = useUpNextInputs(today, false);
   const seconds = useQuery(lastSecondsByTemplate, [], { tables: ['workout'] });
-  if (!inputs || !seconds) return undefined;
+  const found = inputs && picks(inputs, now, today);
+  const planIds = found?.own?.plan?.exercise_ids ?? [];
+  const planned = useQuery((db) => getExercisesInOrder(db, planIds), [planIds], { tables: ['exercise'] });
+  if (!inputs || !found || !seconds || !planned) return undefined;
 
   const { goal, templates, lastDone, log, work } = inputs;
-  const { own, chosen } = picks(inputs, now, today);
+  const { own, chosen } = found;
+  const stances = stancesOf(templates.map((template) => template.id), work);
   const current = chosen === undefined ? own : chosen;
   const size = (id: string) => {
     const took = seconds.get(id);
@@ -100,6 +107,7 @@ export function useChoices(now: number, today: number): { workouts: ChoiceRow[];
             key: 'plan',
             name: own.plan.name,
             detail: line(own.reason, exercises(own.plan.exercise_ids.length)),
+            stance: stanceOf(planned),
             selected: chosen === undefined,
             choice: undefined,
           },
@@ -111,6 +119,7 @@ export function useChoices(now: number, today: number): { workouts: ChoiceRow[];
         key: template.id,
         name: template.name,
         detail: line(mine ? own?.reason : templateReason(template.id, { log, work, goal, now }), size(template.id)),
+        stance: stances.get(template.id)!,
         selected: current?.template?.id === template.id,
         choice: mine ? undefined : template.id,
       };
@@ -118,6 +127,12 @@ export function useChoices(now: number, today: number): { workouts: ChoiceRow[];
   ];
   return {
     workouts,
-    empty: { key: 'empty', name: 'Empty Workout', selected: current === null, choice: own === null ? undefined : null },
+    empty: {
+      key: 'empty',
+      name: 'Empty Workout',
+      stance: unlit,
+      selected: current === null,
+      choice: own === null ? undefined : null,
+    },
   };
 }

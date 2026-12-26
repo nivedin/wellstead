@@ -1,4 +1,19 @@
+import { Directory, Paths } from 'expo-file-system';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
+
+let cleared = false;
+
+/** Throws out the pictures of the sessions before, which no one else does. To be called before one's taken. */
+export function clearStills() {
+  if (cleared) return;
+  cleared = true;
+  try {
+    const folder = new Directory(Paths.cache, 'GLView');
+    if (folder.exists) folder.delete();
+  } catch {
+    // The next session tries again.
+  }
+}
 
 type Draw<Args extends unknown[]> = (...args: Args) => WebGLFramebuffer;
 
@@ -27,6 +42,7 @@ export function stillsOf<Args extends unknown[]>(open: (gl: ExpoWebGLRenderingCo
     if (!still) {
       still = queue.then(async () => {
         const { gl, draw } = await ready();
+        clearStills();
         const snapshot = await GLView.takeSnapshotAsync(gl, { framebuffer: draw(...args), format: 'png' });
         return snapshot.uri as string;
       });

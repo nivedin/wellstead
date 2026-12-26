@@ -89,7 +89,7 @@ font = bpy.data.fonts.load(FONT)
 plates = []
 
 
-def load_plates(on_near, on_far, start):
+def load_plates(on_near, on_far, start, inked=True):
     for o in plates:
         bpy.data.objects.remove(o)
     plates.clear()
@@ -99,16 +99,19 @@ def load_plates(on_near, on_far, start):
             p = IRON['plates'][weight if isinstance(weight, str) else f'{weight:g}']
             plate = lathe('plate', p['outline'], 192, FINISH['plate' if p['steel'] else 'rubber'], end)
             plate.location.x = x
+            plates.append(plate)
+            x += p['w'] + 0.0008
+            if not inked:
+                continue
             text = bpy.data.curves.new('ink', 'FONT')
             text.body, text.font, text.size = p.get('label') or f'{weight:g}', font, p['size'] * 1.36
             text.align_x, text.extrude = 'CENTER', 0.0006
             text.materials.append(FINISH['dark ink' if p['steel'] else 'ink'])
             ink = link(bpy.data.objects.new('ink', text))
             ink.parent = end
-            ink.location = (x + p['w'] - p['dish'] + 0.0002, 0, p['at'] - p['size'] / 2)
+            ink.location = (plate.location.x + p['w'] - p['dish'] + 0.0002, 0, p['at'] - p['size'] / 2)
             ink.rotation_euler = (math.pi / 2, 0, math.pi / 2)
-            plates.extend([plate, ink])
-            x += p['w'] + 0.0008
+            plates.append(ink)
 
 
 bench = rig_defs.empty('bench', (0, 0, 0))
@@ -187,7 +190,8 @@ NOBODYS = flat('nobodys', (0, 0, 0))
 
 def aim(scene, at):
     """Points the camera: from an eye to what it looks at, or round what stands at a point of the stage, at a scale."""
-    c, width = DATA['cameras'][scene['cam']], STAGE[0] + (2 * BLEED if scene.get('wide') else 0)
+    c, (wide, tall) = DATA['cameras'][scene['cam']], scene.get('stage', STAGE)
+    width = wide + (2 * BLEED if scene.get('wide') else 0)
     if 'D' in c:
         up, yaw, look = math.radians(c['up']), math.radians(c['yaw']), Vector(c.get('on', at))
         eye = look + Vector((math.sin(yaw) * math.cos(up), c['side'] * math.cos(yaw) * math.cos(up), math.sin(up))) * c['D']
@@ -200,16 +204,18 @@ def aim(scene, at):
     camera.data.shift_x, camera.data.shift_y = -across * STAGE[0] / STAGE[1], -down
     camera.data.dof.use_dof = True
     camera.data.dof.focus_distance, camera.data.dof.aperture_fstop = c['dof']
-    s.render.resolution_x, s.render.resolution_y = width * 2, STAGE[1] * 2
+    s.render.resolution_x, s.render.resolution_y = width * 2, tall * 2
 
 
 def render(scene):
     began, pose, mask = time.time(), POSES['poses'][scene['pose']], scene.get('who')
     hide, unseen = set(scene.get('hide', [])), set(scene.get('unseen', []))
 
-    # The lifter, and which of their muscles work.
+    # The lifter, and which of their muscles work. As a matte they aren't there, and cut out of what's behind them.
     for name, basis in zip(bones, pose['basis']):
         rig.pose.bones[name].matrix_basis = matrix(basis)
+    rig.rotation_euler = (0, 0, math.radians(scene.get('turn', 0)))
+    body.is_holdout = scene.get('matte', False)
     for i, n in enumerate(names):
         if n.startswith('g') and n[1:].isdigit():
             group, lit = int(n[1:]), scene.get('lit')
@@ -223,14 +229,16 @@ def render(scene):
     # The bar: hidden, it's gone; unseen, it still lights and shades the rest.
     at = scene.get('bar') or pose['bar']
     bar.location = at
-    load_plates(scene.get('plates', []), scene.get('far', []), scene.get('start', 0))
+    load_plates(scene.get('plates', []), scene.get('far', []), scene.get('start', 0), scene.get('inked', True))
+    for o in plates:
+        o.visible_camera = 'plates' not in unseen
     shaft.hide_render, shaft.visible_camera = 'bar' in hide, not unseen & {'bar', 'shaft'}
     for end, kind, o in fittings:
         side = 'near' if end is near else 'far'
         o.hide_render = bool(hide & {'bar', f'{side}End', f'{side}{kind.capitalize()}'})
         o.visible_camera = not unseen & {'bar', f'{side}End', f'{side}{kind.capitalize()}'}
     for m in (KNURL, FINISH['steel']):
-        heat = scene.get('heat') if not mask else None
+        heat = scene.get('heat') if not mask and (m is KNURL or not scene.get('shaftOnly')) else None
         bsdf(m).inputs['Emission Strength'].default_value = heat['k'] if heat else 0
         bsdf(m).inputs['Emission Color'].default_value = (*linear(heat['c']), 1) if heat else (0, 0, 0, 1)
 

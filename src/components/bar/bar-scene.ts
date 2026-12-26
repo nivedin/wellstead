@@ -3,6 +3,7 @@ import { Color, DoubleSide, GLSL3, Group, type Matrix4, Mesh, PerspectiveCamera,
 
 import { canvasOf, createSmoothing } from '@/components/body/body-scene';
 import { createOffscreen } from '@/components/body/offscreen';
+import { freeNow, nextFrame } from '@/lib/gl';
 import { STEEL_EVERY } from '@/lib/streak';
 
 import { collarShape, dishShape, hubShape, moonShape, partShape, PLATE, plateShape, rimShape, rodShape, tickShape, wordsRound } from './bar-shape';
@@ -465,7 +466,7 @@ export function createLanding(
       draw(SIDE.azimuth + (FACING - SIDE.azimuth) * round, drop);
       if (since >= ROUND) return;
     }
-    requestAnimationFrame(frame);
+    nextFrame(gl, frame);
   }
 
   function play() {
@@ -480,7 +481,7 @@ export function createLanding(
     draw(SIDE.azimuth);
     // Waits for the first picture, which takes a slow phone a while, so the slide isn't over before it's seen.
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
-    requestAnimationFrame(frame);
+    nextFrame(gl, frame);
   }
 
   if (still) {
@@ -491,13 +492,14 @@ export function createLanding(
   return {
     /** Draws it as it ended up, for a view that lost its picture in the background. */
     redraw() {
-      if (landed && !disposed) draw(FACING);
+      if (landed && !disposed) nextFrame(gl, () => !disposed && draw(FACING));
     },
     dispose() {
       disposed = true;
       smoothing?.dispose();
       bar.dispose();
       renderer.dispose();
+      freeNow(gl);
     },
   };
 }

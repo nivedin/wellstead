@@ -4,10 +4,10 @@ import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { LayoutAnimationConfig } from 'react-native-reanimated';
 
-import { useTabPagePadding } from '@/components/gradient-header';
 import { Icon } from '@/components/icon';
 import { DayLead, ListGroup, ListRow } from '@/components/list-row';
 import { SectionHeading } from '@/components/section-heading';
+import { useTabPagePadding } from '@/components/tab-page';
 import { YearGrid } from '@/components/year-grid';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { getPlannedNames } from '@/db/schedule';

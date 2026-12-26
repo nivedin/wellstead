@@ -20,6 +20,7 @@ import {
   type Texture,
 } from 'three';
 
+import { freeNow, nextFrame } from '@/lib/gl';
 import { BONE_COUNT } from '@/lib/motion/solver';
 
 const MUSCLE_IDS = 13;
@@ -190,6 +191,8 @@ export function createSmoothing(renderer: WebGLRenderer, width: number, height: 
       renderer.setRenderTarget(null);
       copy.render(renderer);
     },
+    /** Lets go of the picture it draws to first, which is made again for the next one. */
+    rest: () => target.dispose(),
     dispose() {
       target.dispose();
       copy.dispose();
@@ -369,7 +372,7 @@ export function createBodyScene(gl: ExpoWebGLRenderingContext, data: ArrayBuffer
     if (scheduled || disposed) return;
     scheduled = true;
     if (last === 0) last = performance.now();
-    requestAnimationFrame(frame);
+    nextFrame(gl, frame);
   }
 
   return {
@@ -432,6 +435,7 @@ export function createBodyScene(gl: ExpoWebGLRenderingContext, data: ArrayBuffer
       smoothing?.dispose();
       dispose();
       renderer.dispose();
+      freeNow(gl);
     },
   };
 }

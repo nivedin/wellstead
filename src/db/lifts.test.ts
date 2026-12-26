@@ -98,6 +98,7 @@ describe('listLifts', () => {
     await trained(db, 10, [['Squat (Barbell)', [[120, 1]]]]);
 
     const [squat] = await listLifts(db, since, recentSince);
+    assert.equal(squat.muscle, 'quads');
     assert.deepEqual(
       squat.sessions.map((s) => Math.round(s.e1rm * 10) / 10),
       [126.7, 120],

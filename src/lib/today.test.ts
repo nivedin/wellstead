@@ -6,11 +6,12 @@ import { addDays, startOfDay } from './days';
 import { facingWorked } from './muscle-progress';
 import type { PastSet } from './progression';
 import {
+  allDone,
   choiceSetting,
-  doneLine,
-  exerciseSteps,
+  doneTotal,
+  firstNames,
+  greetingFor,
   lastSets,
-  nextSet,
   planEquipment,
   plannedWork,
   planTarget,
@@ -31,6 +32,16 @@ import {
 // Thursday 17 December 2026.
 const thursday = startOfDay(new Date(2026, 11, 17, 18).getTime());
 const [sun, mon, tue, wed, thu, fri, sat] = [0, 1, 2, 3, 4, 5, 6];
+
+describe('greetingFor', () => {
+  it('says the whole name where it fits, and its first word where it doesn’t', () => {
+    assert.equal(greetingFor('Good morning', 'Sam'), 'Good morning, Sam');
+    assert.equal(greetingFor('Good morning', ' Sam  Lee '), 'Good morning, Sam Lee');
+    assert.equal(greetingFor('Good afternoon', 'Maximiliana Konstantinopoulou'), 'Good afternoon, Maximiliana');
+    assert.equal(greetingFor('Good evening', ''), 'Good evening');
+    assert.equal(greetingFor('Good evening', '  '), 'Good evening');
+  });
+});
 
 describe('todayChoice', () => {
   const morning = thursday + 9 * 3_600_000;
@@ -178,28 +189,16 @@ describe('targetGain', () => {
 describe('a running workout', () => {
   const sets = (...done: boolean[]) =>
     done.map((d, i) => ({ tag: i === 0 ? ('warmup' as const) : ('normal' as const), completed_at: d ? 1 : null }));
-  const workout = [
-    { exercise: { name: 'Bench Press (Barbell)' }, sets: sets(true, true, true) },
-    { exercise: { name: 'Overhead Press (Barbell)' }, sets: sets(true, true, false, false) },
-    { exercise: { name: 'Lateral Raise (Dumbbell)' }, sets: sets(false, false) },
-  ];
-
-  it('names the next set as its table labels it, leaving warm-ups out of the count', () => {
-    assert.deepEqual(nextSet(workout), { name: 'Overhead Press (Barbell)', set: 'Set 2 of 3' });
-    assert.deepEqual(nextSet([{ exercise: { name: 'Squat' }, sets: sets(false, false) }]), {
-      name: 'Squat',
-      set: 'Warm-up',
-    });
-    assert.equal(nextSet([workout[0]]), null);
-  });
+  const workout = [{ sets: sets(true, true, true) }, { sets: sets(true, true, false, false) }, { sets: sets(false, false) }];
 
   it('counts its sets done', () => {
     assert.deepEqual(setProgress(workout), { done: 5, total: 9 });
+    assert.deepEqual(setProgress([]), { done: 0, total: 0 });
   });
 
-  it('marks exercises done, the first with a set left current, and the rest next', () => {
-    assert.deepEqual(exerciseSteps(workout), ['done', 'current', 'next']);
-    assert.deepEqual(exerciseSteps([{ sets: [] }, { sets: [] }]), ['current', 'next']);
+  it('has an exercise done once all its sets are, and never one without any', () => {
+    assert.deepEqual(workout.map(allDone), [true, false, false]);
+    assert.equal(allDone({ sets: [] }), false);
   });
 });
 
@@ -260,8 +259,27 @@ describe('workout lines', () => {
     assert.equal(workoutSize(0, 0, null), undefined);
   });
 
-  it('sums up a finished workout', () => {
-    assert.equal(doneLine(3120, 16, 6840, 'kg'), '52min · 16 sets · 6,840 kg');
+  it('totals a finished workout by the weight lifted, or its minutes with none', () => {
+    assert.deepEqual(doneTotal(6840, 52, 'kg'), { figures: '6,840', word: 'kg' });
+    assert.deepEqual(doneTotal(1000, 52, 'lb'), { figures: '2,205', word: 'lb' });
+    assert.deepEqual(doneTotal(0, 31, 'kg'), { figures: '31', word: 'min' });
+    // Assisted sets take weight off: less than none isn't a total.
+    assert.deepEqual(doneTotal(-40, 31, 'kg'), { figures: '31', word: 'min' });
+  });
+
+  it('names the first few exercises and counts the rest', () => {
+    assert.equal(firstNames(['Squat', 'Bench Press', 'Row', 'Curl', 'Plank']), 'Squat, Bench Press, Row +2');
+    assert.equal(firstNames(['Squat', 'Bench Press']), 'Squat, Bench Press');
+    assert.equal(firstNames([]), '');
+  });
+
+  it('names fewer where they would be cut short', () => {
+    const push = ['Bench Press', 'Incline Bench Press', 'Seated Overhead Press', 'Lateral Raise', 'Triceps Pushdown'];
+    assert.equal(firstNames(push, 3, 42), 'Bench Press, Incline Bench Press +3');
+    assert.equal(firstNames(push, 3, 20), 'Bench Press +4');
+    assert.equal(firstNames(push, 3, 5), 'Bench Press +4');
+    assert.equal(firstNames(push.slice(0, 2), 3, 20), 'Bench Press +1');
+    assert.equal(firstNames(push.slice(0, 1), 3, 5), 'Bench Press');
   });
 });
 
@@ -294,7 +312,7 @@ describe("today's plan", () => {
   it('names the equipment once each, leaving out bodyweight', () => {
     assert.equal(
       planEquipment([{ equipment: 'barbell' }, { equipment: 'cable' }, { equipment: 'barbell' }, { equipment: 'bodyweight' }]),
-      'Barbell · Cable',
+      'Barbell, Cable',
     );
     assert.equal(planEquipment([{ equipment: 'bodyweight' }]), undefined);
   });
@@ -306,7 +324,7 @@ describe("today's plan", () => {
       { template_id: 'legs', muscle: 'quads' as const, sets: 3 },
       { template_id: 'push', muscle: 'chest' as const, sets: 9 },
     ];
-    assert.equal(templateMuscles(work, 'legs', 2), 'Quads · Glutes');
+    assert.equal(templateMuscles(work, 'legs', 2), 'Quads, Glutes');
     assert.equal(templateMuscles(work, 'gone', 2), '');
   });
 
