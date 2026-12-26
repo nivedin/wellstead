@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { activeTemplates, nextPlanned, plannedTemplate } from './next-template';
+import { activeTemplates, nextLine, nextPlanned, plannedTemplate } from './next-template';
 
 const day = 86_400_000;
 const now = 100 * day;
@@ -20,6 +20,26 @@ describe('activeTemplates', () => {
       activeTemplates(templates, lastDone, now).map((x) => x.id),
       ['push', 'legs'],
     );
+  });
+});
+
+describe('nextLine', () => {
+  // Wednesday 4 November 2026.
+  const wednesday = new Date(2026, 10, 4).getTime();
+  const weekday = (date: number) => new Date(2026, 10, date).toLocaleDateString(undefined, { weekday: 'long' });
+
+  it('names the next workout and its day', () => {
+    assert.equal(nextLine('Push A', 1, wednesday), 'Tomorrow · Push A');
+    assert.equal(nextLine('Push A', 0, wednesday), 'Today · Push A');
+  });
+
+  it('says when tomorrow is for rest', () => {
+    assert.equal(nextLine('Push A', 3, wednesday), `Rest tomorrow · Push A on ${weekday(7)}`);
+    assert.equal(nextLine('Push A', 7, wednesday), `Rest tomorrow · Push A on ${weekday(11)}`);
+  });
+
+  it('promises no day for a recommendation', () => {
+    assert.equal(nextLine('Push A', undefined, wednesday), 'Up Next · Push A');
   });
 });
 

@@ -63,6 +63,7 @@ body_weight        id, kg, logged_at
 schedule           id, weekday, template_id
 setting            key, value          (unit, default_rest_seconds,
                                         water_goal_ml, step_goal, water_reminders,
+                                        workout_reminder, evening_reminder, review_reminder,
                                         interval_work, interval_rest, interval_rounds,
                                         accent, health_connected, name, onboarded)
 workout_heart      workout_id, samples (JSON [at, bpm]), created_at
@@ -93,7 +94,9 @@ Tabs: **Today · Workout**. History is a section of the Workout tab. Tabs keep t
 | `exercise/[id]` | push | How-To: one rep on our 3D body (or the body with its muscles lit), the cues, then the exercise's progress; opened in a workout from **How To** in an exercise's ⋯ menu or by tapping its body figure, or from its name in a finished one |
 | `exercise-sessions/[id]` | push | Every workout with the exercise, newest first |
 | `workout` | modal, swipe down to minimize | Active workout |
-| `workout-finish` | replace (one-way) | Summary: the shareable card, records, heart rate, the week and each exercise's best set → lands on history detail |
+| `workout-finish` | over the workout, which closes with it (one-way) | Workout Done: volume, time and sets, the body, records, the week, each exercise's best set against last time, the last eight, heart rate; Share, and what's next in a line |
+| `week-complete` | over Workout Done (one-way) | After the workout that finishes the week: its plate goes onto the bar → lands on Today |
+| `streak` | push | The bar, the count, the next step with Start, this week's workouts and the plates earned |
 | `workout-body` | full-screen modal | The finished workout's muscles on the 3D body, to turn and pick from |
 | `exercise-picker` | form sheet | Search + multi-select; used by workout and template editor |
 | `template/[id]` | modal, Cancel/Done | Create/edit template |
@@ -209,17 +212,21 @@ Decided before phase 1b, to make 1a's UI best in class. Phase 1b waits until thi
   - **Reorder Templates**, in the + menu once there are two, lists the templates in the folder showing, each dragged by its handle as exercises are.
   - **Stack:** Skia for moving light and Reanimated for motion. Static gradients and shadows use React Native's own `backgroundImage` and `boxShadow`.
 
-### Finish screen
+### After Finish
 
-Shown full screen after Finish, in the page's own light or dark. Done goes to the history detail. From the top, as it scrolls:
+One full screen, or two when the workout finishes the week, the second in place of the first, in the page's own light or dark. **Done**, or Android back, goes on, and lands on Today.
 
-- **The card**, on the accent's moving lights in either theme: the app's W, its four slabs coming up one after another like reps (~0.6 s) with a success haptic, beside "Wellstead" and the date; a large **#N** (your workout count), the workout name and its top three muscles; a still of the body with the muscles it trained; Time, Volume and Sets counting up from zero. Tapping the body opens it full screen.
-- **Records:** "2 new records" when exercises beat every earlier workout, a card for each with the set and the best it beat ("Was 80 kg × 6"). "Your strongest Push yet" when the volume beats every earlier workout from the same template, or of the same name without one.
+**Workout Done** (`workout-finish`), as it scrolls, with a success haptic:
+
+- **The workout:** a check with "Workout 97", the date, the name with its top three muscles, what was lifted counting up from zero (reps for a workout without weights; nothing for a timed one, whose time is below) and its change on the last one from the same template, or of the same name without one; then minutes and sets. Beside it, the 3D body with every muscle it trained lit. Tapping the body opens it full screen.
+- **Records:** "2 new records", with "Your strongest Pull B yet" under it when it beat every earlier one, or that alone without a record. Nothing with neither.
+- **The week:** "3 of 4 workouts this week" and the bar, then the seven days as on Today, this workout's lit. The workout that finishes the week has the days without the bar, which Week Complete has next.
+- **Exercises:** each with its best set, how many sets, and the change on that exercise's last time ("+2.5 kg", "+2 reps", "First time"). A new best has a trophy, and is told against the best it beat instead: "+2.5 kg · was 80 kg × 8".
+- **Last 8:** the same workout's last times as bars, this one in the accent, from the second on.
 - **Heart Rate**, when there's a line to draw: the same card as the history detail.
-- **This Week**, Monday first: the days trained, the workout's own ringed, and how many workouts.
-- **Exercises:** each with its sets, a bar of its sets against the most any had, its best set and a PR tag.
-- **Share** and **Done** stay below it. Share sends the card as a picture.
-- With Reduce Motion on, the W shows whole, the numbers show their final values, and the rest fades in where it is.
+- **Below it, always there:** what's next in one grey line ("Tomorrow · Push A", "Rest tomorrow · Push A on Saturday", or "Up Next · Push A" for the recommendation without a plan; none without either), then **Share** (see the share screen) and **Done**.
+
+**Week Complete** (`week-complete`), only after the workout that finishes the week: the last part of the week's plate slides onto the bar with a heavy haptic, the plate is whole, and the count goes up. With Reduce Motion it's there already.
 
 The **full-screen body** (`workout-body`) is the 3D body with the workout's muscles lit by sets: dragged round, or turned by Front and Back, which follow it as it turns. Tapping a muscle on it, or one of the muscles listed under it with their sets, lights that one and fades the rest; a listed one turns to face you.
 
@@ -245,7 +252,8 @@ The **full-screen body** (`workout-body`) is the 3D body with the workout's musc
 | Dragged card passes another | light tick |
 | Drop | light tap |
 | Rest timer ends | success pulse, and a double beep when the app is open (the notification sounds in the background) |
-| Workout finished (the W's reps come up) | success pulse |
+| Workout finished | success pulse |
+| The week's plate lands on the bar | heavy tap |
 | Confirm a destructive action | warning buzz |
 | Opening sheets, scrolling, navigating | nothing |
 
@@ -317,7 +325,7 @@ First in the tab bar, and the workout comes first. A large greeting by time of d
   - **Up Next**: the workout due (see Weekly schedule and Recommendations), why ("Back 3 of 12 sets this week"), its exercises with its sets or how long it took last time, today's target on its first lift with what it asks beyond last time ("130 kg × 8", "+3 reps"), and **Start**.
 
   The arrows on Up Next, Welcome Back and Your First Workout open **Choose Another** (see Weekly schedule).
-- **This Week**: Monday to Sunday as a path of seven days, trained days checked, planned ones ringed, rest days with a moon and today marked, with the week against the plan beside the title: "2 of 4", "4 planned" before the first, "2 this week" without a plan. A missed day is never red, and "5 of 4" can happen.
+- **Streak**: "18 weeks", the next step ("1 workout to 19") and the bar. Opens the streak (see Streak).
 - **Water, Steps and Body Weight** as one row of pills: today's water with a + that adds a glass (long-press for other amounts), today's steps or **Connect**, and the latest weight or **Log Weight**. Water's and steps' icons sit in a ring filling toward the day's goal, in the accent once it's met. Each opens its page.
 - **Weekly Review**, when there's one to do (see Plus).
 - **Under the card**, sections that follow its state (`todaySections`), each only when it holds something, all coming in together once what they need is read:
@@ -385,7 +393,21 @@ With anything planned, Up Next follows the plan instead of the recommendation: t
 
 **Choose Another**, the arrows on Today's card, opens **Today's Workout**: the card's own pick first, then every other template, best for today first (those in rotation before the rest, rested muscles before tired ones, then by score), each with what the card would say of it and how long it took last time, then **Empty Workout** on its own. A choice holds for the rest of the day until a workout begun after it is finished, and Today's card, the Up Next widget and the watch all show it. Choosing the card's own pick goes back to it. The plan never changes, and the choice is this phone's own (`today_choice`): it doesn't sync.
 
-**Reminder**, the row under the days, is off by default. Given a time, each planned day gets a notification then, titled with the day's template. Rest days have none, and neither does today once a workout is finished. They repeat weekly without the app being opened. Turning it on asks to show notifications, as Water Reminders does.
+**Reminders**, the three rows under the days, each with a time or Off. They come only once notifications are allowed; picking a time asks for that, as Water Reminders does.
+
+- **Evening Before**, 21:00 unless changed: before each planned day, "Tomorrow: Pull B" with its size. None before a rest day.
+- **Workout Day**, off by default: on each planned day, titled with its template, and not today once a workout is finished.
+- **Weekly Review**, Sunday 20:00 unless changed: "Your Week Is Ready", once the week has a workout. It opens the review. On that Sunday it takes Evening Before's place and names Monday's workout itself, so an evening never brings two.
+
+They come without the app being opened. None is about a streak or losing one.
+
+### Streak
+
+Counted in weeks, not days, so rest days are part of it. A week is finished when it has as many workouts as the plan asks for, whichever days they fall on; without a plan, one. Each day counts as the plan had it at that day's end, so changing the plan never changes a week gone by. One missed week **pauses** the streak: the count stays and the next finished week goes on from it. Two in a row end it. It's worked out from the workouts and the schedule each time (`src/lib/streak.ts`, `src/db/streak.ts`), so nothing is stored or synced, and an edited or imported workout counts by itself. Weeks go by the phone's time zone.
+
+**This week** stands under Today's card as seven plates, Monday first: a tick on each day trained, a moon on each rest day, an empty rim on a day still planned, or gone by without a workout, and today's rim lit. Rest days still to come, and days nothing was planned for, stand back. A day trained opens its workout, the last one if there were more. Under it is the streak. Workout Done shows the same row.
+
+It's drawn as a barbell (`src/components/bar/`): a plate for each finished week, every fourth one steel, and this week's plate in as many parts as it asks for workouts, those done filled in. **`streak`** shows the bar, the count, the next step, a button that starts the workout Up Next has (Continue Workout while one runs, none once one is done today), **This Week** with what's done and what's planned, and **Plates**, the ones for 4, 12, 26 and 52 weeks and each year after, kept once earned.
 
 ### Recommendations
 
@@ -559,11 +581,15 @@ Coach includes Plus. A trainer's first client is free. Prices are set in USD and
 AI works one level above the free recommendations. Up Next and each exercise's `Try` target stay on-device rules, offline and on the watch; AI sets the plan those rules carry out.
 
 - **Build My Program:** from a goal, days a week, equipment and experience, it writes templates and a weekly schedule.
-- **Weekly Review:** a **Weekly Review** card on Today, all week, for the week before, once that week has a finished workout. It names what's off (`Hamstrings · Bench Press (Barbell) · Thursday`) or reads **On Track**, and goes once the review is done. Tapping it opens the week (`review`): its dates, then **Sets per Muscle** (each main muscle's working sets, helper work counting half, against the goal's 10–14, 6–10 or 4–8, those out of range in the accent), **Stalled** (lifts with no new best estimated one-rep max in their last three of at least four sessions over eight weeks, with their best) and **Missed** (planned days not trained on this week or the week before). All of that is worked out on the phone (`src/lib/review.ts`). A muscle counts as off only when both what was done and what the schedule plans are out of range, so a missed day isn't read as a program that's too small. The plan is the weekly schedule's templates, or without a schedule, the templates the week's workouts came from.
+- **Weekly Review:** a **Weekly Review** card on Today for the week, from Sunday 18:00 (or its reminder's time, if that's earlier) until the next Sunday, once that week has a finished workout. It names what's off (`Hamstrings · Bench Press (Barbell) · Thursday`) or reads **On Track**, and goes once the review is done. Tapping it opens the week (`review`), in three pages:
+  - **Your Week:** workouts against the plan, the streak, time and new bests with their change on the week before, and the body with everything the week trained; **Sets per Muscle** (each main muscle's working sets, helper work counting half, over the goal's 10–14, 6–10 or 4–8) and **Stalled** (lifts with no new best estimated one-rep max in their last three of at least four sessions over eight weeks, with their best and when).
+  - **New Bests**, skipped without any: each lift's best set and how far past the old one it went.
+  - **Next Week:** the planned days, with **Missed** on those not trained on this week or the week before; then the changes, below.
+  - All of that is worked out on the phone (`src/lib/review.ts`, `src/db/recap.ts`). A muscle counts as off only when both what was done and what the schedule plans are out of range, so a missed day isn't read as a program that's too small. The plan is the weekly schedule's templates, or without a schedule, the templates the week's workouts came from.
   - Nothing off: **Done** marks it reviewed. Claude isn't asked and no request is used.
-  - Something off: **Suggest Changes** (signed out, **Sign In to Review**) sends the facts, never the log itself, and Claude picks at most three changes: 1–2 sets more or fewer of an exercise in a template, a swap of a stalled lift for one of the same muscle, a new exercise (1–4 sets) for a muscle that's short, or a missed day moved to a rest day. Exercises it may bring in are from equipment used in the last twelve weeks, those the person knows first. When more is off than three changes can fix, what's furthest from its range comes first. Each has a one-line reason quoting the facts. Code drops any change that names what isn't there, takes an exercise under one set or past eight, swaps to another muscle, adds an exercise for a muscle that isn't short, or quotes a number the facts don't hold. The changes show under **Changes**, each ticked; untick to leave one out. **Apply** writes those ticked in one transaction (a swap clears the template's weights for that exercise, so it starts from its own last time) and marks the review done.
+  - Something off: **Suggest Changes** (signed out, **Sign In to Review**) sends the facts, never the log itself, and Claude picks at most three changes: 1–2 sets more or fewer of an exercise in a template, a swap of a stalled lift for one of the same muscle, a new exercise (1–4 sets) for a muscle that's short, or a missed day moved to a rest day. Exercises it may bring in are from equipment used in the last twelve weeks, those the person knows first. When more is off than three changes can fix, what's furthest from its range comes first. Each has a one-line reason quoting the facts. Code drops any change that names what isn't there, takes an exercise under one set or past eight, swaps to another muscle, adds an exercise for a muscle that isn't short, or quotes a number the facts don't hold. The changes come one at a time, each with a button that makes it (**Add 2 sets**, **Swap**, **Move to Friday**) and **Keep as It Is**. After the last, those agreed to are written in one transaction (a swap clears the template's weights for that exercise, so it starts from its own last time) and marks the review done.
   - The facts and Claude's answer are kept on the phone for the week (`weekly_review`), so the review reads the same each time it's opened and a second look costs nothing.
-- **Apply:** every result is a proposal. A program shows its templates and schedule first, a review lists its changes, and nothing changes until **Apply**.
+- **Apply:** every result is a proposal. A program shows its templates and schedule first, and nothing changes until **Apply**; a review asks about each change, and nothing changes until the last is answered.
 - **Report:** under what Claude wrote on each result (a program, a review's changes, a pasted program), a grey **Report** asks why: **Offensive or Inappropriate**, **Unsafe or Harmful** or **Something Else**. One tap sends the answer as the screen shows it, exercises by name, with the reason (`POST /ai/report`), and it then reads **Reported**. The server keeps it in `ai_report` for a person to read, the only answers it keeps, up to 20 an account a day; they go with the account. Both stores require that an AI's answers can be reported in the app. Claude can be turned off by hand for an account that misuses it (`account.ai_blocked_at`): its requests are then refused (403 `blocked`) and the app says **Claude is turned off for this account.**
 - **Allowance:** a build, a review or an import is one request. Plus has 20 a calendar month (UTC) shared by the three, Coach 100, unlimited Coach 300; what's left at the month's end doesn't carry over. Only requests made with Plus count against its month. A request that gets no answer, or text that isn't a program, uses nothing. The app never says requests: it counts **programs or reviews**, and only where the number matters: the paywall's table and questions, Settings once 5 or fewer are left, and **No more this month** when none are.
 - **Trying it:** every signed-in user gets one build, one review and one import free. Any request of a kind, with Plus or without, uses that kind's free try. There's no timed trial.

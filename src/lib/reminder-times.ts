@@ -1,4 +1,4 @@
-import { addDays, startOfDay } from './days';
+import { addDays, startOfDay, startOfWeek } from './days';
 
 const GAP = 2 * 3_600_000;
 const FIRST_HOUR = 9;
@@ -118,6 +118,72 @@ export function workoutReminders(
         at: onDay(addDays(today, 7 * (week + 1))),
       }));
     });
+}
+
+export type NightReminder = {
+  /** Unique among them, and `review` for the one that opens the Weekly Review. */
+  id: string;
+  title: string;
+  body?: string;
+  /** Repeats every week on this day, as `Date.getDay` numbers it; or `at`, once. */
+  weekday?: number;
+  at?: number;
+};
+
+const SUNDAY = 0;
+
+/**
+ * The evening before each planned day, naming its workout; none before a rest day. And on Sunday,
+ * the week's review, once there's something in it. Sunday evening sends one, not two: the review's,
+ * which then names Monday's workout itself.
+ */
+export function nightReminders({
+  planned,
+  evening,
+  review,
+  now,
+  trainedThisWeek,
+}: {
+  /** Each planned weekday's workout, and its size. */
+  planned: ReadonlyMap<number, { name: string; size?: string }>;
+  /** When each reminds; null while it's off. */
+  evening: ReminderTime | null;
+  review: ReminderTime | null;
+  now: number;
+  trainedThisWeek: boolean;
+}): NightReminder[] {
+  const reminders: NightReminder[] = [];
+  const at = (day: number, { hour, minute }: ReminderTime) => {
+    const d = new Date(day);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate(), hour, minute).getTime();
+  };
+  const sunday = addDays(startOfWeek(startOfDay(now)), 6);
+  const reviewed = review !== null && trainedThisWeek;
+
+  if (evening) {
+    for (const [weekday, { name, size }] of [...planned].sort(([a], [b]) => a - b)) {
+      const before = (weekday + 6) % 7;
+      const says = { title: `Tomorrow: ${name}`, body: size };
+      if (before !== SUNDAY || !reviewed) {
+        reminders.push({ id: `evening-${weekday}`, ...says, weekday: before });
+        continue;
+      }
+      // A weekly reminder can't skip this Sunday, so the ones after it are set one by one.
+      for (let week = 1; week <= WEEKS_AHEAD; week++) {
+        reminders.push({ id: `evening-${weekday}-${week}`, ...says, at: at(addDays(sunday, 7 * week), evening) });
+      }
+    }
+  }
+  if (reviewed && at(sunday, review) > now) {
+    const monday = evening && planned.get(1);
+    reminders.push({
+      id: 'review',
+      title: 'Your Week Is Ready',
+      body: monday ? `Tomorrow: ${monday.name}` : undefined,
+      at: at(sunday, review),
+    });
+  }
+  return reminders;
 }
 
 /** The action a water reminder's button sends. */

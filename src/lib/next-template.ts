@@ -39,6 +39,16 @@ export function plannedDay(daysAway: number, today: number): string {
   return new Date(addDays(today, daysAway)).toLocaleDateString(undefined, { weekday: 'long' });
 }
 
+/**
+ * What's next after a workout, in a line: "Tomorrow · Push A", or "Rest tomorrow · Push A on Saturday".
+ * A recommendation has no day, so it's "Up Next · Push A".
+ */
+export function nextLine(name: string, daysAway: number | undefined, today: number): string {
+  if (daysAway === undefined) return `Up Next · ${name}`;
+  if (daysAway > 1) return `Rest tomorrow · ${name} on ${plannedDay(daysAway, today)}`;
+  return `${plannedDay(daysAway, today)} · ${name}`;
+}
+
 /** The next `count` planned days after `today`, within a week: each day's local midnight and its template. */
 export function nextPlanned(schedule: Map<number, string>, today: number, count: number): { day: number; templateId: string }[] {
   const days: { day: number; templateId: string }[] = [];

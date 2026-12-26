@@ -7,6 +7,7 @@ import {
   type PlannedExercise,
 } from '@/db/recommend';
 import { getPlannedNames } from '@/db/schedule';
+import { getWeekDays, streakTables } from '@/db/streak';
 import type { TemplateSummary } from '@/db/templates';
 import type { Muscle } from '@/db/types';
 import { templateTables, useActiveWorkout, useQuery, useSettings, workoutTables } from '@/db/use-query';
@@ -15,7 +16,6 @@ import {
   getLastTemplateSeconds,
   getLastWorkout,
   getPreviousWorkout,
-  getTrainingDays,
   getWorkoutDetail,
   listRecordsSince,
 } from '@/db/workouts';
@@ -44,8 +44,6 @@ import {
   templateMuscles,
   todaySections,
   todayState,
-  weekCount,
-  weekDays,
   workoutSize,
   type Step,
   type TodaySection,
@@ -112,7 +110,7 @@ export function useToday(now: number, today: number, paused: boolean) {
   const pick = inputs && upNext(inputs, now, today);
   const last = useQuery(getLastWorkout, [], { tables: ['workout'] });
   const planned = useQuery(getPlannedNames, [], { tables: ['schedule', 'template'] });
-  const trained = useQuery((db) => getTrainingDays(db, startOfWeek(today)), [today], { tables: ['workout'] });
+  const workouts = useQuery((db) => getWeekDays(db, startOfWeek(today)), [today], { tables: streakTables });
 
   const plannedDays = planned && new Set(planned.keys());
   const state =
@@ -167,10 +165,7 @@ export function useToday(now: number, today: number, paused: boolean) {
   // Found an hour at a time, so worked out once a minute rather than at every render.
   const restTimes = useMemo(() => log && restedAt(log, now), [log, now]);
 
-  const week =
-    trained && plannedDays
-      ? { days: weekDays(today, trained, plannedDays), count: weekCount(trained.length, plannedDays.size) }
-      : undefined;
+  const week = workouts && plannedDays ? { workouts, planned: plannedDays } : undefined;
 
   const targetOf = (exercise: PlannedExercise) => {
     const past = sessions?.get(exercise.id);

@@ -1,19 +1,24 @@
 import { Asset } from 'expo-asset';
 import { File } from 'expo-file-system';
 
-/** Read once and kept: the body is drawn on several pages, and its file is 1.4 MB. */
-let model: Promise<ArrayBuffer> | null = null;
-
-/** The bytes of `assets/body/body.bin`. */
-export function readModel() {
-  if (!model) {
-    model = (async () => {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports -- how Metro bundles an asset
-      const asset = await Asset.fromModule(require('../../../assets/body/body.bin')).downloadAsync();
-      return new File(asset.localUri ?? asset.uri).arrayBuffer();
-    })();
-    // A failed read is tried again next time.
-    model.catch(() => (model = null));
-  }
-  return model;
+/** A file read once and kept: the body is drawn on several pages, and its files are 1.4 and 1.8 MB. */
+function kept(asset: number) {
+  let bytes: Promise<ArrayBuffer> | null = null;
+  return () => {
+    if (!bytes) {
+      bytes = (async () => {
+        const { localUri, uri } = await Asset.fromModule(asset).downloadAsync();
+        return new File(localUri ?? uri).arrayBuffer();
+      })();
+      // A failed read is tried again next time.
+      bytes.catch(() => (bytes = null));
+    }
+    return bytes;
+  };
 }
+
+/* eslint-disable @typescript-eslint/no-require-imports -- how Metro bundles an asset */
+/** The bytes of `assets/body/body.bin`, which the live body and the clips move. */
+export const readModel = kept(require('../../../assets/body/body.bin'));
+/** The bytes of `assets/body/body-lit.bin`, the body standing by one lamp. */
+export const readLitModel = kept(require('../../../assets/body/body-lit.bin'));

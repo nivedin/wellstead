@@ -11,9 +11,9 @@ import { spacing, useColors } from '@/constants/theme';
 import { getSchedule, setScheduleDay } from '@/db/schedule';
 import { listTemplates } from '@/db/templates';
 import { useQuery, useSettings } from '@/db/use-query';
-import { formatReminderTime, parseReminderTime } from '@/lib/reminder-times';
+import { formatReminderTime, parseReminderTime, type ReminderTime } from '@/lib/reminder-times';
 import { useRemindersAllowed } from '@/lib/water-reminders';
-import { turnOffWorkoutReminder, turnOnWorkoutReminder } from '@/lib/workout-reminders';
+import { turnOffReminder, turnOnReminder, type TrainingReminder } from '@/lib/workout-reminders';
 
 /** Weekdays as `Date.getDay` numbers them, Monday first. */
 const week = [1, 2, 3, 4, 5, 6, 0];
@@ -21,10 +21,14 @@ const week = [1, 2, 3, 4, 5, 6, 0];
 const dayName = (weekday: number) =>
   new Date(2023, 0, 1 + weekday).toLocaleDateString(undefined, { weekday: 'long' });
 
-/** Where the wheels open before a time has been picked. */
-const firstTime = { hour: 18, minute: 0 };
+/** `first` is where the wheels open before a time has been picked. */
+const reminders: { setting: TrainingReminder; label: string; day?: string; first: ReminderTime }[] = [
+  { setting: 'evening_reminder', label: 'Evening Before', first: { hour: 21, minute: 0 } },
+  { setting: 'workout_reminder', label: 'Workout Day', first: { hour: 18, minute: 0 } },
+  { setting: 'review_reminder', label: 'Weekly Review', day: dayName(0), first: { hour: 20, minute: 0 } },
+];
 
-/** Which template each day of the week is for, and when planned days remind. */
+/** Which template each day of the week is for, and when the reminders come. */
 export default function ScheduleScreen() {
   const db = useSQLiteContext();
   const c = useColors();
@@ -32,11 +36,9 @@ export default function ScheduleScreen() {
   const templates = useQuery(listTemplates, []);
   const settings = useSettings();
   const allowed = useRemindersAllowed(db);
-  const [timeOpen, setTimeOpen] = useState(false);
+  const [open, setOpen] = useState<TrainingReminder | null>(null);
 
   if (!schedule || !templates || !settings) return null;
-
-  const time = parseReminderTime(settings.workout_reminder);
 
   return (
     <ScrollView
@@ -73,22 +75,33 @@ export default function ScheduleScreen() {
           );
         })}
       </FormGroup>
-      <FormGroup>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setTimeOpen(true)}
-          style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
-          {/* A time only if it can remind: with notifications refused it reads Off, and setting it asks again. */}
-          <FormRow label="Reminder" value={time && allowed !== false ? formatReminderTime(time, hour12) : 'Off'} />
-        </Pressable>
-        <TimeSheet
-          visible={timeOpen}
-          onClose={() => setTimeOpen(false)}
-          title="Reminder"
-          time={time ?? firstTime}
-          onDone={(picked) => turnOnWorkoutReminder(db, picked)}
-          other={time ? { title: 'Turn Off', onPress: () => turnOffWorkoutReminder(db) } : undefined}
-        />
+      <FormGroup title="Reminders">
+        {reminders.map(({ setting, label, day, first }, i) => {
+          const time = parseReminderTime(settings[setting]);
+          // A time only if it can remind: with notifications refused it reads Off, and setting it asks again.
+          const on = time && allowed !== false ? time : null;
+          return (
+            <Pressable
+              key={setting}
+              accessibilityRole="button"
+              onPress={() => setOpen(setting)}
+              style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+              <FormRow
+                label={label}
+                value={on ? [day, formatReminderTime(on, hour12)].filter(Boolean).join(' ') : 'Off'}
+                separator={i > 0}
+              />
+              <TimeSheet
+                visible={open === setting}
+                onClose={() => setOpen(null)}
+                title={label}
+                time={time ?? first}
+                onDone={(picked) => turnOnReminder(db, setting, picked)}
+                other={on ? { title: 'Turn Off', onPress: () => turnOffReminder(db, setting) } : undefined}
+              />
+            </Pressable>
+          );
+        })}
       </FormGroup>
     </ScrollView>
   );

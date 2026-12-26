@@ -1,5 +1,6 @@
 import type { Review, ReviewChange } from '../lib/ai-protocol';
 import { addDays, startOfDay, startOfWeek } from '../lib/days';
+import type { ReminderTime } from '../lib/reminder-times';
 import { reviewWeek, type ReviewExercise, type ReviewTemplateInput, type WeekReview } from '../lib/review';
 
 import { newId } from './id';
@@ -16,8 +17,17 @@ export type StoredReview = { week: WeekReview; review: Review | null; done: bool
 const STALL_WEEKS = 8;
 const RECENT_DAYS = 84;
 
-/** The Monday of the week a review on `today` looks back on. */
-export const reviewedWeek = (today: number) => addDays(startOfWeek(startOfDay(today)), -7);
+/** On Sunday the week's review is ready from this hour, or from its reminder's time if that's earlier. */
+const READY_HOUR = 18;
+
+/** The Monday of the week a review at `now` looks back on: from Sunday evening the one ending, before that the last. */
+export function reviewedWeek(now: number, reminder: ReminderTime | null = null): number {
+  const monday = startOfWeek(startOfDay(now));
+  const sunday = new Date(addDays(monday, 6));
+  const early = reminder !== null && reminder.hour < READY_HOUR;
+  sunday.setHours(early ? reminder.hour : READY_HOUR, early ? reminder.minute : 0);
+  return now >= sunday.getTime() ? monday : addDays(monday, -7);
+}
 
 /** The week's facts, worked out now. */
 export async function computeWeekReview(db: Db, weekStart: number): Promise<WeekReview> {
@@ -147,9 +157,8 @@ export async function finishReview(db: Db, weekStart: number, week: WeekReview):
   );
 }
 
-/** What Today shows for the week just gone: nothing once it's dealt with, or when nothing was trained. */
-export async function getReviewCard(db: Db, today: number): Promise<WeekReview | null> {
-  const weekStart = reviewedWeek(today);
+/** What Today shows for the week reviewed: nothing once it's dealt with, or when nothing was trained. */
+export async function getReviewCard(db: Db, weekStart: number): Promise<WeekReview | null> {
   const stored = await getStoredReview(db, weekStart);
   if (stored) return stored.done ? null : stored.week;
   const trained = await db.getFirstAsync<{ n: number }>(

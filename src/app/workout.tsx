@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
 
@@ -19,6 +19,7 @@ import {
   getWorkoutDetail,
 } from '@/db/workouts';
 import { startOfDay } from '@/lib/days';
+import { openFinishPage } from '@/lib/finish-page';
 import { endsBreak, suggestTarget, type Suggestion } from '@/lib/progression';
 import { cancelRestAlert } from '@/lib/rest-alert';
 import { stopStopwatch } from '@/lib/stopwatch';
@@ -42,10 +43,12 @@ export default function WorkoutScreen() {
   const [id, setId] = useState(params.id);
   if (!id && active?.id) setId(active.id);
   const found = useQuery((db) => (id ? getWorkoutDetail(db, id) : Promise.resolve(null)), [id]);
+  // Finished here, and on its way to the finish page: it stays as it was until that covers it.
+  const [leaving, setLeaving] = useState(false);
   // Kept once it's discarded or deleted, so the page closes with its content and not a blank under its header.
   const [held, setHeld] = useState(found);
-  if (found && found !== held) setHeld(found);
-  const workout = found ?? held;
+  if (found && found !== held && !leaving) setHeld(found);
+  const workout = (leaving ? null : found) ?? held;
   // The screen stays on while the workout is running, as a phone set down between sets shouldn't lock.
   const running = !!id && active?.id === id;
   useEffect(() => {
@@ -120,7 +123,7 @@ export default function WorkoutScreen() {
 
   // From the Finish button, or said aloud, which always asks: a mishearing mustn't end a workout.
   const onFinish = async (said = false) => {
-    if (!workout) return;
+    if (!workout || leaving) return;
     const all = workout.exercises.flatMap((e) => e.sets);
     const done = all.filter((s) => s.completed_at != null).length;
     if (done === 0) return discard();
@@ -130,9 +133,15 @@ export default function WorkoutScreen() {
     } else if (said && !(await confirm({ title: 'Finish workout?', action: 'Finish', cancel: 'Keep Logging' }))) {
       return;
     }
-    await finishWorkout(db, workout.id);
+    setLeaving(true);
+    try {
+      await finishWorkout(db, workout.id);
+    } catch (error) {
+      setLeaving(false);
+      throw error;
+    }
     await cancelRestAlert();
-    router.replace({ pathname: '/workout-finish', params: { id: workout.id } });
+    await openFinishPage(db, workout.id);
   };
   const voiceState = useVoiceState();
   const voicePause = pauseOf(voiceState, id);
@@ -150,20 +159,24 @@ export default function WorkoutScreen() {
   const gone = id !== undefined && found === null;
   const none = id === undefined && active === null;
   useEffect(() => {
-    if (!gone && !none) return;
+    // The finish page closes them both.
+    if ((!gone && !none) || leaving) return;
     if (router.canGoBack()) router.back();
     else router.replace('/');
-  }, [gone, none]);
+  }, [gone, none, leaving]);
 
   // An Undo offered here puts back a set on this page only.
   useEffect(() => clearUndo, []);
 
   // A stopwatch belongs to a set of a workout still running.
+  const ended = found?.ended_at != null;
   useEffect(() => {
-    if (!live) stopStopwatch();
-  }, [live]);
+    if (ended) stopStopwatch();
+  }, [ended]);
 
   if (!workout || !settings) return null;
+  // It leaves along with the finish page over it, which fades.
+  const fades = leaving && <Stack.Screen options={{ animation: 'fade' }} />;
 
   // A finished workout is read and put right as a table, whichever way it was logged.
   if (live && settings.workout_view === 'one') {
@@ -179,6 +192,7 @@ export default function WorkoutScreen() {
           onFinish={onFinish}
           voicePause={voicePause}
         />
+        {fades}
         {confirmSheet}
       </>
     );
@@ -202,6 +216,7 @@ export default function WorkoutScreen() {
         onFinish={() => onFinish()}
         onDiscard={discard}
       />
+      {fades}
       {confirmSheet}
     </>
   );
