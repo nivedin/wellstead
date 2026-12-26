@@ -41,7 +41,7 @@ export function LegalNotice({
     <Text
       maxFontSizeMultiplier={maxFontSizeMultiplier}
       style={[styles.notice, { color: colors?.text ?? c.textSecondary }, style]}>
-      By continuing, you agree to the {link('Terms', legal.terms)} and {link('Privacy Policy', legal.privacy)}.
+      By continuing, you agree to the {link('Terms', legal.terms)} and {link('Privacy\u00A0Policy', legal.privacy)}.
     </Text>
   );
 }

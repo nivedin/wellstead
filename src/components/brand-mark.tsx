@@ -3,7 +3,7 @@ import { PixelRatio } from 'react-native';
 import { useDerivedValue, type SharedValue } from 'react-native-reanimated';
 
 /** The units the mark is drawn in: its box, 1656.25 × 1000. */
-const WIDTH = 1656.25;
+export const WIDTH = 1656.25;
 /** The mark's width over its height. */
 export const MARK_ASPECT = WIDTH / 1000;
 
@@ -12,7 +12,7 @@ export const MARK_ASPECT = WIDTH / 1000;
  * passes over it. Two cuts of one drawing (`assets/brand/`), by how many pixels tall it's drawn: the main cut
  * from 24 up, and under that the small cut, whose wider laps stay open where the main cut's would close.
  */
-const MAIN = [
+export const MAIN = [
   'M9.35,37.39 A30.09,30.09 0 0 1 38.54,0 L289.01,0 A30.09,30.09 0 0 1 318.2,22.79 L442.29,519.14 A30.09,30.09 0 0 1 442.29,533.74 L331.42,977.21 A30.09,30.09 0 0 1 302.23,1000 L273.49,1000 A30.09,30.09 0 0 1 244.3,977.21 Z',
   'M444.79,1000 A30.09,30.09 0 0 1 415.6,962.61 L588.05,272.79 A30.09,30.09 0 0 1 617.24,250 L645.98,250 A30.09,30.09 0 0 1 675.17,272.79 L786.04,716.26 A30.09,30.09 0 0 1 786.04,730.86 L724.45,977.21 A30.09,30.09 0 0 1 695.26,1000 Z',
   'M759.35,287.39 A30.09,30.09 0 0 1 788.54,250 L1039.01,250 A30.09,30.09 0 0 1 1068.2,272.79 L1129.79,519.14 A30.09,30.09 0 0 1 1129.79,533.74 L1018.92,977.21 A30.09,30.09 0 0 1 989.73,1000 L960.99,1000 A30.09,30.09 0 0 1 931.8,977.21 Z',

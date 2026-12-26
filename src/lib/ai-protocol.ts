@@ -146,6 +146,7 @@ export type MainMuscle = (typeof mainMuscles)[number];
 export const setRange: Record<TrainingGoal, [number, number]> = {
   muscle: [10, 14],
   strength: [6, 10],
+  lean: [6, 10],
   fitness: [4, 8],
 };
 

@@ -1,0 +1,147 @@
+/// <reference types="node" />
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import { exerciseLibrary } from '@/db/exercise-library';
+import { trainingGoals } from '@/db/enums';
+
+import { daysFor, planFor, type Gear, type Years } from './plan';
+import { dialAt, headAt, onEdge, restAt, SHOWN, snapped, tallFor } from './plinth';
+import { after, before, stepsFor, steps } from './steps';
+
+describe('the first plan', () => {
+  const all = { goal: 'muscle', years: 'some', gear: 'gym' } as const;
+
+  it('is the whole body on three days, halves on four, and a split on more', () => {
+    const names = (days: number[], gear: Gear = 'gym') => planFor({ ...all, gear, days }, 1).templates.map((t) => t.name);
+    assert.deepEqual(names([0, 2, 4]), ['Full Body']);
+    assert.deepEqual(names([0, 1, 3, 4]), ['Upper Body', 'Lower Body']);
+    assert.deepEqual(names([0, 1, 2, 4, 5]), ['Push Day', 'Pull Day', 'Leg Day']);
+    // With nothing to pull on there's no day for pulling.
+    assert.deepEqual(names([0, 1, 2, 4, 5], 'none'), ['Upper Body', 'Lower Body']);
+  });
+
+  it('starts on the first of their days from today, and takes the workouts in turn', () => {
+    // A Thursday, for someone who trains on Monday, Tuesday, Friday and Saturday.
+    const { schedule } = planFor({ ...all, days: [0, 1, 4, 5] }, 4);
+    assert.deepEqual(schedule, [
+      { weekday: 5, template: 0 },
+      { weekday: 6, template: 1 },
+      { weekday: 1, template: 0 },
+      { weekday: 2, template: 1 },
+    ]);
+    // Today itself, when it's one of them, and Sunday last but one from a Saturday.
+    assert.deepEqual(planFor({ ...all, days: [5, 6] }, 6).schedule.map((s) => s.weekday), [6, 0]);
+  });
+
+  it('only has exercises the library has, five a day, none twice', () => {
+    const library = new Set(exerciseLibrary.map((e) => e.name));
+    for (const years of [null, 'new', 'some', 'long'] as (Years | null)[]) {
+      for (const gear of [null, 'gym', 'dumbbells', 'none'] as (Gear | null)[]) {
+        for (const days of [[0], [0, 1, 2, 3], [0, 1, 2, 3, 4]]) {
+          for (const { name, exercises } of planFor({ goal: null, years, gear, days }, 0).templates) {
+            const names = exercises.map((e) => e.name);
+            assert.equal(new Set(names).size, 5, `${gear} ${name}`);
+            for (const e of names) assert.ok(library.has(e), e);
+          }
+        }
+      }
+    }
+  });
+
+  it('asks for equipment they have', () => {
+    const kit = new Map(exerciseLibrary.map((e) => [e.name, e.equipment]));
+    const used = (gear: Gear) =>
+      new Set([[0], [0, 1, 2, 3], [0, 1, 2, 3, 4]].flatMap((days) => planFor({ ...all, gear, days }, 0).templates.flatMap((t) => t.exercises.map((e) => kit.get(e.name)))));
+    assert.deepEqual([...used('none')], ['bodyweight']);
+    assert.deepEqual([...used('dumbbells')].sort(), ['bodyweight', 'dumbbell']);
+  });
+
+  it('is fewer sets for someone new, heavier for strength, and holds are held', () => {
+    const first = (plan: Partial<Parameters<typeof planFor>[0]>) => planFor({ ...all, days: [0], ...plan }, 1).templates[0].exercises;
+    assert.ok(first({ years: 'new' }).every((e) => e.sets === 2));
+    assert.ok(first({ years: 'long' }).every((e) => e.sets === 3));
+    assert.deepEqual(first({ goal: 'strength' }).map((e) => e.reps), [5, 5, 5, 5, 5]);
+    assert.deepEqual(first({ goal: 'lean' }).map((e) => e.reps), [10, 10, 10, 10, 10]);
+    const plank = first({ gear: 'none' }).find((e) => e.name === 'Plank')!;
+    assert.deepEqual([plank.reps, plank.seconds], [null, 30]);
+  });
+
+  it('gives a day for each way of training when none was said', () => {
+    const usual = [null, 'new', 'some', 'long'].map((years) => daysFor({ days: null, years: years as Years | null }).length);
+    assert.deepEqual(usual, [3, 3, 4, 5]);
+    assert.deepEqual(daysFor({ days: [6], years: 'long' }), [6]);
+  });
+});
+
+describe('the questions', () => {
+  const everything = { named: false, weighed: true, saved: false };
+
+  it('are all asked, in order, there and back', () => {
+    assert.deepEqual(stepsFor(everything), [...steps]);
+    let step = after(null, everything);
+    const there = [];
+    while (step) {
+      there.push(step);
+      step = after(step, everything);
+    }
+    assert.deepEqual(there, [...steps]);
+    assert.equal(before('name', everything), null);
+    assert.equal(before('goal', everything), 'name');
+  });
+
+  it('leave out what needs a weight when it was skipped, both ways', () => {
+    const known = { ...everything, weighed: false };
+    assert.equal(after('weight', known), 'every');
+    assert.equal(before('every', known), 'weight');
+  });
+
+  it('leave out the name Apple gave and saving when it is done', () => {
+    const known = { named: true, weighed: true, saved: true };
+    assert.equal(after(null, known), 'goal');
+    assert.equal(before('goal', known), null);
+    assert.equal(after('color', known), null);
+  });
+});
+
+describe('the plinth', () => {
+  const kilos = { major: 1, degrees: 25, ticks: 5, size: 19, least: 30, most: 250 };
+
+  it('has its edge where the picture has it', () => {
+    // The front of its top edge, a quarter round, and a numeral's place, as the page it was drawn for has them.
+    const near = (at: { x: number; y: number }, x: number, y: number) =>
+      assert.ok(Math.hypot(at.x - x, at.y - y) < 1e-6, `${at.x} ${at.y}`);
+    near(onEdge(0, 0), 195, 642.8041907792787);
+    near(onEdge(Math.PI / 2, 0), 290.0702524822143, 620);
+    near(onEdge(0.4, -0.104), 234.95261535277632, 663.7400535123021);
+  });
+
+  it('has the answer under the mark, and nothing past its ends', () => {
+    const { numerals, ticks } = dialAt(75, kilos);
+    const middle = numerals.find((n) => n.value === 75)!;
+    assert.ok(Math.abs(middle.x - 195) < 1e-6);
+    assert.equal(middle.light, 1);
+    assert.deepEqual(numerals.map((n) => n.value), [73, 74, 75, 76, 77]);
+    assert.ok(ticks.length >= 21);
+    assert.deepEqual(dialAt(30, kilos).numerals.map((n) => n.value), [30, 31, 32]);
+  });
+
+  it('grows with them, from the feet', () => {
+    assert.equal(tallFor(178), 1);
+    assert.ok(headAt(200, 1) < headAt(178, 1));
+    assert.ok(headAt(178, 0.86) > headAt(178, 1));
+    assert.ok(headAt(178, 1) < SHOWN.feet);
+  });
+
+  it('comes to rest on a step, within its ends', () => {
+    assert.equal(snapped(75.04, 0.1, kilos), 75);
+    assert.equal(snapped(75.06, 0.1, kilos), 75.1);
+    assert.equal(snapped(1000, 0.1, kilos), 250);
+    assert.equal(restAt(75, 10, 0.1, kilos), 77.6);
+    assert.equal(restAt(140, -400, 5, { least: 40, most: 300 }), 40);
+  });
+});
+
+it('every goal has its words', () => {
+  assert.deepEqual([...trainingGoals], ['muscle', 'strength', 'lean', 'fitness']);
+});

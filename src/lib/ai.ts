@@ -1,3 +1,5 @@
+import type { TrainingGoal } from '@/db/types';
+
 import { ApiError, callAsAccount } from './account';
 import {
   checkPasted,
@@ -19,16 +21,23 @@ const AI_TIMEOUT = 150_000;
 export const aiConsent =
   'Your goal, workouts, exercises and what you paste go to Anthropic’s Claude. Never your name, email or heart rate.';
 
+/**
+ * As the server's told it. Until its next deploy it refuses the goal of losing fat, which it knows from then on: this
+ * says strength, which has the same sets a week, and can go once that's out.
+ */
+const asTold = <T extends { goal: TrainingGoal }>(request: T): T =>
+  request.goal === 'lean' ? { ...request, goal: 'strength' } : request;
+
 /** A program from the server; throws as `callAsAccount` does, and when what came back isn't one. */
 export async function requestProgram(request: ProgramRequest): Promise<Program> {
-  const program = checkProgram(await callAsAccount<unknown>('/ai/program', request, AI_TIMEOUT), request);
+  const program = checkProgram(await callAsAccount<unknown>('/ai/program', asTold(request), AI_TIMEOUT), request);
   if (!program) throw new Error('Not a program');
   return program;
 }
 
 /** The week's changes from the server, checked again here; throws as `requestProgram` does. */
 export async function requestReview(request: ReviewRequest): Promise<Review> {
-  const review = checkReview(await callAsAccount<unknown>('/ai/review', request, AI_TIMEOUT), request);
+  const review = checkReview(await callAsAccount<unknown>('/ai/review', asTold(request), AI_TIMEOUT), request);
   if (!review) throw new Error('Not a review');
   return review;
 }

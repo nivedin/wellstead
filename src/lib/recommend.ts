@@ -8,7 +8,7 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
 /** Weekly sets a muscle should get. Growth rises with volume to about 10+ (Schoenfeld et al., 2017). */
-export const weeklySets: Record<TrainingGoal, number> = { muscle: 12, strength: 8, fitness: 6 };
+export const weeklySets: Record<TrainingGoal, number> = { muscle: 12, strength: 8, lean: 8, fitness: 6 };
 
 /** Hours for a muscle to shed half its fatigue, so a hard session has mostly cleared in 48–72 hours. */
 const HALF_LIFE = 24;

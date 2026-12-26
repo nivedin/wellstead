@@ -1,4 +1,6 @@
+import * as Haptics from 'expo-haptics';
 import { router, useIsFocused } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 import { RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedReaction, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
@@ -20,6 +22,7 @@ import { useWeightLog } from '@/components/weight-log';
 import { hideWorkoutBar } from '@/components/workout-bar';
 import { useColors } from '@/constants/theme';
 import { listBodyWeight } from '@/db/body-weight';
+import { lastProtein, logProtein, proteinOn } from '@/db/protein';
 import { getReviewCard, reviewedWeek } from '@/db/review';
 import { getStreak, streakTables } from '@/db/streak';
 import { useQuery, useSettings } from '@/db/use-query';
@@ -28,6 +31,7 @@ import { startWorkout } from '@/db/workouts';
 import { recentDay, startOfDay, weekdayName } from '@/lib/days';
 import { muscleLabel } from '@/lib/labels';
 import { fadeIn } from '@/lib/motion';
+import { PROTEIN_ENTRY } from '@/lib/protein';
 import { parseReminderTime } from '@/lib/reminder-times';
 import { fitToday } from '@/lib/tabs/fit';
 import { greetingFor } from '@/lib/today';
@@ -57,6 +61,7 @@ const DAYS = 30;
 const GONE = 470;
 
 export default function TodayTab() {
+  const db = useSQLiteContext();
   const c = useColors();
   const paper = usePaper();
   const insets = useWindowInsets();
@@ -69,6 +74,7 @@ export default function TodayTab() {
   const settings = useSettings();
   const { hero, pick, week, more } = useToday(now, today, !focused);
   const streak = useQuery((db) => getStreak(db, Date.now()), [today], { tables: streakTables, keep: true });
+  const protein = useQuery((db) => proteinOn(db, today), [today], { tables: ['protein'] });
   const water = useQuery((db) => waterByDay(db, today, 1), [today], { tables: ['water'] });
   const weights = useQuery(listBodyWeight, [], { tables: ['body_weight'] });
   const reviewWeek = reviewedWeek(now, parseReminderTime(settings?.review_reminder ?? ''));
@@ -169,9 +175,14 @@ export default function TodayTab() {
         </View>
 
         <TodayMeasures
+          protein={{ grams: protein, goal: settings.protein_goal, onPress: () => router.push('/protein') }}
+          onProtein={async () => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            await logProtein(db, (await lastProtein(db)) ?? PROTEIN_ENTRY.usual);
+          }}
           water={{
             ...(water ? parted(formatWaterShort(water[0].ml, unit)) : { value: undefined }),
-            detail: `of ${formatWaterShort(settings.water_goal_ml, unit)}`,
+            detail: `of ${formatWaterShort(settings.water_goal_ml, unit)} water`,
             share: water ? water[0].ml / settings.water_goal_ml : 0,
             onPress: () => router.push('/water'),
           }}
@@ -184,23 +195,23 @@ export default function TodayTab() {
               : stepsConnected
                 ? {
                     value: stepsToday?.toLocaleString(),
-                    detail: `of ${settings.step_goal.toLocaleString()}`,
+                    detail: `of ${settings.step_goal.toLocaleString()} steps`,
                     share: (stepsToday ?? 0) / settings.step_goal,
                     onPress: () => router.push('/steps'),
                   }
-                : { value: 'Connect', asks: true, onPress: steps.connect }
+                : { value: 'Connect', detail: 'Steps', asks: true, onPress: steps.connect }
           }
           weight={
             !weights
-              ? { value: undefined }
+              ? { value: undefined, detail: '' }
               : latest
                 ? {
                     value: formatWeight(latest.kg, unit),
                     unit,
-                    detail: change != null && change !== 0 ? formatWeightChange(change, unit) : recentDay(latest.logged_at, today),
+                    detail: `Weight, ${change != null && change !== 0 ? formatWeightChange(change, unit) : recentDay(latest.logged_at, today).toLowerCase()}`,
                     onPress: () => router.push('/weight'),
                   }
-                : { value: 'Log Weight', asks: true, onPress: weightLog.open }
+                : { value: 'Log Weight', detail: 'Weight', asks: true, onPress: weightLog.open }
           }
         />
 

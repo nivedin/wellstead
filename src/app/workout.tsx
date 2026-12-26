@@ -3,15 +3,19 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import { useConfirm } from '@/components/confirm';
 import { OneAtATime } from '@/components/one/one-at-a-time';
+import { usePaper } from '@/components/one/paper';
+import { Count } from '@/components/start/count';
 import { WorkoutTable } from '@/components/table/table';
 import { getEarlierBest, getExercise } from '@/db/exercises';
 import { getExerciseSessions } from '@/db/recommend';
 import type { WorkoutSet } from '@/db/types';
 import { useActiveWorkout, useQuery, useSettings } from '@/db/use-query';
 import {
+  addWarmupSets,
   deleteWorkout,
   finishWorkout,
   getLastStartBefore,
@@ -20,6 +24,7 @@ import {
 } from '@/db/workouts';
 import { startOfDay } from '@/lib/days';
 import { openFinishPage } from '@/lib/finish-page';
+import { firstSet, type FirstSet } from '@/lib/one/first-set';
 import { endsBreak, suggestTarget, type Suggestion } from '@/lib/progression';
 import { cancelRestAlert } from '@/lib/rest-alert';
 import { stopStopwatch } from '@/lib/stopwatch';
@@ -37,7 +42,7 @@ const KEEP_AWAKE = 'workout';
 /** The workout in progress, or a finished workout when opened with `?id=`. */
 export default function WorkoutScreen() {
   const db = useSQLiteContext();
-  const params = useLocalSearchParams<{ id?: string }>();
+  const params = useLocalSearchParams<{ id?: string; count?: string }>();
   const active = useActiveWorkout();
   // Hold on to the id: once finished, the workout is no longer the active one.
   const [id, setId] = useState(params.id);
@@ -174,50 +179,72 @@ export default function WorkoutScreen() {
     if (ended) stopStopwatch();
   }, [ended]);
 
-  if (!workout || !settings) return null;
-  // It leaves along with the finish page over it, which fades.
-  const fades = leaving && <Stack.Screen options={{ animation: 'fade' }} />;
+  // Just started, it counts down to its first set, over its page: that set, undefined until it's known, or null once done.
+  const [first, setFirst] = useState<FirstSet | null | undefined>(params.count ? undefined : null);
+  const recalled = workout && previous && workout.exercises.every((e) => previous.has(e.exercise_id));
+  if (first === undefined && recalled && settings) setFirst(firstSet(workout, previous, settings.unit, settings.workout_view));
+  // Made once it's counting, so the count is there at once.
+  const [counting, setCounting] = useState(false);
+  const paper = usePaper();
 
-  // A finished workout is read and put right as a table, whichever way it was logged.
-  if (live && settings.workout_view === 'one') {
-    return (
-      <>
-        <OneAtATime
-          workout={workout}
-          settings={settings}
-          previous={previous}
-          earlierBest={earlierBest}
-          targets={targets}
-          confirm={confirm}
-          onFinish={onFinish}
-          voicePause={voicePause}
-        />
-        {fades}
-        {confirmSheet}
-      </>
-    );
-  }
+  if ((!workout || !settings) && first === null) return null;
 
   return (
     <>
-      <WorkoutTable
-        workout={workout}
-        settings={settings}
-        previous={previous}
-        earlierBest={earlierBest}
-        targets={targets}
-        live={live}
-        confirm={confirm}
-        voicePause={voicePause}
-        onClose={() => {
-          if (live) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-          router.back();
-        }}
-        onFinish={() => onFinish()}
-        onDiscard={discard}
-      />
-      {fades}
+      <View
+        // Always a view of its own: as it's heard again Android would take the page out of it, and its picture would blink.
+        collapsable={false}
+        importantForAccessibility={first === null ? 'auto' : 'no-hide-descendants'}
+        style={[styles.page, { backgroundColor: paper.page }]}>
+        {/* A finished workout is read and put right as a table, whichever way it was logged. */}
+        {!workout || !settings || (first !== null && !counting) ? null : live && settings.workout_view === 'one' ? (
+          <OneAtATime
+            workout={workout}
+            settings={settings}
+            previous={previous}
+            earlierBest={earlierBest}
+            targets={targets}
+            confirm={confirm}
+            onFinish={onFinish}
+            voicePause={voicePause}
+          />
+        ) : (
+          <WorkoutTable
+            workout={workout}
+            settings={settings}
+            previous={previous}
+            earlierBest={earlierBest}
+            targets={targets}
+            live={live}
+            confirm={confirm}
+            voicePause={voicePause}
+            onClose={() => {
+              if (live) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              router.back();
+            }}
+            onFinish={() => onFinish()}
+            onDiscard={discard}
+          />
+        )}
+      </View>
+      {first !== null && (
+        <Count
+          first={first}
+          unit={settings?.unit ?? 'kg'}
+          onBegin={() => setCounting(true)}
+          onWarmUp={async () => first && addWarmupSets(db, first.now.entry.id, first.warmups)}
+          onStop={() => workout && deleteWorkout(db, workout.id)}
+          onDone={() => {
+            setFirst(null);
+            router.setParams({ count: undefined });
+          }}
+        />
+      )}
+      {/* It leaves along with the finish page over it, which fades. */}
+      {leaving && <Stack.Screen options={{ animation: 'fade' }} />}
       {confirmSheet}
     </>
   );
 }
+
+const styles = StyleSheet.create({ page: { flex: 1 } });

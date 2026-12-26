@@ -1,12 +1,20 @@
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useRef } from 'react';
 
 import type { Db } from '@/db/types';
-import { startPlannedWorkout, startWorkout } from '@/db/workouts';
+import { hasOpenSet, startPlannedWorkout, startWorkout } from '@/db/workouts';
 
 import type { useUpNext } from './use-up-next';
+
+/** The page of the workout that's just been started: it counts three seconds down to its first set, where there's one. */
+export async function startedPage(db: Db): Promise<Href> {
+  return (await hasOpenSet(db)) ? { pathname: '/workout', params: { count: '1' } } : '/workout';
+}
+
+/** The button that starts a workout is there for this long after, till its page has covered it. */
+const COVERED = 600;
 
 /** Starts what `begin` is given and opens it. A second tap while it starts does nothing. */
 export function useBegin() {
@@ -18,9 +26,9 @@ export function useBegin() {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       await startIt(db);
-      router.push('/workout');
+      router.push(await startedPage(db));
     } finally {
-      starting.current = false;
+      setTimeout(() => (starting.current = false), COVERED);
     }
   };
 }

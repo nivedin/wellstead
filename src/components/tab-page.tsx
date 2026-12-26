@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useWorkoutBarPadding } from '@/components/workout-bar';
 import { hex, spacing } from '@/constants/theme';
 import { fadeIn, fadeOut } from '@/lib/motion';
-import { TAB_BAR, useWindowInsets } from '@/lib/window-insets';
+import { tabBar, useWindowInsets } from '@/lib/window-insets';
 
 /**
  * The status bar over a page that scrolls beneath it: its icons go by the page, and once something's under them they
@@ -35,7 +35,7 @@ export function StatusBarCover({ shown }: { shown: boolean }) {
 /** Bottom padding for a tab's page: on iOS the tab bar floats over the end of it. */
 export function useTabPagePadding() {
   const insets = useWindowInsets();
-  return spacing.xl + useWorkoutBarPadding() + (process.env.EXPO_OS === 'ios' ? insets.bottom + TAB_BAR : 0);
+  return spacing.xl + useWorkoutBarPadding() + (process.env.EXPO_OS === 'ios' ? tabBar(insets.bottom) : 0);
 }
 
 /** How far up an `UndoPill` sits on a tab's page or one pushed from it: clear of the tab bar and the floating bar. */

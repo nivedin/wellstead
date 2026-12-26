@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 
 import {
   getExercisesInOrder,
@@ -134,6 +134,14 @@ export type TodayMore = {
 
 /** Muscles Recovery names; full-body work and cardio aren't one. */
 const named = (muscle: Muscle) => muscle !== 'full_body' && muscle !== 'cardio';
+
+/** What was known last, till what comes next is: between the two there'd be a blank, as when a workout starts. */
+function useLastKnown<T>(value: T | undefined): T | undefined {
+  const key = JSON.stringify(value);
+  const [last, setLast] = useState({ key, value });
+  if (value !== undefined && last.key !== key) setLast({ key, value });
+  return value ?? last.value;
+}
 
 /**
  * Everything Today shows about training: its first screen, this week, what's under those, and what Start begins. Each
@@ -449,7 +457,7 @@ export function useToday(now: number, today: number, paused: boolean) {
     return more;
   })();
 
-  return { hero, pick, week, more };
+  return { hero: useLastKnown(hero), pick, week, more };
 }
 
 /** The set to do as it would be logged: what it holds, and last time's where it holds nothing. Null with neither. */

@@ -16,6 +16,7 @@ import { startWorkout } from '@/db/workouts';
 import { equipmentLabel, withoutEquipment } from '@/lib/labels';
 import { formatSet, hasValues, supersetLabels } from '@/lib/set-format';
 import { workoutSize } from '@/lib/today';
+import { startedPage } from '@/lib/use-begin';
 
 type Props = {
   template: TemplateSummary | null;
@@ -47,8 +48,9 @@ export function useTemplateSheet(): [open: (template: TemplateSummary) => void, 
     setVisible(false);
   };
   const start = async (id: string) => {
-    if (!active) await startWorkout(db, id);
-    router.push('/workout');
+    if (active) return router.push('/workout');
+    await startWorkout(db, id);
+    router.push(await startedPage(db));
   };
   const duplicate = async (id: string) => {
     const copy = await duplicateTemplate(db, id);

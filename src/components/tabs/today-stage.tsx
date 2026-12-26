@@ -47,6 +47,13 @@ export const seen = (opacity: number) => {
   return { opacity: Math.max(0.004, Math.min(FULL, opacity)) };
 };
 
+/** How much of what's over a canvas shows. iOS holds up a canvas that's wholly covered too, so it never quite is. */
+export const COVERS = 0.996;
+export const covers = (opacity: number) => {
+  'worklet';
+  return seen(Math.min(COVERS, opacity));
+};
+
 /** The body, its muscles lit, going out to the page towards its foot. */
 const body = make(`uniform shader plain;
 uniform shader lit;
@@ -127,11 +134,27 @@ function needsOf(shot: Shot, dark: boolean): Needs {
 
 type SceneProps = { fit: Fit; dark: boolean; accent: AccentId };
 
+/** What changes while it's looked at, where it does: how much of the glow shows, the accent's turn, and where the foot goes out. */
+export type Live = {
+  heat: SharedValue<number>;
+  tint: SharedValue<ReturnType<typeof tintOf>>;
+  fade: SharedValue<readonly [number, number]>;
+};
+
+type StandingProps = { pictures: Picture[]; where: Picture[]; glow: Glow; accent: AccentId; fade: readonly [number, number]; live?: Live };
+
 /** A body with nothing over it: what it's lit by is in the pictures. */
-function Standing({ pictures, where, glow, accent, fade }: { pictures: Picture[]; where: Picture[]; glow: Glow; accent: AccentId; fade: readonly [number, number] }) {
+function Standing({ pictures, where, glow, accent, fade, live }: StandingProps) {
   const beat = useBeat();
   const uniforms = { ...tintOf(accent), ...glowParts(glow), fade: [...fade] };
-  const again = useDerivedValue(() => (beat.get(), uniforms));
+  const again = useDerivedValue(() => {
+    beat.get();
+    if (!live) return uniforms;
+    const heat = live.heat.get();
+    const lit = (part: number[]) => part.map((v) => v * heat);
+    const [glow0, glow1, glow2, glow3] = [uniforms.glow0, uniforms.glow1, uniforms.glow2, uniforms.glow3].map(lit);
+    return { ...live.tint.get(), glow0, glow1, glow2, glow3, fade: [...live.fade.get()] };
+  });
   const on = pictures[0].to;
   return (
     <Rect {...on}>
@@ -152,10 +175,14 @@ type LifterProps = {
   load: Load;
   /** How far along the bar it's hot, on the stage; left out, none of it is, nor will be. */
   at?: SharedValue<number>;
+  live?: Live;
 };
 
+/** The pictures of someone holding a bar, to have them ahead. */
+export const picturesOf = (view: Under, load: Load, dark: boolean) => needsOfLifter(view, load, dark, false);
+
 /** Someone holding a bar overhead, or squatting with it. */
-function Lifter({ dark, accent, view, glow, load, at }: LifterProps) {
+export function Lifter({ dark, accent, view, glow, load, at, live }: LifterProps) {
   const hot = at !== undefined;
   const [bodyNeeds, whereNeeds, barNeeds] = needsOfLifter(view, load, dark, hot);
   const pictures = usePictures(bodyNeeds.side, bodyNeeds.names);
@@ -171,7 +198,7 @@ function Lifter({ dark, accent, view, glow, load, at }: LifterProps) {
   const ends = box ? [box.x, box.x + box.width] : [0, 0];
   const dim = hot && dark ? 0.8 : 1;
   const beat = useBeat();
-  const onIt = useDerivedValue(() => (beat.get(), { ...tint, at: edge.get(), dim, ends }));
+  const onIt = useDerivedValue(() => (beat.get(), { ...(live ? live.tint.get() : tint), at: edge.get(), dim, ends }));
   if (!pictures || !where || !held || !box) return null;
   const on = pictures[0].to;
   return (
@@ -185,7 +212,7 @@ function Lifter({ dark, accent, view, glow, load, at }: LifterProps) {
           </Shader>
         </Rect>
       ) : (
-        <Standing pictures={pictures} where={where} glow={glow} accent={accent} fade={fades[view]} />
+        <Standing pictures={pictures} where={where} glow={glow} accent={accent} fade={fades[view]} live={live} />
       )}
       <Rect {...box}>
         <Shader source={bar} uniforms={onIt}>
@@ -206,13 +233,13 @@ function onSheet(canvas: SkCanvas, view: Under | 'rest', draw: () => void) {
 }
 
 /** A name's light, by night and by day: across it, or where it's cold, from above. */
-const names = {
+export const names = {
   lit: { dark: { from: '#FFFFFF', to: '#D3CCCE' }, light: { from: '#1D1D21', to: '#111114' } },
   cold: { dark: { from: '#DFE3EA', to: '#8D929D' }, light: { from: '#2B2D33', to: '#5A5D66' } },
 };
 
 /** A workout's name standing on the bar that's held up for it. */
-function Named({ fit, dark, accent, shot }: SceneProps & { shot: Extract<Shot, { kind: 'under' }> }) {
+export function Named({ fit, dark, accent, shot }: SceneProps & { shot: Extract<Shot, { kind: 'under' }> }) {
   const { view, load, name } = shot;
   const written = useMemo(
     () =>
@@ -371,7 +398,7 @@ function Finished({ fit, dark, accent, shot }: SceneProps & { shot: Extract<Shot
 }
 
 /** The light that falls on the page behind them: its size and place in shares of the first screen, and its colour. */
-const day = { at: '76% 42% at 55% 37%', dark: '#1D1618', light: '#FFFFFF' };
+export const day = { at: '76% 42% at 55% 37%', dark: '#1D1618', light: '#FFFFFF' };
 const pools: Record<Shot['kind'], typeof day> = {
   under: day,
   done: day,

@@ -33,7 +33,7 @@ import { fadeIn, fadeOut } from '@/lib/motion';
 import { workedMuscles } from '@/lib/muscle-progress';
 import { groupOf, setAfter, setNow, type Entry, type Now } from '@/lib/one/now';
 import { orderOf, type Order } from '@/lib/one/orders';
-import { exerciseGlow, fitStage, glowOf, lookOf } from '@/lib/one/scenes';
+import { exerciseGlow, glowOf, lookOf } from '@/lib/one/scenes';
 import { useSeconds } from '@/lib/one/use-seconds';
 import { filledFrom, platesShown, stepped, typedText, typedValue } from '@/lib/one/values';
 import {
@@ -70,6 +70,7 @@ import { Head, HEAD } from './head';
 import { Figure, Heart, Reps, Side, Sums } from './middle';
 import { NumberArea } from './number-area';
 import { Pad, PAD } from './pad';
+import { pageOf } from './page';
 import { usePaper } from './paper';
 import { Popover, type Choice } from './popover';
 import { ExercisesSheet, SetsSheet } from './sheets';
@@ -90,6 +91,9 @@ type Props = {
   onFinish: () => void;
   voicePause: VoicePause | null;
 };
+
+/** Until the page has a size. */
+const NOWHERE = { width: 0, height: 0 };
 
 const none: SetValues = { weight_kg: null, reps: null, seconds: null };
 const column = { weight: 'weight_kg', reps: 'reps', time: 'seconds' } as const;
@@ -447,11 +451,7 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
 
   // Chosen from the table, it's in the table's sheet, which has no status bar to clear.
   const top = Platform.OS === 'ios' && size && size.height < tall ? 5 : insets.top;
-  const headTop = top + 3;
-  const infoTop = headTop + HEAD + 1;
-  const goBottom = Math.max(insets.bottom + 6, 20);
-  const rowBottom = goBottom + GO + 22;
-  const fit = size && fitStage(size.width, top + 78, size.height - rowBottom - GO);
+  const { head: headTop, info: infoTop, go: goBottom, row: rowBottom, fit } = pageOf(size ?? NOWHERE, insets, top);
 
   const choices: Choice[][] = [
     about
@@ -619,7 +619,7 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
       style={[styles.page, { backgroundColor: paper.page }]}
       onLayout={({ nativeEvent: { layout } }) => setSize({ width: layout.width, height: layout.height })}>
       <Stack.Screen options={{ headerShown: false }} />
-      {size && fit && (
+      {size && (
         <>
           <Animated.View style={[StyleSheet.absoluteFill, raise]}>
             <Stage

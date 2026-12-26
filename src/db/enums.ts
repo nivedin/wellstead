@@ -4,7 +4,7 @@ export type Unit = 'kg' | 'lb';
 export type ExerciseKind = 'weight_reps' | 'bodyweight_reps' | 'duration';
 export type SetTag = 'normal' | 'warmup' | 'drop' | 'failure';
 
-export const trainingGoals = ['muscle', 'strength', 'fitness'] as const;
+export const trainingGoals = ['muscle', 'strength', 'lean', 'fitness'] as const;
 export type TrainingGoal = (typeof trainingGoals)[number];
 
 export const equipments = [

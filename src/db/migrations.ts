@@ -452,6 +452,24 @@ export const migrations: ((db: Db) => Promise<void>)[] = [
     ];
     await recordChanges(db, 'setting', 'key', `NEW.key NOT IN (${local.map((key) => `'${key}'`).join(', ')})`);
   },
+  // Protein, logged as water is. `remainder` is 1 for what was left of a day's goal, which a Yes to its question logs.
+  // It can run twice: another branch adds a migration at the same place.
+  async (db) => {
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS protein (
+        id TEXT PRIMARY KEY,
+        grams REAL NOT NULL,
+        remainder INTEGER NOT NULL DEFAULT 0,
+        logged_at INTEGER NOT NULL,${timestamps}
+      );
+      CREATE INDEX IF NOT EXISTS protein_logged ON protein (logged_at);
+      DROP TRIGGER IF EXISTS protein_insert_sync;
+      DROP TRIGGER IF EXISTS protein_update_sync;
+      DROP TRIGGER IF EXISTS protein_newer;
+    `);
+    await recordChanges(db, 'protein');
+    await keepNewer(db, 'protein');
+  },
 ];
 
 export async function migrate(db: Db): Promise<void> {

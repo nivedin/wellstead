@@ -127,6 +127,17 @@ export async function startPlannedWorkout(
   return insertWorkout(db, { template_id: null, name, notes: '', exercises });
 }
 
+/** Whether the workout in progress has a set to do. */
+export async function hasOpenSet(db: Db): Promise<boolean> {
+  const row = await db.getFirstAsync(
+    `SELECT 1 FROM workout w
+     JOIN workout_exercise e ON e.workout_id = w.id AND e.deleted_at IS NULL
+     JOIN workout_set s ON s.workout_exercise_id = e.id AND s.deleted_at IS NULL
+     WHERE w.ended_at IS NULL AND w.deleted_at IS NULL AND s.completed_at IS NULL LIMIT 1`,
+  );
+  return row !== null;
+}
+
 /** Starts a new workout with a past one's exercises and sets, none of them checked. */
 export async function copyWorkout(db: Db, workoutId: string): Promise<string | null> {
   const workout = await getWorkoutDetail(db, workoutId);

@@ -1,5 +1,7 @@
+import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import type { ReactElement } from 'react';
+import { Pressable } from 'react-native';
 
 import { FormRow } from '@/components/form';
 import { Menu } from '@/components/menu';
@@ -64,7 +66,7 @@ export function StepGoalMenu({ settings, children, fill, hitSlop }: GoalMenuProp
   );
 }
 
-/** The Training Goal, Water Goal and Step Goal rows, for Settings. */
+/** What's trained for, and each day's goals, for Settings. */
 export function GoalRows({ settings }: { settings: Settings }) {
   const db = useSQLiteContext();
   return (
@@ -79,21 +81,25 @@ export function GoalRows({ settings }: { settings: Settings }) {
         }))}>
         <FormRow label="Training Goal" value={trainingGoalLabel[settings.training_goal]} />
       </Menu>
-      <DailyGoalRows settings={settings} separator />
-    </>
-  );
-}
-
-/** The Water Goal and Step Goal rows. `separator` when a row sits above them. */
-export function DailyGoalRows({ settings, separator = false }: { settings: Settings; separator?: boolean }) {
-  return (
-    <>
+      <ProteinRow label="Protein Goal" value={settings.protein_goal > 0 ? `${settings.protein_goal} g` : 'Off'} sets="goal" />
       <WaterGoalMenu fill settings={settings}>
-        <FormRow label="Water Goal" value={waterGoalTitle(settings)} separator={separator} />
+        <FormRow label="Water Goal" value={waterGoalTitle(settings)} separator />
       </WaterGoalMenu>
       <StepGoalMenu fill settings={settings}>
         <FormRow label="Step Goal" value={settings.step_goal.toLocaleString()} separator />
       </StepGoalMenu>
     </>
+  );
+}
+
+/** A row that's set on protein's own page. */
+export function ProteinRow({ label, value, sets }: { label: string; value: string; sets: 'goal' | 'time' }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => router.push({ pathname: '/protein', params: { mode: sets } })}
+      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+      <FormRow page label={label} value={value} separator />
+    </Pressable>
   );
 }

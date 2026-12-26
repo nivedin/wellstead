@@ -186,18 +186,15 @@ export function nightReminders({
   return reminders;
 }
 
-/** The action a water reminder's button sends. */
-export const GLASS_ACTION = 'glass';
+/** How many nights ahead the question's set for: should the app stay closed longer, it stops asking. */
+const NIGHTS = 7;
 
-/**
- * What tells one tap on a reminder's + Glass from the next: the reminder it was on and when that
- * one was shown. Null for any other answer to a notification. The same tap can arrive twice, as it
- * happens and again as the last one the app was opened with, and must count once.
- */
-export function glassTap(response: {
-  actionIdentifier: string;
-  notification: { date: number; request: { identifier: string } };
-}): string | null {
-  if (response.actionIdentifier !== GLASS_ACTION) return null;
-  return `${response.notification.request.identifier}@${response.notification.date}`;
+/** When to ask whether a day's protein was reached: each night at `time`, tonight only while it's `short`. */
+export function proteinQuestions(time: ReminderTime, now: number, short: boolean): { day: number; at: number }[] {
+  const today = startOfDay(now);
+  return Array.from({ length: NIGHTS }, (_, i) => {
+    const day = addDays(today, i);
+    const d = new Date(day);
+    return { day, at: new Date(d.getFullYear(), d.getMonth(), d.getDate(), time.hour, time.minute).getTime() };
+  }).filter(({ day, at }) => at > now && (short || day !== today));
 }

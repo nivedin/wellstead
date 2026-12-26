@@ -16,19 +16,21 @@ export function FormGroup({ title, children }: { title?: string; children: React
   );
 }
 
-/** A label on the left and the current value on the right, opening a menu. `busy` shows it working instead. */
+/** A label on the left and the current value on the right, opening a menu, or a `page`. `busy` shows it working instead. */
 export function FormRow({
   label,
   value,
   separator,
   destructive,
   busy,
+  page,
 }: {
   label: string;
   value?: string;
   separator?: boolean;
   destructive?: boolean;
   busy?: boolean;
+  page?: boolean;
 }) {
   const c = useColors();
   return (
@@ -38,7 +40,11 @@ export function FormRow({
       {value !== undefined && !busy && (
         <>
           <Text style={[styles.value, { color: c.textSecondary }]}>{value}</Text>
-          <Icon ios="chevron.up.chevron.down" android="unfold_more" size={14} color={c.textSecondary} />
+          {page ? (
+            <Icon ios="chevron.right" android="chevron_right" size={14} color={c.textSecondary} />
+          ) : (
+            <Icon ios="chevron.up.chevron.down" android="unfold_more" size={14} color={c.textSecondary} />
+          )}
         </>
       )}
     </View>

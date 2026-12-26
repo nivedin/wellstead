@@ -1,0 +1,24 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.notificationanswers'
+version = '1.0.0'
+
+expoModule {
+  v2 true
+}
+
+dependencies {
+  // The app has it already, as the ready-made library in the package: this only has to be written against it.
+  compileOnly "host.exp.exponent:expo.modules.notifications:+"
+}
+
+android {
+  namespace "expo.modules.notificationanswers"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}

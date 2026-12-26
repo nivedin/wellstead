@@ -10,11 +10,12 @@ import { AccentPicker } from '@/components/accent-picker';
 import { AccountRows, DeleteAccountRow } from '@/components/account-rows';
 import { Button } from '@/components/button';
 import { FormError, FormGroup, FormRow, FormSwitch, FormText } from '@/components/form';
-import { GoalRows } from '@/components/goal-rows';
+import { GoalRows, ProteinRow } from '@/components/goal-rows';
 import { LegalRows } from '@/components/legal';
 import { Menu } from '@/components/menu';
 import { PlusCard } from '@/components/plus-card';
 import { RestDial, restTitle } from '@/components/rest-dial';
+import { hour12 } from '@/components/time-sheet';
 import { WorkoutViewPicker } from '@/components/workout-view-picker';
 import { spacing, useColors } from '@/constants/theme';
 import { setUnit, updateSetting } from '@/db/settings';
@@ -25,6 +26,7 @@ import { startOfDay } from '@/lib/days';
 import { askForExactAlarms, useExactAlarmsAllowed } from '@/lib/exact-alarms';
 import { turnOnHealthWrite } from '@/lib/health-write';
 import { pickWorkoutFile } from '@/lib/pick-workout-file';
+import { formatReminderTime, parseReminderTime } from '@/lib/reminder-times';
 import { stepsSource } from '@/lib/steps';
 import { useNow } from '@/lib/use-now';
 import { useSteps } from '@/lib/use-steps';
@@ -50,6 +52,7 @@ export default function SettingsScreen() {
   }, []);
   const insets = useSafeAreaInsets();
   if (!settings) return null;
+  const asks = parseReminderTime(settings.protein_reminder);
 
   const pickImport = async () => {
     const picked = await pickWorkoutFile();
@@ -164,6 +167,14 @@ export default function SettingsScreen() {
 
       <FormGroup>
         <GoalRows settings={settings} />
+        {settings.protein_goal > 0 && (
+          <ProteinRow
+            label="Protein Question"
+            // Off as well while the system won't let it show: setting it asks again.
+            value={asks && remindersAllowed !== false ? formatReminderTime(asks, hour12) : 'Off'}
+            sets="time"
+          />
+        )}
         <FormSwitch
           label="Water Reminders"
           // On only if they can show: with notifications refused it reads off, and turning it on asks again.

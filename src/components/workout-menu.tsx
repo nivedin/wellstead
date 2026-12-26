@@ -7,6 +7,7 @@ import { Menu, type MenuProps } from '@/components/menu';
 import { saveWorkoutAsTemplate } from '@/db/templates';
 import type { Db } from '@/db/types';
 import { copyWorkout, deleteWorkout } from '@/db/workouts';
+import { startedPage } from '@/lib/use-begin';
 
 type About = {
   db: Db;
@@ -35,7 +36,7 @@ export const workoutActions = ({ db, workoutId, canCopy, confirm }: About): Menu
     title: 'Copy Workout',
     icon: { ios: 'doc.on.doc', android: 'content_copy' },
     onPress: async () => {
-      if (await copyWorkout(db, workoutId)) router.push('/workout');
+      if (await copyWorkout(db, workoutId)) router.push(await startedPage(db));
     },
   },
   {

@@ -1,3 +1,4 @@
+import { createContext, use } from 'react';
 import { useColorScheme } from 'react-native';
 
 /** The workout's own page, ink and surfaces by night and by day. The accent comes from `useColors()`. */
@@ -48,7 +49,11 @@ const papers = {
 
 export type Paper = (typeof papers)['dark'];
 
+/** What's inside is by night whatever the phone's own is, as the first screen of all. */
+export const Night = createContext(false);
+
 export const usePaper = (): Paper & { dark: boolean } => {
-  const dark = useColorScheme() === 'dark';
+  const scheme = useColorScheme();
+  const dark = use(Night) || scheme === 'dark';
   return { ...papers[dark ? 'dark' : 'light'], dark };
 };

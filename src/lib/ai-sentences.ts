@@ -8,7 +8,7 @@ import type { WeekReview } from './review';
 /** A piece of a sentence on Claude's card: the facts are `strong`. */
 export type Part = { text: string; strong?: boolean };
 
-const goalWord: Record<TrainingGoal, string> = { muscle: 'muscle-building', strength: 'strength', fitness: 'fitness' };
+const goalWord: Record<TrainingGoal, string> = { muscle: 'muscle-building', strength: 'strength', lean: 'fat-loss', fitness: 'fitness' };
 
 const numberWord = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'];
 

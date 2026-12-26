@@ -1,80 +1,141 @@
 import * as Haptics from 'expo-haptics';
+import { Stack } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { BackHandler, Keyboard, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { AccessibilityInfo, BackHandler, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, {
   Easing,
-  interpolate,
-  LayoutAnimationConfig,
+  KeyboardState,
   LinearTransition,
-  ReduceMotion,
   useAnimatedKeyboard,
+  useAnimatedReaction,
   useAnimatedStyle,
   useDerivedValue,
   useReducedMotion,
   useSharedValue,
   withDelay,
-  withSequence,
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
 
-import { AppleButton } from '@/components/apple-button';
-import { BrandMark } from '@/components/brand-mark';
-import { Button } from '@/components/button';
 import { useConfirm } from '@/components/confirm';
 import { stepGoals } from '@/components/goal-rows';
-import { GoogleButton } from '@/components/google-button';
-import { GrainyGradient } from '@/components/grainy-gradient';
-import { Icon, type IconName } from '@/components/icon';
-import { LegalNotice } from '@/components/legal';
-import { LiveText } from '@/components/live-text';
-import { Choice, GoalTile, onGradient, StepBars, Swatches } from '@/components/onboarding-controls';
-import { Ruler } from '@/components/ruler';
-import { SlideToStart } from '@/components/slide-to-start';
-import { startingKg, weightRange } from '@/components/weight-log';
-import { accents } from '@/constants/accents';
-import { spacing, useColors } from '@/constants/theme';
-import { listBodyWeight, logBodyWeight } from '@/db/body-weight';
-import { setUnit, updateSetting } from '@/db/settings';
-import { addStarter } from '@/db/starter';
-import { trainingGoals, type Unit } from '@/db/types';
-import { getAccount } from '@/db/sync';
-import { accountTables, useQuery, useSettings } from '@/db/use-query';
+import { Icon } from '@/components/icon';
+import { arrive, useTodayFit } from '@/components/onboarding/arrival';
 import {
-  abandonSignIn,
-  canSignIn,
-  finishSignIn,
-  signIn,
-  signInError,
-  signInProviders,
-  type PendingSignIn,
-} from '@/lib/account';
-import { startOfDay } from '@/lib/days';
-import { liftSplash, splash, splashUp } from '@/lib/splash';
-import { hasData, type DataSummary, type Provider } from '@/lib/sync-protocol';
+  Answers as Options,
+  Back,
+  Bars,
+  Bell,
+  Colors,
+  Daily,
+  Other,
+  Question,
+  Rises,
+  TEXT_SCALE,
+  Units,
+  useRow,
+  Week,
+  type Answer,
+} from '@/components/onboarding/controls';
+import { NamedScene } from '@/components/onboarding/named';
+import { unpackAll, useKept } from '@/components/onboarding/pictures';
+import { Plinth, plinthPictures } from '@/components/onboarding/plinth';
+import { ProteinSum } from '@/components/onboarding/protein-sum';
+import { Pools, Scene } from '@/components/onboarding/scene';
+import { GoalScene, HandsScene, pictures, WeekScene } from '@/components/onboarding/scenes';
+import { SignInButtons } from '@/components/onboarding/sign-in';
+import { nudge, put, Turn, useTurned, type Steps, type Turned } from '@/components/onboarding/turn';
+import { GoButton, StepButton } from '@/components/one/controls';
+import { Keys } from '@/components/one/pad';
+import { Night, usePaper } from '@/components/one/paper';
+import { loadPictures, warm } from '@/components/one/pictures';
+import { TabSheet } from '@/components/tabs/tab-sheet';
+import { picturesOf } from '@/components/tabs/today-stage';
+import { hour12 } from '@/components/time-sheet';
+import { startingKg, weightRange } from '@/components/weight-log';
+import { Welcome } from '@/components/welcome/welcome';
+import { accents } from '@/constants/accents';
+import { useColors } from '@/constants/theme';
+import { setUnit, updateSetting, type Settings } from '@/db/settings';
+import { saveAnswers } from '@/db/starter';
+import { getAccount } from '@/db/sync';
+import { trainingGoals, type TrainingGoal, type Unit } from '@/db/types';
+import { accountTables, useQuery, useSettings } from '@/db/use-query';
+import { abandonSignIn, canSignIn, finishSignIn, signIn, signInError, type PendingSignIn } from '@/lib/account';
+import { pressKey, startEntry, type Entry, type Key } from '@/lib/keypad';
 import { trainingGoalLabel } from '@/lib/labels';
 import { fadeIn, fadeOut, riseIn } from '@/lib/motion';
+import { firstShot, plainShot, type Held } from '@/lib/onboarding/first';
+import { fitStep, footOf, GO, OVER, pageOf, SIDE, type Pictured } from '@/lib/onboarding/fit';
+import { daysFor, planFor, type Answers, type Gear, type Years } from '@/lib/onboarding/plan';
+import { DIALS, perPoint, said, snapped, type Says } from '@/lib/onboarding/plinth';
+import { after, before, stepsFor, type Known, type Step } from '@/lib/onboarding/steps';
+import { PROTEIN_GOAL, proteinSum } from '@/lib/protein';
 import { weeklySets } from '@/lib/recommend';
-import {
-  fromDisplayWater,
-  fromDisplayWeight,
-  toDisplayWater,
-  toDisplayWeight,
-  waterGoals,
-  waterUnit,
-} from '@/lib/units';
-import { scheduleWaterReminders } from '@/lib/water-reminders';
+import { reminderSetting } from '@/lib/reminder-times';
+import { hasData, type DataSummary, type Provider } from '@/lib/sync-protocol';
+import { fades } from '@/lib/tabs/under';
+import { fromDisplayWater, fromDisplayWeight, toDisplayWater, toDisplayWeight, waterGoals, waterUnit } from '@/lib/units';
+import { remindersAllowed, scheduleWaterReminders } from '@/lib/water-reminders';
 
-type Step = 'welcome' | 'back' | 'name' | 'weight' | 'goals' | 'colour';
+/** Where they are: the first screen of all, a question, or back with an account that holds something. */
+type At = Step | 'back' | null;
+/** The pictures: one stays while the questions it answers go by. */
+type Kind = 'back' | 'name' | 'goal' | 'hands' | 'week' | 'body' | 'plan';
+type Body = 'weight' | 'height' | 'protein' | 'night';
 
-const steps: { step: Step; title: string }[] = [
-  { step: 'welcome', title: 'Small goals,\nevery day' },
-  { step: 'name', title: 'What should we\ncall you?' },
-  { step: 'weight', title: 'What do you weigh?' },
-  { step: 'goals', title: 'Your goals' },
-  { step: 'colour', title: 'Pick your color' },
+const kinds: Record<Pictured, Kind> = {
+  back: 'back',
+  name: 'name',
+  goal: 'goal',
+  years: 'hands',
+  gear: 'hands',
+  days: 'week',
+  weight: 'body',
+  height: 'body',
+  protein: 'body',
+  night: 'body',
+  color: 'plan',
+  save: 'plan',
+};
+const pictured = (at: At): at is Pictured => at !== null && at !== 'every';
+const kindOf = (at: At): Kind | null => (pictured(at) ? kinds[at] : null);
+/** The order they come in, and what each has of its own to be made ready. */
+const order: Kind[] = ['name', 'goal', 'hands', 'week', 'body', 'plan'];
+const needs: Partial<Record<Kind, string[]>> = { goal: pictures.goal, hands: pictures.hands, week: pictures.week, body: plinthPictures };
+
+const questions: Record<Step, string> = {
+  name: 'What’s your name?',
+  goal: 'What are you training for?',
+  years: 'How long have you lifted?',
+  gear: 'What do you train with?',
+  days: 'Which days?',
+  weight: 'What do you weigh?',
+  height: 'How tall are you?',
+  protein: 'Your daily protein',
+  night: 'One question at night',
+  every: 'Every day',
+  color: 'Pick a color',
+  save: 'Save your workouts',
+};
+
+const goals: Answer<TrainingGoal>[] = trainingGoals.map((goal) => ({
+  value: goal,
+  title: trainingGoalLabel[goal],
+  note: `${weeklySets[goal]} sets per muscle\na week`,
+}));
+const years: Answer<Years>[] = [
+  { value: 'new', title: 'I’m New' },
+  { value: 'some', title: 'A Year or Two' },
+  { value: 'long', title: 'Longer' },
+];
+const gears: Answer<Gear>[] = [
+  { value: 'gym', title: 'Full Gym' },
+  { value: 'dumbbells', title: 'Dumbbells' },
+  { value: 'none', title: 'No Equipment' },
 ];
 
 /** What an account holds, as its count over "Workouts". */
@@ -85,687 +146,880 @@ const held: { kind: keyof DataSummary; one: string; many: string }[] = [
   { kind: 'drinks', one: 'Drink', many: 'Drinks' },
 ];
 
-const features: { title: string; icon: IconName }[] = [
-  { title: 'Workouts', icon: { ios: 'dumbbell.fill', android: 'fitness_center' } },
-  { title: 'Water', icon: { ios: 'drop.fill', android: 'water_drop' } },
-  { title: 'Steps', icon: { ios: 'figure.walk', android: 'directions_walk' } },
-];
+const INCH = 2.54;
+const heights = {
+  cm: { step: 1, least: 130, most: 215 },
+  ft: { step: INCH, least: 51 * INCH, most: 85 * INCH },
+} satisfies Record<string, Steps>;
+type HeightUnit = keyof typeof heights;
+const startingCm = 175;
+/** Centimetres to a point: someone grows by about as much as the finger moves. */
+const GROWS = 0.42;
+const grams: Steps = PROTEIN_GOAL;
+const times: Steps = { step: 15, least: DIALS.night.least, most: DIALS.night.most };
+const startingTime = 21 * 60 + 30;
 
-/** The bar holding Back and the step bars. */
-const TOP_BAR = 44;
-/** How wide the mark's room is, as large as the page allows, up to this. */
-const MARK = 208;
-/** What the mark's room leaves of the space for it above and below. */
-const MARK_FILLS = 0.8;
-/** How much of its room's width the W takes. */
-const W_WIDTH = 0.8;
-/** How tall what the room holds is, against its width: the W is 0.48 of it, a reading up to about 0.52. */
-const MARK_TALL = 0.55;
-/** How long the lights take to press down for someone coming back. */
-const PRESS = 600;
-/** How long the lights take to come up round the splash screen's mark, and when the mark starts to grow: once the splash screen's own has faded. */
-const LIGHTS_UP = 500;
-const OPENS = 450;
-/** How long the page takes to gather back into the mark alone, on the way out. */
-const LEAVES = 400;
 const ease = Easing.bezier(0.23, 1, 0.32, 1);
-const glide = { duration: 360, easing: ease };
-
-/**
- * How far the foot's buttons and Terms line follow the text size. Unbounded, at the largest sizes they'd
- * take the middle of the screen, where the splash screen's W hands over to the page.
- */
-const FOOT_GROWS = 1.3;
-
-/** How far words and controls come up as they arrive. */
-const RISE = 14;
-
-/** A step's words and controls come up into place, the controls a moment after the words. */
-const rise = (still: boolean, delay = 0) => riseIn(RISE, still).delay(delay).duration(420).easing(ease);
-
-const tenths = (kg: number, unit: Unit) => Math.round(toDisplayWeight(kg, unit) * 10);
+/** How long the last picture takes to where Today has it. */
+const HOMEWARD = 400;
+/** How long the light takes up someone's body as their protein is worked out. */
+const FILLS = 1150;
+/** How long a page takes to be there, whatever it follows. */
+const ARRIVES = 380;
+/** Taps nearer than this to the last are the same one. */
+const SAME = 220;
 
 export default function OnboardingScreen() {
+  const settings = useSettings();
+  // Someone who left before the last question may be signed in already.
+  const signedIn = useQuery(async (db) => (await getAccount(db)) !== null, [], { tables: accountTables });
+  if (!settings || signedIn === undefined) return null;
+  return <Onboarding settings={settings} signedIn={signedIn} />;
+}
+
+/** The nearest of `options`, which rise, a step on from it that `way`. */
+function next(options: number[], value: number, way: 1 | -1): number {
+  const at = options.reduce((best, option, i) => (Math.abs(option - value) < Math.abs(options[best] - value) ? i : best), 0);
+  return options[Math.min(options.length - 1, Math.max(0, at + way))];
+}
+
+function Onboarding({ settings, signedIn }: { settings: Settings; signedIn: boolean }) {
   const db = useSQLiteContext();
+  const paper = usePaper();
   const c = useColors();
-  const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const still = useReducedMotion();
-  // What glides to a new place is there at once with Reduce Motion.
-  const glides = still ? undefined : LinearTransition.duration(glide.duration).easing(ease);
-  const settings = useSettings();
-  const weights = useQuery(listBodyWeight, []);
-  const [index, setIndex] = useState(0);
-  const [name, setName] = useState<string>();
-  // Set once the ruler moves, so an untouched step logs nothing.
-  const [kg, setKg] = useState<number | null>(null);
-  const slid = useSharedValue(0);
-  const breath = useSharedValue(0);
-  // Launched into, the page opens out of the splash screen, and it closes back into the same on the
-  // way home. It starts as the splash screen over again, so that going is never seen: its colour,
-  // which clears to show the lights, and its mark alone, which is `opened` at 0. At 1 it's the page.
-  const [fromSplash] = useState(splashUp);
-  const lit = useSharedValue(fromSplash ? 0 : 1);
-  const opened = useSharedValue(fromSplash ? 0 : 1);
-  const opening = useRef(false);
-  const pageHeight = useSharedValue(0);
-  /** How far down the page the middle of the mark is. */
-  const markAt = useSharedValue(0);
-  const [signingIn, setSigningIn] = useState(false);
-  // Which sign-in button was pressed last: it shows the wait, and the account it made is that one's.
-  const [via, setVia] = useState<Provider>();
-  // Google's button grows with the text size, and Apple's beside it keeps to its height.
-  const [googleHeight, setGoogleHeight] = useState(0);
-  const [signInFailed, setSignInFailed] = useState<string>();
-  // A sign-in the server has accepted for an account with data, until they say what becomes of it.
-  const [returning, setReturning] = useState<PendingSignIn>();
+  const { unit, accent } = settings;
+  const { dark } = paper;
+
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  const [path, setPath] = useState<{ id: number; at: At; was: At; forward: boolean }>({ id: 0, at: null, was: null, forward: true });
+  const { at, was, forward } = path;
+  /** The change whose last picture has gone. */
+  const [cleared, setCleared] = useState(0);
+  const [welcome, setWelcome] = useState(true);
+  const [answers, setAnswers] = useState<Answers>({
+    name: settings.name,
+    goal: null,
+    years: null,
+    gear: null,
+    days: null,
+    kg: null,
+    cm: null,
+    grams: null,
+    asks: '',
+  });
+  const set = (some: Partial<Answers>) => setAnswers((all) => ({ ...all, ...some }));
+  const [named, setNamed] = useState(false);
+  const known: Known = { named, weighed: answers.kg !== null, saved: signedIn || !canSignIn };
+
+  // ---- Signing in
+  const [signing, setSigning] = useState(false);
+  const [busy, setBusy] = useState<Provider | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  /** A sign-in the server has accepted for an account with data, until they say what becomes of it, and where it was asked for. */
+  const [returning, setReturning] = useState<{ pending: PendingSignIn; provider: Provider; from: null | 'save' } | null>(null);
+  const [deciding, setDeciding] = useState(false);
   const [confirm, confirmSheet] = useConfirm();
-  // Someone back at Welcome from Name, or who left before the last step, may be signed in already.
-  const signedIn = useQuery(async (db) => (await getAccount(db)) !== null, [], { tables: accountTables });
-  const offersSignIn = canSignIn && (signedIn === false || signingIn);
-  const offersApple = offersSignIn && signInProviders.includes('apple');
+  /** On the way to Today: nothing's left to touch. */
+  const [going, setGoing] = useState(false);
+
+  // ---- What's turned
+  const weight = useTurned(toDisplayWeight(startingKg, unit));
+  const tall = useTurned(startingCm);
+  const protein = useTurned(PROTEIN_GOAL.least);
+  const night = useTurned(startingTime);
+  const [time, setTime] = useState(startingTime);
+  const [tallIn, setTallIn] = useState<HeightUnit>(unit === 'lb' ? 'ft' : 'cm');
+  /** What the grams were worked out from: anything else, and they're worked out again. */
+  const [workedFrom, setWorkedFrom] = useState('');
+  const [why, setWhy] = useState(false);
+  /** What's being typed in its place, here and where it's drawn. */
+  const [typed, setTyped] = useState<Entry | null>(null);
+  const typedText = useSharedValue<string | null>(null);
+  const stopTyping = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    typedText.set(null);
+    setTyped(null);
+  };
+  const [touched, setTouched] = useState(0);
+
+  const goal = answers.goal ?? settings.training_goal;
+  const kg = answers.kg ?? startingKg;
+  const range = weightRange[unit];
+  const weights: Steps = { step: 0.1, least: range.from, most: range.to };
+  const weightDial = useMemo(() => ({ ...DIALS.weight, least: range.from, most: range.to }), [range]);
+  const plan = useMemo(() => planFor({ ...answers, days: daysFor(answers) }, new Date().getDay()), [answers]);
+  const first = useMemo(() => firstShot(plan), [plan]);
+
+  // ---- Going through it
+  const go = (to: At, on: boolean) => {
+    if (Date.now() - touched < SAME) return;
+    setTouched(Date.now());
+    setTyped(null);
+    setFailed(null);
+    Keyboard.dismiss();
+    if (to === null) setWelcome(true);
+    if (to === 'protein') {
+      const from = `${goal}:${answers.kg}:${answers.cm}`;
+      const worked = answers.grams !== null && workedFrom === from ? answers.grams : proteinSum(goal, kg, answers.cm).grams;
+      put(protein, worked);
+      setWorkedFrom(from);
+      set({ grams: worked });
+    }
+    setPath((path) => ({ id: path.id + 1, at: to, was: path.at, forward: on }));
+  };
+
+  /** What's under the mark now is the answer, even while it runs on. */
+  const settle = () => {
+    if (at === 'weight' && answers.kg !== null) set({ kg: fromDisplayWeight(weight.on.get(), unit) });
+    if (at === 'height' && answers.cm !== null) set({ cm: tall.on.get() });
+    if (at === 'protein') set({ grams: protein.on.get() });
+    if (at === 'night') setTime(night.on.get());
+  };
+
+  const goHome = async (shot: Held, work: () => Promise<unknown>) => {
+    setGoing(true);
+    arrive(shot);
+    if (!still) home.set(withTiming(1, { duration: HOMEWARD, easing: ease }));
+    try {
+      await Promise.all([work(), new Promise((done) => setTimeout(done, HOMEWARD + 40))]);
+      await updateSetting(db, 'onboarded', true);
+    } catch (error) {
+      // Still here, to try again.
+      arrive(null);
+      home.set(withTiming(0, { duration: HOMEWARD, easing: ease }));
+      setGoing(false);
+      throw error;
+    }
+    scheduleWaterReminders(db);
+  };
+  const finish = (last = answers) => goHome(first, () => saveAnswers(db, last));
+
+  const onward = (step: Step | null, now = known) => {
+    const to = after(step, now);
+    if (to) go(to, true);
+    else void finish();
+  };
 
   const goBack = () => {
-    if (!returning) return setIndex(index - 1);
-    // Backing out of the choice is backing out of the sign-in: nothing was touched.
-    abandonSignIn(returning);
-    setReturning(undefined);
-    setSignInFailed(undefined);
+    if (typed) return stopTyping();
+    if (returning) {
+      // Backing out of the choice is backing out of the sign-in: nothing was touched.
+      abandonSignIn(returning.pending);
+      setReturning(null);
+      go(returning.from, false);
+      return;
+    }
+    settle();
+    if (at !== null && at !== 'back') go(before(at, known), false);
   };
-  const canGoBack = (index > 0 || returning !== undefined) && !signingIn;
 
   useEffect(() => {
-    if (index === 0 && !returning) return;
+    if (at === null) return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (canGoBack) goBack();
+      if (!busy && !deciding && !going) goBack();
       return true;
     });
     return () => back.remove();
   });
 
-  // What stands at the foot of the page rides up on the keyboard, frame for frame with it.
-  const keyboard = useAnimatedKeyboard();
-  const lift = useDerivedValue(() => Math.max(0, keyboard.height.get() - insets.bottom));
-  const liftStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -lift.get() }] }));
-
-  // The mark takes the room the step leaves it: it glides to its new size as the step changes,
-  // and gives way to the keyboard as that comes up, going altogether where there's no room left.
-  const markSize = Math.round(Math.min(width * 0.5, MARK));
-  const room = useSharedValue(markSize / MARK_FILLS);
-  const fit = (height: number) => {
-    'worklet';
-    return Math.min(1, Math.max(0, height * MARK_FILLS) / (markSize * MARK_TALL));
-  };
-  const fitsStep = useDerivedValue(() => withTiming(fit(room.get()), glide));
-  // Where the stage is on screen moves with the page's scroll, as at a large text size.
-  const scrolled = useSharedValue(0);
-  const markStyle = useAnimatedStyle(() => {
-    const fits = (fitsStep.get() * fit(room.get() - lift.get())) / fit(room.get());
-    // With Reduce Motion the W never travels to or from the splash screen's: it stays in its room, and
-    // the splash screen and the way home dissolve over it.
-    const closed = still ? 0 : 1 - opened.get();
-    return {
-      opacity: interpolate(fits, [0.3, 0.45], [0, 1], 'clamp'),
-      transform: [
-        { translateY: (pageHeight.get() / 2 - (markAt.get() - scrolled.get())) * closed - lift.get() / 2 },
-        // Closed, the W is the splash screen's, which is `splash.mark` wide.
-        { scale: fits + (splash.mark / (markSize * W_WIDTH) - fits) * closed },
-      ],
-    };
-  });
-  // On a small screen at a large text size the keyboard takes more than the mark's room.
-  const headerStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: Math.min(0, room.get() - lift.get()) }],
-  }));
-  // The rest of the page comes in round the mark as it opens, the words rising and the buttons last.
-  const unlitStyle = useAnimatedStyle(() => ({ opacity: 1 - lit.get() }));
-  const openStyle = useAnimatedStyle(() => ({ opacity: opened.get() }));
-  const risenStyle = useAnimatedStyle(() => ({
-    opacity: opened.get(),
-    // With Reduce Motion it only fades.
-    transform: [{ translateY: still ? 0 : (1 - opened.get()) * RISE }],
-  }));
-  const lastStyle = useAnimatedStyle(() => ({ opacity: interpolate(opened.get(), [0.6, 1], [0, 1], 'clamp') }));
-
-  const unit = settings?.unit ?? 'kg';
-  const shownKg = kg ?? weights?.[0]?.kg ?? startingKg;
-  // The weight under the ruler's needle, in tenths, as it moves: the mark's reading follows it.
-  const reading = useSharedValue(tenths(shownKg, unit));
-  const readingText = useDerivedValue(() => (reading.get() / 10).toFixed(1));
-  // Its unit goes with it, so the two change in one frame: never a weight in pounds marked kg.
-  const readingUnit = useSharedValue<string>(unit);
-  useLayoutEffect(() => {
-    reading.set(tenths(shownKg, unit));
-    readingUnit.set(unit);
-    // Only a change of unit moves the reading from here: the ruler moves it otherwise.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unit]);
-
-  if (!settings || !weights || signedIn === undefined) return null;
-
-  const given = returning?.profile.given_name;
-  const { step, title } = returning
-    ? { step: 'back' as const, title: given ? `Welcome back,\n${given}` : 'Welcome back' }
-    : steps[index];
-  const last = index === steps.length - 1;
-  const typed = (name ?? settings.name).trim();
-  const atSignIn = step === 'welcome' && offersSignIn;
-
-  const save = async () => {
-    if (name !== undefined) await updateSetting(db, 'name', name.trim());
-    if (kg !== null) {
-      await logBodyWeight(db, kg);
-      setKg(null);
-    }
-  };
-
-  const next = async () => {
-    Keyboard.dismiss();
+  const main = async () => {
+    if (typed) return stopTyping();
+    if (at === 'back') return restore();
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    // The lights swell a little and settle as the step turns.
-    breath.set(withSequence(withTiming(0.4, { duration: 200 }), withTiming(0, { duration: 700 })));
-    await save();
-    setIndex(index + 1);
-  };
-
-  /** Lifts the splash screen and opens the page: called once the page knows where its mark is. */
-  const open = () => {
-    if (opening.current || !fromSplash) return;
-    opening.current = true;
-    liftSplash();
-    // The splash screen goes once the page has drawn, which on a first launch takes a while: the
-    // second frame from here comes after that, however long it takes.
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        // Fades, with Reduce Motion too: only the W's travel is left out then.
-        lit.set(withTiming(1, { duration: LIGHTS_UP, reduceMotion: ReduceMotion.Never }));
-        opened.set(
-          withDelay(
-            OPENS,
-            withTiming(1, { duration: 600, easing: ease, reduceMotion: ReduceMotion.Never }),
-            ReduceMotion.Never,
-          ),
-        );
-      }),
-    );
-  };
-
-  /** Everything but the mark goes, and the mark gathers to where the way home picks it up. */
-  const leave = () => {
-    opened.set(
-      withTiming(0, { duration: LEAVES, easing: Easing.inOut(Easing.cubic), reduceMotion: ReduceMotion.Never }),
-    );
-    return new Promise((done) => setTimeout(done, LEAVES));
-  };
-
-  const start = async () => {
-    await Promise.all([save(), leave()]);
-    // Someone new arrives at a workout planned for today, not an empty one.
-    await addStarter(db, startOfDay(Date.now()));
-    await updateSetting(db, 'onboarded', true);
-  };
-
-  /**
-   * Signs in keeping what `keep` says, and carries on at Name as someone new. A name Apple gave is
-   * taken as it is, and Name passed over: Apple asked for it already.
-   */
-  const startNew = async (pending: PendingSignIn, provider: Provider | undefined, keep?: 'phone') => {
-    await finishSignIn(db, pending, keep);
-    setReturning(undefined);
-    const given = pending.profile.given_name;
-    if (provider === 'apple' && given && !settings.name) {
-      await updateSetting(db, 'name', given);
-      return setIndex(2);
+    settle();
+    if (at === 'night') {
+      const minutes = night.on.get();
+      const allowed = await remindersAllowed({ ask: true }).catch(() => false);
+      set({ asks: allowed ? reminderSetting({ hour: Math.floor(minutes / 60), minute: minutes % 60 }) : '' });
     }
-    if (!settings.name) setName(given);
-    setIndex(1);
+    if (at !== null) onward(at);
+  };
+
+  // ---- Signing in, at either end
+  /** Someone new to an account: from the first page they go on to the questions, and from the last they're done. */
+  const startNew = async (pending: PendingSignIn, provider: Provider, from: null | 'save', keep?: 'phone') => {
+    await finishSignIn(db, pending, keep);
+    setReturning(null);
+    const given = pending.profile.given_name ?? '';
+    const name = answers.name.trim() || given;
+    set({ name });
+    if (from === 'save') return finish({ ...answers, name });
+    // Apple asked for it already, and says it only once.
+    const own = provider === 'apple' && given !== '' && !settings.name;
+    if (own) await updateSetting(db, 'name', given);
+    setNamed(own);
+    onward(null, { ...known, named: own, saved: true });
   };
 
   const continueWith = async (provider: Provider) => {
-    if (signingIn) return;
-    setSignInFailed(undefined);
-    setVia(provider);
-    setSigningIn(true);
+    if (busy) return;
+    const from = at === 'save' ? 'save' : null;
+    setFailed(null);
+    setBusy(provider);
     try {
       const pending = await signIn(db, provider);
       if (!pending) return;
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      setSigning(false);
       // Coming back: they see what the account holds, and say whether to carry on with it.
-      if (hasData(pending.data)) return setReturning(pending);
-      await startNew(pending, provider);
+      if (hasData(pending.data)) {
+        setReturning({ pending, provider, from });
+        go('back', true);
+      } else await startNew(pending, provider, from);
     } catch (error) {
-      setSignInFailed(signInError(error));
+      setFailed(signInError(error));
     } finally {
-      setSigningIn(false);
+      setBusy(null);
     }
   };
 
-  const finishReturning = async (task: (pending: PendingSignIn) => Promise<void>) => {
-    setSignInFailed(undefined);
-    setSigningIn(true);
+  const decide = async (task: (choice: NonNullable<typeof returning>) => Promise<void>) => {
+    if (!returning || deciding) return;
+    setFailed(null);
+    setDeciding(true);
     try {
-      await task(returning!);
+      await task(returning);
     } catch (error) {
-      slid.set(withTiming(0, glide));
-      setSignInFailed(signInError(error));
+      setFailed(signInError(error));
     } finally {
-      setSigningIn(false);
+      setDeciding(false);
     }
   };
-
   const restore = () =>
-    finishReturning(async (pending) => {
-      // The lights press down, then they're home, where their data comes down around them.
-      slid.set(withTiming(1, { duration: PRESS, easing: ease }));
-      await Promise.all([finishSignIn(db, pending), new Promise((done) => setTimeout(done, PRESS))]);
+    decide(async ({ pending }) => {
+      await finishSignIn(db, pending);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      await leave();
-      await updateSetting(db, 'onboarded', true);
+      await goHome(plainShot('Welcome Back'), async () => {});
     });
-
   const startFresh = async () => {
     if (!(await confirm({ title: 'Delete your account’s data?', action: 'Delete' }))) return;
-    await finishReturning((pending) => startNew(pending, via, 'phone'));
+    await decide(({ pending, provider, from }) => startNew(pending, provider, from, 'phone'));
   };
 
-  const changeUnit = async (unit: Unit) => {
-    await setUnit(db, unit);
-    scheduleWaterReminders(db);
+  const other = at === 'back' ? { title: 'Start Fresh', do: startFresh } : at === 'night' ? { title: 'Not Now', do: () => (settle(), set({ asks: '' }), onward('night')) } : null;
+
+  // ---- The number that's turned, or typed
+  const counted = useSharedValue(1);
+  const weightText = useDerivedValue(() => {
+    const own = typedText.get();
+    return own !== null ? own || '0' : said(weight.on.get(), 'tenths');
+  });
+  const tallSays: Says = tallIn === 'ft' ? 'feet' : 'whole';
+  const tallText = useDerivedValue(() => said(tall.on.get(), tallSays));
+  const proteinText = useDerivedValue(() => {
+    const own = typedText.get();
+    if (own !== null) return own || '0';
+    const all = protein.on.get();
+    return said(counted.get() >= 1 ? all : Math.round((all * counted.get()) / 5) * 5, 'whole');
+  });
+  const proteinTo = useDerivedValue(() => typedText.get() ?? said(protein.on.get(), 'whole'));
+  const clock: Says = hour12 ? 'clock12' : 'clock';
+  const nightText = useDerivedValue(() => said(night.on.get(), clock));
+
+  const field = at === 'weight' ? 'weight' : 'reps';
+  const startTyping = () => {
+    settle();
+    const entry = startEntry(field, at === 'weight' ? said(weight.on.get(), 'tenths') : String(protein.on.get()));
+    typedText.set(entry.text);
+    setTyped(entry);
   };
-
-  const range = weightRange[settings.unit];
-  const water = waterUnit(settings.unit);
-  const waterNow = toDisplayWater(settings.water_goal_ml, settings.unit);
-  const waterAt = nearest(waterGoals[water], waterNow);
-  const stepsAt = nearest(stepGoals, settings.step_goal);
-  const setWater = (at: number) => async () => {
-    await updateSetting(db, 'water_goal_ml', fromDisplayWater(waterGoals[water][at], settings.unit));
-    scheduleWaterReminders(db);
-  };
-  const setSteps = (at: number) => () => updateSetting(db, 'step_goal', stepGoals[at]);
-
-  // Its text is sized to the mark, so it doesn't follow the text size.
-  const white = onGradient.text;
-
-  /** What the stage holds on each step: the W, or you, as you answer. */
-  const middle = () => {
-    if (step === 'name' && typed) {
-      return (
-        <Text allowFontScaling={false} style={[styles.initial, { color: white, fontSize: markSize * 0.4 }]}>
-          {typed[0].toUpperCase()}
-        </Text>
-      );
+  const press = (key: Key) => {
+    if (!typed) return;
+    // A weight goes to the tenth.
+    if (!typed.fresh && key !== 'back' && /\.\d$/.test(typed.text)) return;
+    const entry = pressKey(field, typed, key);
+    setTyped(entry);
+    typedText.set(entry.text);
+    const value = Number(entry.text);
+    if (!value) return;
+    if (at === 'weight') {
+      put(weight, snapped(value, 0.1, weights));
+      set({ kg: fromDisplayWeight(weight.on.get(), unit) });
+    } else {
+      put(protein, snapped(value, 1, grams));
+      set({ grams: protein.on.get() });
     }
-    if (step === 'name') return <Icon ios="person.fill" android="person" size={markSize * 0.34} color={white} />;
-    if (step === 'weight') {
-      return (
-        <View style={styles.reading}>
-          <LiveText
-            text={readingText}
-            initial={(tenths(shownKg, settings.unit) / 10).toFixed(1)}
-            style={[styles.number, { color: white, fontSize: markSize * 0.25, width: markSize * 0.72 }]}
+  };
+  // ---- The light in them: none until there's a sum to do, then up from their feet
+  const level = useSharedValue(0);
+  const edge = useSharedValue(0);
+  useEffect(() => {
+    if (at === 'weight' || at === 'height') {
+      level.set(withTiming(0, { duration: 260 }));
+      edge.set(withTiming(0, { duration: 260 }));
+      return;
+    }
+    if (at !== 'protein' && at !== 'night') return;
+    edge.set(0);
+    if (at === 'night' || !forward || still) {
+      level.set(withTiming(1, { duration: still && at === 'protein' ? 0 : 260 }));
+      counted.set(1);
+      return;
+    }
+    const rise = { duration: FILLS, easing: Easing.inOut(Easing.cubic) };
+    const full = () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    level.set(0);
+    counted.set(0);
+    edge.set(1);
+    level.set(
+      withDelay(
+        200,
+        withTiming(1, rise, (done) => {
+          if (done) scheduleOnRN(full);
+        }),
+      ),
+    );
+    counted.set(withDelay(200, withTiming(1, rise)));
+    edge.set(withDelay(200 + FILLS * 0.7, withTiming(0, { duration: FILLS * 0.3 })));
+  }, [at, forward, still, level, edge, counted]);
+
+  // ---- The page
+  const typesIn = useRef<ComponentRef<typeof TextInput>>(null);
+  useEffect(() => {
+    if (at !== 'name') return;
+    // Once the page is in: the phone stops for a moment to load its keyboard, which would hold the picture up.
+    const timer = setTimeout(() => typesIn.current?.focus(), ARRIVES);
+    return () => clearTimeout(timer);
+  }, [at]);
+  const keyboard = useAnimatedKeyboard();
+  const [keys, setKeys] = useState(process.env.EXPO_OS === 'ios' ? (insets.bottom > 0 ? 336 : 260) : 300);
+  useEffect(() => {
+    if (process.env.EXPO_OS !== 'ios') return;
+    // Known before it's up, so what stands over it is there first.
+    const coming = Keyboard.addListener('keyboardWillShow', (e) => setKeys(e.endCoordinates.height));
+    return () => coming.remove();
+  }, []);
+  useAnimatedReaction(
+    () => (keyboard.state.get() === KeyboardState.OPEN ? Math.round(keyboard.height.get()) : 0),
+    (now, last) => {
+      if (now > 0 && now !== last) scheduleOnRN(setKeys, now);
+    },
+  );
+  const rests = Math.max(insets.bottom + 6, 20);
+  const lift = useAnimatedStyle(() => ({ transform: [{ translateY: -Math.max(0, keyboard.height.get() > 0 ? keyboard.height.get() + 16 - rests : 0) }] }));
+
+  const row = useRow();
+  const today = useTodayFit();
+  const home = useSharedValue(0);
+
+  // What the next pictures are drawn from is unpacked while this one's looked at.
+  const kind = kindOf(at);
+  const leaving = cleared !== path.id && kindOf(was) !== kind ? kindOf(was) : null;
+  const near = [kind, leaving].flatMap((k) => (k && needs[k]) ?? []);
+  const ahead = at === null ? [] : order.slice(order.indexOf(kind === 'back' ? 'name' : (kind ?? 'body')) + 1).slice(0, 2);
+  useKept(dark, near, ahead.flatMap((k) => needs[k] ?? []));
+  const warmed = at === null ? 'front' : at === 'height' || at === 'protein' || at === 'night' || at === 'every' ? first.view : null;
+  useEffect(() => {
+    if (!warmed) return;
+    let cool: (() => void)[] = [];
+    // Once what's here has settled: this takes a moment of its own.
+    const timer = setTimeout(() => (cool = picturesOf(warmed, 'bare', dark).map(({ side, names }) => warm(side, names))), at === null ? 5000 : 900);
+    return () => {
+      clearTimeout(timer);
+      setTimeout(() => cool.forEach((undo) => undo()), 4000);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each picture
+  }, [warmed, dark]);
+
+  const question = at === null || at === 'back' ? null : questions[at];
+  useEffect(() => {
+    if (question) AccessibilityInfo.announceForAccessibility(question);
+  }, [question]);
+
+  const planFade = useSharedValue<readonly [number, number]>([400, 500]);
+  const typedFade = useSharedValue<readonly [number, number]>([300, 410]);
+  const goes = fades[first.view];
+  const homeFade = useDerivedValue(() => {
+    const t = home.get();
+    const [from, to] = planFade.get();
+    return [from + (goes[0] - from) * t, to + (goes[1] - to) * t] as const;
+  });
+
+  const screen = size && pageOf(size.width, size.height, insets);
+  const typing = size && pageOf(size.width, size.height, insets, keys);
+  const fitOf = (step: Pictured) => {
+    const on = step === 'name' ? typing! : screen!;
+    return fitStep(step, on, footOf(step, on, step === 'goal' ? goals.length : 3, row));
+  };
+
+  // The last picture goes to where Today has it.
+  const last = screen && fitOf(kind === 'back' ? 'back' : 'color');
+  const homeward = useAnimatedStyle(() => {
+    if (!last) return {};
+    const t = home.get();
+    const k = today.k / last.k;
+    return {
+      transform: [{ translateX: (today.x - last.x * k) * t }, { translateY: (today.y - last.y * k) * t }, { scale: 1 + (k - 1) * t }],
+    };
+  });
+
+  const picture = (step: Pictured) => {
+    const shared = { fit: fitOf(step), dark, accent };
+    switch (kinds[step]) {
+      case 'name':
+        return (
+          <NamedScene
+            {...shared}
+            {...plainShot('')}
+            alive={false}
+            fade={typedFade}
+            text={answers.name || 'Your Name'}
+            asked={answers.name === ''}
+            typing={at === 'name'}
           />
-          <LiveText
-            text={readingUnit}
-            initial={settings.unit}
-            style={[styles.unit, { color: white, fontSize: markSize * 0.09, width: markSize * 0.4 }]}
-          />
-        </View>
-      );
+        );
+      case 'goal':
+        return <GoalScene {...shared} goal={answers.goal} />;
+      case 'hands':
+        return <HandsScene {...shared} years={answers.years} gear={step === 'gear' ? answers.gear : null} felt={at === step} />;
+      case 'week':
+        return <WeekScene {...shared} days={daysFor(answers).length} by={by} />;
+      case 'body':
+        return <Plinth {...shared} {...bodies[step as Body]} level={level} edge={edge} cm={tall.at} measured={step === 'height'} typing={typed !== null} />;
+      case 'plan':
+      case 'back': {
+        const { view, glow, name } = step === 'back' ? plainShot('Welcome Back') : first;
+        return (
+          <Animated.View style={[StyleSheet.absoluteFill, styles.corner, homeward]}>
+            <NamedScene {...shared} view={view} glow={glow} alive={step !== 'back'} fade={homeFade} text={name} />
+          </Animated.View>
+        );
+      }
     }
-    if (step === 'goals') {
-      return (
-        <View style={styles.reading}>
-          <Text allowFontScaling={false} style={[styles.number, { color: white, fontSize: markSize * 0.28 }]}>
-            {weeklySets[settings.training_goal]}
-          </Text>
-          <Text
-            allowFontScaling={false}
-            style={[styles.unit, styles.centred, { color: white, fontSize: markSize * 0.07 }]}>
-            {'sets per muscle\nevery week'}
-          </Text>
-        </View>
-      );
-    }
-    return <BrandMark size={markSize * W_WIDTH} color={white} />;
   };
-  const middleKey = {
-    welcome: 'mark',
-    back: 'mark',
-    name: `name:${typed[0]?.toUpperCase() ?? ''}`,
-    weight: 'weight',
-    goals: `goals:${settings.training_goal}`,
-    colour: 'mark',
-  }[step];
-  // What the stage shows: the W on the steps that have it, and each other step's own.
-  const stageKey = middleKey === 'mark' ? 'mark' : step;
+  const [by, setBy] = useState(0);
 
-  return (
-    <View
-      onLayout={(e) => pageHeight.set(e.nativeEvent.layout.height)}
-      style={[styles.page, { backgroundColor: c.gradient.base }]}>
-      <StatusBar style="light" />
-      <GrainyGradient deep pressed={last || returning ? slid : breath} />
-      {fromSplash && (
-        <Animated.View
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFill, { backgroundColor: splash.color }, unlitStyle]}
-        />
-      )}
+  const bodies = {
+    weight: { text: weightText, by: weight.by, known: answers.kg !== null || typed !== null, foot: 268, most: 160, turned: weight.at, dial: weightDial, dialSays: 'whole' as const },
+    height: { text: tallText, by: tall.by, known: answers.cm !== null, foot: 268, most: 160, turned: tall.at, dial: null, dialSays: 'whole' as const },
+    protein: { text: proteinText, to: proteinTo, by: protein.by, word: 'g', foot: 268, most: 160, turned: protein.at, dial: DIALS.protein, dialSays: 'whole' as const },
+    night: { text: nightText, by: night.by, word: hour12 ? 'PM' : '', foot: 262, most: 150, turned: night.at, dial: DIALS.night, dialSays: clock },
+  };
 
-      <Animated.View style={[styles.topBar, { marginTop: insets.top }, openStyle]}>
-        {step === 'welcome' ? (
-          <Animated.Text key="brand" entering={fadeIn(400)} style={[styles.brand, { color: onGradient.secondary }]}>
-            WELLSTEAD
-          </Animated.Text>
-        ) : (
-          <>
+  /** What each thing on the plinth is turned with. */
+  const turns: Record<Body, { turned: Turned; steps: Steps; per: number; label: string; value: string; keep: (value: number) => void; types?: boolean }> = {
+    weight: {
+      turned: weight,
+      steps: weights,
+      per: perPoint(weightDial),
+      label: 'Weight',
+      value: `${toDisplayWeight(kg, unit).toFixed(1)} ${unit}`,
+      keep: (value) => set({ kg: fromDisplayWeight(value, unit) }),
+      types: true,
+    },
+    height: {
+      turned: tall,
+      steps: heights[tallIn],
+      per: GROWS,
+      label: 'Height',
+      value: tallIn === 'ft' ? said(answers.cm ?? startingCm, 'feet') : `${Math.round(answers.cm ?? startingCm)} cm`,
+      keep: (cm) => set({ cm }),
+    },
+    protein: {
+      turned: protein,
+      steps: grams,
+      per: perPoint(DIALS.protein),
+      label: 'Daily protein',
+      value: `${answers.grams ?? 0} grams`,
+      keep: (value) => set({ grams: value }),
+      types: true,
+    },
+    night: { turned: night, steps: times, per: perPoint(DIALS.night), label: 'Time', value: said(time, clock), keep: setTime },
+  };
+
+  const changeUnit = async (to: Unit) => {
+    put(weight, snapped(toDisplayWeight(kg, to), 0.1, { least: weightRange[to].from, most: weightRange[to].to }));
+    if (answers.cm === null) changeHeight(to === 'lb' ? 'ft' : 'cm');
+    await setUnit(db, to);
+  };
+  const changeHeight = (to: HeightUnit) => {
+    setTallIn(to);
+    put(tall, snapped(tall.on.get(), heights[to].step, heights[to]));
+  };
+  const water = waterUnit(unit);
+  const waterNow = toDisplayWater(settings.water_goal_ml, unit);
+
+  if (!screen) {
+    return (
+      <View style={styles.page} onLayout={(e) => setSize(e.nativeEvent.layout)}>
+        {/* The first screen is as the splash screen is until it knows how large it is. By its key it's the same one after. */}
+        <Welcome key="welcome" shown onStart={() => {}} onSignIn={() => {}} onGone={() => {}} />
+      </View>
+    );
+  }
+
+  const answered: Partial<Record<Step, boolean>> = {
+    name: answers.name.trim() !== '',
+    goal: answers.goal !== null,
+    years: answers.years !== null,
+    gear: answers.gear !== null,
+    weight: answers.kg !== null,
+    height: answers.cm !== null,
+  };
+  const skips = at !== null && at !== 'back' && answered[at] === false && !typed;
+  const title = typed ? 'Done' : at === 'back' ? 'Restore' : at === 'night' ? 'Ask Me' : skips ? 'Skip' : 'Continue';
+
+  const turn = (step: Body) => {
+    const { turned, steps, per, label, value, keep, types } = turns[step];
+    const { k, x, y } = fitOf(step);
+    const step_ = (way: 1 | -1) => keep(nudge(turned, way, steps));
+    const upright = step === 'height';
+    return (
+      <>
+        <Turn
+          key={step}
+          turned={turned}
+          steps={steps}
+          per={per}
+          upright={upright}
+          scale={k}
+          label={label}
+          value={value}
+          onAdjust={step_}
+          onType={types ? startTyping : undefined}
+          onTurn={() => keep(turned.on.get())}
+          onRest={keep}
+          top={screen.under}
+          bottom={size.height - screen.go + 12}>
+          {types && (
             <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Back"
-              disabled={!canGoBack}
-              hitSlop={12}
-              onPress={goBack}
-              style={styles.back}>
-              <Icon ios="chevron.left" android="arrow_back" color={white} />
-            </Pressable>
-            {!returning && (
-              <Animated.View entering={fadeIn(300)} style={styles.progress}>
-                <StepBars count={steps.length - 1} at={index - 1} />
+              accessible={false}
+              onPress={startTyping}
+              style={{ position: 'absolute', left: x + 40 * k, width: 310 * k, top: y + 150 * k - screen.under, height: 122 * k }}
+            />
+          )}
+        </Turn>
+        {!typed && (
+          <Animated.View entering={riseIn(8, still).duration(340)} exiting={fadeOut(140)} pointerEvents="box-none" style={[styles.sides, { top: screen.go - OVER.steps }]}>
+            <StepButton icon={{ ios: 'minus', android: 'remove' }} label={`Less ${label.toLowerCase()}`} onStep={() => step_(-1)} />
+            <StepButton icon={{ ios: 'plus', android: 'add' }} label={`More ${label.toLowerCase()}`} onStep={() => step_(1)} />
+          </Animated.View>
+        )}
+        {typed && types && (
+          <Animated.View entering={riseIn(26, still).duration(300)} exiting={fadeOut(140)} style={[styles.pad, { bottom: screen.foot + GO + 12, experimental_backgroundImage: `linear-gradient(${paper.page}00, ${paper.page} 12%)` }]}>
+            <Keys kind={field} row={56} onKey={press} />
+          </Animated.View>
+        )}
+      </>
+    );
+  };
+
+  const rate = proteinSum(goal, kg, answers.cm);
+  const every = unit === 'lb' ? 'lb' : 'kg';
+  const share = (answers.grams ?? 0) / toDisplayWeight(rate.counted, unit);
+
+  const controls = () => {
+    switch (at) {
+      case null:
+        return null;
+      case 'name': {
+        const { k, x, y } = fitOf('name');
+        return (
+          <TextInput
+            ref={typesIn}
+            value={answers.name}
+            onChangeText={(name) => set({ name })}
+            onSubmitEditing={main}
+            submitBehavior="submit"
+            accessibilityLabel="Your name"
+            autoCapitalize="words"
+            autoComplete="name-given"
+            autoCorrect={false}
+            caretHidden
+            keyboardAppearance={dark ? 'dark' : 'light'}
+            maxLength={40}
+            returnKeyType="next"
+            selectionColor="transparent"
+            textContentType="givenName"
+            underlineColorAndroid="transparent"
+            style={[styles.input, { left: x + 20 * k, width: 350 * k, top: y + 116 * k, height: 104 * k }]}
+          />
+        );
+      }
+      case 'goal':
+        return <Options bottom={size.height - screen.go + OVER.list} after={was === 'name' ? 200 : 0} options={goals} value={answers.goal} onChange={(goal) => set({ goal })} />;
+      case 'years':
+        return <Options bottom={size.height - screen.go + OVER.list} after={0} options={years} value={answers.years} onChange={(years) => set({ years, days: null })} />;
+      case 'gear':
+        return (
+          <>
+            <Options bottom={size.height - screen.go + OVER.list} after={0} options={gears} value={answers.gear} onChange={(gear) => set({ gear })} />
+            {/* Drawn ahead of the page that shows them, as each plate takes a moment. */}
+            <Ahead>
+              <Week top={0} days={[0]} onChange={() => {}} />
+            </Ahead>
+          </>
+        );
+      case 'days':
+        return (
+          <Week
+            top={screen.go - OVER.days}
+            days={daysFor(answers)}
+            onChange={(days) => {
+              setBy(Math.sign(days.length - daysFor(answers).length));
+              set({ days });
+            }}
+          />
+        );
+      case 'weight':
+      case 'height':
+      case 'night':
+        return (
+          <>
+            {turn(at)}
+            {at === 'night' && (
+              <Animated.View
+                entering={riseIn(-22, still).delay(240).duration(500)}
+                pointerEvents="none"
+                style={[styles.bell, { top: fitOf('night').y + 438 * fitOf('night').k }]}>
+                <Bell grams={answers.grams ?? 0} />
               </Animated.View>
             )}
           </>
+        );
+      case 'protein':
+        return (
+          <>
+            {turn('protein')}
+            {!typed && (
+              <Rises style={[styles.note, { top: screen.go - OVER.note }]}>
+                <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setWhy(true)} style={({ pressed }) => [styles.why, pressed && styles.pressed]}>
+                  <Text maxFontSizeMultiplier={TEXT_SCALE} style={[styles.said, { color: paper.dim }]}>
+                    {`${share.toFixed(unit === 'lb' ? 2 : 1)} g for each ${every}${rate.over === null ? '' : ' of lean weight'}`}
+                  </Text>
+                  <Icon ios="chevron.right" android="chevron_right" size={14} weight="semibold" color={paper.dim} />
+                </Pressable>
+              </Rises>
+            )}
+          </>
+        );
+      case 'every': {
+        const rows = answers.grams === null ? 2 : 3;
+        const room = screen.go - screen.under;
+        const gap = Math.max(0, Math.min(26, (room - 12 - rows * 112) / (rows - 1)));
+        const top = screen.under + Math.min(50, Math.max(4, (room - rows * 112 - (rows - 1) * gap) / 2));
+        const setWater = (way: 1 | -1) => () => {
+          Haptics.selectionAsync();
+          updateSetting(db, 'water_goal_ml', fromDisplayWater(next(waterGoals[water], waterNow, way), unit));
+        };
+        const setSteps = (way: 1 | -1) => () => {
+          Haptics.selectionAsync();
+          updateSetting(db, 'step_goal', next(stepGoals, settings.step_goal, way));
+        };
+        const setGrams = (way: 1 | -1) => () => set({ grams: nudge(protein, way, grams) });
+        return (
+          <>
+            <Rises style={[styles.every, { top, gap }]}>
+              {answers.grams !== null && <Daily name="Protein" figure={String(answers.grams)} unit="g" onLess={setGrams(-1)} onMore={setGrams(1)} />}
+              <Daily name="Water" figure={waterNow.toLocaleString()} unit={water} onLess={setWater(-1)} onMore={setWater(1)} />
+              <Daily name="Steps" figure={settings.step_goal.toLocaleString()} onLess={setSteps(-1)} onMore={setSteps(1)} />
+            </Rises>
+            <Ahead>
+              <Colors top={0} value={accent} onChange={() => {}} />
+            </Ahead>
+          </>
+        );
+      }
+      case 'color':
+        return (
+          <>
+            <Animated.Text
+              key={accent}
+              entering={fadeIn(200)}
+              maxFontSizeMultiplier={TEXT_SCALE}
+              style={[styles.colorName, { top: screen.go - OVER.named, color: paper.ink }]}>
+              {accents[accent].name}
+            </Animated.Text>
+            <Colors top={screen.go - OVER.colors} value={accent} onChange={(id) => updateSetting(db, 'accent', id)} />
+          </>
+        );
+      case 'save':
+        return (
+          <Rises style={[styles.save, { bottom: process.env.EXPO_OS === 'ios' ? Math.max(insets.bottom - 19, 12) : insets.bottom + 4 }]}>
+            <SignInButtons busy={busy} failed={failed} onPress={continueWith} />
+          </Rises>
+        );
+      case 'back':
+        return (
+          <>
+            <Rises style={[styles.counts, { top: screen.go - OVER.counts }]}>
+              {held
+                .filter(({ kind }) => (returning?.pending.data[kind] ?? 0) > 0)
+                .map(({ kind, one, many }) => {
+                  const count = returning!.pending.data[kind];
+                  return (
+                    <View key={kind} accessible style={styles.count}>
+                      <Text maxFontSizeMultiplier={TEXT_SCALE} style={[styles.counted, { color: paper.ink }]}>
+                        {count.toLocaleString()}
+                      </Text>
+                      <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={TEXT_SCALE} style={[styles.countedName, { color: paper.dim }]}>
+                        {count === 1 ? one : many}
+                      </Text>
+                    </View>
+                  );
+                })}
+            </Rises>
+            <View accessibilityLiveRegion="polite" style={[styles.note, { top: screen.go - OVER.note }]}>
+              {failed && (
+                <Animated.View entering={fadeIn(200)} style={styles.why}>
+                  <Icon ios="exclamationmark.triangle.fill" android="error" size={16} color={c.destructive} />
+                  <Text maxFontSizeMultiplier={TEXT_SCALE} style={[styles.said, styles.strong, { color: paper.ink }]}>
+                    {failed}
+                  </Text>
+                </Animated.View>
+              )}
+            </View>
+          </>
+        );
+    }
+  };
+
+  // Every question there could be, so the bars stay as they are when one's left out.
+  const bars = stepsFor({ ...known, weighed: true, saved: known.saved && at !== 'save' });
+
+  return (
+    <View
+      pointerEvents={going ? 'none' : 'auto'}
+      onLayout={(e) => {
+        const { width, height } = e.nativeEvent.layout;
+        setSize((was) => (was?.width === width && was.height === height ? was : { width, height }));
+      }}
+      style={[styles.page, { backgroundColor: paper.page }]}>
+      {/* The first screen is dark whatever the phone's own is; the questions are as it is. */}
+      {process.env.EXPO_OS === 'ios' ? (
+        <Stack.Screen options={{ statusBarStyle: at === null ? 'light' : 'auto' }} />
+      ) : (
+        <StatusBar style={at === null ? 'light' : 'auto'} />
+      )}
+
+      <Pools cold={at === 'night'} dark={dark} />
+      {[leaving, kind].map((k) => {
+        if (!k) return null;
+        const step = k === kind ? at : was;
+        if (!pictured(step)) return null;
+        return (
+          <Scene
+            key={k}
+            shown={k === kind}
+            forward={forward}
+            about={k === 'body' ? '50% 60%' : undefined}
+            load={() =>
+              needs[k]
+                ? unpackAll(dark, needs[k])
+                : Promise.all(picturesOf(k === 'plan' ? first.view : 'front', 'bare', dark).map(({ side, names }) => loadPictures(side, names)))
+            }
+            onGone={() => setCleared(path.id)}>
+            {picture(step)}
+          </Scene>
+        );
+      })}
+
+      <Animated.View
+        pointerEvents="box-none"
+        accessibilityElementsHidden={at === null}
+        importantForAccessibility={at === null ? 'no-hide-descendants' : 'auto'}
+        style={[StyleSheet.absoluteFill, { opacity: going ? 0 : 1, transitionProperty: 'opacity', transitionDuration: 220 }]}>
+        <Animated.View key={at} exiting={fadeOut(110)} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+          {question && (
+            <Question top={screen.ask} room={at === 'weight' || at === 'height' ? 84 : at === 'save' ? 88 : 0}>
+              {question}
+            </Question>
+          )}
+          {controls()}
+          {at === 'weight' && <Units top={screen.ask - 5} options={['kg', 'lb'] as const} value={unit} onChange={changeUnit} />}
+          {at === 'height' && <Units top={screen.ask - 5} options={['cm', 'ft'] as const} value={tallIn} onChange={changeHeight} />}
+          {at === 'save' && (
+            <Rises style={[styles.later, { top: screen.ask - 5 }]}>
+              <Pressable accessibilityRole="button" disabled={busy !== null} onPress={() => finish()} style={({ pressed }) => [styles.laterTouch, pressed && styles.pressed]}>
+                <Text maxFontSizeMultiplier={1.1} style={[styles.said, { color: paper.ink }]}>
+                  Not Now
+                </Text>
+              </Pressable>
+            </Rises>
+          )}
+        </Animated.View>
+
+        <Back top={screen.back} shown={at !== null && !busy && !deciding} onPress={goBack} />
+        <Bars top={screen.bars} count={bars.length} at={at === null || at === 'back' ? 0 : bars.indexOf(at)} shown={at !== null && at !== 'back'} />
+
+        {at !== null && at !== 'save' && (
+          <Animated.View entering={fadeIn(200)} exiting={fadeOut(140)} pointerEvents="box-none" style={[styles.foot, { bottom: screen.foot }, lift]}>
+            {other && !typed && (
+              <Animated.View key={other.title} entering={fadeIn(260)} exiting={fadeOut(120)}>
+                <Other title={other.title} disabled={deciding} onPress={other.do} />
+              </Animated.View>
+            )}
+            <Animated.View layout={still ? undefined : LinearTransition.duration(300).easing(ease)} style={styles.main}>
+              <GoButton kind={title} title={title} hushed={skips} disabled={deciding} onPress={main} />
+            </Animated.View>
+          </Animated.View>
         )}
       </Animated.View>
 
-      {/* At a large text size the step scrolls rather than losing its last control. */}
-      <Animated.ScrollView
-        scrollViewOffset={scrolled}
-        bounces={false}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={styles.content}>
-        <Animated.View style={[headerStyle, risenStyle]}>
-          <Animated.View key={title} entering={rise(still)} style={styles.header}>
-            <Text
-              accessibilityRole="header"
-              maxFontSizeMultiplier={1.4}
-              style={[styles.title, step === 'welcome' && styles.cover, { color: white }]}>
-              {title}
-            </Text>
-            {step === 'welcome' && (
-              <View style={styles.features}>
-                {features.map((f) => (
-                  <View key={f.title} style={styles.feature}>
-                    <Icon ios={f.icon.ios} android={f.icon.android} size={18} color={onGradient.secondary} />
-                    <Text style={[styles.featureTitle, { color: white }]}>{f.title}</Text>
-                  </View>
-                ))}
-              </View>
-            )}
-          </Animated.View>
-        </Animated.View>
-
-        <View
-          onLayout={({ nativeEvent: { layout } }) => {
-            room.set(layout.height);
-            markAt.set(insets.top + TOP_BAR + layout.y + layout.height / 2);
-            open();
+      {welcome && (
+        <Welcome
+          key="welcome"
+          shown={at === null}
+          onStart={() => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            onward(null);
           }}
-          style={[styles.stage, { minHeight: markSize * 0.6 }]}>
-          <Animated.View layout={glides}>
-            {/* What's there first is the splash screen's W, already in place: it doesn't fade in. */}
-            <LayoutAnimationConfig skipEntering>
-              {/* Only as tall as what it holds, so a short screen's step isn't pushed past its foot. */}
-              <Animated.View style={[markStyle, { width: markSize, height: markSize * MARK_TALL }]}>
-                {/* Steps crossfade. Within one, a change (a letter typed, a goal picked) only fades in: an exit
-                    there could start from a half-faded view, and Reanimated starts every fade-out from whole. */}
-                <Animated.View
-                  key={stageKey}
-                  entering={fadeIn(200)}
-                  exiting={fadeOut(150)}
-                  style={[StyleSheet.absoluteFill, styles.middle]}>
-                  <LayoutAnimationConfig skipEntering>
-                    <Animated.View key={middleKey} entering={fadeIn(200)} style={styles.middle}>
-                      {middle()}
-                    </Animated.View>
-                  </LayoutAnimationConfig>
-                </Animated.View>
-              </Animated.View>
-            </LayoutAnimationConfig>
-          </Animated.View>
-        </View>
-
-        <Animated.View style={[liftStyle, openStyle]}>
-          <Animated.View key={step} entering={rise(still, 70)} style={styles.controls}>
-            {step === 'back' && (
-              <View style={styles.held}>
-                {held
-                  .filter(({ kind }) => returning!.data[kind] > 0)
-                  .map(({ kind, one, many }) => (
-                    <View key={kind}>
-                      <Text style={[styles.heldCount, { color: white }]}>{returning!.data[kind].toLocaleString()}</Text>
-                      <Text style={[styles.heldLabel, { color: onGradient.secondary }]}>
-                        {returning!.data[kind] === 1 ? one : many}
-                      </Text>
-                    </View>
-                  ))}
-              </View>
-            )}
-            {step === 'name' && (
-              <TextInput
-                accessibilityLabel="Name"
-                autoFocus
-                defaultValue={name ?? settings.name}
-                onChangeText={setName}
-                onSubmitEditing={next}
-                placeholder="Name"
-                placeholderTextColor={onGradient.faint}
-                autoCapitalize="words"
-                autoCorrect={false}
-                autoComplete="name-given"
-                textContentType="givenName"
-                maxLength={40}
-                returnKeyType="next"
-                selectionColor={white}
-                cursorColor={white}
-                style={[styles.input, { color: white, borderBottomColor: onGradient.line }]}
-              />
-            )}
-            {step === 'weight' && (
-              <>
-                <View style={styles.units}>
-                  <Choice
-                    options={[
-                      { value: 'kg', title: 'kg' },
-                      { value: 'lb', title: 'lb' },
-                    ]}
-                    value={settings.unit}
-                    onChange={changeUnit}
-                  />
-                </View>
-                <Animated.View key={settings.unit} entering={fadeIn(200)} style={styles.bleed}>
-                  <Ruler
-                    width={width}
-                    label="Weight"
-                    value={`${(tenths(shownKg, settings.unit) / 10).toFixed(1)} ${settings.unit}`}
-                    from={range.from}
-                    to={range.to}
-                    start={tenths(shownKg, settings.unit) - range.from * 10}
-                    live={reading}
-                    onChange={(tick) => setKg(fromDisplayWeight(range.from + tick / 10, settings.unit))}
-                    color={white}
-                  />
-                </Animated.View>
-              </>
-            )}
-            {step === 'goals' && (
-              <>
-                <Choice
-                  options={trainingGoals.map((goal) => ({ value: goal, title: trainingGoalLabel[goal] }))}
-                  value={settings.training_goal}
-                  onChange={(goal) => updateSetting(db, 'training_goal', goal)}
-                />
-                <View style={styles.tiles}>
-                  <GoalTile
-                    label="Water"
-                    icon={features[1].icon}
-                    value={`${waterGoals[water][waterAt].toLocaleString()} ${water}`}
-                    onLess={waterAt > 0 ? setWater(waterAt - 1) : undefined}
-                    onMore={waterAt < waterGoals[water].length - 1 ? setWater(waterAt + 1) : undefined}
-                  />
-                  <GoalTile
-                    label="Steps"
-                    icon={features[2].icon}
-                    value={stepGoals[stepsAt].toLocaleString()}
-                    onLess={stepsAt > 0 ? setSteps(stepsAt - 1) : undefined}
-                    onMore={stepsAt < stepGoals.length - 1 ? setSteps(stepsAt + 1) : undefined}
-                  />
-                </View>
-              </>
-            )}
-            {step === 'colour' && (
-              <>
-                <Animated.Text
-                  key={settings.accent}
-                  entering={fadeIn(200)}
-                  style={[styles.accentName, { color: white }]}>
-                  {accents[settings.accent].name}
-                </Animated.Text>
-                <Swatches value={settings.accent} onChange={(accent) => updateSetting(db, 'accent', accent)} />
-              </>
-            )}
-          </Animated.View>
-        </Animated.View>
-      </Animated.ScrollView>
-
-      <Animated.View style={[liftStyle, lastStyle]}>
-        <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.md }]}>
-          {signInFailed && (
-            <Animated.View entering={fadeIn(150)} accessibilityLiveRegion="polite" style={styles.failed}>
-              <Icon ios="exclamationmark.circle.fill" android="error" size={18} color={white} />
-              <Text style={[styles.failedText, { color: white }]}>{signInFailed}</Text>
-            </Animated.View>
-          )}
-          {step === 'back' ? (
-            <>
-              <Button title="Restore" variant="white" onPress={restore} disabled={signingIn} style={styles.action} />
-              <Button
-                title="Start Fresh"
-                variant="ghost"
-                onPress={startFresh}
-                disabled={signingIn}
-                style={styles.action}
-              />
-            </>
-          ) : last ? (
-            <Animated.View key="slide" entering={fadeIn(240)}>
-              <SlideToStart width={width - spacing.lg * 2} onStart={start} progress={slid} />
-            </Animated.View>
-          ) : (
-            <>
-              {atSignIn && (
-                <Animated.View entering={fadeIn(200)} style={styles.signIn}>
-                  {offersApple && (
-                    <AppleButton
-                      dark
-                      height={Math.max(styles.action.minHeight, googleHeight)}
-                      onPress={() => continueWith('apple')}
-                      busy={signingIn && via === 'apple'}
-                    />
-                  )}
-                  {signInProviders.includes('google') && (
-                    <GoogleButton
-                      dark
-                      onPress={() => continueWith('google')}
-                      onLayout={(event) => setGoogleHeight(event.nativeEvent.layout.height)}
-                      maxFontSizeMultiplier={FOOT_GROWS}
-                      busy={signingIn && via === 'google'}
-                      style={styles.action}
-                    />
-                  )}
-                  <LegalNotice
-                    colors={{ text: onGradient.secondary, link: white }}
-                    maxFontSizeMultiplier={FOOT_GROWS}
-                  />
-                </Animated.View>
-              )}
-              {/* Not Now goes on without an account; from Name it's Continue, in the same place. */}
-              <Animated.View key={atSignIn ? 'not-now' : 'continue'} entering={fadeIn(200)}>
-                <Button
-                  title={atSignIn ? 'Not Now' : 'Continue'}
-                  maxFontSizeMultiplier={FOOT_GROWS}
-                  variant={atSignIn ? 'ghost' : 'white'}
-                  onPress={next}
-                  disabled={signingIn}
-                  style={styles.action}
-                />
-              </Animated.View>
-            </>
-          )}
-        </View>
-      </Animated.View>
+          onSignIn={() => {
+            setFailed(null);
+            setSigning(true);
+          }}
+          onGone={() => setWelcome(false)}
+        />
+      )}
+      <Night value>
+        <TabSheet visible={signing} onClose={() => !busy && setSigning(false)} title="Sign In" detail="Your workouts come back to this phone.">
+          <View style={styles.sheet}>
+            <SignInButtons busy={busy} failed={failed} onPress={continueWith} />
+          </View>
+        </TabSheet>
+      </Night>
+      <ProteinSum visible={why} onClose={() => setWhy(false)} goal={goal} kg={kg} cm={answers.cm} unit={unit} />
       {confirmSheet}
     </View>
   );
 }
 
-/** Where in `options`, which rise, the one nearest `value` is. */
-function nearest(options: number[], value: number): number {
-  return options.reduce(
-    (best, option, at) => (Math.abs(option - value) < Math.abs(options[best] - value) ? at : best),
-    0,
+/** Out of sight: what's in it is only made ready. */
+function Ahead({ children }: { children: React.ReactNode }) {
+  return (
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.ahead}>
+      {children}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1 },
-  topBar: { height: TOP_BAR, flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.sm },
-  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  // As tall as its room at least, so a step that fits is laid out as if nothing scrolled.
-  content: { flexGrow: 1, paddingHorizontal: spacing.lg },
-  header: { paddingTop: spacing.md, gap: spacing.sm },
-  progress: { flex: 1, height: TOP_BAR, justifyContent: 'center' },
-  brand: { fontSize: 13, fontWeight: '700', letterSpacing: 2.4, marginLeft: spacing.md },
-  title: { fontSize: 36, lineHeight: 42, fontWeight: '700', letterSpacing: -0.6 },
-  // Welcome is the cover: its words are larger than a step's question.
-  cover: { fontSize: 46, lineHeight: 50, letterSpacing: -1.2 },
-  features: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    columnGap: spacing.md + spacing.xs,
-    rowGap: spacing.sm,
-    marginTop: spacing.xs,
-  },
-  feature: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  featureTitle: { fontSize: 16, fontWeight: '600' },
-  stage: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  middle: { alignItems: 'center', justifyContent: 'center' },
-  initial: { fontWeight: '700' },
-  reading: { alignItems: 'center' },
-  centred: { textAlign: 'center' },
-  number: { fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: -0.5 },
-  unit: { fontWeight: '600', opacity: 0.7, marginTop: -2 },
-  controls: { gap: spacing.md, paddingBottom: spacing.lg },
-  held: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.xl, rowGap: spacing.md },
-  heldCount: { fontSize: 30, fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: -0.4 },
-  heldLabel: { fontSize: 15, fontWeight: '600' },
-  input: {
-    minHeight: 60,
-    borderBottomWidth: 1.5,
-    fontSize: 30,
-    fontWeight: '700',
-    letterSpacing: -0.3,
-    textAlign: 'center',
-  },
-  units: { width: 148, alignSelf: 'center' },
-  // The ruler runs off both edges of the screen.
-  bleed: { marginHorizontal: -spacing.lg },
-  tiles: { flexDirection: 'row', gap: spacing.sm + spacing.xs },
-  accentName: { fontSize: 17, fontWeight: '600', textAlign: 'center' },
-  footer: { paddingHorizontal: spacing.lg, gap: spacing.sm + spacing.xs },
-  action: { minHeight: 56 },
-  signIn: { gap: spacing.sm + spacing.xs },
-  failed: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  failedText: { fontSize: 15, fontWeight: '600' },
+  page: { flex: 1, overflow: 'hidden' },
+  corner: { transformOrigin: '0% 0%' },
+  pressed: { opacity: 0.55 },
+  // Not to be seen, as the name stands on the bar: Android would take 'transparent' for no colour at all, and draw it black.
+  input: { position: 'absolute', color: '#00000001', backgroundColor: 'transparent', fontSize: 40, textAlign: 'center', padding: 0 },
+  sides: { position: 'absolute', left: SIDE, right: SIDE, flexDirection: 'row', justifyContent: 'space-between' },
+  pad: { position: 'absolute', left: SIDE, right: SIDE, paddingTop: 14 },
+  bell: { position: 'absolute', left: 14, right: 14 },
+  note: { position: 'absolute', left: SIDE, right: SIDE, alignItems: 'center' },
+  why: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  said: { fontSize: 17, lineHeight: 22, letterSpacing: -0.2 },
+  strong: { fontWeight: '600' },
+  every: { position: 'absolute', left: SIDE, right: SIDE },
+  colorName: { position: 'absolute', left: 0, right: 0, textAlign: 'center', fontSize: 17, lineHeight: 22, fontWeight: '600', letterSpacing: -0.2 },
+  save: { position: 'absolute', left: SIDE, right: SIDE },
+  later: { position: 'absolute', right: 8 },
+  laterTouch: { height: 44, paddingHorizontal: 12, justifyContent: 'center' },
+  counts: { position: 'absolute', left: SIDE, right: SIDE, flexDirection: 'row' },
+  count: { flex: 1, alignItems: 'center' },
+  counted: { fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.84, fontVariant: ['tabular-nums'] },
+  countedName: { fontSize: 15, lineHeight: 20 },
+  foot: { position: 'absolute', left: SIDE, right: SIDE, flexDirection: 'row', gap: 12 },
+  main: { flex: 1 },
+  sheet: { paddingTop: 22 },
+  // Not none at all: iOS stops for a second when a canvas is drawn where it can't be seen.
+  ahead: { position: 'absolute', left: 0, right: 0, top: 0, height: 80, opacity: 0.004 },
 });

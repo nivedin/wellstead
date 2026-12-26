@@ -42,28 +42,57 @@ type Props = {
 
 /** This week as seven plates, Monday first: a tick on each day trained, a moon on each for rest, and today's rim lit. */
 export function WeekDays({ today, week, opens }: Props) {
+  const trained = week?.workouts.flatMap((workout, i) => (workout ? [i] : [])) ?? [];
+  const days = week && weekDays(today, trained, week.planned);
+  return (
+    <WeekPlates
+      today={today}
+      look={(_, i) => {
+        const day = days?.[i];
+        const workout = week?.workouts[i];
+        return {
+          plate: day && plates[day],
+          // What's still to come, or had no plan, stands back.
+          faint: day === 'restNext' || day === 'none',
+          said: [workout?.name, day && said[day]].filter(Boolean).join(', '),
+          onPress:
+            opens && workout
+              ? () => router.push({ pathname: '/history/[id]', params: { id: workout.id } })
+              : undefined,
+        };
+      }}
+    />
+  );
+}
+
+type DayLook = {
+  /** Undefined until known, while its place is kept. */
+  plate: DayPlate['day'] | undefined;
+  faint: boolean;
+  /** Said after the day's name. */
+  said: string;
+  onPress?: () => void;
+};
+
+/** A week as seven plates, Monday first, today's rim lit. `look` is a day's, by its start and its place. */
+export function WeekPlates({ today, look }: { today: number; look: (start: number, i: number) => DayLook }) {
   const c = useColors();
   const dark = useColorScheme() === 'dark';
   const { width } = useWindowDimensions();
   const size = Math.min(LARGEST, Math.floor((width - 72) / 7));
   const monday = startOfWeek(today);
-  const trained = week?.workouts.flatMap((workout, i) => (workout ? [i] : [])) ?? [];
-  const days = week && weekDays(today, trained, week.planned);
 
   return (
     <View style={styles.row}>
       {Array.from({ length: 7 }, (_, i) => {
         const start = addDays(monday, i);
         const lit = start === today;
-        const day = days?.[i];
-        const workout = week?.workouts[i];
+        const { plate, faint, said, onPress } = look(start, i);
         const named = (weekday: 'long' | 'narrow') => new Date(start).toLocaleDateString(undefined, { weekday });
-        // What's still to come, or had no plan, stands back.
-        const faint = day === 'restNext' || day === 'none';
-        const plate = (
+        const shown = (
           <>
             <View style={{ width: size, height: size, opacity: faint ? 0.5 : 1 }}>
-              {day && <BarPicture what={{ day: plates[day], lit, dark }} width={size} height={size} />}
+              {plate && <BarPicture what={{ day: plate, lit, dark }} width={size} height={size} />}
             </View>
             <Text
               style={[styles.letter, lit ? { color: c.text, fontWeight: '700' } : { color: c.textSecondary }]}
@@ -72,20 +101,14 @@ export function WeekDays({ today, week, opens }: Props) {
             </Text>
           </>
         );
-        const label = [named('long'), workout?.name, day && said[day]].filter(Boolean).join(', ');
-        return opens && workout ? (
-          <PressScale
-            key={i}
-            accessibilityLabel={label}
-            scale={0.92}
-            hitSlop={4}
-            onPress={() => router.push({ pathname: '/history/[id]', params: { id: workout.id } })}
-            style={styles.day}>
-            {plate}
+        const label = [named('long'), said].filter(Boolean).join(', ');
+        return onPress ? (
+          <PressScale key={i} accessibilityLabel={label} scale={0.92} hitSlop={4} onPress={onPress} style={styles.day}>
+            {shown}
           </PressScale>
         ) : (
           <View key={i} accessible accessibilityLabel={label} style={styles.day}>
-            {plate}
+            {shown}
           </View>
         );
       })}

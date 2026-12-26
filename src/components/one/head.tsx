@@ -21,7 +21,9 @@ type Props = {
   lead?: string;
   onTitle?: () => void;
   onMinimize: () => void;
-  onMore: () => void;
+  /** What the way out does, where that's not leaving the workout running. */
+  out?: string;
+  onMore?: () => void;
   /** While a number is typed, Done takes the place of •••. */
   onDone?: () => void;
   /** What sits before •••: the microphone. */
@@ -29,7 +31,7 @@ type Props = {
 };
 
 /** The exercise's name between the way out and the menu. */
-export function Head({ top, names, on, lead, onTitle, onMinimize, onMore, onDone, extra }: Props) {
+export function Head({ top, names, on, lead, onTitle, onMinimize, out = 'Minimize', onMore, onDone, extra }: Props) {
   const paper = usePaper();
   const clear = EDGE + BUTTON + (extra ? BUTTON : 0);
   return (
@@ -67,7 +69,7 @@ export function Head({ top, names, on, lead, onTitle, onMinimize, onMore, onDone
           </Swap>
         </Pressable>
       </View>
-      <HeadButton label="Minimize" icon={{ ios: 'chevron.down', android: 'keyboard_arrow_down' }} onPress={onMinimize} />
+      <HeadButton label={out} icon={{ ios: 'chevron.down', android: 'keyboard_arrow_down' }} onPress={onMinimize} />
       <View style={styles.right}>
         {extra}
         <Swap kind={onDone ? 'done' : 'more'} style={[styles.button, onDone && styles.wide]}>
@@ -82,7 +84,7 @@ export function Head({ top, names, on, lead, onTitle, onMinimize, onMore, onDone
               </Text>
             </Pressable>
           ) : (
-            <HeadButton label="More" icon={{ ios: 'ellipsis', android: 'more_horiz' }} onPress={onMore} />
+            onMore && <HeadButton label="More" icon={{ ios: 'ellipsis', android: 'more_horiz' }} onPress={onMore} />
           )}
         </Swap>
       </View>

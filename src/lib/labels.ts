@@ -10,6 +10,7 @@ export const namesWithoutEquipment = (names: string | null | undefined) =>
 export const trainingGoalLabel: Record<TrainingGoal, string> = {
   muscle: 'Build Muscle',
   strength: 'Get Stronger',
+  lean: 'Lose Fat',
   fitness: 'Stay Fit',
 };
 

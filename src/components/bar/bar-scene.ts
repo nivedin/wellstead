@@ -23,7 +23,7 @@ export type BarLoad = {
  * A day of the week as a plate: trained, whole with a tick; rest, bare metal with a moon; or still an
  * empty rim. `lit` is today, its rim in the accent.
  */
-export type DayPlate = { day: 'done' | 'rest' | 'open'; lit: boolean; dark: boolean };
+export type DayPlate = { day: 'done' | 'rest' | 'open' | 'plain'; lit: boolean; dark: boolean };
 
 /** `paint` for the weeks, `bright` for what's done of this one, `behind` for the light at the back. */
 export type BarLook = { paint: string; bright: string; behind: string };
@@ -309,9 +309,9 @@ export function createBar() {
     end = 0;
     const [rim, dish] = [rimShape(), dishShape()];
     own.push(rim, dish);
-    add(rim, lit ? bright : { done: paint, rest: bare, open: empty }[day], 0);
-    if (day !== 'open') {
-      add(dish, day === 'done' ? paint : bare, 0);
+    add(rim, lit ? bright : { done: paint, plain: paint, rest: bare, open: empty }[day], 0);
+    if (day !== 'open') add(dish, day === 'rest' ? bare : paint, 0);
+    if (day === 'done' || day === 'rest') {
       const sign = day === 'done' ? tickShape() : moonShape();
       own.push(sign);
       add(sign, day === 'done' ? { ...steel, color: '#FFFFFF', glow: 0.9 } : mark, 0);

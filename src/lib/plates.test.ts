@@ -49,6 +49,11 @@ describe('platesLine', () => {
 });
 
 describe('warmupSets', () => {
+  it('is the bar on its own while no weight is known, and nothing for what has no bar', () => {
+    assert.deepEqual(warmupSets({ name: 'Bench Press (Barbell)', equipment: 'barbell' }, null, 'kg'), [{ weight_kg: 20, reps: 10 }]);
+    assert.deepEqual(warmupSets({ name: 'Bicep Curl (Dumbbell)', equipment: 'dumbbell' }, null, 'kg'), []);
+  });
+
   const shown = (sets: { weight_kg: number; reps: number }[], per = 1) =>
     sets.map((s) => `${Math.round((s.weight_kg / per) * 100) / 100}x${s.reps}`);
 

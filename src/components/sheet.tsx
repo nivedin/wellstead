@@ -35,8 +35,8 @@ type SheetProps = {
   fixed?: boolean;
   /** Stays in view below the content when the content scrolls. */
   footer?: ReactNode;
-  /** A page's own surface in place of the app's: its colour, as hex, and how round its corners are. */
-  surface?: { color: string; radius: number };
+  /** A page's own surface in place of the app's: its colour, as hex, how round its corners are, and the handle on it. */
+  surface?: { color: string; radius: number; handle?: string };
   children: ReactNode;
 };
 
@@ -167,7 +167,7 @@ export function Sheet({
               surface && { borderTopLeftRadius: surface.radius, borderTopRightRadius: surface.radius },
               panelStyle,
             ]}>
-            {!fixed && <View style={[styles.grabber, { backgroundColor: c.textSecondary }]} />}
+            {!fixed && <View style={[styles.grabber, { backgroundColor: surface?.handle ?? c.textSecondary }]} />}
             {heading}
             {title !== undefined && (
               <View style={styles.header}>

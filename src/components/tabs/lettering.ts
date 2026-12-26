@@ -36,10 +36,13 @@ function wide(text: string): number {
 /** From one end of a name to the other, or from its top to its foot. */
 export type Tint = { from: string; to: string; down: boolean };
 
+/** Where a name's letters are on the sheet: their size, where the last line starts and ends, and its foot. */
+export type Lettered = { size: number; from: number; to: number; foot: number; lines: number };
+
 /** Writes a name on the sheet that stands on the bar. The matrix that stands it there is the caller's. */
-export function drawName(canvas: SkCanvas, name: string, load: Load, tint: Tint) {
+export function drawName(canvas: SkCanvas, name: string, load: Load, tint: Tint): Lettered | null {
   const { size, middle, lines } = written(name, load, wide);
-  if (!(size > 0)) return;
+  if (!(size > 0)) return null;
   const widths = lines.map(({ text }) => wide(text) * size);
   const half = Math.max(...widths) / 2;
   const top = lines[0].foot - 0.72 * size;
@@ -61,4 +64,6 @@ export function drawName(canvas: SkCanvas, name: string, load: Load, tint: Tint)
     // Set a little closer than it's wide, it ends that much before its last letter's room does.
     line.paint(canvas, middle - (widths[i] - TRACK * size) / 2, at - baseline);
   });
+  const last = widths[widths.length - 1] - TRACK * size;
+  return { size, from: middle - last / 2, to: middle + last / 2 + TRACK * size, foot, lines: lines.length };
 }

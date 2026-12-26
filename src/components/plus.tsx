@@ -276,7 +276,7 @@ function TitleBlock({ eyebrow, text, accent, body }: { eyebrow: string; text: st
   );
 }
 
-const goalWord = { muscle: 'muscle', strength: 'strength', fitness: 'fitness' } as const;
+const goalWord = { muscle: 'muscle', strength: 'strength', lean: 'fat-loss', fitness: 'fitness' } as const;
 
 /** The top of the paywall: what the person was about to do, or Plus as a whole. */
 export function PlusHero({ context }: { context: PlusContext }) {

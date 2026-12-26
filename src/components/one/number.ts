@@ -17,9 +17,12 @@ import { type, type Type } from './pictures';
 
 const ease = Easing.bezier(0.23, 1, 0.32, 1);
 
+/** What the number was and is, which way its digits roll, and while it counts, what their places are for. */
+export type Said = { was: string; is: string; by: number; seats?: string };
+
 /** The big number in motion: what it says and said, how far one has rolled into the other, and where it is. */
 export type Moving = {
-  said: SharedValue<{ was: string; is: string; by: number }>;
+  said: SharedValue<Said>;
   roll: SharedValue<number>;
   size: SharedValue<number>;
   x: SharedValue<number>;
@@ -48,7 +51,7 @@ type Shown = {
 export function useMoving({ figures, by = 0, roomy = false, most, known = true, typing = false }: Shown): Moving {
   const still = useReducedMotion();
   const first = place(figures, roomy, most, type.widths);
-  const said = useSharedValue({ was: figures, is: figures, by: 0 });
+  const said = useSharedValue<Said>({ was: figures, is: figures, by: 0 });
   const roll = useSharedValue(1);
   const size = useSharedValue(first.size);
   const x = useSharedValue(first.x);
@@ -153,12 +156,13 @@ export function drawMoving(
   accent: string,
 ) {
   'worklet';
-  const { was, is, by } = moving.said.get();
+  const { was, is, by, seats } = moving.said.get();
   const at: Place = { size: moving.size.get(), x: moving.x.get(), col: moving.col.get() };
   const alpha = light * moving.sure.get();
   const t = moving.roll.get();
-  const y = foot - 0.5;
-  const next = spread(is, at, ink.widths);
+  // A colon stands between the figures, not on their foot.
+  const footOf = (f: { char: string; size: number }) => foot - 0.5 - (f.char === ':' ? 0.062 * f.size : 0);
+  const next = spread(is, at, ink.widths, seats);
   if (t < 1 && was !== is) {
     const before = spread(was, at, ink.widths);
     // A number of the same shape keeps the digits that haven't changed.
@@ -167,15 +171,15 @@ export function drawMoving(
     for (let i = 0; i < before.length; i++) {
       if (kept(i)) continue;
       ink.paint.setAlphaf(alpha * (1 - out));
-      drawFigure(canvas, before[i].char, before[i].x, y - by * ROLL * out, before[i].size, ink.paint, ink.figures);
+      drawFigure(canvas, before[i].char, before[i].x, footOf(before[i]) - by * ROLL * out, before[i].size, ink.paint, ink.figures);
     }
     for (let i = 0; i < next.length; i++) {
       ink.paint.setAlphaf(kept(i) ? alpha : alpha * into);
-      drawFigure(canvas, next[i].char, next[i].x, kept(i) ? y : y + by * ROLL * (1 - into), next[i].size, ink.paint, ink.figures);
+      drawFigure(canvas, next[i].char, next[i].x, footOf(next[i]) + (kept(i) ? 0 : by * ROLL * (1 - into)), next[i].size, ink.paint, ink.figures);
     }
   } else {
     ink.paint.setAlphaf(alpha);
-    for (const f of next) drawFigure(canvas, f.char, f.x, y, f.size, ink.paint, ink.figures);
+    for (const f of next) drawFigure(canvas, f.char, f.x, footOf(f), f.size, ink.paint, ink.figures);
   }
   const last = next[next.length - 1];
   const half = is.indexOf('.') >= 0;

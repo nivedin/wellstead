@@ -3,8 +3,12 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { usePaper } from '@/components/one/paper';
 import { Sheet } from '@/components/sheet';
+import { hex } from '@/constants/theme';
 
 import { HEADING_SCALE, words } from './parts';
+
+/** How far a sheet's own words follow the phone's text size: twice as large, and still a sheet. */
+export const SHEET_SCALE = 2;
 
 type Props = {
   visible: boolean;
@@ -29,7 +33,11 @@ export function TabSheet({ title, detail, children, ...sheet }: Props) {
         style={[styles.title, { color: paper.ink }]}>
         {title}
       </Text>
-      {detail !== undefined && <Text style={[words.text, { color: paper.dim }]}>{detail}</Text>}
+      {detail !== undefined && (
+        <Text maxFontSizeMultiplier={SHEET_SCALE} style={[words.text, { color: paper.dim }]}>
+          {detail}
+        </Text>
+      )}
       {/* What scrolls fades out under it. */}
       <View
         pointerEvents="none"
@@ -38,7 +46,10 @@ export function TabSheet({ title, detail, children, ...sheet }: Props) {
     </View>
   );
   return (
-    <Sheet {...sheet} heading={heading} surface={{ color: paper.sheet, radius: 36 }}>
+    <Sheet
+      {...sheet}
+      heading={heading}
+      surface={{ color: paper.sheet, radius: 36, handle: hex[paper.dark ? 'dark' : 'light'].textSecondary }}>
       <View style={styles.inside}>{children}</View>
     </Sheet>
   );

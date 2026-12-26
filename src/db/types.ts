@@ -95,6 +95,11 @@ export type Water = Row & {
   logged_at: number;
 };
 
+export type Protein = Row & {
+  grams: number;
+  logged_at: number;
+};
+
 export type BodyWeight = Row & {
   kg: number;
   logged_at: number;

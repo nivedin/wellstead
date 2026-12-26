@@ -32,6 +32,14 @@ Water, steps and weight are plain figures. They had pictures too in the mock-ups
 
 A tab has one live drawing at most. Everything else is a picture made once and kept, so a page costs nothing while it's still.
 
+## The first screen and the questions
+
+The first screen says what the app is before it shows anything off: the logo, the name and what it does, then the picture, each at full quality. The owner turned down art without the words, and the words with little art. Its hero is the logo itself, the lamp of a dark room.
+
+A question is answered by its picture. A name stands on the bar, plates go on with the years, the light comes up someone as their protein is worked out. The answers are lines of type with no boxes, and the main button is quiet, **Skip**, until there's one.
+
+A number that's turned stands behind someone on a plinth whose edge is its dial: a weight, a height, grams, a time at night. The protein page is the same picture, so what was learned once is known there.
+
 ## Values
 
 Points, for a 390 × 844 screen.
@@ -48,7 +56,7 @@ Points, for a 390 × 844 screen.
 - **Type:** the hero number up to 220, bold, tight. A second number 80, or 46 when there are two. A tab's headings 28 bold, and a figure in a list 46 or 28. The main button 21 bold. Everything else 17, or 15 where a line is under another, in the two text colours. Numbers are tabular.
 - **Shapes:** main button 64 high, 20 from the sides, 40 from the foot, a full pill. Round buttons 64. Sheets 36 at the top corners, menus 28.
 - **Time (ms):** a press 140 to 160. A fade 180 to 420. The rep 300 down and 380 up. The glow 700. A sheet 420 on `cubic-bezier(.32, .72, 0, 1)`; everything else eases out on `cubic-bezier(.23, 1, .32, 1)`.
-- **Pictures:** rendered by `scripts/one/render.py`, whose `scenes.json` holds the finishes, lights and cameras to start any new scene from, and made into the app's files by `scripts/one/export.py`, or `scripts/one/tabs.py` for the tabs'. What there's too much of to render, like a scene for every exercise, the phone draws itself with the same lamps, lens and finishes (`src/components/one/studio/`).
+- **Pictures:** rendered by `scripts/one/render.py`, whose `scenes.json` holds the finishes, lights and cameras to start any new scene from, and made into the app's files by `scripts/one/export.py`, or `scripts/one/tabs.py` for the tabs' and `scripts/one/onboarding.py` for the questions'. What there's too much of to render, like a scene for every exercise, the phone draws itself with the same lamps, lens and finishes (`src/components/one/studio/`).
 - The accent's colours come from `useColors()`, and the pictures are recoloured to the chosen accent when drawn. Never put an accent colour in a picture that can't be recoloured.
 
 ## Before a screen is designed

@@ -2,11 +2,13 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
+import { proteinOn } from '@/db/protein';
 import { getPlannedNames } from '@/db/schedule';
 import { useQuery, useSettings } from '@/db/use-query';
 import { getTemplateWork } from '@/db/recommend';
 import { countWorkouts } from '@/db/workouts';
 import { startOfDay } from '@/lib/days';
+import { answerProteinQuestion, scheduleProteinQuestion } from '@/lib/protein-question';
 import { useNow } from '@/lib/use-now';
 import { answerWaterReminders } from '@/lib/water-reminders';
 import { openReviewReminder, scheduleWorkoutReminders } from '@/lib/workout-reminders';
@@ -17,8 +19,9 @@ const SETTLE = 2000;
 /**
  * Keeps this phone's training reminders matching the plan while the app runs: set again whenever the
  * schedule, a time, a template or what's been trained changes, here or on another phone, and when the
- * app comes back, as from allowing notifications in system settings. Also opens the Weekly Review
- * from its reminder, and logs the glass a water reminder's + Glass asks for.
+ * app comes back, as from allowing notifications in system settings. The question about protein at night
+ * likewise, by its goal and what's been logged. Also opens the Weekly Review from its reminder, logs the
+ * glass a water reminder's + Glass asks for, and takes that question's answer.
  */
 export function Reminders() {
   const db = useSQLiteContext();
@@ -42,14 +45,23 @@ export function Reminders() {
     return () => clearTimeout(soon);
   }, [db, times, plan, trained, today]);
 
+  const protein = useQuery((db) => proteinOn(db, today), [today], { tables: ['protein'], keep: true });
+  const question = settings && [settings.protein_goal, settings.protein_reminder].join(' ');
+  useEffect(() => {
+    if (protein !== undefined && question !== undefined) scheduleProteinQuestion(db);
+  }, [db, protein, question, today]);
+
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') scheduleWorkoutReminders(db);
+      if (state !== 'active') return;
+      scheduleWorkoutReminders(db);
+      scheduleProteinQuestion(db);
     });
     return () => subscription.remove();
   }, [db]);
 
   useEffect(() => answerWaterReminders(db), [db]);
+  useEffect(() => answerProteinQuestion(db), [db]);
   useEffect(() => openReviewReminder(), []);
 
   return null;

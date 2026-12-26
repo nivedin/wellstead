@@ -6,6 +6,7 @@ import { getUpNext } from '@/db/recommend';
 import { getTemplateDraft } from '@/db/templates';
 import { getActiveWorkout, startPlannedWorkout, startWorkout } from '@/db/workouts';
 import { widgetStartKey } from '@/lib/home-widgets';
+import { startedPage } from '@/lib/use-begin';
 
 /**
  * Where the Up Next widget lands: starts its workout, unless one is already running, and opens it.
@@ -18,23 +19,23 @@ export default function Start() {
 
   useEffect(() => {
     const start = async () => {
-      if (!key || key !== widgetStartKey()) return false;
-      if (await getActiveWorkout(db)) return true;
+      if (!key || key !== widgetStartKey()) return '/';
+      if (await getActiveWorkout(db)) return '/workout';
       if (planned) {
         const plan = (await getUpNext(db, Date.now()))?.plan;
-        if (!plan) return false;
+        if (!plan) return '/';
         await startPlannedWorkout(db, plan);
       } else if (template) {
         // `startWorkout` starts an empty workout for a template that has gone.
-        if (!(await getTemplateDraft(db, template))) return false;
+        if (!(await getTemplateDraft(db, template))) return '/';
         await startWorkout(db, template);
       } else {
         await startWorkout(db);
       }
-      return true;
+      return startedPage(db);
     };
     start().then(
-      (started) => router.replace(started ? '/workout' : '/'),
+      (page) => router.replace(page),
       () => router.replace('/'),
     );
   }, [db, template, planned, key]);

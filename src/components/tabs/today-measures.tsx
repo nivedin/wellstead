@@ -1,4 +1,6 @@
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type AccessibilityActionEvent } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 
 import { usePaper } from '@/components/one/paper';
 import { useColors } from '@/constants/theme';
@@ -6,13 +8,13 @@ import { MAX_TEXT_SCALE } from '@/lib/keypad';
 
 import { EDGE, Meter, RoundButton, words } from './parts';
 
-/** One of the three. */
+/** One of the day's figures. */
 type Measure = {
-  /** Its figure, undefined until known, while its place is kept; or what a tap does, when there's none yet. */
+  /** Undefined until known, while its place is kept; or what a tap does, when there's none yet. */
   value: string | undefined;
   unit?: string;
-  /** What that's measured against, or how it's changed. */
-  detail?: string;
+  /** What it is, and what it's measured against or how it's changed. */
+  detail: string;
   /** How far along it is. */
   share?: number;
   asks?: boolean;
@@ -20,6 +22,9 @@ type Measure = {
 };
 
 type Props = {
+  protein: { grams: number | undefined; goal: number; onPress: () => void };
+  /** Adds as much again as last time. */
+  onProtein: () => void;
   water: Measure;
   /** Adds a glass, and with a long press another amount. */
   onGlass: () => void;
@@ -33,24 +38,35 @@ type Props = {
   weight: Measure;
 };
 
-/** Water, steps and body weight: three quiet figures, each opening its page, and a glass of water a tap away. */
-export function TodayMeasures({ water, onGlass, onGlassLong, glassActions, steps, weight }: Props) {
+/** Protein, water, steps and body weight: figures as type, each opening its page, and the next of the first two a tap away. */
+export function TodayMeasures({ protein, onProtein, water, onGlass, onGlassLong, glassActions, steps, weight }: Props) {
+  const { grams, goal, onPress } = protein;
+  const eaten = useCounted(grams);
   return (
-    <View style={styles.row}>
-      <View style={styles.water}>
-        <Figure label="Water" {...water} />
-        <RoundButton
-          icon={{ ios: 'plus', android: 'add' }}
-          label="Add a Glass"
-          size={44}
-          onPress={onGlass}
-          onLongPress={onGlassLong}
-          {...glassActions}
-          style={styles.glass}
+    <View style={styles.grid}>
+      <View style={styles.cell}>
+        <Figure
+          label="Protein"
+          value={eaten?.toLocaleString()}
+          unit="g"
+          detail={goal > 0 ? `of ${goal} g protein` : 'protein'}
+          share={goal > 0 ? (grams ?? 0) / goal : undefined}
+          onPress={onPress}
         />
+        <RoundButton icon={{ ios: 'plus', android: 'add' }} label="Log Protein" size={44} onPress={onProtein} onLongPress={onPress} style={styles.more} />
       </View>
-      {steps && <Figure label="Steps" {...steps} />}
-      <Figure label="Weight" {...weight} />
+      <View style={styles.cell}>
+        <Figure label="Water" {...water} />
+        <RoundButton icon={{ ios: 'plus', android: 'add' }} label="Add a Glass" size={44} onPress={onGlass} onLongPress={onGlassLong} {...glassActions} style={styles.more} />
+      </View>
+      {steps && (
+        <View style={styles.cell}>
+          <Figure label="Steps" {...steps} />
+        </View>
+      )}
+      <View style={styles.cell}>
+        <Figure label="Weight" {...weight} />
+      </View>
     </View>
   );
 }
@@ -64,10 +80,7 @@ function Figure({ label, value, unit, detail, asks, share, onPress }: Measure & 
       accessibilityLabel={[label, [value, unit].filter(Boolean).join(' '), detail].filter(Boolean).join(', ')}
       disabled={!onPress}
       onPress={onPress}
-      style={({ pressed }) => [styles.figure, pressed && styles.pressed]}>
-      <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} numberOfLines={1} style={[words.small, { color: paper.dim }]}>
-        {label}
-      </Text>
+      style={({ pressed }) => pressed && styles.pressed}>
       <Text
         numberOfLines={1}
         adjustsFontSizeToFit
@@ -77,23 +90,48 @@ function Figure({ label, value, unit, detail, asks, share, onPress }: Measure & 
         {value ?? ' '}
         {unit && value !== undefined && <Text style={[styles.unit, { color: paper.dim }]}> {unit}</Text>}
       </Text>
-      {share !== undefined ? <Meter share={share} style={styles.meter} /> : <View style={styles.meter} />}
-      <Text numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[words.small, { color: paper.dim }]}>
-        {detail ?? ' '}
+      {share !== undefined && <Meter share={share} style={styles.meter} />}
+      <Text numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[words.small, styles.detail, { color: paper.dim }]}>
+        {detail}
       </Text>
     </Pressable>
   );
 }
 
+const COUNTS = 420;
+
+/** A figure that runs up to what it has become. */
+function useCounted(value: number | undefined): number | undefined {
+  const still = useReducedMotion();
+  const [shown, setShown] = useState(value);
+  const from = useRef(value);
+  useEffect(() => {
+    const start = from.current;
+    from.current = value;
+    if (value === undefined || start === undefined || start === value || still) {
+      const now = requestAnimationFrame(() => setShown(value));
+      return () => cancelAnimationFrame(now);
+    }
+    const began = performance.now();
+    let frame = requestAnimationFrame(function step() {
+      const t = Math.min(1, (performance.now() - began) / COUNTS);
+      setShown(Math.round(start + (value - start) * (1 - (1 - t) ** 3)));
+      if (t < 1) frame = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [value, still]);
+  return shown;
+}
+
 const styles = StyleSheet.create({
-  row: { marginTop: 34, paddingHorizontal: EDGE, flexDirection: 'row', gap: 26 },
-  water: { flexGrow: 1.5, flexShrink: 1, flexBasis: 0, flexDirection: 'row', gap: 10 },
-  // Beside the figure, not the label over it.
-  glass: { marginTop: 15 },
-  figure: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
+  grid: { marginTop: 34, paddingHorizontal: EDGE, flexDirection: 'row', flexWrap: 'wrap', columnGap: 26, rowGap: 28 },
+  // Two to a line.
+  cell: { flexBasis: '40%', flexGrow: 1 },
+  more: { position: 'absolute', right: 0, top: 0 },
   pressed: { opacity: 0.55 },
-  value: { fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.8, fontVariant: ['tabular-nums'] },
-  asks: { fontSize: 17, fontWeight: '600', letterSpacing: -0.2 },
-  unit: { fontSize: 17, fontWeight: '600', letterSpacing: -0.2 },
-  meter: { height: 3, marginTop: 5, marginBottom: 6 },
+  value: { fontSize: 40, lineHeight: 44, fontWeight: '700', letterSpacing: -1.4, fontVariant: ['tabular-nums'] },
+  asks: { fontSize: 21, fontWeight: '600', letterSpacing: -0.4 },
+  unit: { fontSize: 19, fontWeight: '600', letterSpacing: -0.2 },
+  meter: { marginTop: 6, marginBottom: 5 },
+  detail: { marginTop: 2 },
 });

@@ -6,12 +6,15 @@ import { getSettings, updateSetting } from '@/db/settings';
 import type { Db } from '@/db/types';
 import { lastWaterAt, listWater, logWater } from '@/db/water';
 import { addDays, startOfDay } from '@/lib/days';
-import { GLASS_ACTION, glassTap, waterReminderTimes } from '@/lib/reminder-times';
+import { onAnswer } from '@/lib/notification-answers';
+import { waterReminderTimes } from '@/lib/reminder-times';
 import { glassMl, toDisplayWater, waterUnit } from '@/lib/units';
 
 const PREFIX = 'water-';
 /** What gives a reminder its + Glass button. A category's name can't hold ":" or "-". */
 const CATEGORY = 'water';
+/** What that button sends. */
+const GLASS_ACTION = 'glass';
 
 // Runs one at a time, so quick taps never leave a stale schedule behind.
 let queue = Promise.resolve();
@@ -89,45 +92,18 @@ function setGlassButton(): Promise<unknown> {
   return category;
 }
 
-/** Taps on + Glass already counted. One can arrive twice: as it happens, and as what last opened the app. */
-const counted = new Set<string>();
+/** Logs a glass for each tap on a reminder's + Glass. Returns what stops it. */
+export const answerWaterReminders = (db: Db) =>
+  onAnswer(({ actionIdentifier }) =>
+    actionIdentifier === GLASS_ACTION
+      ? () => logGlass(db).catch((error) => console.warn('Could not log a glass from a reminder', error))
+      : null,
+  );
 
-async function answer(db: Db, response: Notifications.NotificationResponse | null): Promise<void> {
-  const tap = response && glassTap(response);
-  if (!response || !tap || counted.has(tap)) return;
-  counted.add(tap);
-  try {
-    // Nothing can hand this tap over again, even to an app that starts afresh.
-    Notifications.clearLastNotificationResponse();
-  } catch {
-    // It can't be cleared here; it's counted all the same.
-  }
+async function logGlass(db: Db): Promise<void> {
   const { unit } = await getSettings(db);
   await logWater(db, glassMl(unit));
-  // A button leaves its notification up, where it could be tapped again for a drink that wasn't had.
-  Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(() => {});
   scheduleWaterReminders(db);
-}
-
-/**
- * Logs a glass for each tap on a reminder's + Glass: those made while the app runs, and the one
- * that opened it, which came before anything was listening. Returns what stops it.
- */
-export function answerWaterReminders(db: Db): () => void {
-  const log = (response: Notifications.NotificationResponse | null) =>
-    answer(db, response).catch((error) => console.warn('Could not log a glass from a reminder', error));
-  try {
-    const subscription = Notifications.addNotificationResponseReceivedListener(log);
-    try {
-      log(Notifications.getLastNotificationResponse());
-    } catch {
-      // Only taps from here on, then.
-    }
-    return () => subscription.remove();
-  } catch {
-    // Notifications are unavailable (for example in Expo Go).
-    return () => {};
-  }
 }
 
 /**

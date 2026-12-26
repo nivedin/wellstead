@@ -10,6 +10,7 @@ const DAY = 86_400_000;
 const repRanges: Record<TrainingGoal, [low: number, high: number]> = {
   muscle: [8, 12],
   strength: [3, 6],
+  lean: [8, 12],
   fitness: [10, 15],
 };
 

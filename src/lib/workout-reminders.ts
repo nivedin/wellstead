@@ -7,6 +7,7 @@ import { getSettings, updateSetting } from '@/db/settings';
 import type { Db } from '@/db/types';
 import { countWorkouts, getLastTemplateSeconds, getTrainingDays } from '@/db/workouts';
 import { startOfDay, startOfWeek } from '@/lib/days';
+import { onAnswer } from '@/lib/notification-answers';
 import {
   nightReminders,
   parseReminderTime,
@@ -123,27 +124,5 @@ async function reschedule(db: Db, ask: boolean): Promise<void> {
 }
 
 /** Opens the Weekly Review when its reminder is tapped, also as what opened the app. Returns what stops it. */
-export function openReviewReminder(): () => void {
-  const open = (response: Notifications.NotificationResponse | null) => {
-    if (response?.notification.request.identifier !== REVIEW) return;
-    try {
-      // It can arrive twice: as it happens, and as what last opened the app.
-      Notifications.clearLastNotificationResponse();
-    } catch {
-      // It can't be cleared here.
-    }
-    router.navigate('/review');
-  };
-  try {
-    const subscription = Notifications.addNotificationResponseReceivedListener(open);
-    try {
-      open(Notifications.getLastNotificationResponse());
-    } catch {
-      // Only taps from here on, then.
-    }
-    return () => subscription.remove();
-  } catch {
-    // Notifications are unavailable (for example in Expo Go).
-    return () => {};
-  }
-}
+export const openReviewReminder = () =>
+  onAnswer(({ notification }) => (notification.request.identifier === REVIEW ? () => router.navigate('/review') : null));

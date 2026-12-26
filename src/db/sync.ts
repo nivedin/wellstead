@@ -28,6 +28,7 @@ export const syncedTables = new Map([
   ['workout_exercise', 'id'],
   ['workout_set', 'id'],
   ['water', 'id'],
+  ['protein', 'id'],
   ['body_weight', 'id'],
   ['schedule', 'id'],
   ['setting', 'key'],

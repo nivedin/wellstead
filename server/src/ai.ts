@@ -117,6 +117,7 @@ export function claude(apiKey: string, label: AiKind): Ask {
 const goalWords: Record<TrainingGoal, string> = {
   muscle: 'build muscle',
   strength: 'get stronger',
+  lean: 'lose fat and keep muscle',
   fitness: 'general fitness',
 };
 
@@ -126,8 +127,8 @@ Rules:
 - Use only exercises from the list, by their number.
 - Plan exactly as many training days as asked. Weekdays are numbered 0 for Sunday to 6 for Saturday. Spread the days through the week so a muscle trained hard gets at least a day's rest before it's trained again.
 - A workout can be done on more than one day of the week, as in a full-body A/B split or an upper/lower split done twice. Every workout must be done at least once.
-- Weekly working sets for each main muscle (chest, back, shoulders, quads, hamstrings, glutes): 10–14 to build muscle, 6–10 to get stronger, 4–8 for general fitness. Arms, calves and abs get fewer. Count a muscle's sets across the whole week, adding every day its workout is done, and check each total is in range before answering. When the days and workout sizes can't reach the range, come as close as they allow.
-- Reps: to get stronger, 3–6 on the first one or two compound lifts and 6–10 on the rest; to build muscle, 6–12; for general fitness, 10–15.
+- Weekly working sets for each main muscle (chest, back, shoulders, quads, hamstrings, glutes): 10–14 to build muscle, 6–10 to get stronger or lose fat, 4–8 for general fitness. Arms, calves and abs get fewer. Count a muscle's sets across the whole week, adding every day its workout is done, and check each total is in range before answering. When the days and workout sizes can't reach the range, come as close as they allow.
+- Reps: to get stronger, 3–6 on the first one or two compound lifts and 6–10 on the rest; to build muscle or lose fat, 6–12; for general fitness, 10–15.
 - Rest in seconds: 150–180 after heavy compound sets, 90–120 after other compound sets, 60–90 after isolation sets.
 - A beginner gets 4–5 exercises a workout, mostly compound lifts and machines; intermediate 5–6; advanced 6–7.
 - In each workout, the compound lifts come first, then isolation, then core.

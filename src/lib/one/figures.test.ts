@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { clockFigures, extentOf, parts, place, spread, type Widths } from './figures';
+import { clockFigures, extentOf, parts, place, seatsOf, spread, type Widths } from './figures';
 
 // About the system font's bold figures.
 const widths: Widths = { '.': 0.3, ',': 0.3, ':': 0.3, '+': 0.65, '−': 0.65 };
@@ -35,6 +35,27 @@ describe('place', () => {
     const [a, b] = [place('80', true, 220, widths), place('82.5', true, 220, widths)];
     assert.equal(a.x, b.x);
     assert.equal(a.size, b.size);
+  });
+});
+
+describe('seatsOf', () => {
+  const middles = (figures: string, to: string) => {
+    const seats = seatsOf(figures, to);
+    return spread(figures, place(seats, false, 178, widths), widths, seats).map((f) => f.x + (widths[f.char] * f.size) / 2);
+  };
+
+  it('holds each figure in its place while a number counts to another', () => {
+    for (const [a, b] of [['100', '111'], ['117', '145'], ['51', '94']]) {
+      const [was, is] = [middles(a, '145'), middles(b, '145')];
+      was.forEach((x, i) => assert.ok(Math.abs(x - is[i]) < 1e-9, `${a} and ${b}`));
+    }
+  });
+
+  it('is the number itself once it gets there, and makes room for one that is falling', () => {
+    assert.equal(seatsOf('145', '145'), '145');
+    assert.equal(seatsOf('9', '145'), '5');
+    assert.equal(seatsOf('139', '85'), '085');
+    assert.equal(seatsOf('0', ''), '0');
   });
 });
 

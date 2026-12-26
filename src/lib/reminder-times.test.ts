@@ -5,9 +5,9 @@ import { describe, it } from 'node:test';
 import {
   formatReminderTime,
   formatTimeSpan,
-  glassTap,
   nightReminders,
   parseReminderTime,
+  proteinQuestions,
   reminderSetting,
   waterReminderTimes,
   workoutReminders,
@@ -207,20 +207,19 @@ describe('nightReminders', () => {
   });
 });
 
-describe('glassTap', () => {
-  const tap = (actionIdentifier: string, date = 1000, identifier = 'water-0') => ({
-    actionIdentifier,
-    notification: { date, request: { identifier } },
+describe('proteinQuestions', () => {
+  const time = { hour: 21, minute: 30 };
+  const asked = (now: number, short: boolean) => proteinQuestions(time, now, short).map(({ at }) => new Date(at).getDate());
+
+  it('asks each night for a week, from tonight', () => {
+    const questions = proteinQuestions(time, today(20), true);
+    assert.equal(questions.length, 7);
+    assert.deepEqual(questions[0], { day: today(0), at: today(21, 30) });
+    assert.deepEqual(asked(today(20), true), [5, 6, 7, 8, 9, 10, 11]);
   });
 
-  it('is only the + Glass button', () => {
-    assert.equal(glassTap(tap('expo.modules.notifications.actions.DEFAULT')), null);
-    assert.notEqual(glassTap(tap('glass')), null);
-  });
-
-  it('is the same tap when it arrives twice, and another on a later reminder', () => {
-    assert.equal(glassTap(tap('glass')), glassTap(tap('glass')));
-    assert.notEqual(glassTap(tap('glass')), glassTap(tap('glass', 2000)));
-    assert.notEqual(glassTap(tap('glass')), glassTap(tap('glass', 1000, 'water-1')));
+  it('leaves tonight out once the goal is reached, or its time has gone', () => {
+    assert.deepEqual(asked(today(20), false), [6, 7, 8, 9, 10, 11]);
+    assert.deepEqual(asked(today(22), true), [6, 7, 8, 9, 10, 11]);
   });
 });

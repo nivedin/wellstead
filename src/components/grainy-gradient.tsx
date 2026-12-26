@@ -9,7 +9,6 @@ import {
   useReducedMotion,
   useSharedValue,
   withTiming,
-  type SharedValue,
 } from 'react-native-reanimated';
 
 import type { GradientColors } from '@/constants/accents';
@@ -22,7 +21,6 @@ import { useColors } from '@/constants/theme';
 const effect = Skia.RuntimeEffect.Make(`
 uniform float2 size;
 uniform float time;
-uniform float bloom;
 uniform float3 base;
 uniform float3 left;
 uniform float3 right;
@@ -47,10 +45,9 @@ float hash(float2 p) {
 
 half4 main(float2 xy) {
   float2 uv = xy / size;
-  float swell = 1.0 + 0.3 * bloom;
-  float a = glow(uv, float2(-0.02 + 0.06 * sin(time * 0.29), 0.55 + 0.2 * sin(time * 0.21)), float2(0.34, 1.0) * swell);
-  float b = glow(uv, float2(1.04 + 0.05 * sin(time * 0.23 + 2.0), 0.2 + 0.15 * sin(time * 0.17 + 1.0)), float2(0.3, 0.85) * swell);
-  float c = glow(uv, float2(0.55 + 0.12 * sin(time * 0.19 + 4.0), 0.86), float2(0.32, 0.3) * swell);
+  float a = glow(uv, float2(-0.02 + 0.06 * sin(time * 0.29), 0.55 + 0.2 * sin(time * 0.21)), float2(0.34, 1.0));
+  float b = glow(uv, float2(1.04 + 0.05 * sin(time * 0.23 + 2.0), 0.2 + 0.15 * sin(time * 0.17 + 1.0)), float2(0.3, 0.85));
+  float c = glow(uv, float2(0.55 + 0.12 * sin(time * 0.19 + 4.0), 0.86), float2(0.32, 0.3));
   float3 color = base;
   color = screen(color, left * a);
   color = screen(color, right * b);
@@ -79,8 +76,6 @@ type Props = {
   fadeTo?: string;
   /** The lights stay where they start. */
   still?: boolean;
-  /** 0 at rest, 1 while pressed: the lights swell. */
-  pressed?: SharedValue<number>;
   /** Keeps the low light dim in either theme, for a whole page of white text over it. */
   deep?: boolean;
 };
@@ -92,13 +87,8 @@ const TURN = 500;
  * Fills its parent. Drifts only while the screen is focused and Reduce Motion is off. When its colours
  * change, as on picking another accent, the lights turn to them rather than switch.
  */
-export function GrainyGradient(props: Props) {
+export function GrainyGradient({ colors: given, fadeTo, still = false, deep = false }: Props) {
   const focused = useIsFocused();
-  return <Lights {...props} still={props.still || !focused} />;
-}
-
-/** The same, for above the navigator, where there's no screen to be focused. */
-export function Lights({ colors: given, fadeTo, still = false, pressed, deep = false }: Props) {
   const accentGradient = useColors().gradient;
   const colors = given ?? accentGradient;
   const base = rgb(colors.base);
@@ -134,13 +124,13 @@ export function Lights({ colors: given, fadeTo, still = false, pressed, deep = f
   }, false);
 
   useEffect(() => {
-    const moving = !reduceMotion && !still;
+    const moving = !reduceMotion && !still && focused;
     // On iOS a canvas inside a modal that's still sliding in loses its first frame, and a still one has no second.
     clock.setActive(true);
     if (moving) return;
     const settle = setTimeout(() => clock.setActive(false), 600);
     return () => clearTimeout(settle);
-  }, [clock, reduceMotion, still]);
+  }, [clock, reduceMotion, still, focused]);
 
   const uniforms = useDerivedValue(() => {
     const { width, height } = size.get();
@@ -149,7 +139,6 @@ export function Lights({ colors: given, fadeTo, still = false, pressed, deep = f
     return {
       size: [Math.max(width, 1), Math.max(height, 1)],
       time: time.get(),
-      bloom: pressed?.get() ?? 0,
       base: light(0),
       left: light(3),
       right: light(6),

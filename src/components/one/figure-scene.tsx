@@ -15,6 +15,7 @@ import Animated, {
 import { accents, type AccentId } from '@/constants/accents';
 import { clockFigures } from '@/lib/one/figures';
 import type { Figure, Fit, Glow } from '@/lib/one/scenes';
+import { stands } from '@/lib/one/shots';
 
 import { Ahead } from './ahead';
 import { Body } from './body';
@@ -43,14 +44,6 @@ type Props = Passing & {
   lighting: Lighting;
 };
 
-/** Where the number stands behind each figure, and the largest it's drawn: a clock, and any other. */
-const stands = {
-  front: { foot: 286, most: 196, clock: 150 },
-  back: { foot: 286, most: 196, clock: 150 },
-  legs: { foot: 290, most: 196, clock: 150 },
-  legsback: { foot: 290, most: 196, clock: 150 },
-  plank: { foot: 322, most: 200, clock: 162 },
-};
 const END = { foot: 236, most: 122 };
 
 /** How the body breathes: from where it stands, and by how much. */

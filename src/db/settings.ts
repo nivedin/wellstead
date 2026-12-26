@@ -13,6 +13,8 @@ export type Settings = {
   default_rest_seconds: number;
   water_goal_ml: number;
   step_goal: number;
+  /** Grams a day; 0 until there's a goal. */
+  protein_goal: number;
   water_reminders: boolean;
   /** When planned days remind, as "18:30". Empty while the reminder is off. */
   workout_reminder: string;
@@ -20,6 +22,8 @@ export type Settings = {
   evening_reminder: string;
   /** When Sunday says the week's review is ready, as `workout_reminder`. */
   review_reminder: string;
+  /** When a day short of its protein asks whether the goal was reached, as `workout_reminder`. */
+  protein_reminder: string;
   interval_work: number;
   interval_rest: number;
   interval_rounds: number;
@@ -57,10 +61,12 @@ export async function getSettings(db: Db): Promise<Settings> {
     default_rest_seconds: Number(map.default_rest_seconds ?? 90),
     water_goal_ml: Number(map.water_goal_ml ?? 2500),
     step_goal: Number(map.step_goal ?? 10000),
+    protein_goal: Number(map.protein_goal ?? 0),
     water_reminders: map.water_reminders !== 'false',
     workout_reminder: map.workout_reminder ?? '',
     evening_reminder: map.evening_reminder ?? '21:00',
     review_reminder: map.review_reminder ?? '20:00',
+    protein_reminder: map.protein_reminder ?? '',
     interval_work: Number(map.interval_work ?? 40),
     interval_rest: Number(map.interval_rest ?? 20),
     interval_rounds: Number(map.interval_rounds ?? 8),

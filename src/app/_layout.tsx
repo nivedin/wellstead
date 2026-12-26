@@ -6,18 +6,18 @@ import { StatusBar } from 'expo-status-bar';
 import { SQLiteProvider } from 'expo-sqlite';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { AccountSync } from '@/components/account-sync';
-import { BrandMark } from '@/components/brand-mark';
-import { Lights } from '@/components/grainy-gradient';
 import { HealthSync } from '@/components/health-sync';
+import { Arrival, arrive, useArriving } from '@/components/onboarding/arrival';
 import { PlusPurchases } from '@/components/plus-purchases';
 import { Reminders } from '@/components/reminders';
 import { RestEnd } from '@/components/rest-bar';
+import { covers } from '@/components/tabs/today-stage';
 import { VoiceHeard, VoiceLogging } from '@/components/voice-logging';
 import { WatchSync } from '@/components/watch-sync';
 import { WidgetSync } from '@/components/widget-sync';
@@ -28,7 +28,7 @@ import { useSettings } from '@/db/use-query';
 import { setRestCountdownColor } from '@/lib/rest-countdown';
 import { opensAsSheet } from '@/lib/sheet-route';
 import { setUpSounds } from '@/lib/sounds';
-import { liftSplash, splash } from '@/lib/splash';
+import { liftSplash, splashUp } from '@/lib/splash';
 import { canBuy } from '@/lib/store';
 import { scheduleWaterReminders } from '@/lib/water-reminders';
 
@@ -88,7 +88,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 
 /**
  * Holds the splash until the accent is known, so the app never opens in the wrong colour. Onboarding
- * holds it a little longer, and lifts it itself: it opens out of the splash's mark.
+ * holds it a little longer, and lifts it itself: its first screen opens out of the splash's mark.
  */
 function Accented() {
   const settings = useSettings();
@@ -107,7 +107,7 @@ function Accented() {
   return (
     <AccentProvider value={settings.accent}>
       {/* The app's own default, under any screen's that comes later: onboarding's, the finish screen's. */}
-      <StatusBar style="auto" />
+      <StatusBar style={settings.onboarded ? 'auto' : 'light'} />
       <Home onboarded={settings.onboarded} />
       <VoiceHeard />
       <RestEnd />
@@ -126,61 +126,68 @@ function Accented() {
 const COVERED = 300;
 
 /**
- * The stack, and the way home from onboarding. Onboarding ends on its mark alone, over the lights;
- * the same comes down over it here, the tabs take onboarding's place underneath, and it lifts off them.
+ * The stack, and the way home from onboarding. Onboarding's last picture goes to where Today has it; the same
+ * fades in over it here, the tabs take onboarding's place underneath, and it fades off them.
  */
 function Home({ onboarded }: { onboarded: boolean }) {
   const [home, setHome] = useState(onboarded);
   const [lifting, setLifting] = useState(false);
+  const arriving = useArriving();
   const cover = useSharedValue(0);
-  // Pressed down, as onboarding leaves them.
-  const pressed = useSharedValue(1);
   // Signed out, which clears the phone: straight back to onboarding.
   if (!onboarded && home) setHome(false);
   const covering = onboarded && !home;
 
   useEffect(() => {
     if (!covering) return;
-    const arrive = () => {
+    const swap = () => {
       setHome(true);
       setLifting(true);
     };
-    // Fades, with Reduce Motion too: it's the W crossing over, nothing moves.
-    cover.set(withTiming(1, { duration: 150, reduceMotion: ReduceMotion.Never }, () => scheduleOnRN(arrive)));
+    // Fades, with Reduce Motion too: nothing moves.
+    cover.set(withTiming(1, { duration: 150, reduceMotion: ReduceMotion.Never }, () => scheduleOnRN(swap)));
   }, [covering, cover]);
 
   useEffect(() => {
     if (!lifting) return;
+    const lifted = () => {
+      setLifting(false);
+      arrive(null);
+    };
     const lift = setTimeout(() => {
       cover.set(
         withTiming(0, { duration: 450, easing: Easing.inOut(Easing.cubic), reduceMotion: ReduceMotion.Never }, () =>
-          scheduleOnRN(setLifting, false),
+          scheduleOnRN(lifted),
         ),
       );
     }, COVERED);
     return () => clearTimeout(lift);
   }, [lifting, cover]);
 
-  const coverStyle = useAnimatedStyle(() => ({ opacity: cover.get() }));
+  const coverStyle = useAnimatedStyle(() => covers(cover.get()));
 
   return (
     <>
       {/* SQLiteProvider never re-renders its children, so the stack reads the scheme itself. */}
       <RootStack onboarded={home} />
-      {/* There all through onboarding, unseen, so its lights are lit by the time it's wanted. */}
-      {(!home || lifting) && (
+      {/* There, unseen, from when onboarding sets off, so it's drawn by the time it's wanted. */}
+      {arriving && (!home || lifting) && (
         <Animated.View
+          // As one: Android would fade the page and the picture on it each on its own, and the picture would pale.
+          needsOffscreenAlphaCompositing
           pointerEvents={covering || lifting ? 'auto' : 'none'}
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
-          style={[StyleSheet.absoluteFill, styles.cover, coverStyle]}>
-          <Lights deep pressed={pressed} still={!covering && !lifting} />
-          <BrandMark size={splash.mark} color="#FFFFFF" />
+          style={[StyleSheet.absoluteFill, coverStyle]}>
+          <Arrival shot={arriving} />
         </Animated.View>
       )}
     </>
   );
 }
+
+/** Before iOS 27 it's behind the clock whenever a sheet is up, and the clock is white then: there it stays black. */
+const SHOWS_WINDOW = process.env.EXPO_OS === 'android' || parseInt(String(Platform.Version), 10) >= 27;
 
 function RootStack({ onboarded }: { onboarded: boolean }) {
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
@@ -189,8 +196,8 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
   const { accent } = useColors();
 
   useEffect(() => {
-    // Android's window keeps the splash's colour, which would show through as one screen fades into another.
-    if (onboarded && process.env.EXPO_OS === 'android') SystemUI.setBackgroundColorAsync(c.background).catch(() => {});
+    // The window shows through as one screen fades into another: Android's has the splash's colour, iOS's is black.
+    if (onboarded && SHOWS_WINDOW) SystemUI.setBackgroundColorAsync(c.background).catch(() => {});
   }, [onboarded, c.background]);
 
   return (
@@ -224,16 +231,18 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
             options={{
               headerShown: false,
               presentation: 'card',
-              animation: 'default',
+              // Under the splash screen it's there at once: Android would have it slide in, and be seen to.
+              animation: splashUp() ? 'none' : 'default',
               gestureEnabled: false,
-              // On the gradient throughout, and over the splash it holds. iOS takes the style from the screen.
+              // Over the splash it holds, and its first screen, which is always dark. iOS takes the style from the screen.
               statusBarStyle: process.env.EXPO_OS === 'ios' ? 'light' : undefined,
             }}
           />
         </Stack.Protected>
         {/* Everything else waits, or the router would land on the first screen it could find. */}
         <Stack.Protected guard={onboarded}>
-          <Stack.Screen name="(tabs)" options={{ headerShown: false, presentation: 'card', animation: 'default' }} />
+          {/* It takes onboarding's place unseen, under the picture that `Home` holds over them both. */}
+          <Stack.Screen name="(tabs)" options={{ headerShown: false, presentation: 'card', animation: 'none' }} />
           {/* Pages, or sheets when opened over the workout's sheet on iOS: see `src/lib/sheet-route.ts`. */}
           <Stack.Screen
             name="exercise/[id]"
@@ -285,6 +294,15 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
               sheetCornerRadius: radius.sheet,
             }}
           />
+          {/* Over whatever's open: the question at night can be answered from anywhere, and Settings opens it too. */}
+          <Stack.Screen
+            name="protein"
+            options={{
+              headerShown: false,
+              presentation: 'fullScreenModal',
+              animation: process.env.EXPO_OS === 'android' ? 'slide_from_bottom' : 'default',
+            }}
+          />
           <Stack.Screen name="exercise-new" />
           <Stack.Screen name="exercise-picker" />
           <Stack.Screen name="import" />
@@ -315,12 +333,15 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
           {/* The one in progress has the whole screen, a finished one a sheet. Either has a header of its own. */}
           <Stack.Screen
             name="workout"
-            options={({ route }) => ({
-              headerShown: false,
-              // Minimizing tucks the page down into the bar it opened from.
-              animation: process.env.EXPO_OS === 'android' ? 'slide_from_bottom' : 'default',
-              ...(!(route.params as { id?: string } | undefined)?.id && { presentation: 'fullScreenModal' }),
-            })}
+            options={({ route }) => {
+              const { id, count } = (route.params ?? {}) as { id?: string; count?: string };
+              return {
+                headerShown: false,
+                // A start comes out of the dark. Minimizing tucks the page down into the bar it opened from.
+                animation: count ? 'fade' : process.env.EXPO_OS === 'android' ? 'slide_from_bottom' : 'default',
+                ...(!id && { presentation: 'fullScreenModal' }),
+              };
+            }}
           />
         </Stack.Protected>
       </Stack>
@@ -336,7 +357,6 @@ const page = {
 } as const;
 
 const styles = StyleSheet.create({
-  cover: { alignItems: 'center', justifyContent: 'center' },
   failed: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg, padding: spacing.xl },
   failure: { fontSize: 13, textAlign: 'center' },
   retry: {

@@ -38,12 +38,12 @@ def patches(mask):
     return np.array([find(i) for i in range(len(parent))])[numbers]
 
 
-def filled(im, crease=CREASE):
+def filled(im, crease=CREASE, small=SMALL):
     """Its small gaps closed, as dark as the creases round them: the white page would show through between the muscles."""
     numbers = patches(im[..., 3] < 250)
     ids, sizes = np.unique(numbers[numbers > 0], return_counts=True)
     open_ = np.unique(np.concatenate([numbers[0], numbers[-1], numbers[:, 0], numbers[:, -1]]))
-    gaps = np.isin(numbers, [i for i, n in zip(ids, sizes) if n < SMALL and i not in open_])
+    gaps = np.isin(numbers, [i for i, n in zip(ids, sizes) if n < small and i not in open_])
     out = im.astype(np.float32)
     a = out[..., 3:] / 255
     out[..., :3] = np.where(gaps[..., None], out[..., :3] * a + np.asarray(crease, np.float32) * (1 - a), out[..., :3])

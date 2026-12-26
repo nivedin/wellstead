@@ -4,7 +4,7 @@ import { STAGE } from './camera';
 export type Widths = Record<string, number>;
 
 /** Everything the big numbers are written with, for measuring. */
-export const CHARACTERS = '0123456789.,:+−\u00a0\u202f’';
+export const CHARACTERS = '0123456789.,:+−\u00a0\u202f’′″';
 
 /** Drawn a little tighter than set, as type this large is. */
 const TRACK = -0.036;
@@ -16,11 +16,18 @@ export const CAP = 0.705;
 const DIGITS = '0123456789';
 
 /** A digit's room where digits change in place: the widest one's. */
-const slot = (widths: Widths) => Math.max(...[...DIGITS].map((d) => widths[d])) + TRACK;
-const wide = (text: string, widths: Widths) => [...text].reduce((sum, c) => sum + (widths[c] ?? widths['0']) + TRACK, 0);
+const slot = (widths: Widths) => {
+  'worklet';
+  return Math.max(...[...DIGITS].map((d) => widths[d])) + TRACK;
+};
+const wide = (text: string, widths: Widths) => {
+  'worklet';
+  return [...text].reduce((sum, c) => sum + (widths[c] ?? widths['0']) + TRACK, 0);
+};
 
 /** The number as it's drawn: large before the point, small after it. */
 export const parts = (figures: string): [string, string] => {
+  'worklet';
   const at = figures.indexOf('.');
   return at < 0 ? [figures, ''] : [figures.slice(0, at), figures.slice(at)];
 };
@@ -30,41 +37,53 @@ export type Place = { size: number; x: number; col: number };
 
 /**
  * Places the number in the middle, as large as `most` and the stage allow. `roomy` keeps room for two digits and a
- * half, so it stays where it is while the weight changes.
+ * half, so it stays where it is while the weight changes. A whole number is at most `room` wide.
  */
-export function place(figures: string, roomy: boolean, most: number, widths: Widths): Place {
+export function place(figures: string, roomy: boolean, most: number, widths: Widths, room = 312): Place {
+  'worklet';
   const middle = STAGE.width / 2;
   const [whole, half] = parts(figures);
   const width = wide(whole, widths);
   if (!half && !roomy) {
-    const size = Math.min(most, 312 / width);
+    const size = Math.min(most, room / width);
     const w = width * size;
     // A number this wide gives the unit its room.
     const shift = w > 300 ? -14 : 0;
     return { size, x: middle - (w - TRACK * size) / 2 + shift, col: middle + w / 2 + 9 + shift };
   }
-  const room = Math.max(Math.max(2, whole.length) * slot(widths), width);
+  const large = Math.max(Math.max(2, whole.length) * slot(widths), width);
   const small = (widths['.'] + widths['5'] * (half.length > 2 ? 2 : 1) + TRACK) * SMALL;
-  const size = Math.min(most - 6, 344 / (room + small));
-  const x = middle - ((room + small) * size) / 2 + (whole.length < 2 ? (slot(widths) * size) / 2 : 0);
+  const size = Math.min(most - 6, 344 / (large + small));
+  const x = middle - ((large + small) * size) / 2 + (whole.length < 2 ? (slot(widths) * size) / 2 : 0);
   return { size, x, col: x + width * size };
 }
 
 /** One character of a number: what it is, where its left edge and foot are, and its size. */
 export type Figure = { char: string; x: number; size: number };
 
-/** Each character's place, given the number's: its whole part, then its half from `col`. */
-export function spread(figures: string, { size, x, col }: Place, widths: Widths): Figure[] {
+/**
+ * Whose places a number's figures take: its own, or while it counts to another, that one's as far as it's got. Figures
+ * aren't all as wide, and a number going by quickly in its own would shake.
+ */
+export function seatsOf(figures: string, to: string): string {
+  'worklet';
+  return figures === to ? to : to.padStart(figures.length, '0').slice(-figures.length);
+}
+
+/** Each character's place, given the number's: its whole part, then its half from `col`. In the middle of its seat. */
+export function spread(figures: string, { size, x, col }: Place, widths: Widths, seats: string = figures): Figure[] {
   'worklet';
   const placed: Figure[] = [];
   const point = figures.indexOf('.');
+  const wide = (char: string) => widths[char] ?? widths['0'];
   let at = x;
   for (let i = 0; i < figures.length; i++) {
     const char = figures[i];
     const small = point >= 0 && i >= point;
+    const by = small ? size * SMALL : size;
     if (i === point) at = col;
-    placed.push({ char, x: at, size: small ? size * SMALL : size });
-    at += ((widths[char] ?? widths['0']) + (small ? TRACK / 2 : TRACK)) * (small ? size * SMALL : size);
+    placed.push({ char, x: at + ((wide(seats[i]) - wide(char)) / 2) * by, size: by });
+    at += (wide(seats[i]) + (small ? TRACK / 2 : TRACK)) * by;
   }
   return placed;
 }

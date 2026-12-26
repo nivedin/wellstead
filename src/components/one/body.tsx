@@ -1,5 +1,6 @@
 import { ImageShader, Rect, Shader, Skia, type SkImage } from '@shopify/react-native-skia';
-import { useDerivedValue, type SharedValue } from 'react-native-reanimated';
+import { useEffect } from 'react';
+import { ReduceMotion, useDerivedValue, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
 import type { AccentId } from '@/constants/accents';
 import { accentMatrix } from '@/lib/one/recolor';
@@ -110,6 +111,26 @@ export const tintOf = (accent: AccentId) => {
   const m = accentMatrix(accent);
   return { red: m.slice(0, 3), green: m.slice(3, 6), blue: m.slice(6, 9) };
 };
+
+/** The same, into which another accent's melts when it's chosen. */
+export function useTint(accent: AccentId): SharedValue<ReturnType<typeof tintOf>> {
+  const from = useSharedValue(tintOf(accent));
+  const to = useSharedValue(tintOf(accent));
+  const turned = useSharedValue(1);
+  const now = useDerivedValue(() => {
+    const [a, b, t] = [from.get(), to.get(), turned.get()];
+    const mix = (x: number[], y: number[]) => x.map((v, i) => v + (y[i] - v) * t);
+    return { red: mix(a.red, b.red), green: mix(a.green, b.green), blue: mix(a.blue, b.blue) };
+  });
+  useEffect(() => {
+    from.set(now.get());
+    to.set(tintOf(accent));
+    turned.set(0);
+    turned.set(withTiming(1, { duration: 260, reduceMotion: ReduceMotion.Never }));
+  }, [accent, from, to, turned, now]);
+  return now as SharedValue<ReturnType<typeof tintOf>>;
+}
+
 export const glowParts = (glow: Glow) => ({
   glow0: glow.slice(0, 3),
   glow1: glow.slice(3, 6),

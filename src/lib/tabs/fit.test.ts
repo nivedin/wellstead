@@ -24,10 +24,13 @@ describe('fitToday', () => {
   });
 
   it('gives way on a short one, so Start is in view', () => {
-    const { fit, buttons } = fitToday(375, 618, 20);
-    assert.ok(fit.k < 375 / 390);
-    assert.ok(buttons + 64 <= 618 - 9);
-    near(fit.x * 2 + 390 * fit.k, 375);
+    // Over a tab bar at the foot, and over one that floats.
+    for (const room of [618, 584]) {
+      const { fit, buttons } = fitToday(375, room, 20);
+      assert.ok(fit.k < 375 / 390);
+      assert.ok(buttons + 64 <= room - 9);
+      near(fit.x * 2 + 390 * fit.k, 375);
+    }
   });
 
   it('never gets lost, however small or wide the screen', () => {
