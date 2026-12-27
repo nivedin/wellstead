@@ -25,6 +25,8 @@ const papers = {
     goDim: 'rgba(11, 11, 12, 0.6)',
     goGlow: '0 0 44px rgba(255, 255, 255, 0.17), 0 0 120px rgba(255, 255, 255, 0.12)',
     hush: '#1C1C1E',
+    /** The button that throws something away. White reads on it, by night and by day. */
+    bad: '#E5342B',
   },
   light: {
     page: '#F2F2F7',
@@ -44,6 +46,7 @@ const papers = {
     goDim: 'rgba(255, 255, 255, 0.68)',
     goGlow: '0 12px 34px rgba(20, 20, 30, 0.22)',
     hush: '#E0E0E6',
+    bad: '#D9291F',
   },
 };
 

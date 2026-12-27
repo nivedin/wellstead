@@ -4,7 +4,7 @@ import type { FieldKind } from '../keypad';
 import { setFields } from '../set-format';
 
 type Lift = Pick<Exercise, 'kind' | 'equipment'>;
-type Row = SetValues & Pick<WorkoutSet, 'id' | 'completed_at'>;
+type Row = SetValues & Pick<WorkoutSet, 'id'> & Partial<Pick<WorkoutSet, 'completed_at'>>;
 
 /** A number in the table. */
 export type Cell = { setId: string; field: FieldKind };

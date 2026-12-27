@@ -4,7 +4,7 @@ import { useState } from 'react';
 import type { AccessibilityActionEvent } from 'react-native';
 
 import { Sheet, SheetGroup, SheetRow } from '@/components/sheet';
-import type { Unit } from '@/db/types';
+import type { Db, Unit } from '@/db/types';
 import { hasLoggedWater, logWater } from '@/db/water';
 import { sameTimeOn } from '@/lib/days';
 import { fromDisplayWater, waterUnit } from '@/lib/units';
@@ -13,25 +13,27 @@ import { scheduleWaterReminders } from '@/lib/water-reminders';
 /** The amounts a long-press on + Glass offers, in the display unit. */
 const amounts = { ml: [100, 200, 250, 330, 500, 750, 1000], 'fl oz': [4, 6, 8, 12, 16, 20, 24, 32] };
 
-/** Now, or this time of day on a past `day`. */
-const timeToLog = (day: number | undefined) => (day === undefined ? Date.now() : sameTimeOn(day, Date.now()));
+/** Logs a drink, now or at this time of day on a past `day`. Returns its id. */
+export async function logDrink(db: Db, ml: number, day?: number): Promise<string> {
+  const first = !(await hasLoggedWater(db));
+  const id = await logWater(db, ml, day === undefined ? Date.now() : sameTimeOn(day, Date.now()));
+  // The first drink is when reminders ask for permission.
+  scheduleWaterReminders(db, { ask: first });
+  return id;
+}
 
 /**
- * Logging water: `log` an amount in ml, or `chooseAmount` from a sheet. Render `amountSheet`, and
- * spread `otherAmounts` on the button that long-presses for it. A past `day` is logged to at this
- * time of day.
+ * Logging water now: `log` an amount in ml, or `chooseAmount` from a sheet. Render `amountSheet`, and spread
+ * `otherAmounts` on the button that long-presses for it.
  */
-export function useWaterLog(unit: Unit, day?: number) {
+export function useWaterLog(unit: Unit) {
   const db = useSQLiteContext();
   const [open, setOpen] = useState(false);
   const water = waterUnit(unit);
 
   const log = async (ml: number) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const first = !(await hasLoggedWater(db));
-    await logWater(db, ml, timeToLog(day));
-    // The first drink is when reminders ask for permission.
-    scheduleWaterReminders(db, { ask: first });
+    await logDrink(db, ml);
   };
 
   const amountSheet = (
@@ -41,7 +43,6 @@ export function useWaterLog(unit: Unit, day?: number) {
           <SheetRow
             key={amount}
             title={`${amount.toLocaleString()} ${water}`}
-            separator={i > 0}
             onPress={() => {
               setOpen(false);
               log(fromDisplayWater(amount, unit));

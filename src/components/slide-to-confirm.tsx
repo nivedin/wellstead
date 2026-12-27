@@ -16,9 +16,10 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { Icon } from '@/components/icon';
+import { usePaper } from '@/components/one/paper';
 import { radius, useColors } from '@/constants/theme';
 
-const THUMB = 52;
+const THUMB = 56;
 const PAD = 4;
 /** Let go this close to the end and it goes the rest of the way; anywhere short of it, it slides back. */
 const COMMIT = 0.92;
@@ -42,6 +43,7 @@ const land = () => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Wa
  */
 export function SlideToConfirm({ title, onConfirm }: { title: string; onConfirm: () => void }) {
   const c = useColors();
+  const paper = usePaper();
   const reduceMotion = useReducedMotion();
   const [width, setWidth] = useState(0);
   // Infinite until laid out, so nothing can reach the end of a track not yet measured.
@@ -148,21 +150,21 @@ export function SlideToConfirm({ title, onConfirm }: { title: string; onConfirm:
           setWidth(measured);
           travel.set(measured - THUMB - PAD * 2);
         }}
-        style={[styles.track, { backgroundColor: c.sheetGroup }]}>
-        <Text style={[styles.label, { color: c.destructive }]} numberOfLines={1}>
+        style={[styles.track, { backgroundColor: paper.quiet }]}>
+        <Text maxFontSizeMultiplier={1.3} style={[styles.label, { color: c.destructive }]} numberOfLines={1}>
           {title}
         </Text>
 
         {width > 0 && (
-          <Animated.View style={[styles.pill, { backgroundColor: c.destructive }, pillStyle]}>
+          <Animated.View style={[styles.pill, { backgroundColor: paper.bad }, pillStyle]}>
             {/* The same title, white, laid exactly over the red one: the pill shows it as it passes. */}
             <View style={[styles.inside, { width }]}>
-              <Text style={[styles.label, { color: c.onAccent }]} numberOfLines={1}>
+              <Text maxFontSizeMultiplier={1.3} style={[styles.label, { color: c.onAccent }]} numberOfLines={1}>
                 {title}
               </Text>
             </View>
             {/* Opaque, the pill's own rounded end: the title passes behind it. */}
-            <Animated.View style={[styles.icon, { backgroundColor: c.destructive }, iconStyle]}>
+            <Animated.View style={[styles.icon, { backgroundColor: paper.bad }, iconStyle]}>
               <Icon ios="trash.fill" android="delete" size={20} color={c.onAccent} />
             </Animated.View>
           </Animated.View>
@@ -180,7 +182,14 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     justifyContent: 'center',
   },
-  label: { fontSize: 17, fontWeight: '600', textAlign: 'center', paddingLeft: THUMB, paddingRight: PAD * 4 },
+  label: {
+    fontSize: 19,
+    fontWeight: '700',
+    letterSpacing: -0.2,
+    textAlign: 'center',
+    paddingLeft: THUMB,
+    paddingRight: PAD * 4,
+  },
   pill: {
     position: 'absolute',
     left: PAD,

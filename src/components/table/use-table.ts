@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { AccessibilityInfo, BackHandler, Keyboard } from 'react-native';
+import { AccessibilityInfo, Keyboard } from 'react-native';
 
 import { useDraft } from '@/components/one/use-draft';
 import { useTouched } from '@/components/one/use-touched';
@@ -34,9 +34,11 @@ import { startStopwatch, stopStopwatch, useRunning } from '@/lib/stopwatch';
 import { withChange } from '@/lib/table/draft';
 import { findSet, tableNow } from '@/lib/table/hand';
 import { column, firstBlank, isAhead, nextCell } from '@/lib/table/typing';
+import { useLeft } from '@/lib/table/use-left';
 import { platesText, stepBy, stepOf, valuesOf } from '@/lib/table/words';
 import { offerUndo } from '@/lib/undo';
 import { formatDuration, toDisplayWeight } from '@/lib/units';
+import { useBack } from '@/lib/use-back';
 import { lastChecked } from '@/lib/voice-set';
 import { focusOn, useWorkoutFocus } from '@/lib/workout-focus';
 
@@ -57,8 +59,6 @@ export type Corner =
 
 const none: SetValues = { weight_kg: null, reps: null, seconds: null };
 
-/** The plates wait for this long a pause in the typing. */
-const SETTLES = 260;
 /** − and + change a rest by this many seconds. */
 export const REST_STEP = 15;
 /** A held time with none set is held for as long as it takes, against this. */
@@ -160,7 +160,7 @@ export function useTable({ workout, settings, previous, targets, live, onFinish,
 
   const weight = toDisplayWeight(Math.abs(values.weight_kg ?? 0), unit);
   // While a weight's being typed its plates wait for it, and it's never less than the bar.
-  const load = useSettled(weight, typing?.field === 'weight', exercise !== undefined && isOlympic(exercise) ? OLYMPIC_BAR[unit] : 0);
+  const load = useLeft(weight, typing?.field === 'weight', exercise !== undefined && isOlympic(exercise) ? OLYMPIC_BAR[unit] : 0);
   // What's lifted next is said while resting only if it isn't what was just lifted.
   const loadOf = ({ entry }: Now, shown: number) => platesText(entry.exercise, shown, entry.exercise.unit ?? settings.unit);
   const loadWas =
@@ -390,16 +390,7 @@ export function useTable({ workout, settings, previous, targets, live, onFinish,
   };
 
   // Android's back leaves the keys before it leaves the page.
-  const leave = useEffectEvent(finish);
-  const open = typing !== null;
-  useEffect(() => {
-    if (!open) return;
-    const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      leave();
-      return true;
-    });
-    return () => back.remove();
-  }, [open]);
+  useBack(finish, typing !== null);
 
   // What comes up next is said, for a page that changes by itself.
   const scene = mode === 'type' || mode === 'log' || mode === 'ready' || mode === 'hold' ? hand!.set.id : mode;
@@ -438,15 +429,3 @@ export function useTable({ workout, settings, previous, targets, live, onFinish,
 }
 
 export type Table = ReturnType<typeof useTable>;
-
-/** A number as it was till it's been left alone for a moment, while it's being typed. */
-function useSettled(value: number, typing: boolean, least: number): number {
-  const [settled, setSettled] = useState(value);
-  if (!typing && settled !== value) setSettled(value);
-  useEffect(() => {
-    if (!typing || value < least) return;
-    const timer = setTimeout(() => setSettled(value), SETTLES);
-    return () => clearTimeout(timer);
-  }, [value, typing, least]);
-  return typing ? settled : value;
-}

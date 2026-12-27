@@ -18,6 +18,8 @@ import { GLIDE, restAt, snapped } from '@/lib/onboarding/plinth';
 /** How far a finger goes before it's turning it, and how far the other way before it's not. */
 const ALONG: [number, number] = [-4, 4];
 const ACROSS: [number, number] = [-30, 30];
+/** On a page that scrolls, a finger on its way up or down has less to go before it's not. */
+const SCROLLS: [number, number] = [-9, 9];
 /** The least time between two steps felt: a flick passes far more than a hand can tell apart. */
 const FELT = 40;
 /** A flick has all but stopped after so many times the time it slows by. */
@@ -69,9 +71,12 @@ export function put({ at, on, held, by }: Turned, to: number) {
   at.set(to);
 }
 
-/** One step up or down, by a button: its number rolls. Returns where it is now. */
-export function nudge({ at, on, held, by }: Turned, way: 1 | -1, steps: Steps): number {
-  const to = snapped(on.get() + way * steps.step, steps.step, steps);
+/** One step up or down, by a button. Returns where it is now. */
+export const nudge = (turned: Turned, way: 1 | -1, steps: Steps): number =>
+  roll(turned, snapped(turned.on.get() + way * steps.step, steps.step, steps), way);
+
+/** On to `to`, up or down from where it is: its number rolls. */
+export function roll({ at, on, held, by }: Turned, to: number, way: 1 | -1): number {
   if (to === on.get()) return to;
   Haptics.selectionAsync();
   held.set(false);
@@ -87,6 +92,8 @@ type Props = {
   /** How much goes by for each point the finger moves, and whether it moves up for more rather than left. */
   per: number;
   upright?: boolean;
+  /** It's on a page that scrolls. */
+  scrolls?: boolean;
   /** Points of the screen to one of the stage's. */
   scale: number;
   /** For a screen reader: what it sets, what it's at, and by how much a swipe changes it. */
@@ -106,7 +113,7 @@ type Props = {
 };
 
 /** Where a finger turns the plinth, or stretches who's on it: it follows, runs on when flicked, and clicks in the hand. */
-export function Turn({ turned, steps, per, upright = false, scale, label, value, onAdjust, onType, onTurn, onRest, top, bottom, children }: Props) {
+export function Turn({ turned, steps, per, upright = false, scrolls = false, scale, label, value, onAdjust, onType, onTurn, onRest, top, bottom, children }: Props) {
   const { at, on, held, by } = turned;
   const { step, least, most } = steps;
   const still = useReducedMotion();
@@ -140,7 +147,7 @@ export function Turn({ turned, steps, per, upright = false, scale, label, value,
     activeOffsetX: upright ? undefined : ALONG,
     activeOffsetY: upright ? ALONG : undefined,
     failOffsetX: upright ? ACROSS : undefined,
-    failOffsetY: upright ? undefined : ACROSS,
+    failOffsetY: upright ? undefined : scrolls ? SCROLLS : ACROSS,
     onBegin: () => {
       'worklet';
       // A touch stops it where it is.

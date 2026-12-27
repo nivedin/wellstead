@@ -46,6 +46,7 @@ export function waterUnit(unit: Unit): 'ml' | 'fl oz' {
 }
 
 export function toDisplayWater(ml: number, unit: Unit): number {
+  'worklet';
   return Math.round(unit === 'lb' ? ml / ML_PER_FL_OZ : ml);
 }
 

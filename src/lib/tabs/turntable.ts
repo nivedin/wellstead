@@ -72,6 +72,18 @@ export const WORKOUT: View = {
   height: 470,
   fades: { head: 60, foot: 350, hips: [31, 164] },
 };
+/** On a finished workout: closer still, up against what it came to. */
+export const PAST: View = {
+  eye: [0, -4.6, 1.42],
+  look: [0, 0, 1.36],
+  metre: 440,
+  middle: 215,
+  width: 390,
+  height: 430,
+  fades: { head: 1, foot: 235, hips: [31, 164] },
+};
+/** What each part of it did: all of the body, head to foot. */
+export const WHOLE: View = { eye: [0, -4.6, 1.04], look: [0, 0, 0.9], metre: 332, middle: 310, width: 300, height: 668 };
 /** Where the camera goes from there: up, in metres, and in closer; and whether it sees the body from the hips down. */
 export type Framing = { up: number; closer: number; hips: boolean };
 
@@ -151,12 +163,6 @@ const unit = (a: Three): Three => {
   const length = Math.hypot(...a);
   return [a[0] / length, a[1] / length, a[2] / length];
 };
-/** How far the body's middle is from the camera on Profile, and the camera's own three ways. */
-const AWAY = awayIn(PROFILE);
-const AHEAD = unit(less(LOOK, EYE));
-const RIGHT = unit(cross(AHEAD, [0, 0, 1]));
-const UP = cross(RIGHT, AHEAD);
-
 /** How far back the core is drawn, so it doesn't come through the muscles over it. */
 export const SUNK = 0.022;
 /** How far round a finger reaches, in points. */
@@ -172,22 +178,32 @@ export function withoutDisc({ index, normal }: Pick<Model, 'index' | 'normal'>):
 }
 
 /**
- * The muscle at a point of the stage with the body turned so far, or if there's none right there, the one that's most
+ * The muscle at a point of a view with the body turned so far, or if there's none right there, the one that's most
  * under the finger. 0 for neither.
  */
-export function muscleAt({ points, position, scale, normal, index }: Model, turn: number, x: number, y: number): number {
+export function muscleAt(
+  { points, position, scale, normal, index }: Model,
+  turn: number,
+  x: number,
+  y: number,
+  { eye, look, metre, middle, width }: View = PROFILE,
+): number {
   const [c, s] = [Math.cos(turn), Math.sin(turn)];
-  const focal = METRE * AWAY;
+  // The camera's own three ways.
+  const ahead = unit(less(look, eye));
+  const right = unit(cross(ahead, [0, 0, 1]));
+  const up = cross(right, ahead);
+  const focal = metre * Math.hypot(...less(look, eye));
   const over = new Float32Array(points);
   const down = new Float32Array(points);
   const deep = new Float32Array(points);
   const k = scale / 32767;
   for (let i = 0; i < points; i++) {
     const [px, py] = [position[i * 4] * k, position[i * 4 + 1] * k];
-    const [dx, dy, dz] = [px * c - py * s - EYE[0], px * s + py * c - EYE[1], position[i * 4 + 2] * k - EYE[2]];
-    const far = dx * AHEAD[0] + dy * AHEAD[1] + dz * AHEAD[2];
-    over[i] = STAGE.width / 2 + (focal * (dx * RIGHT[0] + dy * RIGHT[1] + dz * RIGHT[2])) / far - x;
-    down[i] = STAGE.height / 2 - (focal * (dx * UP[0] + dy * UP[1] + dz * UP[2])) / far - y;
+    const [dx, dy, dz] = [px * c - py * s - eye[0], px * s + py * c - eye[1], position[i * 4 + 2] * k - eye[2]];
+    const far = dx * ahead[0] + dy * ahead[1] + dz * ahead[2];
+    over[i] = width / 2 + (focal * (dx * right[0] + dy * right[1] + dz * right[2])) / far - x;
+    down[i] = middle - (focal * (dx * up[0] + dy * up[1] + dz * up[2])) / far - y;
     deep[i] = far;
   }
 

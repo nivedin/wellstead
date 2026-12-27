@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StyleSheet, Text } from 'react-native';
 
-import { Button } from '@/components/button';
 import { FormGroup, FormRow } from '@/components/form';
+import { GoButton } from '@/components/one/controls';
+import { usePaper } from '@/components/one/paper';
+import { Page, PageHeading, PageScroll } from '@/components/page/page';
 import { Sheet, SheetGroup, SheetRow } from '@/components/sheet';
-import { spacing, useColors } from '@/constants/theme';
+import { words } from '@/components/tabs/parts';
 import type { Unit } from '@/db/types';
 import {
   canParse,
@@ -47,8 +48,7 @@ const extras: Field[] = ['workout', 'sets', 'rpe', 'tag', 'unit', 'notes'];
 
 /** Matches a CSV we don't recognise to what a workout records. The matches start as our best guess. */
 export function ImportColumns({ header, rows, initial, onContinue }: Props) {
-  const c = useColors();
-  const insets = useSafeAreaInsets();
+  const paper = usePaper();
   const [map, setMap] = useState(initial.map);
   const [chosenUnit, setChosenUnit] = useState(initial.unit);
   const [chosenOrder, setChosenOrder] = useState(initial.dateOrder);
@@ -82,22 +82,18 @@ export function ImportColumns({ header, rows, initial, onContinue }: Props) {
     setOpen(false);
   };
 
-  const row = (f: Field, i: number) => {
-    const missing = map[f] == null && needed.includes(f);
+  const row = (f: Field) => {
+    const column = map[f];
     return (
-      <Pressable
+      <FormRow
         key={f}
-        accessibilityRole="button"
+        label={titles[f]}
+        value={column !== undefined ? header[column] : needed.includes(f) ? 'Choose' : 'None'}
         onPress={() => {
           setField(f);
           setOpen(true);
-        }}>
-        <FormRow
-          label={titles[f]}
-          value={map[f] == null ? (missing ? 'Choose' : 'None') : header[map[f]]}
-          separator={i > 0}
-        />
-      </Pressable>
+        }}
+      />
     );
   };
 
@@ -109,49 +105,55 @@ export function ImportColumns({ header, rows, initial, onContinue }: Props) {
   };
 
   return (
-    <View style={[styles.page, { backgroundColor: c.background }]}>
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
-        <FormGroup>{needed.map(row)}</FormGroup>
-        <FormGroup>{measures.map(row)}</FormGroup>
-
+    <Page
+      over
+      leave="close"
+      title="Match Columns"
+      foot={
+        <>
+          {result != null && result.skippedRows > 0 && (
+            <Text style={[words.text, styles.note, { color: paper.dim }]}>
+              {result.skippedRows.toLocaleString()} of {rows.length.toLocaleString()} rows can’t be read
+            </Text>
+          )}
+          <GoButton
+            kind="review"
+            title={
+              count === 1
+                ? 'Review 1 Workout'
+                : count > 0
+                  ? `Review ${count.toLocaleString()} Workouts`
+                  : 'No Workouts Found'
+            }
+            disabled={count === 0}
+            onPress={() => onContinue({ map, unit, dateOrder })}
+          />
+        </>
+      }>
+      <PageScroll>
+        <PageHeading title="Match Columns" />
+        <FormGroup style={styles.first}>{needed.map(row)}</FormGroup>
+        <FormGroup style={styles.next}>{measures.map(row)}</FormGroup>
         {(provenOrder == null || askUnit) && (
-          <FormGroup>
+          <FormGroup style={styles.next}>
             {provenOrder == null && (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setChosenOrder(chosenOrder === 'dmy' ? 'mdy' : 'dmy')}>
-                <FormRow label={ambiguous.trim().split(/[ T]/)[0]} value={orderTitle(dateOrder)} />
-              </Pressable>
+              <FormRow
+                label={ambiguous.trim().split(/[ T]/)[0]}
+                value={orderTitle(dateOrder)}
+                onPress={() => setChosenOrder(chosenOrder === 'dmy' ? 'mdy' : 'dmy')}
+              />
             )}
             {askUnit && (
-              <Pressable accessibilityRole="button" onPress={() => setChosenUnit(chosenUnit === 'kg' ? 'lb' : 'kg')}>
-                <FormRow label="Weights In" value={chosenUnit} separator={provenOrder == null} />
-              </Pressable>
+              <FormRow
+                label="Weights In"
+                value={chosenUnit}
+                onPress={() => setChosenUnit(chosenUnit === 'kg' ? 'lb' : 'kg')}
+              />
             )}
           </FormGroup>
         )}
-
-        <FormGroup>{extras.map(row)}</FormGroup>
-      </ScrollView>
-
-      <View style={[styles.footer, { borderTopColor: c.separator, paddingBottom: insets.bottom + spacing.md }]}>
-        {result != null && result.skippedRows > 0 && (
-          <Text style={[styles.note, { color: c.textSecondary }]}>
-            {result.skippedRows.toLocaleString()} of {rows.length.toLocaleString()} rows can’t be read
-          </Text>
-        )}
-        <Button
-          title={
-            count === 1
-              ? 'Review 1 Workout'
-              : count > 0
-                ? `Review ${count.toLocaleString()} Workouts`
-                : 'No Workouts Found'
-          }
-          disabled={count === 0}
-          onPress={() => onContinue({ map, unit, dateOrder })}
-        />
-      </View>
+        <FormGroup style={styles.next}>{extras.map(row)}</FormGroup>
+      </PageScroll>
 
       <Sheet visible={open} onClose={() => setOpen(false)} title={field ? titles[field] : undefined}>
         <SheetGroup>
@@ -161,25 +163,18 @@ export function ImportColumns({ header, rows, initial, onContinue }: Props) {
               key={`${i}${name}`}
               title={name || `Column ${i + 1}`}
               value={sample(i)}
-              separator
               selected={field != null && map[field] === i}
               onPress={() => choose(i)}
             />
           ))}
         </SheetGroup>
       </Sheet>
-    </View>
+    </Page>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1 },
-  content: { padding: spacing.md, gap: spacing.lg, paddingBottom: spacing.xl },
-  footer: {
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.md,
-    gap: spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  note: { fontSize: 13, textAlign: 'center' },
+  first: { marginTop: 14 },
+  next: { marginTop: 28 },
+  note: { marginBottom: 14, textAlign: 'center' },
 });

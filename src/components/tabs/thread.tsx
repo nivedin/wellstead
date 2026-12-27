@@ -2,7 +2,7 @@ import { Canvas, Circle, Group, LinearGradient, Path, Rect, vec } from '@shopify
 import * as Haptics from 'expo-haptics';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
 import Animated, { ReduceMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { usePaper } from '@/components/one/paper';
@@ -16,6 +16,8 @@ import { words } from './parts';
 const PAST = 6;
 /** A finger that rests on it so long means to read it: one on its way to scroll the page doesn't. */
 const RESTS = 130;
+/** A tap this near a point is on it. */
+const TOUCHES = 28;
 /** How long another one's line takes to come in, in ms. */
 const COMES = 260;
 
@@ -37,6 +39,8 @@ type Props = {
   /** The day a finger's on, and which came to be: null for none. */
   read: number | null;
   onRead: (i: number | null) => void;
+  /** Opens what a day of it was: a quick tap on it does. */
+  onOpen?: (i: number) => void;
   /** What it's of, and what a day of it says, aloud. */
   label: string;
   say: (i: number) => string;
@@ -46,7 +50,7 @@ type Props = {
 const day = (at: number) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 
 /** A line that brightens towards now, and ends in a bright point. A finger along it reads each of its days. */
-export function Thread({ of, points, width, height, least, up, dots, from, read, onRead, label, say, style }: Props) {
+export function Thread({ of, points, width, height, least, up, dots, from, read, onRead, onOpen, label, say, style }: Props) {
   const c = useColors();
   const { dark, ink, dim, page } = usePaper();
   const line = useMemo(() => threadOf(points, width, height, least), [points, width, height, least]);
@@ -96,19 +100,30 @@ export function Thread({ of, points, width, height, least, up, dots, from, read,
       put(null);
     },
   });
+  const tap = useTapGesture({
+    runOnJS: true,
+    enabled: onOpen !== undefined,
+    maxDuration: RESTS,
+    onActivate: ({ x }) => {
+      const i = nearest(line.at, x);
+      if (Math.abs(line.at[i].x - x) < TOUCHES) onOpen?.(i);
+    },
+  });
+  const hand = useExclusiveGestures(pan, tap);
 
   return (
     <View style={[{ width }, style]}>
-      <GestureDetector gesture={pan}>
+      <GestureDetector gesture={hand}>
         <View
           accessible
           accessibilityRole="adjustable"
           accessibilityLabel={label}
           accessibilityValue={{ text: say(read ?? last) }}
-          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-          onAccessibilityAction={({ nativeEvent }) =>
-            onRead(Math.min(last, Math.max(0, (read ?? last) + (nativeEvent.actionName === 'increment' ? 1 : -1))))
-          }
+          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }, ...(onOpen ? [{ name: 'activate' }] : [])]}
+          onAccessibilityAction={({ nativeEvent: { actionName } }) => {
+            if (actionName === 'activate') onOpen?.(read ?? last);
+            else onRead(Math.min(last, Math.max(0, (read ?? last) + (actionName === 'increment' ? 1 : -1))));
+          }}
           style={{ width, height }}>
           <Canvas style={[styles.canvas, { width: width + 2 * PAST, height }]}>
             <Group opacity={shown} transform={[{ translateX: PAST }]}>

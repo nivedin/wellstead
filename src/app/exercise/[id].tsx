@@ -1,63 +1,66 @@
-import { router, Stack, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { ExerciseBody } from '@/components/body/exercise-body';
-import { ExerciseDemo } from '@/components/body/exercise-demo';
 import { useConfirm } from '@/components/confirm';
-import { ExerciseIntro } from '@/components/exercise/exercise-intro';
-import { AllTimeSection, HistorySection } from '@/components/exercise/history-section';
-import { ProgressSection } from '@/components/exercise/progress-section';
-import { BestsSection, RepRecordsSection } from '@/components/exercise/records-section';
-import { Icon } from '@/components/icon';
-import { Menu } from '@/components/menu';
-import { headerIcon } from '@/components/tap-target';
-import { unitAction } from '@/components/unit-action';
-import { useWorkoutBarPadding, WorkoutBar } from '@/components/workout-bar';
+import { Ever, History } from '@/components/exercise/history';
+import { HowTo, pictureHeight } from '@/components/exercise/how-to';
+import { Progress } from '@/components/exercise/progress';
+import { Bests, Ratio, RepRecords } from '@/components/exercise/records';
+import { WorkedBody } from '@/components/exercise/worked-body';
+import { usePaper } from '@/components/one/paper';
+import { More, Page, PageHeading, PageScroll, usePage } from '@/components/page/page';
 import { OwnRestDial, restTitle } from '@/components/rest-dial';
-import { spacing, useColors } from '@/constants/theme';
+import { EDGE, HEADING_SCALE, words } from '@/components/tabs/parts';
+import { unitAction } from '@/components/unit-action';
+import { useColors } from '@/constants/theme';
 import { listBodyWeight } from '@/db/body-weight';
 import { deleteExercise, getExercise, getExerciseHistory, mergeExercise, updateExercise } from '@/db/exercises';
-import { useQuery, useSettings } from '@/db/use-query';
+import type { Exercise, Unit } from '@/db/types';
+import { useQuery, useSettings, workoutTables } from '@/db/use-query';
 import { exerciseClip } from '@/lib/exercise-clips';
 import { exerciseCues } from '@/lib/exercise-cues';
 import { pickExercises } from '@/lib/exercise-pick';
-import { allTime, bodyWeightRatio, exerciseBests, recordSessions, repRecords } from '@/lib/exercise-stats';
-import { equipmentLabel, kindLabel } from '@/lib/labels';
+import {
+  allTime,
+  bodyWeightRatio,
+  exerciseBests,
+  recordSessions,
+  repRecords,
+  type StatSession,
+} from '@/lib/exercise-stats';
+import { equipmentLabel, howOf, kindLabel, muscleLabel, withoutEquipment } from '@/lib/labels';
 import { exerciseMuscles } from '@/lib/muscle-progress';
+import { platesShown } from '@/lib/one/values';
+import { isOlympic } from '@/lib/plates';
 import { useSheetParams } from '@/lib/sheet-route';
+import { platesOn } from '@/lib/table/lifter';
+import { toDisplayWeight } from '@/lib/units';
 
 export default function ExerciseDetail() {
   const db = useSQLiteContext();
-  const c = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
   // Opened over the workout on iOS: what it opens comes up over it too, and so does the kept exercise on merging.
   const sheet = useSheetParams();
+  const { width } = useWindowDimensions();
   const exercise = useQuery((db) => getExercise(db, id), [id]);
-  const history = useQuery((db) => getExerciseHistory(db, id), [id]);
+  const history = useQuery((db) => getExerciseHistory(db, id), [id], { tables: workoutTables });
+  const weighIns = useQuery(listBodyWeight, [], { tables: ['body_weight'] });
   const settings = useSettings();
   const [confirm, confirmSheet] = useConfirm();
-  const weighIns = useQuery((db) => listBodyWeight(db), []);
   const [restOpen, setRestOpen] = useState(false);
-  const worked = useMemo(() => (exercise ? exerciseMuscles(exercise.name, exercise.muscle) : []), [exercise]);
-  const barPadding = useWorkoutBarPadding();
-  // The name shows in the bar once its heading has scrolled under it.
-  const nameBottom = useRef(Infinity);
-  const [titled, setTitled] = useState(false);
-  // The clip plays only while its page is in front and the clip is on screen.
-  const focused = useIsFocused();
-  const [heroShown, setHeroShown] = useState(true);
   const [now] = useState(Date.now);
 
   const stats = useMemo(() => {
-    if (!exercise || !history) return null;
+    if (!exercise || !history || !weighIns) return null;
     const sessions = history.map((s) => ({ ...s, at: s.ended_at }));
+    const weighed = exercise.kind === 'weight_reps';
     return {
       sessions,
       bests: exerciseBests(sessions, exercise.kind, now),
-      reps: exercise.kind === 'weight_reps' ? repRecords(sessions, now) : [],
-      ratio: exercise.kind === 'weight_reps' && weighIns ? bodyWeightRatio(sessions, weighIns, now) : null,
+      reps: weighed ? repRecords(sessions, now) : [],
+      ratio: weighed ? bodyWeightRatio(sessions, weighIns, now) : null,
       records: recordSessions(sessions, exercise.kind),
       totals: allTime(sessions, now),
     };
@@ -69,145 +72,149 @@ export default function ExerciseDetail() {
     if (gone && router.canGoBack()) router.back();
   }, [gone]);
 
-  if (!exercise || !history || !settings || !stats) return null;
+  if (!exercise || !settings || !stats) return <Page title="">{null}</Page>;
+  const { kind } = exercise;
+  const { sessions, bests, reps, ratio, records, totals } = stats;
   const unit = exercise.unit ?? settings.unit;
-  const clip = exerciseClip(exercise.name);
+  const own = exercise.is_custom === 1;
+  const wide = width - 2 * EDGE;
+
+  const merge = () =>
+    pickExercises(
+      async ([keptId]) => {
+        if (!keptId) return;
+        await mergeExercise(db, exercise.id, keptId);
+        // Back from the kept exercise mustn't land on the one that's gone.
+        router.replace({ pathname: '/exercise/[id]', params: { id: keptId, ...sheet } });
+      },
+      { merging: exercise },
+    );
+  const remove = async () => {
+    if (!(await confirm({ title: `Delete “${exercise.name}”?`, action: 'Delete Exercise' }))) return;
+    await deleteExercise(db, exercise.id);
+    router.back();
+  };
 
   return (
-    <View style={styles.page}>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        scrollEventThrottle={32}
-        onScroll={(e) => {
-          const { contentOffset, contentInset } = e.nativeEvent;
-          const scrolled = contentOffset.y + contentInset.top;
-          const under = scrolled > nameBottom.current;
-          if (under !== titled) setTitled(under);
-          const shown = scrolled < BODY_HEIGHT;
-          if (shown !== heroShown) setHeroShown(shown);
-        }}
-        contentContainerStyle={{ paddingBottom: spacing.xl + barPadding }}>
-        <Stack.Screen
-          options={{
-            title: exercise.name,
-            headerTitle: titled ? exercise.name : '',
-            headerLargeTitleEnabled: false,
-            headerRight: () => (
-              <Menu
-                title={exercise.name}
-                label="Options"
-                actions={[
-                  {
-                    title: 'Rest Timer',
-                    icon: { ios: 'timer', android: 'timer' },
-                    value: restTitle(exercise.rest_seconds ?? settings.default_rest_seconds),
-                    onPress: () => setRestOpen(true),
-                  },
-                  exercise.kind !== 'duration' &&
-                    unitAction(exercise.unit, settings.unit, (unit) => updateExercise(db, exercise.id, { unit })),
-                  exercise.is_custom === 1 && {
-                    title: 'Edit Exercise',
-                    icon: { ios: 'pencil', android: 'edit' },
-                    onPress: () => router.push({ pathname: '/exercise-new', params: { id: exercise.id } }),
-                  },
-                  exercise.is_custom === 1 && {
-                    title: 'Merge Into…',
-                    icon: { ios: 'arrow.triangle.merge', android: 'merge' },
-                    onPress: () =>
-                      pickExercises(
-                        async ([keptId]) => {
-                          if (!keptId) return;
-                          await mergeExercise(db, exercise.id, keptId);
-                          // Back from the kept exercise mustn't land on the one that's gone.
-                          router.replace({ pathname: '/exercise/[id]', params: { id: keptId, ...sheet } });
-                        },
-                        { merging: exercise },
-                      ),
-                  },
-                  exercise.is_custom === 1 && {
-                    title: 'Delete Exercise',
-                    icon: { ios: 'trash', android: 'delete' },
-                    destructive: true,
-                    onPress: async () => {
-                      const title = `Delete “${exercise.name}”?`;
-                      if (!(await confirm({ title, action: 'Delete Exercise' }))) return;
-                      await deleteExercise(db, exercise.id);
-                      router.back();
-                    },
-                  },
-                ]}>
-                <View style={headerIcon}>
-                  <Icon ios="ellipsis.circle" android="more_vert" color={c.accent} />
-                </View>
-              </Menu>
-            ),
-          }}
+    <Page
+      title={withoutEquipment(exercise.name)}
+      actions={
+        <More
+          actions={[
+            {
+              title: 'Rest Timer',
+              icon: { ios: 'timer', android: 'timer' },
+              value: restTitle(exercise.rest_seconds ?? settings.default_rest_seconds),
+              onPress: () => setRestOpen(true),
+            },
+            kind !== 'duration' &&
+              unitAction(exercise.unit, settings.unit, (next) => updateExercise(db, exercise.id, { unit: next })),
+            own && {
+              title: 'Edit Exercise',
+              icon: { ios: 'pencil', android: 'edit' },
+              onPress: () => router.push({ pathname: '/exercise-new', params: { id: exercise.id } }),
+            },
+            own && { title: 'Merge Into…', icon: { ios: 'arrow.triangle.merge', android: 'merge' }, onPress: merge },
+            own && {
+              title: 'Delete Exercise',
+              icon: { ios: 'trash', android: 'delete' },
+              destructive: true,
+              onPress: remove,
+            },
+          ]}
         />
-
-        {clip ? (
-          <ExerciseDemo
-            clip={clip}
-            worked={worked}
-            height={BODY_HEIGHT}
-            active={focused && heroShown}
-            label={`${exercise.name}, one rep, looping`}
-          />
+      }>
+      <PageScroll>
+        <Done exercise={exercise} sessions={sessions} unit={unit} />
+        {sessions.length === 0 ? (
+          <None />
         ) : (
-          worked.length > 0 && <ExerciseBody worked={worked} height={BODY_HEIGHT} />
+          <>
+            <Progress kind={kind} sessions={sessions} unit={unit} width={wide} />
+            <Bests bests={bests} kind={kind} unit={unit} />
+            {ratio && <Ratio ratio={ratio} unit={unit} width={wide} />}
+            <RepRecords records={reps} unit={unit} />
+            <History exerciseId={exercise.id} sessions={sessions} records={records} kind={kind} unit={unit} />
+            {totals && <Ever totals={totals} kind={kind} unit={unit} />}
+          </>
         )}
-
-        <View style={styles.content}>
-          <View
-            onLayout={(e) => {
-              const { y } = e.nativeEvent.layout;
-              // Its heading is the first line, about 34 points.
-              nameBottom.current = y + 34;
-            }}>
-            <ExerciseIntro
-              name={exercise.name}
-              worked={worked}
-              cues={exerciseCues(exercise.name)}
-              detail={[...new Set([equipmentLabel[exercise.equipment], kindLabel[exercise.kind]])].join(' · ')}
-            />
-          </View>
-
-          {stats.sessions.length === 0 ? (
-            <Text style={[styles.empty, { color: c.textSecondary }]}>No workouts</Text>
-          ) : (
-            <>
-              <ProgressSection kind={exercise.kind} sessions={stats.sessions} unit={unit} />
-              <BestsSection bests={stats.bests} ratio={stats.ratio} kind={exercise.kind} unit={unit} />
-              <RepRecordsSection records={stats.reps} unit={unit} />
-              <HistorySection
-                exerciseId={exercise.id}
-                sessions={stats.sessions}
-                records={stats.records}
-                kind={exercise.kind}
-                unit={unit}
-              />
-              {stats.totals && <AllTimeSection totals={stats.totals} kind={exercise.kind} unit={unit} />}
-            </>
-          )}
-        </View>
-        <OwnRestDial
-          visible={restOpen}
-          onClose={() => setRestOpen(false)}
-          own={exercise.rest_seconds}
-          fallback={settings.default_rest_seconds}
-          onChange={(rest_seconds) => updateExercise(db, exercise.id, { rest_seconds })}
-        />
-        {confirmSheet}
-      </ScrollView>
-      {/* Pushed over the workout or the tabs, this page covers their rest bar, so it has its own. */}
-      <WorkoutBar />
-    </View>
+      </PageScroll>
+      <OwnRestDial
+        visible={restOpen}
+        onClose={() => setRestOpen(false)}
+        own={exercise.rest_seconds}
+        fallback={settings.default_rest_seconds}
+        onChange={(rest_seconds) => updateExercise(db, exercise.id, { rest_seconds })}
+      />
+      {confirmSheet}
+    </Page>
   );
 }
 
-const BODY_HEIGHT = 400;
+/** The picture starts this far over the exercise's name, which stands on it: a name of two lines puts it further down. */
+const OVER = 6;
+/** The name and what's under it, on a line each. */
+const NAMED = 64;
+
+/** How it's done: its name, and our lifter doing it with what was last on the bar. */
+function Done({ exercise, sessions, unit }: { exercise: Exercise; sessions: StatSession[]; unit: Unit }) {
+  const paper = usePaper();
+  const c = useColors();
+  const { width } = useWindowDimensions();
+  const { heading, tall, bottom } = usePage();
+  const { name, muscle, equipment, kind } = exercise;
+  const clip = exerciseClip(name);
+  const worked = useMemo(() => exerciseMuscles(name, muscle), [name, muscle]);
+  // Cardio is for no muscle, and work for the whole body for every one.
+  const works = worked.length > 0 ? worked.map((w) => w.muscle) : muscle === 'full_body' ? [muscle] : [];
+  const lifter = useMemo(() => ({ name, muscle }), [name, muscle]);
+  const last = sessions[0]?.sets;
+  const plates = useMemo(() => {
+    const lift = { name, equipment };
+    const heaviest = Math.max(0, ...(last ?? []).map((s) => (s.tag === 'warmup' ? 0 : (s.weight_kg ?? 0))));
+    if (heaviest > 0) return platesShown(lift, toDisplayWeight(heaviest, unit), unit);
+    // Never done: enough to look like a set of it.
+    if (!isOlympic(lift)) return [];
+    return unit === 'kg' ? platesOn(lift) : platesOn(lift).length > 1 ? [25, 10] : [45];
+  }, [name, equipment, last, unit]);
+  const height = pictureHeight(width, tall - (heading - OVER) - Math.max(bottom, EDGE));
+
+  return (
+    <>
+      <PageHeading title={withoutEquipment(name)} style={styles.named}>
+        <Text maxFontSizeMultiplier={HEADING_SCALE} style={[words.text, { color: paper.dim }]}>
+          {howOf({ name, equipment })}
+          {works.length === 0
+            ? kindLabel[kind] !== equipmentLabel[equipment] && ` · ${kindLabel[kind]}`
+            : works.map((worksOn, i) => (
+                <Text key={worksOn} style={i === 0 && [words.strong, { color: c.accent }]}>
+                  {i === 0 ? <Text style={[styles.plain, { color: paper.dim }]}> · </Text> : ', '}
+                  {muscleLabel[worksOn]}
+                </Text>
+              ))}
+        </Text>
+      </PageHeading>
+      {clip ? (
+        <View style={styles.picture}>
+          <HowTo exercise={lifter} clip={clip} cues={exerciseCues(name)} plates={plates} unit={unit} height={height} />
+        </View>
+      ) : (
+        works.length > 0 && <WorkedBody name={name} muscle={muscle} />
+      )}
+    </>
+  );
+}
+
+/** Nothing's been done of it yet. */
+function None() {
+  const paper = usePaper();
+  return <Text style={[words.text, styles.none, { color: paper.dim }]}>No workouts</Text>;
+}
 
 const styles = StyleSheet.create({
-  page: { flex: 1 },
-  content: { paddingHorizontal: 20, paddingTop: 18, gap: 40 },
-  empty: { fontSize: 15, textAlign: 'center' },
+  // Over the picture, and no part of it.
+  named: { zIndex: 1, pointerEvents: 'none' },
+  plain: { fontWeight: '400' },
+  picture: { marginTop: -(NAMED + OVER) },
+  none: { marginTop: 56, paddingHorizontal: EDGE },
 });

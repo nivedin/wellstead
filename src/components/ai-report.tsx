@@ -1,12 +1,13 @@
 import * as Haptics from 'expo-haptics';
 import { useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { useConfirm } from '@/components/confirm';
 import { Icon } from '@/components/icon';
 import { Menu } from '@/components/menu';
-import { spacing, useColors } from '@/constants/theme';
+import { usePaper } from '@/components/one/paper';
+import { words } from '@/components/tabs/parts';
 import { reportAnswer } from '@/lib/ai';
 import type { ReportReason } from '@/lib/ai-protocol';
 import { fadeIn, fadeOut } from '@/lib/motion';
@@ -18,12 +19,14 @@ const reasons: { reason: ReportReason; title: string }[] = [
   { reason: 'other', title: 'Something Else' },
 ];
 
+type Props = { kind: AiKind; answer: object; title: string; style?: StyleProp<ViewStyle> };
+
 /**
  * Report, under what Claude wrote: choosing why sends `answer`, the answer as the screen shows it, and it then says
  * it's reported. Both stores ask that an AI's answers can be reported without leaving the app.
  */
-export function AiReport({ kind, answer, title }: { kind: AiKind; answer: object; title: string }) {
-  const c = useColors();
+export function AiReport({ kind, answer, title, style }: Props) {
+  const paper = usePaper();
   const [confirm, confirmSheet] = useConfirm();
   const [sent, setSent] = useState(false);
   const sending = useRef(false);
@@ -43,11 +46,11 @@ export function AiReport({ kind, answer, title }: { kind: AiKind; answer: object
   };
 
   return (
-    <View style={styles.place}>
+    <View style={[styles.place, style]}>
       {sent ? (
         <Animated.View key="sent" entering={fadeIn(200)} style={styles.row}>
-          <Icon ios="checkmark" android="check" size={15} color={c.textSecondary} />
-          <Text style={[styles.label, { color: c.textSecondary }]}>Reported</Text>
+          <Icon ios="checkmark" android="check" size={15} color={paper.dim} />
+          <Text style={[words.small, { color: paper.dim }]}>Reported</Text>
         </Animated.View>
       ) : (
         <Animated.View key="report" exiting={fadeOut(150)}>
@@ -56,8 +59,8 @@ export function AiReport({ kind, answer, title }: { kind: AiKind; answer: object
             label={title}
             actions={reasons.map((r) => ({ title: r.title, onPress: () => send(r.reason) }))}>
             <View style={styles.row}>
-              <Icon ios="flag" android="flag" size={15} color={c.textSecondary} />
-              <Text style={[styles.label, { color: c.textSecondary }]}>Report</Text>
+              <Icon ios="flag" android="flag" size={15} color={paper.dim} />
+              <Text style={[words.small, { color: paper.dim }]}>Report</Text>
             </View>
           </Menu>
         </Animated.View>
@@ -68,8 +71,6 @@ export function AiReport({ kind, answer, title }: { kind: AiKind; answer: object
 }
 
 const styles = StyleSheet.create({
-  // Close under the answer it reports, inside the screen's wider gap.
-  place: { alignSelf: 'flex-start', marginTop: -spacing.md },
-  row: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.md },
-  label: { fontSize: 15 },
+  place: { alignSelf: 'flex-start' },
+  row: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 7 },
 });

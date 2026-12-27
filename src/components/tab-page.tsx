@@ -38,11 +38,6 @@ export function useTabPagePadding() {
   return spacing.xl + useWorkoutBarPadding() + (process.env.EXPO_OS === 'ios' ? tabBar(insets.bottom) : 0);
 }
 
-/** How far up an `UndoPill` sits on a tab's page or one pushed from it: clear of the tab bar and the floating bar. */
-export function useUndoBottom() {
-  return useTabPagePadding() - spacing.md;
-}
-
 const styles = StyleSheet.create({
   cover: { position: 'absolute', top: 0, left: 0, right: 0 },
   edge: { height: 12 },

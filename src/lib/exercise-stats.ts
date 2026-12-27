@@ -226,14 +226,14 @@ export function allTime(sessions: StatSession[], now: number): AllTime | null {
   };
 }
 
-/**
- * A session's working sets in a line, a weight said once for the sets in a row that share it:
- * "77.5 kg × 8, 8, 7", "82.5 kg × 6, 5 · 80 kg × 6", "12, 10, 8 reps", "+10 kg × 8", "1:30, 1:15".
- */
-export function setsLine(sets: LoggedSet[], kind: ExerciseKind, unit: Unit): string {
+/** Sets in a row with one weight: what's said before its unit, the unit, and the reps after it. */
+export type SetRun = { before: string; unit: string; after: string };
+
+/** A session's working sets, a weight said once for the sets in a row that share it. */
+export function setRuns(sets: LoggedSet[], kind: ExerciseKind, unit: Unit): SetRun[] {
   // A session of warm-ups only still says what was done.
   const s = working(sets).length > 0 ? working(sets) : sets;
-  if (kind === 'duration') return s.map((x) => formatDuration(x.seconds ?? 0)).join(', ');
+  if (kind === 'duration') return [{ before: s.map((x) => formatDuration(x.seconds ?? 0)).join(', '), unit: '', after: '' }];
   const runs: { weight: number; reps: number[] }[] = [];
   for (const x of s) {
     const weight = x.weight_kg ?? 0;
@@ -241,11 +241,16 @@ export function setsLine(sets: LoggedSet[], kind: ExerciseKind, unit: Unit): str
     if (last && last.weight === weight) last.reps.push(x.reps ?? 0);
     else runs.push({ weight, reps: [x.reps ?? 0] });
   }
-  return runs
-    .map(({ weight, reps }) => {
-      if (weight === 0 && kind === 'bodyweight_reps') return `${reps.join(', ')} reps`;
-      const sign = kind === 'bodyweight_reps' ? (weight > 0 ? '+' : '−') : weight < 0 ? '−' : '';
-      return `${sign}${formatWeight(Math.abs(weight), unit)} ${unit} × ${reps.join(', ')}`;
-    })
-    .join(' · ');
+  return runs.map(({ weight, reps }) => {
+    const done = reps.join(', ');
+    if (weight === 0 && kind === 'bodyweight_reps') return { before: done, unit: 'reps', after: '' };
+    const sign = kind === 'bodyweight_reps' ? (weight > 0 ? '+' : '−') : weight < 0 ? '−' : '';
+    return { before: sign + formatWeight(Math.abs(weight), unit), unit: `${unit} ×`, after: done };
+  });
 }
+
+/** The same in a line: "77.5 kg × 8, 8, 7", "82.5 kg × 6, 5 · 80 kg × 6", "12, 10, 8 reps", "+10 kg × 8", "1:30, 1:15". */
+export const setsLine = (sets: LoggedSet[], kind: ExerciseKind, unit: Unit): string =>
+  setRuns(sets, kind, unit)
+    .map((run) => [run.before, run.unit, run.after].filter(Boolean).join(' '))
+    .join(' · ');

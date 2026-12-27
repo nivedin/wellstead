@@ -10,7 +10,7 @@ export const FINISHES = 9;
 /** How a finish is drawn, apart from its colour. */
 export const KIND = { plain: 0, turned: 1, printed: 2, floor: 3 };
 
-const HEAD = `#version 300 es
+export const HEAD = `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
@@ -107,6 +107,27 @@ void main() {
 export const shapeFragment = `${HEAD}
 void main() {}`;
 
+/** What shines off a surface, and off turned metal. */
+export const GLOSS = `
+float ggx(float nh, float nl, float nv, float a) {
+  float a2 = a * a;
+  float d = nh * nh * (a2 - 1.0) + 1.0;
+  float gv = nl * sqrt(nv * nv * (1.0 - a2) + a2);
+  float gl = nv * sqrt(nl * nl * (1.0 - a2) + a2);
+  return a2 / (PI * d * d) * 0.5 / max(gv + gl, 1e-5);
+}
+/** Turned metal spreads the light across its grooves, which run along t. */
+float turnedGgx(vec3 h, vec3 l, vec3 v, vec3 n, vec3 t, float nl, float nv, float a) {
+  vec3 b = cross(n, t);
+  float ax = a / 0.57;
+  float ay = a * 0.57;
+  vec3 m = vec3(dot(h, t) / ax, dot(h, b) / ay, dot(h, n));
+  float d = dot(m, m);
+  float gv = nl * length(vec3(ax * dot(t, v), ay * dot(b, v), nv));
+  float gl = nv * length(vec3(ax * dot(t, l), ay * dot(b, l), nl));
+  return 1.0 / (PI * ax * ay * d * d) * 0.5 / max(gv + gl, 1e-5);
+}`;
+
 const LIGHT = `
 const float PI = 3.14159265;
 layout(location = 0) out vec4 nearColor;
@@ -137,24 +158,7 @@ float falls(int k, vec3 at, out vec3 l) {
   float tilt = sqrt(max(1.0 - facing * facing, 0.0)) / facing;
   return max((lamps[k + 1].w - tilt) * lamps[k + 2].w, 0.0) * facing / d2;
 }
-float ggx(float nh, float nl, float nv, float a) {
-  float a2 = a * a;
-  float d = nh * nh * (a2 - 1.0) + 1.0;
-  float gv = nl * sqrt(nv * nv * (1.0 - a2) + a2);
-  float gl = nv * sqrt(nl * nl * (1.0 - a2) + a2);
-  return a2 / (PI * d * d) * 0.5 / max(gv + gl, 1e-5);
-}
-/** Turned metal spreads the light across its grooves, which run along t. */
-float turnedGgx(vec3 h, vec3 l, vec3 v, vec3 n, vec3 t, float nl, float nv, float a) {
-  vec3 b = cross(n, t);
-  float ax = a / 0.57;
-  float ay = a * 0.57;
-  vec3 m = vec3(dot(h, t) / ax, dot(h, b) / ay, dot(h, n));
-  float d = dot(m, m);
-  float gv = nl * length(vec3(ax * dot(t, v), ay * dot(b, v), nv));
-  float gl = nv * length(vec3(ax * dot(t, l), ay * dot(b, l), nl));
-  return 1.0 / (PI * ax * ay * d * d) * 0.5 / max(gv + gl, 1e-5);
-}
+${GLOSS}
 /**
  * The look: how strongly it reflects head on, how much lacquer it has, and whether it's metal. Open is how little is round
  * it, and under how bright a day looks in it from below.
@@ -296,6 +300,20 @@ void main() {
   c = texture(shade, vUv).r;
 }`;
 
+/** Khronos PBR Neutral, as the rendered pictures have. */
+export const NEUTRAL = `
+vec3 neutral(vec3 c) {
+  const float start = 0.8 - 0.04;
+  float x = min(c.r, min(c.g, c.b));
+  c -= x < 0.08 ? x - 6.25 * x * x : 0.04;
+  float peak = max(c.r, max(c.g, c.b));
+  if (peak < start) return c;
+  float d = 1.0 - start;
+  float to = 1.0 - d * d / (peak + d - start);
+  c *= to / peak;
+  return mix(c, vec3(to), 1.0 - 1.0 / (0.15 * (peak - to) + 1.0));
+}`;
+
 /**
  * The passes' mean as a picture, its first row the top one: `part` is 1 over how many there were, then where its top and
  * foot are on the film; `fade`, how much is left under the controls, and where on the film that starts and ends; `gap`,
@@ -347,18 +365,7 @@ float even(ivec2 at, vec2 here, float own) {
 float filled(float shut) {
   return 0.62 * smoothstep(0.3, 0.95, shut);
 }
-// Khronos PBR Neutral, as the rendered pictures have.
-vec3 neutral(vec3 c) {
-  const float start = 0.8 - 0.04;
-  float x = min(c.r, min(c.g, c.b));
-  c -= x < 0.08 ? x - 6.25 * x * x : 0.04;
-  float peak = max(c.r, max(c.g, c.b));
-  if (peak < start) return c;
-  float d = 1.0 - start;
-  float to = 1.0 - d * d / (peak + d - start);
-  c *= to / peak;
-  return mix(c, vec3(to), 1.0 - 1.0 / (0.15 * (peak - to) + 1.0));
-}
+${NEUTRAL}
 void main() {
   float v = mix(part.y, part.z, vUv.y);
   vec4 c = texture(film, vec2(vUv.x, v)) * part.x;

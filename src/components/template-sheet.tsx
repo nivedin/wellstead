@@ -13,7 +13,7 @@ import { useColors } from '@/constants/theme';
 import { duplicateTemplate, getTemplatePreview, type TemplateSummary } from '@/db/templates';
 import { useActiveWorkout, useQuery, useSettings } from '@/db/use-query';
 import { startWorkout } from '@/db/workouts';
-import { equipmentLabel, withoutEquipment } from '@/lib/labels';
+import { howOf, withoutEquipment } from '@/lib/labels';
 import { formatSet, hasValues, supersetLabels } from '@/lib/set-format';
 import { workoutSize } from '@/lib/today';
 import { startedPage } from '@/lib/use-begin';
@@ -135,7 +135,7 @@ export function TemplateSheet({
               {withoutEquipment(e.name)}
             </Text>
             <Text style={[words.text, { color: paper.dim }]} numberOfLines={lines}>
-              {equipmentLabel[e.equipment]}
+              {howOf(e)}
             </Text>
             <Text style={[words.text, { color: paper.dim }]} numberOfLines={3}>
               {filled

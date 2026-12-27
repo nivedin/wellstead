@@ -1,13 +1,13 @@
-import { CircleGeometry, CylinderGeometry, Matrix4, PlaneGeometry, Vector3, type BufferGeometry } from 'three';
+import { CylinderGeometry, Matrix4, PlaneGeometry, RingGeometry, Vector3, type BufferGeometry } from 'three';
 
 import { latheGeometry, propGeometries } from '@/components/body/prop-geometry';
 import type { Exercise, Unit } from '@/db/types';
 import { exerciseClip } from '@/lib/exercise-clips';
-import { poseAt, type Vec3 } from '@/lib/motion/clips';
+import { poseAt, type Clip, type Vec3 } from '@/lib/motion/clips';
 import { bandShift, frameView, type Ball } from '@/lib/motion/framing';
 import { createMechanism, movingMatrix } from '@/lib/motion/mechanism';
 import type { PropName } from '@/lib/motion/props';
-import { BONE_COUNT, createPoser, heldProps, rigBones } from '@/lib/motion/solver';
+import { BONE_COUNT, createPoser, heldProps, rigBones, type Poser } from '@/lib/motion/solver';
 import { exerciseMuscles, facingWorked } from '@/lib/muscle-progress';
 import { camera as cameraOf, HELD, spot, STAGE, type Spot } from '@/lib/one/camera';
 import { endsOf, type Ends } from '@/lib/one/hot-bar';
@@ -24,6 +24,10 @@ import rigFile from '../../../../assets/body/rig.json';
  * them and the camera, all in the clips' own space, metres with Z up. Nothing here draws.
  */
 export type Shoot = {
+  /** The rep, what moves the body through it, and where in the room that is. */
+  clip: Clip;
+  poser: Poser;
+  place: Matrix4;
   camera: Camera;
   /** The upright sheet the number stands on: `x`, `y` and `z` out of the picture, and how far. What's past it is behind the number. */
   sheet: readonly [number, number, number, number];
@@ -82,7 +86,8 @@ const DAY: Light[] = [
   { power: 30, at: [0, -0.4, 3.4], size: [3, 3], aim: [0.2, 0, 0.6], spread: 170 },
   { power: 10, at: [-1.6, -2.2, 2.0], size: [1.6, 1.6], aim: [0.2, 0, 0.9], spread: 140 },
 ];
-const FRONT_LEFT = Math.atan2(-0.87, -0.5);
+/** Which way round the lifter a camera at the front left is, which the lights are set up for. */
+export const FRONT_LEFT = Math.atan2(-0.87, -0.5);
 
 /** The bench press's own, as its pictures were rendered. */
 const BENCH = {
@@ -226,7 +231,8 @@ export function shootOf(exercise: Pick<Exercise, 'name' | 'muscle'>): Shoot | nu
     follows.push(follow);
   };
   const ground = new Matrix4().makeScale(floor.r, floor.r, 1).setPosition(floor.x - place.elements[12], floor.y - place.elements[13], 0);
-  put(shape('floor', () => new CircleGeometry(1, 72)), 'floor', (m) => m.copy(ground));
+  // In small pieces: a simulator leaves out some that reach far out of the picture.
+  put(shape('floor', () => new RingGeometry(0, 1, 72, 10)), 'floor', (m) => m.copy(ground));
 
   /** A point along the bar, from its middle: on the near side, or turned round on the far one. */
   const onBar = (way: 1 | -1, along: () => number) => (m: Matrix4) => {
@@ -365,6 +371,9 @@ export function shootOf(exercise: Pick<Exercise, 'name' | 'muscle'>): Shoot | nu
   }
 
   return {
+    clip,
+    poser,
+    place,
     camera,
     sheet: [ahead.x, ahead.y, 0, deep],
     floor,

@@ -22,7 +22,7 @@ import { VoiceHeard, VoiceLogging } from '@/components/voice-logging';
 import { WatchSync } from '@/components/watch-sync';
 import { WidgetSync } from '@/components/widget-sync';
 import { accents } from '@/constants/accents';
-import { AccentProvider, hex, radius, spacing, useColors } from '@/constants/theme';
+import { AccentProvider, hex, spacing, useColors } from '@/constants/theme';
 import { migrate } from '@/db/migrations';
 import { useSettings } from '@/db/use-query';
 import { setRestCountdownColor } from '@/lib/rest-countdown';
@@ -79,8 +79,8 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
       <Pressable
         accessibilityRole="button"
         onPress={retry}
-        style={({ pressed }) => [styles.retry, { borderColor: c.separator, opacity: pressed ? 0.6 : 1 }]}>
-        <Text style={[styles.retryLabel, { color: c.text }]}>Try again</Text>
+        style={({ pressed }) => [styles.retry, { backgroundColor: c.text, opacity: pressed ? 0.6 : 1 }]}>
+        <Text style={[styles.retryLabel, { color: c.background }]}>Try Again</Text>
       </Pressable>
     </View>
   );
@@ -247,21 +247,18 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
           <Stack.Screen
             name="exercise/[id]"
             options={({ route }) => ({
-              ...(opensAsSheet(route) ? { presentation: 'modal' } : page),
+              ...opened(route),
               // Back from anywhere on the page, as iOS 26 has it, would take the chart's and the body's drags.
               fullScreenGestureEnabled: false,
             })}
           />
           <Stack.Screen
             name="history/[id]"
-            options={({ route }) => (opensAsSheet(route) ? { presentation: 'modal' } : page)}
+            options={({ route }) => ({ ...opened(route), fullScreenGestureEnabled: false })}
           />
-          <Stack.Screen
-            name="exercise-sessions/[id]"
-            options={({ route }) => (opensAsSheet(route) ? { presentation: 'modal' } : page)}
-          />
+          <Stack.Screen name="exercise-sessions/[id]" options={({ route }) => opened(route)} />
           <Stack.Screen name="streak" options={page} />
-          <Stack.Screen name="interval" options={{ title: 'Interval Timer' }} />
+          <Stack.Screen name="interval" options={bare} />
           <Stack.Screen
             name="workout-finish"
             options={{
@@ -291,22 +288,18 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
               headerShown: false,
               presentation: 'formSheet',
               sheetAllowedDetents: 'fitToContents',
-              sheetCornerRadius: radius.sheet,
+              sheetCornerRadius: 36,
             }}
           />
           {/* Over whatever's open: the question at night can be answered from anywhere, and Settings opens it too. */}
-          <Stack.Screen
-            name="protein"
-            options={{
-              headerShown: false,
-              presentation: 'fullScreenModal',
-              animation: process.env.EXPO_OS === 'android' ? 'slide_from_bottom' : 'default',
-            }}
-          />
-          <Stack.Screen name="exercise-new" />
-          <Stack.Screen name="exercise-picker" />
-          <Stack.Screen name="import" />
-          <Stack.Screen name="paste" />
+          <Stack.Screen name="protein" options={counted} />
+          <Stack.Screen name="water" options={counted} />
+          <Stack.Screen name="steps" options={counted} />
+          <Stack.Screen name="weight" options={counted} />
+          <Stack.Screen name="exercise-new" options={bare} />
+          <Stack.Screen name="exercise-picker" options={bare} />
+          <Stack.Screen name="import" options={bare} />
+          <Stack.Screen name="paste" options={bare} />
           {/* Always dark, over whatever opened it; closed only by its own buttons. Only where Plus is sold. */}
           <Stack.Protected guard={canBuy}>
             <Stack.Screen
@@ -319,17 +312,17 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
               }}
             />
           </Stack.Protected>
-          <Stack.Screen name="program" />
+          <Stack.Screen name="program" options={bare} />
           {/* Its own bar: the pages it has, and a way out. */}
           <Stack.Screen
             name="review"
             options={{ headerShown: false, presentation: 'fullScreenModal', gestureEnabled: false }}
           />
-          <Stack.Screen name="schedule" />
-          <Stack.Screen name="settings" />
+          <Stack.Screen name="schedule" options={bare} />
+          <Stack.Screen name="settings" options={bare} />
           <Stack.Screen name="start" options={{ headerShown: false, animation: 'none' }} />
-          <Stack.Screen name="template/[id]" />
-          <Stack.Screen name="template-reorder" options={{ title: 'Reorder Templates' }} />
+          <Stack.Screen name="template/[id]" options={bare} />
+          <Stack.Screen name="template-reorder" options={bare} />
           {/* The one in progress has the whole screen, a finished one a sheet. Either has a header of its own. */}
           <Stack.Screen
             name="workout"
@@ -350,21 +343,32 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
 }
 
 /** A page pushed over the tabs. */
-const page = {
-  presentation: 'card',
-  animation: 'ios_from_right',
-  headerBackButtonDisplayMode: 'minimal',
+const page = { headerShown: false, presentation: 'card', animation: 'ios_from_right' } as const;
+
+/** What's counted each day, over whatever was open and all of the screen. */
+const counted = {
+  headerShown: false,
+  presentation: 'fullScreenModal',
+  animation: process.env.EXPO_OS === 'android' ? 'slide_from_bottom' : 'default',
 } as const;
+
+/** A page over what was open, a sheet on iOS. It has its own bar. */
+const bare = { headerShown: false } as const;
+
+/** One that has its own bar, and over the workout's sheet on iOS is one too. */
+const opened = (route: { params?: object }) =>
+  opensAsSheet(route) ? ({ headerShown: false, presentation: 'modal' } as const) : page;
 
 const styles = StyleSheet.create({
   failed: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg, padding: spacing.xl },
-  failure: { fontSize: 13, textAlign: 'center' },
+  failure: { fontSize: 15, lineHeight: 20, textAlign: 'center' },
   retry: {
-    borderWidth: 1,
-    borderRadius: radius.pill,
-    borderCurve: 'continuous',
+    minHeight: 64,
+    minWidth: 200,
+    borderRadius: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
     paddingHorizontal: spacing.lg,
-    paddingVertical: 12,
   },
-  retryLabel: { fontSize: 17, fontWeight: '600' },
+  retryLabel: { fontSize: 21, fontWeight: '700' },
 });

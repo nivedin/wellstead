@@ -17,7 +17,7 @@ import type { Unit, WorkoutSet } from '@/db/types';
 import { matchPrevious, updateWorkoutExercise, type WorkoutDetail } from '@/db/workouts';
 import type { ExerciseTime } from '@/lib/exercise-time';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
-import { withoutEquipment } from '@/lib/labels';
+import { inBrackets, withoutEquipment } from '@/lib/labels';
 import { fadeIn, fadeOut } from '@/lib/motion';
 import { setName } from '@/lib/one/words';
 import { recordSetId } from '@/lib/progress';
@@ -109,7 +109,7 @@ export function Exercise({
   const weighed = inHand?.typing?.field === 'weight' || setFields(exercise, sets).includes('weight');
   const bright = now || all;
   const name = withoutEquipment(exercise.name);
-  const equipment = exercise.name.slice(name.length).replace(/[()]/g, '').trim();
+  const equipment = inBrackets(exercise.name);
 
   const more = useRef<ComponentRef<typeof View>>(null);
   const open = () => {
@@ -136,7 +136,7 @@ export function Exercise({
             style={[styles.name, { color: bright ? paper.ink : paper.dim }]}>
             {supersetLabel && <Text style={{ color: c.accent }}>{`${supersetLabel}  `}</Text>}
             {name}
-            {equipment !== '' && <Text style={[styles.equipment, { color: bright ? paper.dim : paper.faint }]}>{`  ${equipment}`}</Text>}
+            {equipment && <Text style={[styles.equipment, { color: bright ? paper.dim : paper.faint }]}>{`  ${equipment}`}</Text>}
           </Text>
         </Pressable>
       </ReorderHandle>

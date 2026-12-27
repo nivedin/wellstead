@@ -9,13 +9,23 @@ import { partOf, workGlow, type Part } from './under';
 export type Stand = { facing: number; framing: Framing; glow: Glow };
 
 /** What's worked is what's seen: from the head to the hips, from the hips down, or all of it. */
-const framings: Record<Part, Framing> = {
+type Framings = Record<Part, Framing>;
+const picking: Framings = {
   upper: { up: 0, closer: 1.06, hips: false },
   legs: { up: -0.6, closer: 1.06, hips: true },
   whole: { up: -0.2, closer: 0.78, hips: false },
 };
+/** The same on a finished workout's page, which is closer up, and while a set of it is read, when its head is out of the number's way. */
+export const past: Framings = {
+  upper: { up: 0, closer: 1, hips: false },
+  legs: { up: -0.62, closer: 1, hips: true },
+  whole: { up: -0.36, closer: 0.62, hips: false },
+};
+export const reading: Framings = { ...past, upper: { ...past.upper, up: 0.062 } };
+/** The same with only a name over it: seen whole, its head stays clear of that. */
+export const named: Framings = { ...past, whole: { up: -0.3, closer: 0.6, hips: false } };
 
-export function standOf(exercises: ExerciseWork[]): Stand {
+export function standOf(exercises: ExerciseWork[], framings = picking): Stand {
   const worked = plannedWork(exercises);
   return {
     facing: facingWorked(worked),

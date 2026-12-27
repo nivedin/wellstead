@@ -2,7 +2,17 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { addDays, daysAgo, formatDay, recentDay, sameTimeOn, startOfDay, startOfWeek, weekdayNames } from './days';
+import {
+  addDays,
+  daysAgo,
+  formatDay,
+  otherYear,
+  recentDay,
+  sameTimeOn,
+  startOfDay,
+  startOfWeek,
+  weekdayNames,
+} from './days';
 
 describe('days', () => {
   it('finds midnight and the Monday of the week', () => {
@@ -35,6 +45,8 @@ describe('days', () => {
     assert.match(formatDay(saturday, today), /7/);
     assert.doesNotMatch(formatDay(saturday, today), /2026/);
     assert.match(formatDay(new Date(2025, 10, 7).getTime(), today), /2025/);
+    assert.equal(otherYear(new Date(2025, 11, 31, 23).getTime(), today), 2025);
+    assert.equal(otherYear(new Date(2026, 0, 1).getTime(), today), null);
   });
 
   it('starts the week on Monday', () => {

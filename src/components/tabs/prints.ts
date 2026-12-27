@@ -76,6 +76,13 @@ const LINE = 2;
 
 const lightOf = (glow: Glow): Glow => glow.map((v) => Math.round(v * 100) / 100);
 
+type Lifter = Extract<Print, { of: 'lifter' }>;
+/** The name of an exercise's own picture, in the middle of a rep; null for one that has the body standing, its muscles lit. */
+function posedAs({ name, large = false }: Lifter): string | null {
+  const own = `${large ? 'large' : 'lifter'}-${exerciseClip(name)?.id}`;
+  return (lifters.dark as Side)[own] ? own : null;
+}
+
 function planOf(print: Print, { dark, accent }: PrintLook): Plan {
   const tint = tintOf(accent);
   const maskNames = (name: string) => [0, 1, 2, 3].map((i) => `${name}-${i}`);
@@ -102,8 +109,8 @@ function planOf(print: Print, { dark, accent }: PrintLook): Plan {
   const size = { width: FIGURE.width * fine, height: FIGURE.height * fine };
   const frame = { box: FIGURE, on: { x: 0, y: 0, ...FIGURE }, size };
   const shared = { ...tint, size: [size.width, size.height], edges: large ? STAGED : ROUND };
-  const lifter = `${large ? 'large' : 'lifter'}-${exerciseClip(print.name)?.id}`;
-  if ((side as Side)[lifter]) return { ...frame, effect: posed, uniforms: shared, sides: [{ side, names: [lifter] }] };
+  const own = posedAs(print);
+  if (own) return { ...frame, effect: posed, uniforms: shared, sides: [{ side, names: [own] }] };
   const figure = lookOf(print, false) as Figure;
   // The large one is cut here from One at a Time's own.
   const [bodies, where] = large ? [sideOf(dark), masks] : [side, lifters.mask];
@@ -148,8 +155,8 @@ function drawn({ effect, uniforms, size, area }: Plan, pictures: Picture[]): SkI
   return surface.makeImageSnapshot();
 }
 
-/** Changed when a print would come out another way than the ones already kept on the phone. */
-const VERSION = 1;
+/** Changed when a print would come out another way than the ones already kept on the phone, or goes by another key. */
+const VERSION = 2;
 /** So many are kept: past this they're all made again as they're wanted. */
 const MOST = 600;
 
@@ -158,7 +165,11 @@ function openFolder(): Directory {
   if (folder?.exists) return folder;
   const made = new Directory(Paths.cache, `prints-${VERSION}`);
   if (made.exists && made.list().length > MOST) made.delete();
-  if (!made.exists) made.create({ intermediates: true, idempotent: true });
+  if (!made.exists) {
+    made.create({ intermediates: true, idempotent: true });
+    const before = new Directory(Paths.cache, `prints-${VERSION - 1}`);
+    if (before.exists) before.delete();
+  }
   folder = made;
   return made;
 }
@@ -176,12 +187,13 @@ function short(key: string): string {
   return (b >>> 0).toString(16).padStart(8, '0') + (a >>> 0).toString(16).padStart(8, '0');
 }
 
-export const printKey = (print: Print, look: PrintLook): string =>
-  JSON.stringify([
-    print.of === 'line' ? [print.pose, lightOf(print.glow)] : [print.name, print.muscle, ...(print.large ? ['large'] : [])],
-    look.dark,
-    look.accent,
-  ]);
+/** What's to be seen in it: exercises that look the same have one picture between them. */
+function subject(print: Print): unknown[] {
+  if (print.of === 'line') return [print.pose, lightOf(print.glow)];
+  return [posedAs(print) ?? [lookOf(print, false), lightOf(exerciseGlow(print)), print.large ?? false]];
+}
+
+export const printKey = (print: Print, look: PrintLook): string => JSON.stringify([subject(print), look.dark, look.accent]);
 
 /** Something to be made, and who it's for. */
 type Wish = { make: () => Promise<Still>; told: Set<(made: Still) => void> };

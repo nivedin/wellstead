@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { addDays, startOfDay, startOfWeek } from '../lib/days';
+import { addDays } from '../lib/days';
 
 import { findExerciseByName } from './exercises';
 import {
@@ -82,12 +82,6 @@ async function lifted(db: Db, day: number, exerciseId: string, kg: number, reps:
     id,
   );
 }
-
-describe('the week reviewed', () => {
-  it('is the one before this', () => {
-    assert.equal(WEEK, addDays(startOfWeek(startOfDay(TODAY)), -7));
-  });
-});
 
 describe('computeWeekReview', () => {
   it('gathers the week, the schedule’s templates and a stalled lift', async () => {

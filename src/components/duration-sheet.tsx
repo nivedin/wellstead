@@ -3,10 +3,10 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Button } from '@/components/button';
+import { GoButton } from '@/components/one/controls';
+import { usePaper } from '@/components/one/paper';
 import { Sheet } from '@/components/sheet';
 import { Wheel, WHEEL_HEIGHT, WHEEL_ROW } from '@/components/wheel';
-import { radius, spacing, useColors } from '@/constants/theme';
 import type { Workout } from '@/db/types';
 import { updateWorkout } from '@/db/workouts';
 
@@ -31,7 +31,7 @@ export function useDurationSheet(workout: Timed) {
 
 function Duration({ workout, onSaved }: { workout: Timed; onSaved: () => void }) {
   const db = useSQLiteContext();
-  const c = useColors();
+  const paper = usePaper();
   const longest = hours.length * minutes.length - 1;
   const [start] = useState(() =>
     Math.min(longest, Math.round(((workout.ended_at ?? workout.started_at) - workout.started_at) / MINUTE)),
@@ -50,13 +50,15 @@ function Duration({ workout, onSaved }: { workout: Timed; onSaved: () => void })
   return (
     <>
       <View style={styles.wheels}>
-        <View style={[styles.band, { backgroundColor: c.sheetGroup }]} />
-        <Wheel label="Hours" values={hours} index={hour} onChange={setHour} color={c.text} width={56} />
-        <Text style={[styles.unit, { color: c.text }]}>h</Text>
-        <Wheel label="Minutes" values={minutes} index={minute} onChange={setMinute} color={c.text} width={72} />
-        <Text style={[styles.unit, { color: c.text }]}>min</Text>
+        <View style={[styles.band, { backgroundColor: paper.quiet }]} />
+        <Wheel label="Hours" values={hours} index={hour} onChange={setHour} color={paper.ink} width={56} />
+        <Text style={[styles.unit, { color: paper.ink }]}>h</Text>
+        <Wheel label="Minutes" values={minutes} index={minute} onChange={setMinute} color={paper.ink} width={72} />
+        <Text style={[styles.unit, { color: paper.ink }]}>min</Text>
       </View>
-      <Button title="Save" onPress={save} />
+      <View style={styles.action}>
+        <GoButton kind="save" title="Save" onPress={save} />
+      </View>
     </>
   );
 }
@@ -68,8 +70,9 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: WHEEL_ROW,
-    borderRadius: radius.input,
+    borderRadius: 14,
     borderCurve: 'continuous',
   },
-  unit: { fontSize: 20, fontWeight: '600', marginLeft: spacing.sm },
+  unit: { fontSize: 20, fontWeight: '600', marginLeft: 8 },
+  action: { marginTop: 10 },
 });

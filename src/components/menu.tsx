@@ -61,7 +61,7 @@ export function Menu({ actions, children, title, fill, label, hitSlop }: MenuPro
           setPath([]);
           setOpen(true);
         }}
-        style={({ pressed }) => [fill && { alignSelf: 'stretch' }, { opacity: pressed ? 0.6 : 1 }]}>
+        style={({ pressed }) => [fill && { alignSelf: 'stretch' }, pressed && { opacity: 0.55 }]}>
         {children}
       </Pressable>
       <Sheet
@@ -85,7 +85,6 @@ export function Menu({ actions, children, title, fill, label, hitSlop }: MenuPro
                 destructive={action.destructive}
                 selected={action.selected}
                 nested={!!action.actions}
-                separator={j > 0}
                 onPress={() => choose(action)}
               />
             ))}

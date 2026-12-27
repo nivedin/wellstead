@@ -44,7 +44,7 @@ export function clearUndo(): void {
   if (offer) set(null);
 }
 
-/** What `UndoPill` shows: what was done and a function that takes it back, or null with nothing to. */
+/** What `Undo` shows: what was done and a function that takes it back, or null with nothing to. */
 export function useUndo(): { label?: string; undo: () => void } | null {
   const current = useSyncExternalStore(
     (listener) => {

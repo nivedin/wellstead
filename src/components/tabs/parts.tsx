@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, ComponentRef, ReactNode, Ref } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
@@ -28,6 +28,8 @@ type SectionProps = {
   detail?: string;
   /** The heading opens more, and says so. */
   onPress?: () => void;
+  /** What it opens is a menu to choose from, that hangs from this. */
+  chooses?: Ref<ComponentRef<typeof View>>;
   /** With more room to itself, and its detail at the far side. */
   wide?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -35,11 +37,15 @@ type SectionProps = {
 };
 
 /** A part of a tab: its heading, then what's in it, on the page itself. */
-export function Section({ title, detail, onPress, wide = false, style, children }: SectionProps) {
+export function Section({ title, detail, onPress, chooses, wide = false, style, children }: SectionProps) {
   const paper = usePaper();
   const more = onPress && (
     <View style={[styles.more, wide && styles.beside]}>
-      <Icon ios="chevron.right" android="chevron_right" size={16} weight="semibold" color={paper.faint} />
+      {chooses ? (
+        <Icon ios="chevron.down" android="keyboard_arrow_down" size={16} weight="semibold" color={paper.faint} />
+      ) : (
+        <Icon ios="chevron.right" android="chevron_right" size={16} weight="semibold" color={paper.faint} />
+      )}
     </View>
   );
   const heading = (
@@ -67,6 +73,7 @@ export function Section({ title, detail, onPress, wide = false, style, children 
     <View style={[styles.section, wide && styles.apart, style]}>
       {onPress ? (
         <Pressable
+          ref={chooses}
           accessibilityRole="button"
           accessibilityLabel={[title, detail].filter(Boolean).join(', ')}
           onPress={onPress}
@@ -121,8 +128,8 @@ export function PR({ children = 'PR' }: { children?: string }) {
   );
 }
 
-/** How far along something is: a line that's lit up to there. */
-export function Meter({ share, style }: { share: number; style?: StyleProp<ViewStyle> }) {
+/** How far along something is: a line that's lit up to there, or with `quiet` only drawn. */
+export function Meter({ share, quiet = false, style }: { share: number; quiet?: boolean; style?: StyleProp<ViewStyle> }) {
   const c = useColors();
   const paper = usePaper();
   const part = Math.min(1, Math.max(0, share));
@@ -132,11 +139,13 @@ export function Meter({ share, style }: { share: number; style?: StyleProp<ViewS
         <View
           style={[
             styles.lit,
-            {
-              width: `${part * 100}%`,
-              experimental_backgroundImage: `linear-gradient(90deg, ${c.accent}55, ${c.accentPale})`,
-              boxShadow: paper.dark ? `0 0 10px ${c.accent}8C` : undefined,
-            },
+            { width: `${part * 100}%` },
+            quiet
+              ? { backgroundColor: paper.faint }
+              : {
+                  experimental_backgroundImage: `linear-gradient(90deg, ${c.accent}55, ${c.accentPale})`,
+                  boxShadow: paper.dark ? `0 0 10px ${c.accent}8C` : undefined,
+                },
           ]}
         />
       )}
@@ -146,20 +155,22 @@ export function Meter({ share, style }: { share: number; style?: StyleProp<ViewS
 
 type RoundProps = Omit<ComponentProps<typeof PressScale>, 'children' | 'pressed' | 'scale'> & {
   icon: IconName;
+  /** As an iOS symbol that's filled already is, on Android too. */
+  filled?: boolean;
   label: string;
   size?: number;
 };
 
 /** A quiet round button beside the main one, or on its own. */
-export function RoundButton({ icon, label, size = 64, style, ...press }: RoundProps) {
+export function RoundButton({ icon, filled, label, size = 64, style, ...press }: RoundProps) {
   const paper = usePaper();
   const pressed = useSharedValue(0);
   const lit = useAnimatedStyle(() => ({ opacity: pressed.get() }));
   const round = { width: size, height: size, borderRadius: size / 2 };
   return (
-    <PressScale accessibilityLabel={label} scale={0.95} pressed={pressed} {...press} style={[styles.round, round, { backgroundColor: paper.quiet }, style]}>
+    <PressScale accessibilityLabel={label} scale={0.95} pressed={pressed} {...press} style={[styles.round, round, { backgroundColor: paper.quiet }, press.disabled && styles.cannot, style]}>
       <Animated.View style={[StyleSheet.absoluteFill, round, { backgroundColor: paper.press }, lit]} />
-      <Icon {...icon} size={size > 50 ? 24 : 19} weight={size > 50 ? 'medium' : 'semibold'} color={paper.ink} />
+      <Icon {...icon} filled={filled} size={size > 50 ? 24 : 19} weight={size > 50 ? 'medium' : 'semibold'} color={paper.ink} />
     </PressScale>
   );
 }
@@ -188,5 +199,6 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 11, lineHeight: 14, fontWeight: '800', letterSpacing: 0.3 },
   meter: { height: 3, borderRadius: 1.5 },
   lit: { height: 3, borderRadius: 1.5 },
+  cannot: { opacity: 0.35 },
   round: { alignItems: 'center', justifyContent: 'center' },
 });

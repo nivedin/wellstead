@@ -17,11 +17,13 @@ export type Choice = MenuAction & {
   grid?: boolean;
 };
 
+export type Side = 'left' | 'middle' | 'right';
+
 type Props = {
   choices: (Choice | null | false)[];
   /** What it was opened with, on the page, and the side of the page that's on. */
   anchor: Anchor;
-  side: 'left' | 'right';
+  side: Side;
   /** How high the page is. */
   high: number;
   onClose: () => void;
@@ -30,6 +32,8 @@ type Props = {
 /** How near the page's top and foot it comes, and how far under what opened it its top is. */
 const EDGE = { top: 60, foot: 30 };
 const UNDER = 4;
+/** How far from the page's side. */
+const ASIDE = 14;
 
 /**
  * What can be done with a set or an exercise, growing out of what it was opened with. A choice with more to it opens
@@ -51,8 +55,10 @@ export function Popover({ choices, anchor, side, high, onClose }: Props) {
     const { height } = box.current!.getBoundingClientRect();
     if (height !== tall) setTall(height);
   }, [inside, tall]);
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, width: wide } = useWindowDimensions();
   const width = Math.round(WIDTH * Math.min(Math.max(1, fontScale), MAX_TEXT_SCALE));
+  const across = { left: { left: ASIDE }, middle: { left: (wide - width) / 2 }, right: { right: ASIDE } }[side];
+  const grows = { left: 22, middle: width / 2, right: width - 22 }[side];
   const foot = high - EDGE.foot;
   const y = Math.max(EDGE.top, Math.min(anchor.bottom - UNDER, foot - (tall ?? 0)));
 
@@ -83,73 +89,72 @@ export function Popover({ choices, anchor, side, high, onClose }: Props) {
   return (
     <View style={StyleSheet.absoluteFill} accessibilityViewIsModal onAccessibilityEscape={onClose}>
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
-      <Animated.View
-        ref={box}
-        entering={fadeIn(140)}
-        exiting={fadeOut(120)}
-        style={[styles.place, { top: y, [side]: 14, width, maxHeight: foot - EDGE.top }]}>
-        <Animated.View
-          accessibilityRole="menu"
-          style={[
-            styles.menu,
-            {
-              backgroundColor: paper.menu,
-              boxShadow: paper.menuShadow,
-              transformOrigin: `${side === 'left' ? 22 : width - 22}px ${from}px`,
-            },
-            grow,
-          ]}>
-          <ScrollView bounces={false} showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
-            {inside && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${inside.title}, Back`}
-                onPress={() => setInside(null)}
-                style={({ pressed }) => [styles.row, pressed && { backgroundColor: paper.press }]}>
-                <Icon ios="chevron.left" android="chevron_left" size={16} weight="semibold" color={paper.dim} />
-                <Text numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.title, styles.back, { color: paper.dim }]}>
-                  {inside.title}
-                </Text>
-              </Pressable>
-            )}
-            {groups
-              .filter((group) => group.length > 0)
-              .map((group, i) => (
-                <View key={i}>
-                  {(i > 0 || inside) && <View style={[styles.line, { backgroundColor: paper.line }]} />}
-                  {group.map((choice) =>
-                    choice.grid ? (
-                      <Grid key={choice.title} choice={choice} onChoose={choose} />
-                    ) : (
-                      <Pressable
-                        key={choice.title}
-                        accessibilityRole="menuitem"
-                        accessibilityLabel={choice.value ? `${choice.title}, ${choice.value}` : choice.title}
-                        accessibilityState={{ selected: choice.selected }}
-                        onPress={() => choose(choice)}
-                        style={({ pressed }) => [styles.row, pressed && { backgroundColor: paper.press }]}>
-                        {choice.icon && <Icon {...choice.icon} size={20} color={choice.destructive ? c.destructive : paper.ink} />}
-                        <Text
-                          numberOfLines={1}
-                          maxFontSizeMultiplier={MAX_TEXT_SCALE}
-                          style={[styles.title, { color: choice.destructive ? c.destructive : paper.ink }]}>
-                          {choice.title}
-                        </Text>
-                        {choice.value !== undefined && (
-                          <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.value, { color: paper.dim }]}>
-                            {choice.value}
+      {/* What fades is inside what's placed: a view that's coming in stays where it was first, wherever it's put meanwhile. */}
+      <View ref={box} collapsable={false} style={[styles.place, { top: y, width, maxHeight: foot - EDGE.top }, across]}>
+        <Animated.View entering={fadeIn(140)} exiting={fadeOut(120)} style={styles.shrinks}>
+          <Animated.View
+            accessibilityRole="menu"
+            style={[
+              styles.menu,
+              {
+                backgroundColor: paper.menu,
+                boxShadow: paper.menuShadow,
+                transformOrigin: `${grows}px ${from}px`,
+              },
+              grow,
+            ]}>
+            <ScrollView bounces={false} showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
+              {inside && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${inside.title}, Back`}
+                  onPress={() => setInside(null)}
+                  style={({ pressed }) => [styles.row, pressed && { backgroundColor: paper.press }]}>
+                  <Icon ios="chevron.left" android="chevron_left" size={16} weight="semibold" color={paper.dim} />
+                  <Text numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.title, styles.back, { color: paper.dim }]}>
+                    {inside.title}
+                  </Text>
+                </Pressable>
+              )}
+              {groups
+                .filter((group) => group.length > 0)
+                .map((group, i) => (
+                  <View key={i}>
+                    {(i > 0 || inside) && <View style={[styles.line, { backgroundColor: paper.line }]} />}
+                    {group.map((choice) =>
+                      choice.grid ? (
+                        <Grid key={choice.title} choice={choice} onChoose={choose} />
+                      ) : (
+                        <Pressable
+                          key={choice.title}
+                          accessibilityRole="menuitem"
+                          accessibilityLabel={choice.value ? `${choice.title}, ${choice.value}` : choice.title}
+                          accessibilityState={{ selected: choice.selected }}
+                          onPress={() => choose(choice)}
+                          style={({ pressed }) => [styles.row, pressed && { backgroundColor: paper.press }]}>
+                          {choice.icon && <Icon {...choice.icon} size={20} color={choice.destructive ? c.destructive : paper.ink} />}
+                          <Text
+                            numberOfLines={1}
+                            maxFontSizeMultiplier={MAX_TEXT_SCALE}
+                            style={[styles.title, { color: choice.destructive ? c.destructive : paper.ink }]}>
+                            {choice.title}
                           </Text>
-                        )}
-                        {choice.selected && <Icon ios="checkmark" android="check" size={17} weight="semibold" color={paper.ink} />}
-                        {choice.actions && <Icon ios="chevron.right" android="chevron_right" size={14} weight="semibold" color={paper.dim} />}
-                      </Pressable>
-                    ),
-                  )}
-                </View>
-              ))}
-          </ScrollView>
+                          {choice.value !== undefined && (
+                            <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.value, { color: paper.dim }]}>
+                              {choice.value}
+                            </Text>
+                          )}
+                          {choice.selected && <Icon ios="checkmark" android="check" size={17} weight="semibold" color={paper.ink} />}
+                          {choice.actions && <Icon ios="chevron.right" android="chevron_right" size={14} weight="semibold" color={paper.dim} />}
+                        </Pressable>
+                      ),
+                    )}
+                  </View>
+                ))}
+            </ScrollView>
+          </Animated.View>
         </Animated.View>
-      </Animated.View>
+      </View>
     </View>
   );
 }
@@ -207,6 +212,7 @@ const WIDTH = 256;
 
 const styles = StyleSheet.create({
   place: { position: 'absolute' },
+  shrinks: { flexShrink: 1 },
   menu: { borderRadius: 28, borderCurve: 'continuous', flexShrink: 1 },
   list: { padding: 8 },
   line: { height: StyleSheet.hairlineWidth * 2, marginHorizontal: 14, marginVertical: 6 },

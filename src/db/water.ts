@@ -41,6 +41,14 @@ export async function hasLoggedWater(db: Db): Promise<boolean> {
   return (await db.getFirstAsync('SELECT 1 FROM water LIMIT 1')) !== null;
 }
 
+/** How much the latest drink was, for the next to be: null before the first. */
+export async function lastWater(db: Db): Promise<number | null> {
+  const row = await db.getFirstAsync<{ ml: number }>(
+    `SELECT ml FROM water WHERE ${live} ORDER BY logged_at DESC, created_at DESC LIMIT 1`,
+  );
+  return row?.ml ?? null;
+}
+
 /** When the latest drink was logged, or null before the first. */
 export async function lastWaterAt(db: Db): Promise<number | null> {
   const row = await db.getFirstAsync<{ at: number | null }>(`SELECT MAX(logged_at) AS at FROM water WHERE ${live}`);

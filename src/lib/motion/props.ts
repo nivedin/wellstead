@@ -532,25 +532,3 @@ export const props = {
 } satisfies Record<string, PropPart[]>;
 
 export type PropName = keyof typeof props;
-
-/** A material's colour (linear) and how much light it catches. */
-export type PropFinish = { color: Vec3; shine: number };
-
-/**
- * The equipment sits behind the body in either theme: a graphite frame darker than the light theme's
- * body and a touch darker than the dark theme's, so the lit muscles stay what the eye goes to.
- */
-export const propFinishes: Record<'light' | 'dark', Record<PropMaterial, PropFinish>> = {
-  light: {
-    frame: { color: [0.075, 0.08, 0.09], shine: 0.18 },
-    steel: { color: [0.52, 0.54, 0.57], shine: 0.55 },
-    iron: { color: [0.03, 0.03, 0.034], shine: 0.12 },
-    pad: { color: [0.016, 0.016, 0.018], shine: 0.08 },
-  },
-  dark: {
-    frame: { color: [0.026, 0.028, 0.033], shine: 0.12 },
-    steel: { color: [0.2, 0.21, 0.23], shine: 0.4 },
-    iron: { color: [0.02, 0.02, 0.023], shine: 0.1 },
-    pad: { color: [0.012, 0.012, 0.014], shine: 0.06 },
-  },
-};

@@ -1,9 +1,7 @@
 import { router } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
-import type { ReactElement } from 'react';
 
-import { useConfirm } from '@/components/confirm';
-import { Menu, type MenuProps } from '@/components/menu';
+import type { useConfirm } from '@/components/confirm';
+import type { MenuProps } from '@/components/menu';
 import { saveWorkoutAsTemplate } from '@/db/templates';
 import type { Db } from '@/db/types';
 import { copyWorkout, deleteWorkout } from '@/db/workouts';
@@ -54,22 +52,3 @@ export const workoutActions = ({ db, workoutId, canCopy, confirm }: About): Menu
     },
   },
 ];
-
-type Props = Pick<About, 'workoutId' | 'canCopy'> & {
-  /** The ⋯ that opens the menu. */
-  children: ReactElement;
-};
-
-/** The same as a menu, on the workout's own screen. */
-export function WorkoutMenu({ workoutId, canCopy, children }: Props) {
-  const db = useSQLiteContext();
-  const [confirm, confirmSheet] = useConfirm();
-  return (
-    <>
-      <Menu label="Options" actions={workoutActions({ db, workoutId, canCopy, confirm })}>
-        {children}
-      </Menu>
-      {confirmSheet}
-    </>
-  );
-}

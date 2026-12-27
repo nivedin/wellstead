@@ -12,7 +12,6 @@ import { SelfHero } from '@/components/tabs/self-hero';
 import { HeadButton, TabHead } from '@/components/tabs/tab-head';
 import { WeighIns } from '@/components/tabs/weigh-ins';
 import { YearStuds } from '@/components/tabs/year';
-import { useWeightLog } from '@/components/weight-log';
 import { useWorkoutBarPadding } from '@/components/workout-bar';
 import { listBodyWeight } from '@/db/body-weight';
 import { listLifts } from '@/db/lifts';
@@ -32,6 +31,7 @@ import { useTabRoom, useWindowInsets } from '@/lib/window-insets';
 /** How far back the lifts go. */
 const LIFT_WEEKS = 4;
 
+const openWeight = () => router.push('/weight');
 const openMonth = (month: number) => router.push({ pathname: '/profile/calendar', params: { month: String(month) } });
 
 export default function ProfileTab() {
@@ -49,7 +49,6 @@ export default function ProfileTab() {
   const lifts = useQuery((db) => listLifts(db, since, addDays(today, -6)), [today], { tables: workoutTables, paused: !focused });
   const weights = useQuery(listBodyWeight, [], { tables: ['body_weight'], paused: !focused });
   const pagePadding = useTabPagePadding();
-  const weightLog = useWeightLog(settings?.unit ?? 'kg', weights?.[0]?.kg);
   const { page, room, onLayout } = useTabRoom();
   const full = fitSelf(width, room, insets.top, page);
   // A workout in progress floats over the page.
@@ -127,14 +126,13 @@ export default function ProfileTab() {
                 onPick={openMonth}
               />
             </Section>
-            <Section wide title="Body Weight" onPress={() => router.push('/profile/weight')}>
-              <WeighIns entries={weights} unit={settings.unit} today={today} width={width - 2 * EDGE} onLog={weightLog.open} />
+            <Section wide title="Body Weight" onPress={openWeight}>
+              <WeighIns entries={weights} unit={settings.unit} today={today} width={width - 2 * EDGE} onLog={openWeight} />
             </Section>
           </Animated.View>
         )}
       </Animated.ScrollView>
       <StatusBarCover shown={covered} />
-      {weightLog.sheet}
     </View>
   );
 }

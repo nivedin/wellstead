@@ -44,6 +44,16 @@ A question is answered by its picture. A name stands on the bar, plates go on wi
 
 A number that's turned stands behind someone on a plinth whose edge is its dial: a weight, a height, grams, a time at night. The protein page is the same picture, so what was learned once is known there.
 
+## The pages that open
+
+A past workout is what it came to, as large as it goes, with the body that did it in front. An exercise is its rep, done over and over, then what's come of it. Water, steps and weight, plain figures on Today, have their object back on a page of their own: a bottle that fills, stairs that light, someone on the scales. Everything else that opens is a list, and gets the discipline, not a scene.
+
+**The way out says what the page is.** An arrow goes back, a chevron puts down what came up over a tab, a cross closes a job. It's always in the same place, and the page's name goes up beside it once it's scrolled away.
+
+**A button that can't be used yet stands there quietly,** and lights up when it can. Better still, it says what's missing and does that: with an exercise still to choose, Apply is **Choose 1 Exercise** and opens the list.
+
+**A sheet asks one thing.** A time is its figure over a ruler, with the usual ones as words under it. What takes something away for good is the one red button, and the way out of it is plain text.
+
 ## Values
 
 Points, for a 390 × 844 screen.
@@ -60,7 +70,7 @@ Points, for a 390 × 844 screen.
 - **Type:** the hero number up to 220, bold, tight. A second number 80, or 46 when there are two. A tab's headings 28 bold, a name to choose by 40, and a figure in a list 46 or 28. The main button 21 bold. Everything else 17, or 15 where a line is under another, in the two text colours. Numbers are tabular.
 - **Shapes:** main button 64 high, 20 from the sides, 40 from the foot, a full pill. Round buttons 64. Sheets 36 at the top corners, menus 28.
 - **Time (ms):** a press 140 to 160. A fade 180 to 420. The rep 300 down and 380 up. The glow 700. A sheet 420 on `cubic-bezier(.32, .72, 0, 1)`; everything else eases out on `cubic-bezier(.23, 1, .32, 1)`.
-- **Pictures:** rendered by `scripts/one/render.py`, whose `scenes.json` holds the finishes, lights and cameras to start any new scene from, and made into the app's files by `scripts/one/export.py`, or `scripts/one/tabs.py` for the tabs' and `scripts/one/onboarding.py` for the questions'. What there's too much of to render, like a scene for every exercise, the phone draws itself with the same lamps, lens and finishes (`src/components/one/studio/`).
+- **Pictures:** rendered by `scripts/one/render.py`, whose `scenes.json` holds the finishes, lights and cameras to start any new scene from, and made into the app's files by `scripts/one/export.py`, or `scripts/one/tabs.py` for the tabs', `scripts/one/onboarding.py` for the questions' and `scripts/one/stage.py` for water's, steps' and weight's. What there's too much of to render, like a scene for every exercise, the phone draws itself with the same lamps, lens and finishes (`src/components/one/studio/`).
 - The accent's colours come from `useColors()`, and the pictures are recoloured to the chosen accent when drawn. Never put an accent colour in a picture that can't be recoloured.
 
 ## Before a screen is designed

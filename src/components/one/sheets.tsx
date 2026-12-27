@@ -7,7 +7,7 @@ import Animated, { LayoutAnimationConfig, LinearTransition } from 'react-native-
 import { Icon } from '@/components/icon';
 import { PressScale } from '@/components/press-scale';
 import { Sheet } from '@/components/sheet';
-import { UndoPill } from '@/components/undo-pill';
+import { UndoAt } from '@/components/undo';
 import type { SetValues, Unit, WorkoutSet } from '@/db/types';
 import { addSet, deleteSet, restoreSet, uncompleteSet, type WorkoutDetail } from '@/db/workouts';
 import { MAX_TEXT_SCALE, type FieldKind } from '@/lib/keypad';
@@ -31,10 +31,9 @@ function OneSheet({ children, done = 'Done', undo, ...sheet }: Base & { children
   return (
     <Sheet
       {...sheet}
-      surface={{ color: paper.sheet, radius: 36 }}
       footer={
         <View style={styles.footer}>
-          {undo && <UndoPill bottom={72} />}
+          {undo && <UndoAt bottom={72} />}
           <PressScale
             scale={0.975}
             onPress={sheet.onClose}
@@ -313,7 +312,7 @@ export function ExercisesSheet({ workout, current, onChoose, onAdd, ...sheet }: 
 
 
 const styles = StyleSheet.create({
-  list: { paddingHorizontal: 4, marginTop: -8 },
+  list: { marginTop: -8 },
   footer: { paddingHorizontal: 20, paddingTop: 8 },
   done: { height: 56, borderRadius: 28, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
   doneTitle: { fontSize: 19, fontWeight: '700' },

@@ -6,9 +6,9 @@ import { camera, spot } from '../one/camera';
  */
 
 /** The camera they were taken with. */
-const LENS = camera({ eye: [0, -5.6, 1.25], look: [0, 0, 0.88], fov: 36.65940861854092, shift: [0, -0.010357197730522984] });
+export const LENS = camera({ eye: [0, -5.6, 1.25], look: [0, 0, 0.88], fov: 36.65940861854092, shift: [0, -0.010357197730522984] });
 /** Where their feet are in the pictures, and where and how large they're shown. */
-const FEET = 628;
+export const FEET = 628;
 export const SHOWN = { feet: 620, k: 0.92 };
 /** In the pictures: the top of the head, and the top of what's lit once all of it is. */
 const HEAD = 220;
@@ -140,6 +140,8 @@ export const DIALS = {
   weight: { major: 1, degrees: 25, ticks: 5, size: 19, least: 30, most: 250 },
   protein: { major: 10, degrees: 25, ticks: 2, size: 19, least: 40, most: 300 },
   entry: { major: 10, degrees: 25, ticks: 2, size: 19, least: 5, most: 120 },
+  ml: { major: 50, degrees: 28, ticks: 5, size: 18, least: 10, most: 2000 },
+  'fl oz': { major: 2, degrees: 27, ticks: 2, size: 19, least: 1, most: 64 },
   night: { major: 15, degrees: 33, ticks: 3, size: 16.5, least: 18 * 60, most: 23 * 60 + 45 },
 } satisfies Record<string, Dial>;
 

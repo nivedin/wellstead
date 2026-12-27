@@ -1,15 +1,6 @@
-import {
-  Linking,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  type ColorValue,
-  type StyleProp,
-  type TextStyle,
-} from 'react-native';
+import { Linking, StyleSheet, Text, type ColorValue, type StyleProp, type TextStyle } from 'react-native';
 
-import { FormGroup, FormRow } from '@/components/form';
+import { FormRow } from '@/components/form';
 import { useColors } from '@/constants/theme';
 import { legal } from '@/lib/account';
 
@@ -48,20 +39,11 @@ export function LegalNotice({
 
 /** Settings' rows for the two pages, there whether or not anyone is signed in. */
 export function LegalRows() {
-  const row = (label: string, url: string, separator?: boolean) => (
-    <Pressable accessibilityRole="link" onPress={() => Linking.openURL(url)}>
-      {({ pressed }) => (
-        <View style={{ opacity: pressed ? 0.6 : 1 }}>
-          <FormRow label={label} separator={separator} />
-        </View>
-      )}
-    </Pressable>
-  );
   return (
-    <FormGroup>
-      {row('Privacy Policy', legal.privacy)}
-      {row('Terms', legal.terms, true)}
-    </FormGroup>
+    <>
+      <FormRow page role="link" label="Privacy Policy" onPress={() => Linking.openURL(legal.privacy)} />
+      <FormRow page role="link" label="Terms" onPress={() => Linking.openURL(legal.terms)} />
+    </>
   );
 }
 

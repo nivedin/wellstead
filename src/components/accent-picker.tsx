@@ -5,12 +5,12 @@ import Animated from 'react-native-reanimated';
 import { Icon } from '@/components/icon';
 import { PressScale } from '@/components/press-scale';
 import { accents, type AccentId } from '@/constants/accents';
-import { radius, spacing, useColors } from '@/constants/theme';
+import { useColors } from '@/constants/theme';
 import { fadeIn } from '@/lib/motion';
 
 const ids = Object.keys(accents) as AccentId[];
 
-/** One swatch per accent, in a row. The cells share its width with no gaps, so each target is 44pt high and as wide as its share. */
+/** One swatch per accent, in a row as wide as the page's words. */
 export function AccentPicker({ value, onChange }: { value: AccentId; onChange: (id: AccentId) => void }) {
   const c = useColors();
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
@@ -35,7 +35,7 @@ export function AccentPicker({ value, onChange }: { value: AccentId; onChange: (
             <View style={[styles.swatch, { backgroundColor: accents[id][scheme] }]}>
               {selected && (
                 <Animated.View entering={fadeIn(150)}>
-                  <Icon ios="checkmark" android="check" size={16} color={c.onPageAccent} />
+                  <Icon ios="checkmark" android="check" size={17} weight="bold" color={c.onPageAccent} />
                 </Animated.View>
               )}
             </View>
@@ -47,7 +47,8 @@ export function AccentPicker({ value, onChange }: { value: AccentId; onChange: (
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', paddingHorizontal: spacing.sm, paddingBottom: spacing.sm },
-  cell: { flex: 1, height: 44, alignItems: 'center', justifyContent: 'center' },
-  swatch: { width: 32, height: 32, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  // The first and the last stand at the page's edges, though each can be touched past them.
+  row: { flexDirection: 'row', justifyContent: 'space-between', marginHorizontal: -4 },
+  cell: { flex: 1, maxWidth: 42, height: 46, alignItems: 'center', justifyContent: 'center' },
+  swatch: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
 });

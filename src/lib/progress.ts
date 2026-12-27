@@ -67,6 +67,21 @@ export function sessionValue(sets: Set[], metric: Metric): number | null {
   }
 }
 
+/** The set a workout's value for a metric comes from; null for one that's a sum of them all, or when nothing counts. */
+export function topSet<S extends Set>(sets: S[], metric: Metric): S | null {
+  const scores: Partial<Record<Metric, (set: S) => number>> = {
+    e1rm: (x) => e1rm(x.weight_kg ?? 0, x.reps ?? 0),
+    heaviest: (x) => x.weight_kg ?? 0,
+    most_reps: (x) => x.reps ?? 0,
+    longest: (x) => x.seconds ?? 0,
+  };
+  const score = scores[metric];
+  if (!score) return null;
+  return sets
+    .filter((s) => s.tag !== 'warmup' && score(s) > 0)
+    .reduce<S | null>((best, s) => (best && score(best) >= score(s) ? best : s), null);
+}
+
 export type Range = 'month' | 'half' | 'year';
 
 export const rangeTitles: Record<Range, string> = { month: '1M', half: '6M', year: '1Y' };

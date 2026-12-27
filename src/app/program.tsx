@@ -1,18 +1,19 @@
 import * as Haptics from 'expo-haptics';
-import { router, Stack } from 'expo-router';
+import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState, type ReactNode } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AiButton, AiCard, AiCycle, AiEyebrow, AiNote, AiRule, AiSentence } from '@/components/ai-card';
 import { AiReport } from '@/components/ai-report';
-import { Button } from '@/components/button';
-import { Chip } from '@/components/chip';
+import { Stopped, Working } from '@/components/ai-work';
 import { useConfirm } from '@/components/confirm';
-import { Segmented } from '@/components/segmented';
-import { radius, spacing, useColors } from '@/constants/theme';
+import { FormCheck, FormDay, FormFact, FormGroup, FormRow } from '@/components/form';
+import { Menu } from '@/components/menu';
+import { GoButton } from '@/components/one/controls';
+import { usePaper } from '@/components/one/paper';
+import { Page, PageHeading, PageScroll } from '@/components/page/page';
+import { EDGE, words } from '@/components/tabs/parts';
 import { applyProgram, listProgramExercises, toAiExercises } from '@/db/program';
 import { getSettings, updateSetting } from '@/db/settings';
 import { getAccount } from '@/db/sync';
@@ -33,7 +34,7 @@ const experienceLabel: Record<Experience, string> = {
   advanced: 'Advanced',
 };
 
-const dayCounts = Array.from({ length: MAX_DAYS - MIN_DAYS + 1 }, (_, i) => String(MIN_DAYS + i));
+const dayCounts = Array.from({ length: MAX_DAYS - MIN_DAYS + 1 }, (_, i) => MIN_DAYS + i);
 
 /** Weekdays as `Date.getDay` numbers them, Monday first. */
 const week = [1, 2, 3, 4, 5, 6, 0];
@@ -41,14 +42,13 @@ const week = [1, 2, 3, 4, 5, 6, 0];
 /** Wellstead Plus: Claude writes templates and a weekly schedule from a few choices; nothing changes until Apply. */
 export default function ProgramScreen() {
   const db = useSQLiteContext();
-  const c = useColors();
-  const insets = useSafeAreaInsets();
+  const paper = usePaper();
   const settings = useSettings();
   const signedIn = useQuery(async (db) => (await getAccount(db)) !== null, [], { tables: accountTables });
   const [confirm, confirmSheet] = useConfirm();
 
   const [goal, setGoal] = useState<TrainingGoal | null>(null);
-  const [days, setDays] = useState('3');
+  const [days, setDays] = useState(3);
   const [experience, setExperience] = useState<Experience>('intermediate');
   const [equipment, setEquipment] = useState<Equipment[]>(equipments.filter((e) => e !== 'other'));
   /** While Claude builds: the exercises it chooses from, shuffled, for their names to show. */
@@ -57,7 +57,7 @@ export default function ProgramScreen() {
   const [failed, setFailed] = useState<'answered' | 'silent' | null>(null);
   const [proposal, setProposal] = useState<{ program: Program; exercises: Exercise[] } | null>(null);
 
-  if (!settings || signedIn === undefined) return null;
+  if (!settings || signedIn === undefined) return <Shell />;
   const chosenGoal = goal ?? settings.training_goal;
 
   const toggle = (e: Equipment) =>
@@ -80,7 +80,7 @@ export default function ProgramScreen() {
     try {
       const program = await requestProgram({
         goal: chosenGoal,
-        days: Number(days),
+        days,
         experience,
         exercises: toAiExercises(exercises),
       });
@@ -92,7 +92,7 @@ export default function ProgramScreen() {
       if (noneLeft(error)) {
         const context: PlusContext = {
           from: 'program',
-          days: Number(days),
+          days,
           goal: chosenGoal,
           chips: [trainingGoalLabel[chosenGoal], `${days} days a week`, experienceLabel[experience]],
         };
@@ -116,64 +116,31 @@ export default function ProgramScreen() {
     router.back();
   };
 
-  const header = (
-    <Stack.Screen
-      options={{
-        title: 'Build My Program',
-        headerRight:
-          Platform.OS === 'ios'
-            ? () => <Button title="Cancel" size="small" variant="plain" header onPress={() => router.back()} />
-            : undefined,
-      }}
-    />
-  );
-  const footerPadding = { paddingBottom: spacing.md + insets.bottom };
-
-  const cardSpace = { marginBottom: insets.bottom + spacing.md };
-
   if (building) {
     return (
-      <View style={styles.fill}>
-        {header}
-        <AiCard style={[styles.card, cardSpace]}>
-          <View style={styles.cardBody}>
-            <View style={styles.cardTop}>
-              <AiEyebrow label="Building your program" working />
-              <AiSentence parts={programSentence(chosenGoal, Number(days), experience, equipment)} rise />
-            </View>
-            <View style={styles.cardFoot}>
-              <AiRule />
-              <AiNote>From {building.length} exercises</AiNote>
-              <AiCycle names={building.slice(0, 12).map((e) => e.name)} />
-            </View>
-          </View>
-        </AiCard>
-      </View>
+      <Shell>
+        <Working
+          label="Building your program"
+          lines={[programSentence(chosenGoal, days, experience, equipment)]}
+          from={`From ${building.length} exercises`}
+          names={building.slice(0, 12).map((e) => e.name)}
+        />
+      </Shell>
     );
   }
 
   if (failed) {
     return (
-      <View style={styles.fill}>
-        {header}
-        <Animated.View entering={fadeIn(200)} style={[styles.card, cardSpace]}>
-          <AiCard failed style={styles.fill}>
-            <View style={styles.cardBody}>
-              <View style={styles.cardTop}>
-                {failed === 'answered' && <AiEyebrow label="Nothing was used" />}
-                <AiSentence
-                  parts={[
-                    { text: 'Couldn’t build your program. ', strong: true },
-                    { text: failed === 'answered' ? 'Claude didn’t give one back.' : 'Claude didn’t answer in time.' },
-                  ]}
-                />
-              </View>
-              <AiButton title="Try Again" onPress={build} />
-            </View>
-          </AiCard>
-        </Animated.View>
+      <Shell foot={<GoButton kind="again" title="Try Again" onPress={build} />}>
+        <Stopped
+          note={failed === 'answered' ? 'Nothing was used' : undefined}
+          parts={[
+            { text: 'Couldn’t build your program. ', strong: true },
+            { text: failed === 'answered' ? 'Claude didn’t give one back.' : 'Claude didn’t answer in time.' },
+          ]}
+        />
         {confirmSheet}
-      </View>
+      </Shell>
     );
   }
 
@@ -181,106 +148,114 @@ export default function ProgramScreen() {
     const { program, exercises } = proposal;
     const names = weekdayNames('long');
     return (
-      <View style={styles.fill}>
-        {header}
-        <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
-          <AiCard style={styles.programCard}>
-            <View style={styles.cardBody}>
-              <AiNote>
+      <Shell title={program.name} foot={<GoButton kind="apply" title="Apply" onPress={apply} />}>
+        <Animated.View entering={fadeIn(260)} style={styles.fill}>
+          <PageScroll>
+            <PageHeading title={program.name}>
+              <Text style={[words.text, styles.under, { color: paper.dim }]}>
                 {trainingGoalLabel[chosenGoal]} · {program.week.length} days a week
-              </AiNote>
-              <Text style={styles.programName}>{program.name}</Text>
-            </View>
-          </AiCard>
-
-          <View style={[styles.group, { backgroundColor: c.surface }]}>
-            {week.map((weekday, i) => {
-              const day = program.week.find((d) => d.weekday === weekday);
-              return (
-                <View
-                  key={weekday}
-                  style={[
-                    styles.row,
-                    i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator },
-                  ]}>
-                  <Text style={[styles.rowLabel, { color: c.text }]}>{names[i]}</Text>
-                  <Text style={[styles.rowValue, { color: day ? c.text : c.textSecondary }]}>
-                    {day ? program.workouts[day.workout].name : 'Rest'}
-                  </Text>
-                </View>
-              );
-            })}
-          </View>
-
-          {program.workouts.map((workout, w) => (
-            <View key={w} style={styles.workout}>
-              <Text style={[styles.workoutName, { color: c.accent }]}>{workout.name}</Text>
-              <View style={[styles.group, { backgroundColor: c.surface }]}>
+              </Text>
+            </PageHeading>
+            <FormGroup style={styles.first}>
+              {week.map((weekday, i) => {
+                const day = program.week.find((d) => d.weekday === weekday);
+                return <FormDay key={weekday} day={names[i]} workout={day && program.workouts[day.workout].name} />;
+              })}
+            </FormGroup>
+            {program.workouts.map((workout, w) => (
+              <FormGroup key={w} title={workout.name}>
                 {workout.exercises.map((e, i) => (
-                  <View
+                  <FormFact
                     key={i}
-                    style={[
-                      styles.row,
-                      i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator },
-                    ]}>
-                    <Text style={[styles.rowLabel, { color: c.text }]} numberOfLines={1}>
-                      {exercises[e.exercise].name}
-                    </Text>
-                    <Text style={[styles.rowValue, { color: c.textSecondary }]}>
-                      {e.seconds == null ? `${e.sets} × ${e.reps}` : `${e.sets} × ${e.seconds} s`}
-                    </Text>
-                  </View>
+                    told="label"
+                    label={exercises[e.exercise].name}
+                    value={e.seconds == null ? `${e.sets} × ${e.reps}` : `${e.sets} × ${e.seconds} s`}
+                  />
                 ))}
-              </View>
-            </View>
-          ))}
-          <AiReport kind="program" title="Report This Program" answer={shownProgram(program, exercises)} />
-        </ScrollView>
-        <View style={[styles.footer, footerPadding]}>
-          <Button title="Apply" onPress={apply} />
-        </View>
-      </View>
+              </FormGroup>
+            ))}
+            <AiReport
+              kind="program"
+              title="Report This Program"
+              answer={shownProgram(program, exercises)}
+              style={styles.report}
+            />
+          </PageScroll>
+        </Animated.View>
+      </Shell>
     );
   }
 
   return (
-    <View style={styles.fill}>
-      {header}
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
-        <Section title="Goal">
-          <Segmented
+    <Shell
+      foot={
+        signedIn ? (
+          <GoButton kind="build" title="Build" disabled={equipment.length === 0} onPress={build} />
+        ) : (
+          <GoButton kind="sign-in" title="Sign In to Build" onPress={() => router.push('/settings')} />
+        )
+      }>
+      <PageScroll>
+        <PageHeading title={TITLE} />
+        <FormGroup style={styles.first}>
+          <Choice
+            label="Goal"
             options={trainingGoals.map((value) => ({ value, title: trainingGoalLabel[value] }))}
             value={chosenGoal}
             onChange={setGoal}
           />
-        </Section>
-        <Section title="Days a Week">
-          <Segmented options={dayCounts.map((value) => ({ value, title: value }))} value={days} onChange={setDays} />
-        </Section>
-        <Section title="Experience">
-          <Segmented
+          <Choice
+            label="Days a Week"
+            options={dayCounts.map((value) => ({ value, title: String(value) }))}
+            value={days}
+            onChange={setDays}
+          />
+          <Choice
+            label="Experience"
             options={experiences.map((value) => ({ value, title: experienceLabel[value] }))}
             value={experience}
             onChange={setExperience}
           />
-        </Section>
-        <Section title="Equipment">
-          <View style={styles.chips}>
-            {equipments.map((e) => (
-              <Chip key={e} title={equipmentLabel[e]} selected={equipment.includes(e)} onPress={() => toggle(e)} />
-            ))}
-          </View>
-        </Section>
-      </ScrollView>
-      <View style={[styles.footer, footerPadding]}>
-        {signedIn ? (
-          <Button title="Build" disabled={equipment.length === 0} onPress={build} />
-        ) : (
-          <Button title="Sign In to Build" onPress={() => router.push('/settings')} />
-        )}
-      </View>
+        </FormGroup>
+        <FormGroup title="Equipment">
+          {equipments.map((e) => (
+            <FormCheck key={e} label={equipmentLabel[e]} on={equipment.includes(e)} onPress={() => toggle(e)} />
+          ))}
+        </FormGroup>
+      </PageScroll>
       {confirmSheet}
-    </View>
+    </Shell>
+  );
+}
+
+const TITLE = 'Build My Program';
+
+/** The page itself, whatever it's at. */
+function Shell({ title = TITLE, foot, children }: { title?: string; foot?: ReactNode; children?: ReactNode }) {
+  return (
+    <Page over leave="close" title={title} foot={foot}>
+      {children}
+    </Page>
+  );
+}
+
+type ChoiceProps<T> = { label: string; options: { value: T; title: string }[]; value: T; onChange: (value: T) => void };
+
+/** Something to choose one of. */
+function Choice<T extends string | number>({ label, options, value, onChange }: ChoiceProps<T>) {
+  const chosen = options.find((option) => option.value === value);
+  return (
+    <Menu
+      fill
+      title={label}
+      label={`${label}, ${chosen?.title}`}
+      actions={options.map((option) => ({
+        title: option.title,
+        selected: option === chosen,
+        onPress: () => onChange(option.value),
+      }))}>
+      <FormRow wide label={label} value={chosen?.title} />
+    </Menu>
   );
 }
 
@@ -292,16 +267,6 @@ function shuffled<T>(items: T[]): T[] {
     [out[i], out[j]] = [out[j], out[i]];
   }
   return out;
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  const c = useColors();
-  return (
-    <View style={styles.section}>
-      <Text style={[styles.sectionTitle, { color: c.textSecondary }]}>{title}</Text>
-      {children}
-    </View>
-  );
 }
 
 /** The program as the screen shows it, each exercise by name: what a report sends. */
@@ -317,28 +282,7 @@ function shownProgram(program: Program, exercises: Exercise[]) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  content: { padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.lg },
-  section: { gap: spacing.sm },
-  sectionTitle: { fontSize: 13, fontWeight: '600', textTransform: 'uppercase', marginLeft: spacing.md },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  footer: { paddingHorizontal: spacing.md, paddingTop: spacing.sm, gap: spacing.sm },
-  card: { flex: 1, marginHorizontal: spacing.md, marginTop: spacing.sm },
-  cardBody: { flex: 1, justifyContent: 'space-between' },
-  cardTop: { gap: 28 },
-  cardFoot: { gap: 10 },
-  programCard: { height: 196 },
-  programName: { color: '#FFFFFF', fontSize: 32, lineHeight: 36, fontWeight: '700', letterSpacing: -0.6 },
-  group: { borderRadius: radius.group, borderCurve: 'continuous', overflow: 'hidden' },
-  row: {
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  rowLabel: { flex: 1, fontSize: 17 },
-  rowValue: { fontSize: 17 },
-  workout: { gap: spacing.sm },
-  workoutName: { fontSize: 22, fontWeight: '700' },
+  under: { marginTop: 4 },
+  first: { marginTop: 14 },
+  report: { marginTop: 32, marginLeft: EDGE },
 });

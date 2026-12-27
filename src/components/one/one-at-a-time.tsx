@@ -2,13 +2,13 @@ import * as Haptics from 'expo-haptics';
 import { router, Stack, useIsFocused } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, BackHandler, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { useConfirm } from '@/components/confirm';
 import { Picks } from '@/components/empty-workout';
-import { UndoPill } from '@/components/undo-pill';
+import { UndoAt } from '@/components/undo';
 import { VoiceButton } from '@/components/voice-button';
 import { useColors } from '@/constants/theme';
 import { fillSets } from '@/db/recommend';
@@ -59,6 +59,7 @@ import { openHowTo, replaceExercise, ticked } from '@/lib/set-log';
 import { formatSet, formatSetWithUnit, hasValues, isAssisted, setFields } from '@/lib/set-format';
 import { startStopwatch, stopStopwatch, useStopwatch } from '@/lib/stopwatch';
 import { formatDuration, toDisplayWeight } from '@/lib/units';
+import { useBack } from '@/lib/use-back';
 import { useLiveHeart } from '@/lib/use-live-heart';
 import { useNow } from '@/lib/use-now';
 import { lastChecked } from '@/lib/voice-set';
@@ -420,15 +421,7 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
   }, [wait, values.weight_kg]);
 
   // Android's back leaves the number before it leaves the page.
-  const hands = doing !== null;
-  useEffect(() => {
-    if (!hands) return;
-    const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      settled();
-      return true;
-    });
-    return () => back.remove();
-  }, [hands]);
+  useBack(close, doing !== null);
 
   // What comes up next is said, for a page that changes by itself.
   const sayNext = useEffectEvent(() => {
@@ -766,7 +759,7 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
           <View style={[styles.controls, { bottom: goBottom }]}>
             <GoButton title={title} kind={title} hushed={mode === 'rest'} onPress={go} />
           </View>
-          {sheet === null && <UndoPill bottom={rowBottom + GO + 16} />}
+          {sheet === null && <UndoAt bottom={rowBottom + GO + 16} />}
 
           {menu && (
             <Popover

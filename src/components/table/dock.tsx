@@ -1,24 +1,22 @@
-import * as Haptics from 'expo-haptics';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, withTiming, type SharedValue } from 'react-native-reanimated';
 
-import { Icon } from '@/components/icon';
 import { GO, GoButton, StepButton } from '@/components/one/controls';
-import { Keys } from '@/components/one/pad';
 import { usePaper } from '@/components/one/paper';
-import { PressScale } from '@/components/press-scale';
+import { Undo } from '@/components/undo';
 import { useColors } from '@/constants/theme';
-import { MAX_TEXT_SCALE } from '@/lib/keypad';
+import type { Unit } from '@/db/types';
+import { MAX_TEXT_SCALE, type FieldKind } from '@/lib/keypad';
 import { withoutEquipment } from '@/lib/labels';
 import { fadeIn, fadeOut, riseIn } from '@/lib/motion';
 import { useSeconds } from '@/lib/one/use-seconds';
 import { setName, setTitle, spokenTime } from '@/lib/one/words';
 import { formatSetWithUnit, hasValues } from '@/lib/set-format';
 import { LINE, type Frame } from '@/lib/table/place';
-import { useUndo } from '@/lib/undo';
 import { formatDuration } from '@/lib/units';
 
 import { Clock } from './clock';
+import { TypingKeys } from './keys';
 import { REST_STEP, type Corner, type Table } from './use-table';
 
 /** What − and + on each side of the main button take of its width. */
@@ -47,7 +45,6 @@ export function Dock({ frame, table, elsewhere, gone, away }: DockProps) {
     return { left: by, right: by };
   });
   const line = typing ? null : corner;
-  const edge = [styles.edge, table.onto === 'set' && styles.wide];
   return (
     <Animated.View
       pointerEvents={away ? 'none' : 'box-none'}
@@ -57,25 +54,16 @@ export function Dock({ frame, table, elsewhere, gone, away }: DockProps) {
           entering={riseIn(40, still).duration(340)}
           exiting={fadeOut(150)}
           style={[styles.keys, { top: frame.go - frame.pad - LINE, height: frame.pad + LINE }]}>
-          <View style={styles.over}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Hide Keypad"
-              onPress={() => {
-                Haptics.selectionAsync();
-                does.finish();
-              }}
-              style={({ pressed }) => [edge, { opacity: pressed ? 0.5 : 1 }]}>
-              <Hide />
-            </Pressable>
-            <View style={styles.between}>
-              {rest && <RestLeft {...rest} />}
-              <Line corner={corner} tight={rest !== null} />
-            </View>
-            {/* On to the set's next number, or to another set, which it says. After the last there's nowhere to go. */}
-            <View style={edge}>{table.onto && <Next title={table.onto === 'set' ? 'Next Set' : 'Next'} onPress={does.next} />}</View>
-          </View>
-          <Keys kind={typing.field} row={frame.key} onKey={does.press} />
+          <TypingKeys
+            kind={typing.field}
+            row={frame.key}
+            next={table.onto && (table.onto === 'set' ? 'Next Set' : 'Next')}
+            onKey={does.press}
+            onNext={does.next}
+            onHide={does.finish}>
+            {rest && <RestLeft {...rest} />}
+            <Line corner={corner} tight={rest !== null} />
+          </TypingKeys>
         </Animated.View>
       )}
       {!typing && (rest || hold) && (
@@ -120,31 +108,15 @@ function RestLeft({ endsAt, total }: NonNullable<Table['rest']>) {
   );
 }
 
-function Hide() {
-  const paper = usePaper();
-  return <Icon ios="keyboard.chevron.compact.down" android="keyboard_hide" size={23} color={paper.dim} />;
-}
-
-function Next({ title, onPress }: { title: string; onPress: () => void }) {
-  const paper = usePaper();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [styles.next, { opacity: pressed ? 0.5 : 1 }]}>
-      <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={[styles.nextText, { color: paper.ink }]}>
-        {title}
-      </Text>
-    </Pressable>
-  );
-}
+const stepFor = ({ mode, chosen, by, unit }: Table, way: 1 | -1) =>
+  mode === 'rest' ? stepWords('rest', REST_STEP, unit, way) : stepWords(chosen, by, unit, way);
 
 /** What a round button says: by how much, and of what. */
-function stepFor({ mode, chosen, by, unit }: Table, way: 1 | -1) {
-  const resting = mode === 'rest';
-  const much = resting ? REST_STEP : by;
-  const title = `${way < 0 ? '−' : '+'}${much}`;
-  if (resting || chosen === 'time') return { title, of: resting ? undefined : 'sec', label: `${much} seconds ${way < 0 ? 'less' : 'more'}` };
+export function stepWords(chosen: FieldKind | 'rest', by: number, unit: Unit, way: 1 | -1) {
+  const title = `${way < 0 ? '−' : '+'}${by}`;
+  if (chosen === 'rest' || chosen === 'time') {
+    return { title, of: chosen === 'rest' ? undefined : 'sec', label: `${by} seconds ${way < 0 ? 'less' : 'more'}` };
+  }
   if (chosen === 'weight') return { title, of: unit, label: way < 0 ? 'Less weight' : 'More weight' };
   return { title, of: 'rep', label: way < 0 ? 'One rep less' : 'One rep more' };
 }
@@ -196,16 +168,7 @@ function Line({ corner, tight = false }: { corner: Corner | null; tight?: boolea
           </Text>
         </Pressable>
       ) : corner.kind === 'plates' ? (
-        <Text
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.75}
-          maxFontSizeMultiplier={MAX_TEXT_SCALE}
-          accessibilityLabel={corner.text === '' ? 'Empty bar' : `${corner.text} each side`}
-          style={text}>
-          <Text style={[styles.plates, { color: paper.ink }]}>{corner.text || 'Empty bar'}</Text>
-          {corner.text !== '' && !(tight && corner.text.length > LONG) && '  each side'}
-        </Text>
+        <Plates text={corner.text} tight={tight} />
       ) : (
         <Text numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={text}>
           Goal <Text style={[styles.plates, { color: paper.ink }]}>{corner.text}</Text>
@@ -215,37 +178,31 @@ function Line({ corner, tight = false }: { corner: Corner | null; tight?: boolea
   );
 }
 
+/** What goes on each side of the bar: see `platesText`. */
+export function Plates({ text, tight = false }: { text: string; tight?: boolean }) {
+  const paper = usePaper();
+  return (
+    <Text
+      numberOfLines={1}
+      adjustsFontSizeToFit
+      minimumFontScale={0.75}
+      maxFontSizeMultiplier={MAX_TEXT_SCALE}
+      accessibilityLabel={text === '' ? 'Empty bar' : `${text} each side`}
+      style={[styles.words, { color: paper.dim }]}>
+      <Text style={[styles.plates, { color: paper.ink }]}>{text || 'Empty bar'}</Text>
+      {text !== '' && !(tight && text.length > LONG) && '  each side'}
+    </Text>
+  );
+}
+
 type UndoProps = { frame: Frame; covered: SharedValue<number>; gone: SharedValue<number> };
 
 /** Puts back what's just been taken away, for a few seconds, over all that's at the foot. */
 export function UndoButton({ frame, covered, gone }: UndoProps) {
-  const paper = usePaper();
-  const still = useReducedMotion();
-  const offer = useUndo();
   const place = useAnimatedStyle(() => ({ transform: [{ translateY: gone.get() * GO - covered.get() }] }));
   return (
     <Animated.View pointerEvents="box-none" style={[styles.undo, { top: frame.go - 12 - 44 }, place]}>
-      {offer && (
-        <Animated.View entering={riseIn(8, still).duration(220)} exiting={fadeOut(140)}>
-          <PressScale
-            accessibilityLabel={offer.label ? `${offer.label}, Undo` : 'Undo'}
-            accessibilityLiveRegion="polite"
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              offer.undo();
-            }}
-            style={[styles.pill, { backgroundColor: paper.hush }]}>
-            {offer.label && (
-              <Text numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.words, styles.what, { color: paper.dim }]}>
-                {offer.label}
-              </Text>
-            )}
-            <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.undoText, { color: paper.ink }]}>
-              Undo
-            </Text>
-          </PressScale>
-        </Animated.View>
-      )}
+      <Undo />
     </Animated.View>
   );
 }
@@ -257,28 +214,11 @@ const styles = StyleSheet.create({
   more: { position: 'absolute', right: 0, top: 0 },
   clock: { position: 'absolute', left: SIDE, right: SIDE },
   line: { position: 'absolute', left: SIDE, right: SIDE, height: LINE, alignItems: 'center' },
-  keys: { position: 'absolute', left: SIDE, right: SIDE },
-  over: { height: LINE + 4, flexDirection: 'row' },
-  edge: { width: 64, height: LINE, justifyContent: 'center' },
-  wide: { width: 80 },
-  between: { flex: 1, height: LINE, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
-  next: { height: LINE, alignItems: 'flex-end', justifyContent: 'center' },
-  nextText: { fontSize: 17, fontWeight: '600', letterSpacing: -0.17 },
+  keys: { position: 'absolute', left: 0, right: 0, paddingHorizontal: SIDE },
   said: { height: LINE, flexShrink: 1, justifyContent: 'center' },
   try: { height: LINE, justifyContent: 'center' },
   words: { fontSize: 16, letterSpacing: -0.16, fontVariant: ['tabular-nums'] },
   strong: { fontWeight: '700' },
   plates: { fontWeight: '600' },
   undo: { position: 'absolute', left: SIDE, right: SIDE, height: 44, alignItems: 'flex-end' },
-  pill: {
-    height: 44,
-    paddingHorizontal: 20,
-    borderRadius: 22,
-    borderCurve: 'continuous',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  what: { flexShrink: 1 },
-  undoText: { fontSize: 17, fontWeight: '600', letterSpacing: -0.17 },
 });

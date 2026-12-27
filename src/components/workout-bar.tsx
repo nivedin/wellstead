@@ -5,7 +5,6 @@ import { StyleSheet, Text } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useKeypadOpen } from '@/components/keypad';
 import { usePaper } from '@/components/one/paper';
 import { PressScale } from '@/components/press-scale';
 import { FootLine, RestControls } from '@/components/rest-bar';
@@ -62,7 +61,6 @@ export function useWorkoutBarPadding() {
  */
 export function WorkoutBar({ tabBarHeight }: { tabBarHeight?: number }) {
   const active = useActiveWorkout();
-  const keypadOpen = useKeypadOpen();
   const stepAside = useSyncExternalStore(subscribe, () => showing.size > 0);
   const insets = useSafeAreaInsets();
   const paper = usePaper();
@@ -73,7 +71,7 @@ export function WorkoutBar({ tabBarHeight }: { tabBarHeight?: number }) {
   if (!active) return null;
   const resting = active.rest_ends_at != null;
   // The workout page has its own clock, and its own way out.
-  if (!resting && (keypadOpen || tabBarHeight == null || stepAside)) return null;
+  if (!resting && (tabBarHeight == null || stepAside)) return null;
 
   const open = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -83,7 +81,7 @@ export function WorkoutBar({ tabBarHeight }: { tabBarHeight?: number }) {
     <Animated.View
       entering={riseIn(12, still).duration(240)}
       exiting={fadeOut(150)}
-      style={[styles.bar, { bottom: OVER + (tabBarHeight ?? (keypadOpen ? 0 : insets.bottom)) }]}>
+      style={[styles.bar, { bottom: OVER + (tabBarHeight ?? insets.bottom) }]}>
       <Animated.View style={[styles.surface, { backgroundColor: paper.menu, boxShadow: paper.menuShadow }, sink]}>
         {resting ? (
           <Animated.View key="rest" entering={fadeIn(160)} exiting={fadeOut(100)} style={styles.inside}>

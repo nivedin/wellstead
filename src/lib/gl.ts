@@ -1,5 +1,9 @@
 import type { ExpoWebGLRenderingContext } from 'expo-gl';
 
+/** Whether a graphics chip draws it. A simulator without one takes seconds for each picture. */
+export const hasChip = (gl: ExpoWebGLRenderingContext) =>
+  !/software|swiftshader|llvmpipe/i.test(String(gl.getParameter(gl.RENDERER)));
+
 /** Whether there's still something to draw on. Once that's gone, nothing asked of it is answered. */
 export const isThere = (gl: ExpoWebGLRenderingContext) => gl.getError() !== undefined;
 

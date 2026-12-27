@@ -3,10 +3,9 @@ import { router, Stack, useLocalSearchParams, usePreventRemove } from 'expo-rout
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { Button } from '@/components/button';
 import { ImportColumns, type ColumnChoice } from '@/components/import-columns';
 import { ImportReview } from '@/components/import-review';
-import { ImportDone, ImportProblem, ImportProgress, ImportReading } from '@/components/import-status';
+import { ImportCount, ImportProblem, ImportReading } from '@/components/import-status';
 import { importKey, narrowPlan, planImport, runImport, type ImportPlan } from '@/db/transfer';
 import type { Unit } from '@/db/types';
 import { useSettings } from '@/db/use-query';
@@ -124,97 +123,32 @@ export default function ImportScreen() {
     }
   };
 
-  const cancel = (
-    <Button title="Cancel" variant="plain" size="small" header onPress={() => router.back()} />
-  );
-  const screen = (title: string, canCancel = true) => (
-    <Stack.Screen
-      options={{
-        title,
-        headerTitleAlign: 'center',
-        headerLeft: canCancel ? () => cancel : () => null,
-        headerBackVisible: false,
-        gestureEnabled: !running,
-      }}
-    />
-  );
+  const step = () => {
+    if (failed) return <ImportProblem title="Import Failed" name="Nothing was imported." action="Try Again" onAction={run} />;
+    if (progress) {
+      return (
+        <ImportCount
+          done={imported ?? progress.done}
+          total={imported ?? progress.total}
+          onHistory={
+            imported === null ? undefined : () => router.dismissTo({ pathname: '/train', params: { show: 'history' } })
+          }
+        />
+      );
+    }
 
-  if (imported != null) {
-    return (
-      <>
-        {screen('Import', false)}
-        <ImportDone
-          count={imported}
-          onHistory={() => router.dismissTo({ pathname: '/train', params: { show: 'history' } })}
-          onDone={() => router.back()}
-        />
-      </>
-    );
-  }
-  if (failed) {
-    return (
-      <>
-        {screen('Import')}
-        <ImportProblem
-          title="Import Failed"
-          detail="Nothing was imported."
-          action="Try Again"
-          onAction={run}
-        />
-      </>
-    );
-  }
-  if (progress) {
-    return (
-      <>
-        {screen('Import', false)}
-        <ImportProgress done={progress.done} total={progress.total} />
-      </>
-    );
-  }
-  if (loaded && 'failed' in loaded) {
-    return (
-      <>
-        {screen('Import')}
-        <ImportProblem
-          title="Can’t Open This File"
-          detail={picked.name ?? ''}
-          action="Choose Another File"
-          onAction={startOver}
-        />
-      </>
-    );
-  }
-  if (read?.type === 'empty') {
-    return (
-      <>
-        {screen('Import')}
-        <ImportProblem
-          title="No Workouts in This File"
-          detail={picked.name ?? ''}
-          action="Choose Another File"
-          onAction={startOver}
-        />
-      </>
-    );
-  }
-  if (read?.type === 'unsupported') {
-    return (
-      <>
-        {screen('Import')}
-        <ImportProblem
-          title={`Can’t Read ${read.app} Exports Yet`}
-          detail={picked.name ?? ''}
-          action="Choose Another File"
-          onAction={startOver}
-        />
-      </>
-    );
-  }
-  if (read?.type === 'columns' && matching && unit) {
-    return (
-      <>
-        {screen('Match Columns')}
+    const unread =
+      loaded && 'failed' in loaded
+        ? 'Can’t Open This File'
+        : read?.type === 'empty'
+          ? 'No Workouts in This File'
+          : read?.type === 'unsupported'
+            ? `Can’t Read ${read.app} Exports Yet`
+            : null;
+    if (unread) return <ImportProblem title={unread} name={picked.name} action="Choose Another File" onAction={startOver} />;
+
+    if (read?.type === 'columns' && matching && unit) {
+      return (
         <ImportColumns
           header={read.header}
           rows={read.rows}
@@ -225,13 +159,10 @@ export default function ImportScreen() {
             setMatching(false);
           }}
         />
-      </>
-    );
-  }
-  if (file && plan && unit) {
-    return (
-      <>
-        {screen('Review')}
+      );
+    }
+    if (file && plan && unit) {
+      return (
         <ImportReview
           file={file}
           plan={plan}
@@ -246,13 +177,15 @@ export default function ImportScreen() {
           onImport={run}
           onDone={() => router.back()}
         />
-      </>
-    );
-  }
+      );
+    }
+    return <ImportReading name={picked.name} />;
+  };
   return (
     <>
-      {screen('Import')}
-      <ImportReading name={picked.name} />
+      {/* Nor can it be swiped away in the middle. */}
+      <Stack.Screen options={{ gestureEnabled: !running }} />
+      {step()}
     </>
   );
 }

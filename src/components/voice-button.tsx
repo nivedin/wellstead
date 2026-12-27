@@ -92,7 +92,7 @@ export function VoiceButton({ paused, onPress }: { paused: boolean; onPress: () 
             <Text style={[styles.group, { color: c.textSecondary }]}>{group.title}</Text>
             <SheetGroup>
               {group.said.map((said, i) => (
-                <SheetRow key={said} title={`“${said}”`} separator={i > 0} />
+                <SheetRow key={said} title={`“${said}”`} />
               ))}
             </SheetGroup>
           </View>

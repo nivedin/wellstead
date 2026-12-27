@@ -1,18 +1,21 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, TextInput } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
 
-import { Button } from '@/components/button';
 import { useConfirm } from '@/components/confirm';
-import { FormGroup, FormRow } from '@/components/form';
+import { WorkedBody } from '@/components/exercise/worked-body';
+import { FormRow } from '@/components/form';
 import { Menu } from '@/components/menu';
-import { spacing, useColors } from '@/constants/theme';
+import { GoButton } from '@/components/one/controls';
+import { Page, PageName, PageScroll, usePage } from '@/components/page/page';
+import { EDGE } from '@/components/tabs/parts';
 import { createExercise, findExerciseByName, getExercise, updateExercise } from '@/db/exercises';
 import { equipments, muscles, type Equipment, type Exercise, type ExerciseKind } from '@/db/types';
 import { useQuery } from '@/db/use-query';
 import { resolveNewExercise } from '@/lib/exercise-pick';
 import { equipmentLabel, kindLabel, muscleLabel } from '@/lib/labels';
+import { PAST } from '@/lib/tabs/turntable';
 
 type Values = Pick<Exercise, 'name' | 'kind' | 'equipment' | 'muscle'>;
 
@@ -33,7 +36,8 @@ export default function NewExercise() {
     if (gone) router.back();
   }, [gone]);
 
-  if (fill.id) return editing ? <ExerciseForm editing={editing} start={editing} /> : null;
+  if (fill.id)
+    return editing ? <ExerciseForm editing={editing} start={editing} /> : <Page over leave="close" title="" />;
 
   const equipment = equipments.find((e) => e === fill.equipment) ?? 'barbell';
   return (
@@ -50,98 +54,112 @@ export default function NewExercise() {
 
 function ExerciseForm({ editing, start }: { editing?: Exercise; start: Values }) {
   const db = useSQLiteContext();
-  const c = useColors();
-  const [name, setName] = useState(start.name);
-  const [muscle, setMuscle] = useState(start.muscle);
-  const [equipment, setEquipment] = useState(start.equipment);
-  const [kind, setKind] = useState(start.kind);
+  const [values, setValues] = useState(start);
   // The type follows the equipment until it's been chosen: here, or when the exercise was made.
   const [kindChosen, setKindChosen] = useState(!!editing);
   const [confirm, confirmSheet] = useConfirm();
+  const { name, muscle, equipment, kind } = values;
+  const change = (to: Partial<Values>) => setValues((now) => ({ ...now, ...to }));
 
+  // A second tap while the first is being saved would make it twice.
+  const saving = useRef(false);
   const save = async () => {
-    const existing = await findExerciseByName(db, name);
-    if (existing && existing.id !== editing?.id) {
-      const title = `“${existing.name}” already exists`;
-      await confirm({ title, action: 'OK', destructive: false, cancel: false });
-      return;
+    if (saving.current) return;
+    saving.current = true;
+    try {
+      const existing = await findExerciseByName(db, name);
+      if (existing && existing.id !== editing?.id) {
+        Keyboard.dismiss();
+        await confirm({ title: `“${existing.name}” already exists`, action: 'OK', destructive: false, cancel: false });
+      } else if (editing) {
+        await updateExercise(db, editing.id, values);
+        router.back();
+      } else {
+        const id = await createExercise(db, values);
+        if (!resolveNewExercise(id)) router.back();
+      }
+    } finally {
+      saving.current = false;
     }
-    if (editing) {
-      await updateExercise(db, editing.id, { name, kind, muscle, equipment });
-      router.back();
-      return;
-    }
-    const id = await createExercise(db, { name, kind, muscle, equipment });
-    if (!resolveNewExercise(id)) router.back();
   };
 
   return (
-    <ScrollView
-      style={{ backgroundColor: c.background }}
-      contentInsetAdjustmentBehavior="automatic"
-      keyboardShouldPersistTaps="handled"
-      contentContainerStyle={styles.content}>
-      <Stack.Screen
-        options={{
-          title: editing ? 'Edit Exercise' : 'New Exercise',
-          headerLeft: () => <Button title="Cancel" variant="plain" size="small" header onPress={() => router.back()} />,
-          headerRight: () => <Button title="Save" size="small" header disabled={!name.trim()} onPress={save} />,
-        }}
-      />
-      <FormGroup>
-        <TextInput
-          value={name}
-          onChangeText={setName}
-          placeholder="Name"
-          placeholderTextColor={c.textSecondary}
-          autoFocus={!editing}
-          style={[styles.input, { color: c.text }]}
-        />
-      </FormGroup>
-      <FormGroup>
-        <Menu
-          fill
-          title="Type"
-          actions={(Object.keys(kindLabel) as ExerciseKind[]).map((k) => ({
-            title: kindLabel[k],
-            selected: k === kind,
-            onPress: () => {
-              setKind(k);
-              setKindChosen(true);
-            },
-          }))}>
-          <FormRow label="Type" value={kindLabel[kind]} />
-        </Menu>
-        <Menu
-          fill
-          title="Muscle"
-          actions={muscles.map((m) => ({
-            title: muscleLabel[m],
-            selected: m === muscle,
-            onPress: () => setMuscle(m),
-          }))}>
-          <FormRow label="Muscle" value={muscleLabel[muscle]} separator />
-        </Menu>
-        <Menu
-          fill
-          title="Equipment"
-          actions={equipments.map((e) => ({
-            title: equipmentLabel[e],
-            selected: e === equipment,
-            onPress: () => {
-              setEquipment(e);
-              if (!kindChosen) setKind(usualKind(e));
-            },
-          }))}>
-          <FormRow label="Equipment" value={equipmentLabel[equipment]} separator />
-        </Menu>
-      </FormGroup>
+    <Page
+      over
+      leave="close"
+      title={name.trim() || (editing ? 'Edit Exercise' : 'New Exercise')}
+      typed
+      foot={<GoButton kind="save" title="Save" disabled={!name.trim()} onPress={save} />}>
+      <PageScroll
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode="interactive"
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}>
+        {/* A tap beside the name puts the keyboard away. */}
+        <Pressable accessible={false} onPress={Keyboard.dismiss}>
+          <PageName
+            label="Name"
+            value={name}
+            placeholder="Exercise Name"
+            onChange={(next) => change({ name: next })}
+            autoFocus={!editing}
+          />
+          <Body muscle={muscle} />
+          <View style={styles.rows}>
+            <Menu
+              fill
+              title="Muscle"
+              actions={muscles.map((m) => ({
+                title: muscleLabel[m],
+                selected: m === muscle,
+                onPress: () => change({ muscle: m }),
+              }))}>
+              <FormRow label="Muscle" value={muscleLabel[muscle]} lit />
+            </Menu>
+            <Menu
+              fill
+              title="Equipment"
+              actions={equipments.map((e) => ({
+                title: equipmentLabel[e],
+                selected: e === equipment,
+                onPress: () => change({ equipment: e, ...(!kindChosen && { kind: usualKind(e) }) }),
+              }))}>
+              <FormRow label="Equipment" value={equipmentLabel[equipment]} />
+            </Menu>
+            <Menu
+              fill
+              title="Type"
+              actions={(Object.keys(kindLabel) as ExerciseKind[]).map((k) => ({
+                title: kindLabel[k],
+                selected: k === kind,
+                onPress: () => {
+                  change({ kind: k });
+                  setKindChosen(true);
+                },
+              }))}>
+              <FormRow label="Type" value={kindLabel[kind]} />
+            </Menu>
+          </View>
+        </Pressable>
+      </PageScroll>
       {confirmSheet}
-    </ScrollView>
+    </Page>
   );
 }
 
+/** The three rows under the body, and how far up on it they start. */
+const ROWS = 3 * 56;
+const ONTO = 34;
+/** The name over it, on a line. */
+const NAME = 40;
+
+/** What it's for, lit on the body: as large as leaves the rows in sight. */
+function Body({ muscle }: { muscle: Exercise['muscle'] }) {
+  const { tall, heading, footed } = usePage();
+  const room = tall - heading - NAME - ROWS - footed + ONTO;
+  return <WorkedBody muscle={muscle} height={Math.max(PAST.height * 0.6, room)} />;
+}
+
 const styles = StyleSheet.create({
-  content: { padding: spacing.md, gap: spacing.lg },
-  input: { fontSize: 17, paddingHorizontal: spacing.md, height: 48 },
+  rows: { marginTop: -ONTO, paddingHorizontal: EDGE },
 });

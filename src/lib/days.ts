@@ -30,15 +30,19 @@ export function sameTimeOn(dayStart: number, at: number): number {
   ).getTime();
 }
 
+/** The year of a day in another one than `now`, whose date alone would read as this year's. */
+export function otherYear(at: number, now: number = Date.now()): number | null {
+  const year = new Date(at).getFullYear();
+  return year === new Date(now).getFullYear() ? null : year;
+}
+
 /** "Sat 7 Nov", with the year for a day in another year than `today`'s. */
 export function formatDay(at: number, today: number): string {
-  const date = new Date(at);
-  const otherYear = date.getFullYear() !== new Date(today).getFullYear();
-  return date.toLocaleDateString(undefined, {
+  return new Date(at).toLocaleDateString(undefined, {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
-    year: otherYear ? 'numeric' : undefined,
+    year: otherYear(at, today) ? 'numeric' : undefined,
   });
 }
 

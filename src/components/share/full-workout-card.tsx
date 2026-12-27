@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { equipmentLabel, withoutEquipment } from '@/lib/labels';
+import { howOf, withoutEquipment } from '@/lib/labels';
 import { fitCount, setParts, statsLine } from '@/lib/share-cards';
 
 import { CardText, cardDate, EDGE, inter, Lockup, PAPER, recordsLabel, titleSize, type CardData } from './card-parts';
@@ -55,7 +55,7 @@ export function FullWorkoutCard({ data }: { data: CardData }) {
               <CardText style={[inter('700'), styles.exerciseName]} numberOfLines={1}>
                 {withoutEquipment(exercise.name)}
               </CardText>
-              <CardText style={[inter('500'), styles.equipment]}>{equipmentLabel[exercise.equipment]}</CardText>
+              <CardText style={[inter('500'), styles.equipment]}>{howOf(exercise)}</CardText>
             </View>
             <View style={styles.sets}>
               {sets.map((set) => {

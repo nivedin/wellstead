@@ -1,20 +1,21 @@
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useMemo, useState } from 'react';
-import { BackHandler, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import Animated, { useReducedMotion } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useEffect, useMemo } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
-import { BarPicture, ROW_BAR } from '@/components/bar/bar-picture';
 import { WeekDays } from '@/components/bar/week-days';
-import { LitBody } from '@/components/body/lit-body-view';
-import { Button } from '@/components/button';
-import { HeartRateCard } from '@/components/heart-rate-card';
 import { Icon } from '@/components/icon';
-import { PressScale } from '@/components/press-scale';
-import { StatusBarCover } from '@/components/tab-page';
-import { radius, spacing, useColors } from '@/constants/theme';
+import { GoButton } from '@/components/one/controls';
+import { usePaper } from '@/components/one/paper';
+import { BestRow } from '@/components/page/best-row';
+import type { Reading } from '@/components/page/mass';
+import { Page, PageScroll, usePage } from '@/components/page/page';
+import { CameTo, tookFact, type Fact } from '@/components/past/came-to';
+import { HeartRate } from '@/components/past/pulse';
+import { EDGE, HEADING_SCALE, RoundButton, Section, words } from '@/components/tabs/parts';
+import { useColors } from '@/constants/theme';
 import type { WorkoutRecap } from '@/db/recap';
 import type { Unit } from '@/db/types';
 import { useQuery, useSettings } from '@/db/use-query';
@@ -22,22 +23,23 @@ import type { FinishExercise, FinishRecord } from '@/db/workouts';
 import { toToday } from '@/lib/after-workout';
 import { startOfDay } from '@/lib/days';
 import { getFinishPage, readFinishPage, type FinishPage } from '@/lib/finish-page';
-import { muscleLabel, withoutEquipment } from '@/lib/labels';
-import { litWork } from '@/lib/lit-work';
-import { fadeIn, riseIn } from '@/lib/motion';
+import { MAX_TEXT_SCALE } from '@/lib/keypad';
+import { inBrackets, muscleLabel, withoutEquipment } from '@/lib/labels';
+import { fadeIn } from '@/lib/motion';
 import { workedMuscles } from '@/lib/muscle-progress';
 import { nextLine } from '@/lib/next-template';
 import { setChange, workChange, workText } from '@/lib/set-change';
 import { formatSetWithUnit } from '@/lib/set-format';
-import { barLoad, weekDone } from '@/lib/streak';
+import { weekDone } from '@/lib/streak';
+import { past, standOf } from '@/lib/tabs/stand';
 import { toDisplayWeight } from '@/lib/units';
+import { useBack } from '@/lib/use-back';
 import { useNow } from '@/lib/use-now';
 import { useUpNext } from '@/lib/use-up-next';
 import { useWorkoutHeart } from '@/lib/use-workout-heart';
 
 /** How the workout went, shown once after Finish. Done, or Android back, goes on to the week it finished, or Today. */
 export default function WorkoutFinish() {
-  const c = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
   const read = readFinishPage(id);
   const settings = useSettings() ?? read?.settings;
@@ -46,13 +48,7 @@ export default function WorkoutFinish() {
 
   // One way out: Android back does what Done does.
   const week = data?.week ?? false;
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      goOn(id, week);
-      return true;
-    });
-    return () => sub.remove();
-  }, [id, week]);
+  useBack(() => goOn(id, week));
 
   // No finished workout to sum up, such as one deleted meanwhile: on to the Workout tab, not a blank screen.
   const gone = data === null;
@@ -61,10 +57,14 @@ export default function WorkoutFinish() {
   }, [gone]);
 
   return (
-    <View style={[styles.screen, { backgroundColor: c.background }]}>
+    <Page over={false} leave={null} title={data?.summary.name ?? ''} foot={data && <Foot id={id} onDone={() => goOn(id, week)} />}>
       <StatusBar style="auto" />
-      {data && settings && <Done id={id} data={data} settings={settings} />}
-    </View>
+      {data && settings && (
+        <PageScroll showsVerticalScrollIndicator={false}>
+          <Finished id={id} data={data} settings={settings} />
+        </PageScroll>
+      )}
+    </Page>
   );
 }
 
@@ -77,166 +77,85 @@ function goOn(id: string, week: boolean) {
 /** Muscles named under the workout's name. */
 const NAMED = 3;
 
-type DoneProps = { id: string; data: FinishPage; settings: NonNullable<ReturnType<typeof useSettings>> };
+type FinishedProps = { id: string; data: FinishPage; settings: NonNullable<ReturnType<typeof useSettings>> };
 
-function Done({ id, data, settings }: DoneProps) {
-  const { summary, recap, work, streak, day, days, week } = data;
+function Finished({ id, data, settings }: FinishedProps) {
+  const { summary, recap, work, streak, day, days } = data;
   const { unit } = settings;
-  const trained = weekDone(streak.done, streak.target);
   const c = useColors();
-  const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  const still = useReducedMotion();
+  const paper = usePaper();
+  const trained = weekDone(streak.done, streak.target);
   const heart = useWorkoutHeart({ id, started_at: summary.started_at, ended_at: summary.ended_at }, settings);
-  const lit = useMemo(() => litWork(work), [work]);
-  const muscles = useMemo(
-    () =>
-      workedMuscles(work)
-        .slice(0, NAMED)
-        .map((w) => muscleLabel[w.muscle])
-        .join(' · '),
-    [work],
-  );
-  const [covered, setCovered] = useState(false);
+  const muscles = useMemo(() => workedMuscles(work).map((w) => muscleLabel[w.muscle]), [work]);
+  const stand = useMemo(() => standOf(work, past), [work]);
+  const facing = useMemo(() => ({ radians: stand.facing }), [stand]);
 
   useEffect(() => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   }, []);
 
+  // ---- What it came to: the weight lifted, or without any the reps, or the time
   const { measure, trend } = recap;
   const value = trend.at(-1)?.value ?? 0;
-  const counted = useCountUp(measure === 'volume' ? toDisplayWeight(value, unit) : value, !still);
-  const change = trend.length > 1 ? workChange(value, trend[trend.length - 2].value, measure, unit) : null;
-  // Time is told below for every workout, so it's no headline.
-  const headline = value > 0 && measure !== 'seconds';
-  const strongest = `Your strongest ${summary.name} yet`;
-  const news =
-    summary.record_count > 0
-      ? `${summary.record_count} new ${summary.record_count === 1 ? 'record' : 'records'}`
-      : summary.strongest
-        ? strongest
-        : null;
-  const body = { width: Math.min(width * 0.66, 300), height: 400 };
-
-  // Each part comes up a little after the one before.
-  let order = 0;
-  const enter = () => riseIn(16, still).duration(320).delay(60 * order++);
+  const took = tookFact(Math.max(60, summary.seconds));
+  const timed = value === 0 || measure === 'seconds';
+  const said = (n: number) => Math.round(n).toLocaleString();
+  const to = measure === 'volume' ? toDisplayWeight(value, unit) : value;
+  const its = measure === 'volume' ? unit : value === 1 ? 'rep' : 'reps';
+  const total: Reading = timed ? { figure: took.figure, unit: took.what } : { figure: said(to), unit: its };
+  const change = !timed && trend.length > 1 ? workChange(value, trend[trend.length - 2].value, measure, unit) : null;
+  const records = summary.record_count;
+  const facts: Fact[] = [
+    ...(timed ? [] : [took]),
+    { figure: String(summary.set_count), what: summary.set_count === 1 ? 'set' : 'sets' },
+    ...(records > 0 ? [{ figure: String(records), what: records === 1 ? 'new record' : 'new records', lit: true }] : []),
+  ];
 
   return (
     <>
-      <ScrollView
-        contentContainerStyle={{ paddingTop: insets.top + spacing.sm, paddingBottom: spacing.xl }}
-        onScroll={(e) => setCovered(e.nativeEvent.contentOffset.y > 1)}
-        scrollEventThrottle={16}
-        showsVerticalScrollIndicator={false}>
-        <View style={{ minHeight: body.height + 44 }}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Muscles Worked"
-            onPress={() => {
-              Haptics.selectionAsync();
-              router.push({ pathname: '/workout-body', params: { id, name: summary.name } });
-            }}
-            style={({ pressed }) => [styles.body, { opacity: pressed ? 0.7 : 1 }]}>
-            <LitBody work={lit} {...body} />
-          </Pressable>
-
-          <View style={styles.inset} pointerEvents="box-none">
-            <View style={styles.top}>
-              <View style={styles.number}>
-                <Icon ios="checkmark" android="check" size={18} weight="bold" color={c.accent} />
-                <Text style={[styles.numberText, { color: c.text }]}>Workout {summary.number.toLocaleString()}</Text>
-              </View>
-              <Text style={[styles.detail, { color: c.textSecondary }]}>
-                {new Date(summary.started_at).toLocaleDateString(undefined, {
-                  weekday: 'short',
-                  day: 'numeric',
-                  month: 'short',
-                })}
-              </Text>
-            </View>
-            <View style={{ width: width * 0.52 }} pointerEvents="none">
-              <Text
-                accessibilityRole="header"
-                style={[styles.name, { color: c.text }]}
-                numberOfLines={2}
-                adjustsFontSizeToFit
-                minimumFontScale={0.6}
-                maxFontSizeMultiplier={1.2}>
-                {summary.name}
-              </Text>
-              {muscles !== '' && <Text style={[styles.what, { color: c.textSecondary }]}>{muscles}</Text>}
-              {headline && (
-                <View style={styles.figure} accessible>
-                  <Text
-                    style={[styles.big, { color: c.text }]}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    maxFontSizeMultiplier={1.1}>
-                    {Math.round(counted).toLocaleString()}
-                  </Text>
-                  <Text style={[styles.what, { color: c.textSecondary }]}>
-                    {measure === 'volume' ? `${unit} lifted` : 'reps'}
-                  </Text>
-                  {change && (
-                    <Text style={[styles.change, { color: change.better ? c.accent : c.textSecondary }]}>
-                      {change.text}
-                    </Text>
-                  )}
-                </View>
-              )}
-              <View style={styles.figures}>
-                <View accessible>
-                  <Text style={[styles.mid, { color: c.text }]} maxFontSizeMultiplier={1.2}>
-                    {Math.max(1, Math.round(summary.seconds / 60))}
-                  </Text>
-                  <Text style={[styles.what, { color: c.textSecondary }]}>min</Text>
-                </View>
-                <View accessible>
-                  <Text style={[styles.mid, { color: c.text }]} maxFontSizeMultiplier={1.2}>
-                    {summary.set_count}
-                  </Text>
-                  <Text style={[styles.what, { color: c.textSecondary }]}>
-                    {summary.set_count === 1 ? 'set' : 'sets'}
-                  </Text>
-                </View>
-              </View>
-            </View>
-          </View>
-        </View>
-
-        {news && (
-          <Animated.View entering={enter()} style={[styles.inset, styles.news]} accessible>
-            <Text style={[styles.newsText, { color: c.text }]}>{news}</Text>
-            {summary.record_count > 0 && summary.strongest && (
-              <Text style={[styles.what, { color: c.textSecondary }]}>{strongest}</Text>
-            )}
-          </Animated.View>
+      <Top number={summary.number} at={summary.started_at} />
+      <CameTo
+        name={summary.name}
+        named={summary.name}
+        under={
+          <Text maxFontSizeMultiplier={HEADING_SCALE} numberOfLines={1} style={[words.text, { color: paper.dim }]}>
+            {muscles.slice(0, NAMED).join(' · ')}
+          </Text>
+        }
+        shown={total}
+        readings={[total]}
+        counted={timed ? undefined : { to, say: said }}
+        gain={
+          change && (
+            <Text allowFontScaling={false} style={[words.text, change.better && words.strong, { color: change.better ? c.accent : paper.dim }]}>
+              {/* Its unit is over it. */}
+              {change.better === null ? 'Same' : change.text.replace(/\s\D+$/, '')}
+            </Text>
+          )
+        }
+        facts={facts}
+        stand={stand}
+        facing={facing}
+        arrives
+        trained="Sets per Muscle"
+        onBody={() => {
+          Haptics.selectionAsync();
+          router.push({ pathname: '/workout-body', params: { id } });
+        }}>
+        {summary.strongest && (
+          <Text maxFontSizeMultiplier={HEADING_SCALE} style={[words.text, words.strong, styles.strongest, { color: paper.ink }]}>
+            {`Your strongest ${summary.name} yet`}
+          </Text>
         )}
+      </CameTo>
 
-        <Animated.View entering={enter()} style={[styles.inset, week ? styles.section : styles.week]}>
-          {week ? (
-            // Its bar has the next screen to itself.
-            <Heading title="This Week" detail={`${trained.count} ${trained.unit}`} />
-          ) : (
-            <View style={styles.load} accessible>
-              <Text style={[styles.mid, { color: c.text }]} maxFontSizeMultiplier={1.3}>
-                {trained.count}
-              </Text>
-              <Text style={[styles.change, styles.beside, { color: c.accent }]} maxFontSizeMultiplier={1.3}>
-                {trained.unit} this week
-              </Text>
-              <BarPicture what={barLoad(streak)} {...ROW_BAR} style={styles.bar} />
-            </View>
-          )}
-          <View style={styles.days}>
-            <WeekDays today={day} week={days} />
-          </View>
-        </Animated.View>
+      <Section wide title="This Week" detail={`${trained.count} ${trained.unit}`} style={styles.week}>
+        <WeekDays today={day} week={days} />
+      </Section>
 
-        {summary.exercises.length > 0 && (
-          <Animated.View entering={enter()} style={[styles.inset, styles.section]}>
-            <Heading title="Exercises" detail="Best Set" />
+      {summary.exercises.length > 0 && (
+        <Section wide title="Exercises" detail="Best Set">
+          <View style={styles.rows}>
             {summary.exercises.map((exercise) => (
               <ExerciseRow
                 key={exercise.id}
@@ -246,41 +165,54 @@ function Done({ id, data, settings }: DoneProps) {
                 unit={unit}
               />
             ))}
-          </Animated.View>
-        )}
+          </View>
+        </Section>
+      )}
 
-        {trend.length > 1 && (
-          <Animated.View entering={enter()} style={[styles.inset, styles.section]}>
-            <Heading
-              title={`Last ${trend.length} ${summary.name}`}
-              detail={measure === 'volume' ? `${unit} Lifted` : undefined}
-            />
-            <Trend recap={recap} unit={unit} />
-          </Animated.View>
-        )}
+      {trend.length > 1 && (
+        <Section wide title={`Last ${trend.length} ${summary.name}`}>
+          <Trend recap={recap} unit={unit} />
+        </Section>
+      )}
 
-        {heart && (
-          <Animated.View entering={enter()} style={[styles.section, styles.heart]}>
-            <HeartRateCard samples={heart} startedAt={summary.started_at} endedAt={summary.ended_at} />
-          </Animated.View>
-        )}
-      </ScrollView>
+      {heart && <HeartRate heart={heart} from={summary.started_at} to={summary.ended_at} />}
+    </>
+  );
+}
 
-      <StatusBarCover shown={covered} />
-      <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.md, backgroundColor: c.background }]}>
-        <NextUp />
-        <View style={styles.buttons}>
-          <PressScale
-            scale={0.96}
-            onPress={() => {
-              Haptics.selectionAsync();
-              router.push({ pathname: '/workout-share', params: { id } });
-            }}
-            style={[styles.button, styles.share, { backgroundColor: c.surface }]}>
-            <Icon ios="square.and.arrow.up" android="share" size={18} weight="semibold" color={c.text} />
-            <Text style={[styles.shareText, { color: c.text }]}>Share</Text>
-          </PressScale>
-          <Button title="Done" onPress={() => goOn(id, week)} style={styles.button} />
+/** Which one it was, and its day, where another page has its bar. */
+function Top({ number, at }: { number: number; at: number }) {
+  const c = useColors();
+  const paper = usePaper();
+  const { top } = usePage();
+  return (
+    <View style={[styles.top, { top }]}>
+      <Icon ios="checkmark" android="check" size={18} weight="bold" color={c.accent} />
+      <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[words.text, words.strong, { color: paper.ink }]}>
+        Workout {number.toLocaleString()}
+      </Text>
+      <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[words.text, styles.far, { color: paper.dim }]}>
+        {new Date(at).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}
+      </Text>
+    </View>
+  );
+}
+
+function Foot({ id, onDone }: { id: string; onDone: () => void }) {
+  return (
+    <>
+      <NextUp />
+      <View style={styles.buttons}>
+        <RoundButton
+          icon={{ ios: 'square.and.arrow.up', android: 'share' }}
+          label="Share"
+          onPress={() => {
+            Haptics.selectionAsync();
+            router.push({ pathname: '/workout-share', params: { id } });
+          }}
+        />
+        <View style={styles.done}>
+          <GoButton kind="done" title="Done" onPress={onDone} />
         </View>
       </View>
     </>
@@ -289,20 +221,20 @@ function Done({ id, data, settings }: DoneProps) {
 
 /** Tomorrow in a line. Its room is kept until it's known, and given up when there's nothing next. */
 function NextUp() {
-  const c = useColors();
+  const paper = usePaper();
   const now = useNow(true, 60_000);
   const today = startOfDay(now);
   const pick = useUpNext(now, today);
   if (pick === null) return null;
   const name = pick?.template?.name ?? pick?.plan?.name;
   return (
-    <View style={styles.next}>
+    <View pointerEvents="none" style={styles.next}>
       {name && (
         <Animated.Text
           entering={fadeIn(200)}
-          style={[styles.detail, { color: c.textSecondary }]}
           numberOfLines={1}
-          maxFontSizeMultiplier={1.4}>
+          maxFontSizeMultiplier={HEADING_SCALE}
+          style={[words.text, { color: paper.dim }]}>
           {nextLine(name, pick?.daysAway, today)}
         </Animated.Text>
       )}
@@ -310,163 +242,84 @@ function NextUp() {
   );
 }
 
-function Heading({ title, detail }: { title: string; detail?: string }) {
-  const c = useColors();
-  return (
-    <View style={styles.headingRow}>
-      <Text accessibilityRole="header" style={[styles.heading, { color: c.text }]} numberOfLines={1}>
-        {title}
-      </Text>
-      {detail && <Text style={[styles.detail, { color: c.textSecondary }]}>{detail}</Text>}
-    </View>
-  );
-}
-
-/** An exercise's best set and sets, and what it did against the time before, or for a record, the best it beat. */
-function ExerciseRow({
-  exercise,
-  before,
-  record,
-  unit,
-}: {
+type RowProps = {
   exercise: FinishExercise;
   before: WorkoutRecap['before'][string] | undefined;
   record: FinishRecord | undefined;
   unit: Unit;
-}) {
+};
+
+/** An exercise's best set and sets, and what it did against the time before, or for a record, the best it beat. */
+function ExerciseRow({ exercise, before, record, unit }: RowProps) {
   const c = useColors();
   const shownIn = exercise.unit ?? unit;
-  const change = exercise.best && setChange(exercise.best, record?.before ?? before ?? null, exercise.kind, shownIn);
+  const last = record?.before ?? before ?? null;
+  const change = exercise.best && setChange(exercise.best, last, exercise.kind, shownIn);
+  // The same again goes without saying.
+  const news = change && (change.better !== null || !last) ? change : null;
+  const sets = `${exercise.set_count} ${exercise.set_count === 1 ? 'set' : 'sets'}`;
   return (
-    <View style={styles.exercise} accessible>
-      <View style={styles.exerciseText}>
-        <View style={styles.exerciseTop}>
-          <Text style={[styles.exerciseName, { color: c.text }]} numberOfLines={1}>
-            {withoutEquipment(exercise.name)}
-          </Text>
-          {exercise.record && (
-            <Icon ios="trophy.fill" android="emoji_events" filled size={15} color={c.accent} accessibilityLabel="New Best" />
-          )}
-        </View>
-        {change && (
-          <Text style={[styles.detail, { color: change.better ? c.accent : c.textSecondary }]} numberOfLines={2}>
-            {change.text}
-            {record && (
-              <Text style={{ color: c.textSecondary }}>
-                {' · was '}
-                {formatSetWithUnit(record.before, record.kind, shownIn)}
-              </Text>
-            )}
-          </Text>
-        )}
-      </View>
-      <View style={styles.exerciseEnd}>
-        <Text style={[styles.best, { color: c.text }]} numberOfLines={1} maxFontSizeMultiplier={1.4}>
-          {exercise.best ? formatSetWithUnit(exercise.best, exercise.kind, shownIn) : '–'}
-        </Text>
-        <Text style={[styles.detail, { color: c.textSecondary }]}>
-          {exercise.set_count} {exercise.set_count === 1 ? 'set' : 'sets'}
-        </Text>
-      </View>
-    </View>
+    <BestRow
+      name={withoutEquipment(exercise.name)}
+      under={[inBrackets(exercise.name), sets].filter(Boolean).join(' · ')}
+      record={!!exercise.record}
+      figure={exercise.best ? formatSetWithUnit(exercise.best, exercise.kind, shownIn) : '–'}>
+      {news && (
+        <>
+          <Text style={news.better && [words.strong, { color: c.accent }]}>{news.text}</Text>
+          {record && ` · was ${formatSetWithUnit(record.before, record.kind, shownIn)}`}
+        </>
+      )}
+    </BestRow>
   );
 }
 
-const PLOT = 112;
-
-/** The same workout's last times as bars, this one in the accent. */
+/** The same workout's last times as bars, this one lit. */
 function Trend({ recap: { trend, measure }, unit }: { recap: WorkoutRecap; unit: Unit }) {
   const c = useColors();
+  const paper = usePaper();
   const most = Math.max(...trend.map((t) => t.value));
   const said = (at: number) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
   const last = trend.length - 1;
   return (
-    <View
-      accessible
-      accessibilityLabel={trend.map((t) => `${said(t.at)}, ${workText(t.value, measure, unit)}`).join('. ')}>
+    <View accessible accessibilityLabel={trend.map((t) => `${said(t.at)}, ${workText(t.value, measure, unit)}`).join('. ')}>
       <View style={styles.bars}>
         {trend.map((t, i) => (
           <View
             key={t.id}
             style={[
-              styles.column,
-              { height: Math.max(4, (t.value / most) * PLOT), backgroundColor: i === last ? c.accent : c.track },
+              styles.bar,
+              { height: Math.max(4, (t.value / most) * BARS) },
+              i === last
+                ? {
+                    experimental_backgroundImage: `linear-gradient(${c.accentPale}, ${c.accent})`,
+                    boxShadow: paper.dark ? `0 0 16px ${c.accent}66` : undefined,
+                  }
+                : { backgroundColor: paper.off },
             ]}
           />
         ))}
       </View>
       <View style={styles.ends}>
-        <Text style={[styles.detail, { color: c.textSecondary }]}>{workText(trend[0].value, measure, unit)}</Text>
-        <Text style={[styles.detail, styles.strong, { color: c.text }]}>
-          {workText(trend[last].value, measure, unit)}
-        </Text>
+        <Text style={[words.text, { color: paper.dim }]}>{workText(trend[0].value, measure, unit)}</Text>
+        <Text style={[words.text, words.strong, { color: paper.ink }]}>{workText(trend[last].value, measure, unit)}</Text>
       </View>
     </View>
   );
 }
 
-const COUNT_MS = 900;
-
-/** Counts from zero up to `target`, easing out; shows `target` straight away when not `animate`. */
-function useCountUp(target: number, animate: boolean) {
-  const [value, setValue] = useState(0);
-  useEffect(() => {
-    if (!animate) return;
-    let frame = 0;
-    let start: number | null = null;
-    const tick = (now: number) => {
-      start ??= now;
-      const t = Math.min(1, (now - start) / COUNT_MS);
-      setValue(target * (1 - (1 - t) ** 3));
-      if (t < 1) frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [target, animate]);
-  return animate ? value : target;
-}
+const BARS = 124;
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  inset: { paddingHorizontal: spacing.lg },
-  body: { position: 'absolute', right: -44, top: 44 },
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
-  number: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  numberText: { fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  name: { fontSize: 44, lineHeight: 50, fontWeight: '700', letterSpacing: -1, marginTop: spacing.xs },
-  figure: { marginTop: 28 },
-  big: { fontSize: 56, lineHeight: 62, fontWeight: '700', letterSpacing: -1.5, fontVariant: ['tabular-nums'] },
-  mid: { fontSize: 34, lineHeight: 40, fontWeight: '700', letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
-  what: { fontSize: 17, lineHeight: 22 },
-  change: { fontSize: 17, lineHeight: 22, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  figures: { flexDirection: 'row', gap: 32, marginTop: 28 },
-  news: { marginTop: spacing.lg },
-  newsText: { fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.4 },
-  week: { marginTop: spacing.md },
-  load: { minHeight: ROW_BAR.height, justifyContent: 'center' },
-  days: { marginTop: 20 },
-  bar: { position: 'absolute', right: 0, top: '50%', marginTop: -ROW_BAR.height / 2 },
-  /** Clear of the bar, on a second line if it must. */
-  beside: { marginRight: ROW_BAR.width + spacing.sm },
-  section: { marginTop: 36 },
-  heart: { marginHorizontal: spacing.md },
-  headingRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.md },
-  heading: { flexShrink: 1, fontSize: 22, lineHeight: 28, fontWeight: '700' },
-  detail: { fontSize: 15, lineHeight: 20, fontVariant: ['tabular-nums'] },
-  strong: { fontWeight: '600' },
-  exercise: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 64 },
-  exerciseText: { flex: 1 },
-  exerciseTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  exerciseName: { flexShrink: 1, fontSize: 17, lineHeight: 22, fontWeight: '600' },
-  exerciseEnd: { alignItems: 'flex-end' },
-  best: { fontSize: 20, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  bars: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm, height: PLOT, marginTop: 20 },
-  column: { flex: 1, maxWidth: 64, borderTopLeftRadius: 4, borderTopRightRadius: 4 },
-  ends: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.sm },
-  footer: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
-  next: { minHeight: 20, alignItems: 'center', marginBottom: 12 },
+  top: { position: 'absolute', left: EDGE, right: EDGE, height: 48, flexDirection: 'row', alignItems: 'center', gap: 7 },
+  far: { marginLeft: 'auto' },
+  strongest: { marginTop: 18, paddingHorizontal: EDGE },
+  week: { marginTop: 46 },
+  rows: { marginTop: -7 },
+  bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 12, height: BARS },
+  bar: { flex: 1, borderRadius: 5, borderCurve: 'continuous' },
+  ends: { marginTop: 10, flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
+  next: { minHeight: 24, marginBottom: 14, alignItems: 'center' },
   buttons: { flexDirection: 'row', gap: 12 },
-  button: { flex: 1, minHeight: 56 },
-  share: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, paddingHorizontal: 20, borderRadius: radius.pill },
-  shareText: { fontSize: 17, fontWeight: '600' },
+  done: { flex: 1 },
 });

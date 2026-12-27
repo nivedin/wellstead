@@ -1,45 +1,52 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated from 'react-native-reanimated';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { useEffect, useMemo, useState } from 'react';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import Animated, { LinearTransition } from 'react-native-reanimated';
 
-import { ExerciseTimeline, timelineFrame } from '@/components/exercise-timeline';
-import { HeartRateCard } from '@/components/heart-rate-card';
-import { Icon } from '@/components/icon';
-import { SetRows } from '@/components/set-rows';
-import { Stat } from '@/components/stat';
-import { headerIcon } from '@/components/tap-target';
+import { useConfirm } from '@/components/confirm';
+import { usePaper } from '@/components/one/paper';
+import type { Reading } from '@/components/page/mass';
+import { More, Page, PageScroll } from '@/components/page/page';
+import { CameTo, tookFact, type Fact } from '@/components/past/came-to';
+import { Entry } from '@/components/past/entry';
+import { Pulse } from '@/components/past/pulse';
+import { momentsAcross, Timeline } from '@/components/past/timeline';
+import { EDGE, HEADING_SCALE, Meter, PR, Section, words } from '@/components/tabs/parts';
 import { hour12 } from '@/components/time-sheet';
-import { useWorkoutBarPadding } from '@/components/workout-bar';
-import { WorkoutMenu } from '@/components/workout-menu';
-import { radius, spacing, useColors } from '@/constants/theme';
+import { workoutActions } from '@/components/workout-menu';
+import type { Unit } from '@/db/types';
 import { useActiveWorkout, useQuery, useSettings } from '@/db/use-query';
-import { getFinishSummary, getWorkoutDetail } from '@/db/workouts';
+import { getFinishSummary, getWorkoutDetail, type FinishSummary, type WorkoutDetail } from '@/db/workouts';
 import { exerciseTimes } from '@/lib/exercise-time';
-import { muscleLabel } from '@/lib/labels';
-import { fadeIn, fadeOut } from '@/lib/motion';
+import type { HeartSample } from '@/lib/heart';
+import { MAX_TEXT_SCALE } from '@/lib/keypad';
+import { muscleLabel, withoutEquipment } from '@/lib/labels';
 import { muscleSplit } from '@/lib/muscle-split';
+import { setTitle } from '@/lib/one/words';
+import { beadsOf, momentOf, momentsOf, readSet, type Read } from '@/lib/past-workout';
 import { formatReminderTime, formatTimeSpan } from '@/lib/reminder-times';
-import { useSheetParams } from '@/lib/sheet-route';
 import { supersetLabels } from '@/lib/set-format';
+import { past, reading, standOf } from '@/lib/tabs/stand';
 import { formatHoursMinutes, toDisplayWeight } from '@/lib/units';
+import { useSettled } from '@/lib/use-settled';
 import { useWorkoutHeart } from '@/lib/use-workout-heart';
 
-/** Muscles shown before "Show more". */
-const SPLIT_SHOWN = 3;
-
+/** A finished workout, inside a tab. */
 export default function WorkoutDetailScreen() {
-  const c = useColors();
-  const barPadding = useWorkoutBarPadding();
+  return <PastWorkout tabbed />;
+}
+
+/** A finished workout: what it came to, the whole of it as a line in time, and every set. */
+export function PastWorkout({ tabbed = false }: { tabbed?: boolean }) {
+  const db = useSQLiteContext();
   const { id } = useLocalSearchParams<{ id: string }>();
-  // Opened over the workout on iOS, by way of an exercise's page: what it opens comes up over it too.
-  const sheet = useSheetParams();
   const workout = useQuery((db) => getWorkoutDetail(db, id), [id]);
   const summary = useQuery((db) => getFinishSummary(db, id), [id]);
   const settings = useSettings();
   const active = useActiveWorkout();
-  const [allMuscles, setAllMuscles] = useState(false);
   const heart = useWorkoutHeart(workout ?? undefined, settings);
+  const [confirm, confirmSheet] = useConfirm();
 
   // Deleted, here or from its menu, or not finished: there's nothing to show, so back to the list.
   const gone = workout === null || summary === null;
@@ -47,168 +54,232 @@ export default function WorkoutDetailScreen() {
     if (gone && router.canGoBack()) router.back();
   }, [gone]);
 
-  if (!workout || !summary || !settings) return null;
+  if (!workout || !summary || !settings) {
+    return (
+      <Page title="" tabbed={tabbed}>
+        {null}
+      </Page>
+    );
+  }
+  return (
+    <Page
+      title={workout.name}
+      tabbed={tabbed}
+      actions={<More actions={workoutActions({ db, workoutId: id, canCopy: active === null, confirm })} />}>
+      <PageScroll>
+        <Whole workout={workout} summary={summary} unit={settings.unit} heart={heart} />
+      </PageScroll>
+      {confirmSheet}
+    </Page>
+  );
+}
 
-  const unit = settings.unit;
-  const labels = supersetLabels(workout.exercises);
-  const records = new Set(summary.record_set_ids);
-  const split = muscleSplit(workout.exercises);
-  const hiddenMuscles = split.length - SPLIT_SHOWN;
-  const started = new Date(workout.started_at);
-  // Unbroken, so a date line too long to fit moves the times down whole rather than splitting them:
-  // no-break spaces, and a word joiner after the dash, which a line could otherwise break after.
-  const when =
-    workout.ended_at == null
-      ? formatReminderTime({ hour: started.getHours(), minute: started.getMinutes() }, hour12).replace(' ', '\u00A0')
-      : formatTimeSpan(workout.started_at, workout.ended_at, hour12)
-          .join('\u00A0–\u2060\u00A0')
-          .replace(/ /g, '\u00A0');
+const slide = LinearTransition.duration(220);
+/** How long a finger stays on an exercise before the body turns to it, in ms. */
+const SETTLES = 200;
+
+type WholeProps = { workout: WorkoutDetail; summary: FinishSummary; unit: Unit; heart: HeartSample[] | null };
+
+function Whole({ workout, summary, unit, heart }: WholeProps) {
+  const paper = usePaper();
+  const { width } = useWindowDimensions();
+  const wide = width - 2 * EDGE;
+  const { started_at: from, name, notes, exercises } = workout;
+  const to = summary.ended_at;
+  const records = useMemo(() => new Set(summary.record_set_ids), [summary]);
+  const labels = supersetLabels(exercises);
   const times = exerciseTimes(workout);
-  const frame = timelineFrame(workout, times);
+  const split = muscleSplit(exercises);
+
+  const beads = useMemo(() => beadsOf(workout, records), [workout, records]);
+  const moments = useMemo(
+    () => momentsOf(from, to, momentsAcross(wide), beads, heart ?? []),
+    [from, to, wide, beads, heart],
+  );
+
+  // ---- The moment a finger's on
+  const [read, setRead] = useState<Read | null>(null);
+  const moment = read ? moments[read.moment] : undefined;
+  const at = read && read.bead !== null ? beads[read.bead] : undefined;
+  const entry = at && exercises[at.exercise];
+  const set = at && entry?.sets[at.set];
+  const clock = (ms: number) => {
+    const d = new Date(ms);
+    return formatReminderTime({ hour: d.getHours(), minute: d.getMinutes() }, hour12);
+  };
+
+  // ---- How the body stands: for all of it, or for the exercise that's read
+  const whole = useMemo(
+    () =>
+      standOf(
+        exercises.map((e) => ({ ...e.exercise, sets: e.sets.filter((s) => s.tag !== 'warmup').length })),
+        past,
+      ),
+    [exercises],
+  );
+  const one = entry?.exercise;
+  // The body waits for the finger to stay: along a superset it would turn round and back with every set.
+  const about = useSettled(one, SETTLES);
+  const stand = useMemo(() => (about ? standOf([{ ...about, sets: 1 }], reading) : whole), [about, whole]);
+  const facing = useMemo(() => ({ radians: stand.facing }), [stand]);
+
+  // ---- What it came to
+  const minutes = Math.round(summary.seconds / 60);
+  const weighed = summary.volume_kg > 0;
+  const total: Reading = weighed
+    ? { figure: Math.round(toDisplayWeight(summary.volume_kg, unit)).toLocaleString(), unit }
+    : { figure: String(minutes), unit: 'min' };
+  const readings = useMemo(
+    () => [
+      total,
+      ...beads.map((b) =>
+        readSet(
+          exercises[b.exercise].sets[b.set],
+          exercises[b.exercise].exercise.kind,
+          exercises[b.exercise].exercise.unit ?? unit,
+        ),
+      ),
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `total` is its two words
+    [total.figure, total.unit, beads, exercises, unit],
+  );
+  const shown = set && one ? readSet(set, one.kind, one.unit ?? unit) : total;
+  const facts: Fact[] = [
+    ...(weighed ? [tookFact(summary.seconds)] : []),
+    { figure: String(summary.set_count), what: summary.set_count === 1 ? 'set' : 'sets' },
+    ...(summary.record_count > 0
+      ? [{ figure: String(summary.record_count), what: summary.record_count === 1 ? 'record' : 'records', lit: true }]
+      : []),
+  ];
+
+  const started = new Date(from);
+  const day = started.toLocaleDateString(undefined, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    ...(started.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }),
+  });
+  const ends = formatTimeSpan(from, to, hour12);
+  const record = !!set && records.has(set.id);
+  const which = set && entry && setTitle(entry.sets, set);
+  const say = (i: number | null) => {
+    const b = i === null ? undefined : beads[i];
+    if (!b) return formatHoursMinutes(summary.seconds);
+    const { bpm } = moments[momentOf(b, from, to, moments.length)];
+    const e = exercises[b.exercise];
+    const { figure, unit: its } = readSet(e.sets[b.set], e.exercise.kind, e.exercise.unit ?? unit);
+    return [
+      e.exercise.name,
+      setTitle(e.sets, e.sets[b.set]),
+      `${figure} ${its}`,
+      b.record && 'Record',
+      bpm !== null && `${bpm} beats per minute`,
+      clock(b.at),
+    ]
+      .filter(Boolean)
+      .join(', ');
+  };
 
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={[styles.content, { paddingBottom: spacing.xl + barPadding }]}>
-      <Stack.Screen
-        options={{
-          title: '',
-          headerLargeTitleEnabled: false,
-          headerRight: () => (
-            <WorkoutMenu workoutId={workout.id} canCopy={active === null}>
-              <View style={headerIcon}>
-                <Icon ios="ellipsis.circle" android="more_vert" color={c.accent} />
-              </View>
-            </WorkoutMenu>
-          ),
-        }}
-      />
-
-      <View style={styles.top}>
-        <Text style={[styles.date, { color: c.textSecondary }]}>
-          {started.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })}{' '}
-          · {when}
-        </Text>
-        <Text style={[styles.name, { color: c.text }]}>{workout.name}</Text>
-        {workout.notes !== '' && <Text style={[styles.notes, { color: c.text }]}>{workout.notes}</Text>}
-      </View>
-
-      <View style={styles.stats}>
-        <Stat style={styles.stat} label="Time" value={formatHoursMinutes(summary.seconds)} />
-        {summary.volume_kg > 0 && (
-          <Stat
-            style={styles.stat}
-            label="Volume"
-            value={`${Math.round(toDisplayWeight(summary.volume_kg, unit)).toLocaleString()} ${unit}`}
-          />
+    <>
+      <CameTo
+        named={name}
+        name={one ? withoutEquipment(one.name) : name}
+        under={
+          <>
+            <Text
+              maxFontSizeMultiplier={HEADING_SCALE}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.6}
+              style={[words.text, styles.when, { color: paper.dim }]}>
+              {which ? (heart ? which : `${which} · ${clock(at!.at)}`) : `${day} · ${ends.join(' – ')}`}
+            </Text>
+            {record && <PR />}
+          </>
+        }
+        shown={shown}
+        readings={readings}
+        facts={facts}
+        quiet={set !== undefined}
+        stand={stand}
+        facing={facing}
+        trained={split.length > 0 ? `Trained: ${split.map(({ muscle }) => muscleLabel[muscle]).join(', ')}` : 'Body'}>
+        {(heart || beads.length > 0) && (
+          <View style={styles.through}>
+            {heart && <Pulse heart={heart} bpm={moment && moment.bpm} clock={moment && clock(moment.at)} />}
+            <Timeline
+              from={from}
+              to={to}
+              beads={beads}
+              heart={heart}
+              moments={moments}
+              width={wide}
+              read={read}
+              onRead={setRead}
+              say={say}
+              ends={ends}
+            />
+          </View>
         )}
-        <Stat style={styles.stat} label="Sets" value={String(summary.set_count)} />
-        {summary.record_count > 0 && (
-          <Stat style={styles.stat} label="Records" value={String(summary.record_count)} trophy />
-        )}
-      </View>
+      </CameTo>
 
-      {heart && workout.ended_at != null && (
-        // Read after the rest, and on iPhone again as an Apple Watch's readings arrive: it fades in.
-        <Animated.View
-          entering={fadeIn(200)}
-          exiting={fadeOut(200)}
-          style={[styles.section, styles.rule, { borderTopColor: c.separator }]}>
-          <Text style={[styles.sectionTitle, { color: c.text }]}>Heart Rate</Text>
-          <HeartRateCard samples={heart} startedAt={workout.started_at} endedAt={workout.ended_at} />
-        </Animated.View>
-      )}
-
-      {split.length > 0 && (
-        <View style={[styles.section, !heart && styles.rule, { borderTopColor: c.separator }]}>
-          <Text style={[styles.sectionTitle, { color: c.text }]}>Muscle Split</Text>
-          {(allMuscles ? split : split.slice(0, SPLIT_SHOWN)).map(({ muscle, share }) => (
-            <View key={muscle} style={styles.muscle}>
-              <Text style={[styles.muscleName, { color: c.text }]}>{muscleLabel[muscle]}</Text>
-              <View style={styles.barRow}>
-                {/* Scaled so a muscle with every set still leaves room for its label. */}
-                <View style={[styles.bar, { width: `${share * 80}%`, backgroundColor: c.accent }]} />
-                <Text style={[styles.share, { color: c.textSecondary }]}>{Math.round(share * 100)}%</Text>
-              </View>
-            </View>
+      <Animated.View layout={slide} style={styles.rest}>
+        {notes !== '' && <Text style={[words.text, styles.notes, { color: paper.ink }]}>{notes}</Text>}
+        <View style={styles.entries}>
+          {exercises.map((e) => (
+            <Entry
+              key={e.id}
+              entry={e}
+              supersetLabel={labels.get(e.id)}
+              time={times.get(e.id)}
+              unit={unit}
+              records={records}
+            />
           ))}
-          {hiddenMuscles > 0 && (
-            <Pressable hitSlop={8} onPress={() => setAllMuscles(!allMuscles)} style={styles.toggle}>
-              <Text style={[styles.toggleText, { color: c.accent }]}>
-                {allMuscles ? 'Show less' : `Show ${hiddenMuscles} more`}
-              </Text>
-            </Pressable>
-          )}
         </View>
-      )}
-
-      <View style={styles.section}>
-        <Text style={[styles.sectionTitle, { color: c.text }]}>Exercises</Text>
-        {workout.exercises.map((entry) => {
-          const time = times.get(entry.id);
-          return (
-            <View key={entry.id} style={[styles.card, { backgroundColor: c.surface }]}>
-              <Pressable
-                onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: entry.exercise_id, ...sheet } })}
-                style={({ pressed }) => [styles.exerciseHeader, { opacity: pressed ? 0.6 : 1 }]}>
-                <View style={styles.exerciseTitle}>
-                  {labels.get(entry.id) && (
-                    <Text style={[styles.badge, { color: c.accent, backgroundColor: c.accentTint }]}>
-                      {labels.get(entry.id)}
-                    </Text>
-                  )}
-                  <Text style={[styles.exercise, { color: c.accent }]} numberOfLines={2}>
-                    {entry.exercise.name}
+        {split.length > 0 && (
+          <Section wide title="Muscles">
+            <View style={styles.shares}>
+              {split.map(({ muscle, share }) => (
+                <View
+                  key={muscle}
+                  accessible
+                  accessibilityLabel={`${muscleLabel[muscle]}, ${Math.round(share * 100)}%`}
+                  style={styles.share}>
+                  <Text
+                    maxFontSizeMultiplier={MAX_TEXT_SCALE}
+                    numberOfLines={1}
+                    style={[words.text, styles.muscle, { color: paper.ink }]}>
+                    {muscleLabel[muscle]}
                   </Text>
-                  {time && (
-                    // A share under a minute still reads as one, never as nothing at all.
-                    <Text style={[styles.time, { color: c.textSecondary }]}>
-                      {formatHoursMinutes(Math.max(time.seconds, 60))}
-                    </Text>
-                  )}
-                  <Icon ios="chevron.right" android="chevron_right" size={18} color={c.textSecondary} />
+                  <View style={styles.along}>
+                    <Meter share={share / split[0].share} />
+                  </View>
+                  <Text
+                    maxFontSizeMultiplier={MAX_TEXT_SCALE}
+                    style={[words.text, words.strong, styles.percent, { color: paper.ink }]}>
+                    {Math.round(share * 100)}%
+                  </Text>
                 </View>
-                {time && <ExerciseTimeline time={time} frame={frame} />}
-              </Pressable>
-              {entry.notes !== '' && <Text style={[styles.notes, { color: c.textSecondary }]}>{entry.notes}</Text>}
-
-              <SetRows
-                sets={entry.sets}
-                kind={entry.exercise.kind}
-                unit={entry.exercise.unit ?? unit}
-                stripe={c.inset}
-                isRecord={(set) => records.has(set.id)}
-              />
+              ))}
             </View>
-          );
-        })}
-      </View>
-    </ScrollView>
+          </Section>
+        )}
+      </Animated.View>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: spacing.md, gap: spacing.lg },
-  top: { gap: spacing.xs },
-  date: { fontSize: 15 },
-  name: { fontSize: 28, fontWeight: '700', letterSpacing: -0.3 },
-  notes: { fontSize: 15 },
-  stats: { flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.md },
-  stat: { width: '33%' },
-  rule: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: spacing.lg },
-  section: { gap: spacing.md },
-  sectionTitle: { fontSize: 20, fontWeight: '700' },
-  muscle: { gap: spacing.xs },
-  muscleName: { fontSize: 16 },
-  barRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  bar: { height: 12, borderRadius: 6 },
-  share: { fontSize: 15, fontVariant: ['tabular-nums'] },
-  toggle: { alignSelf: 'flex-start' },
-  toggleText: { fontSize: 16, fontWeight: '600' },
-  card: { borderRadius: radius.group, borderCurve: 'continuous', padding: spacing.md, gap: spacing.xs },
-  exerciseHeader: { gap: 2, marginBottom: spacing.xs },
-  exerciseTitle: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  badge: { fontSize: 13, fontWeight: '700', borderRadius: 6, overflow: 'hidden', paddingHorizontal: 6 },
-  exercise: { flex: 1, fontSize: 17, fontWeight: '600' },
-  time: { fontSize: 15, fontVariant: ['tabular-nums'] },
+  when: { flexShrink: 1 },
+  through: { marginTop: 12, paddingHorizontal: EDGE },
+  rest: { marginTop: 56 },
+  notes: { paddingHorizontal: EDGE, marginBottom: 44 },
+  entries: { gap: 44 },
+  shares: { marginTop: -8 },
+  share: { minHeight: 44, flexDirection: 'row', alignItems: 'center' },
+  muscle: { width: 104 },
+  along: { flex: 1 },
+  percent: { minWidth: 52, textAlign: 'right' },
 });

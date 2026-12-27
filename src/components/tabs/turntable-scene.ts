@@ -29,7 +29,6 @@ import {
   RIMS,
   rowsAt,
   SKY,
-  STAGE,
   SUNK,
   TOP,
   TURNED,
@@ -482,8 +481,8 @@ export function createTurntable(gl: ExpoWebGLRenderingContext, data: ArrayBuffer
     listen(to: ((yaw: number, moving: boolean) => void) | null) {
       listener = to;
     },
-    /** On Profile. */
-    pick: (x: number, y: number) => muscleAt(model, yaw + TURNED, x * STAGE.width, y * STAGE.height),
+    /** Where the camera hasn't been taken anywhere else. */
+    pick: (x: number, y: number) => muscleAt(model, yaw + TURNED, x * view.width, y * view.height, view),
     draw,
     /** Draws it at once, which a page needn't wait for. */
     render,

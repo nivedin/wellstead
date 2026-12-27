@@ -3,7 +3,7 @@ import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import { useEffect, useEffectEvent, useSyncExternalStore } from 'react';
 
 import { readModel } from '@/components/body/body-model';
-import { freeNow } from '@/lib/gl';
+import { freeNow, hasChip } from '@/lib/gl';
 import { inFront, isInFront } from '@/lib/in-front';
 import { STAGE } from '@/lib/one/camera';
 import { loaded, reload, slideTime, type Slide } from '@/lib/one/iron';
@@ -11,11 +11,11 @@ import { nextJob, spare, type Job, type Order, type Progress } from '@/lib/one/o
 import { BLEED } from '@/lib/one/scenes';
 import { numberOf } from '@/lib/one/shots';
 import { skylineOf, type Skyline } from '@/lib/one/skyline';
-import { systemFont } from '@/lib/system-font';
 
 import type { Picture } from '../pictures';
-import { LABELS, shootOf, type Area, type Shoot } from './shoot';
-import { createStudio, PASSES, SHARP, type Ink, type Studio } from './studio';
+import { printInk } from './ink';
+import { shootOf, type Area, type Shoot } from './shoot';
+import { createStudio, PASSES, SHARP, type Studio } from './studio';
 
 /**
  * Where One at a Time's pictures of the lifter are drawn on the phone, while it's open: a few passes in each frame, so
@@ -336,32 +336,6 @@ function giveUp() {
 
 // ---- Opening and closing
 
-/** The plates' numbers, white on nothing, in the phone's own type. */
-function printInk(): Ink {
-  const [wide, high, across] = [256, 128, 4];
-  const [width, height] = [wide * across, high * Math.ceil(LABELS.length / across)];
-  const surface = Skia.Surface.Make(width, height)!;
-  const font = systemFont(100, '700');
-  const paint = Skia.Paint();
-  paint.setAntiAlias(true);
-  paint.setColor(Skia.Color('#FFFFFF'));
-  LABELS.forEach((label, i) => {
-    const box = font.measureText(label);
-    const [x, y] = [((i % across) + 0.5) * wide, (Math.floor(i / across) + 0.5) * high];
-    surface.getCanvas().drawText(label, x - box.x - box.width / 2, y - box.y - box.height / 2, paint, font);
-  });
-  surface.flush();
-  const info = { width, height, alphaType: AlphaType.Unpremul, colorType: ColorType.RGBA_8888 };
-  const sheet = surface.makeImageSnapshot();
-  const pixels = sheet.readPixels(0, 0, info) as Uint8Array;
-  sheet.dispose();
-  surface.dispose();
-  return { pixels, width, height, labels: LABELS, across };
-}
-
-/** A simulator without a graphics chip takes seconds for each pass. */
-const NO_CHIP = /software|swiftshader|llvmpipe/i;
-
 async function open() {
   if (room || opening || !can.draw) return;
   opening = true;
@@ -371,7 +345,7 @@ async function open() {
     const [made, model] = await Promise.all([GLView.createContextAsync(), readModel()]);
     gl = made;
     await inFront();
-    if (NO_CHIP.test(String(gl.getParameter(gl.RENDERER)))) {
+    if (!hasChip(gl)) {
       // Not worth a second try.
       failures = 1;
       throw new Error('no graphics chip');

@@ -3,16 +3,18 @@ import { Image } from 'expo-image';
 import { useNetworkState } from 'expo-network';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppleButton } from '@/components/apple-button';
-import { useConfirm } from '@/components/confirm';
-import { FormError, FormGroup } from '@/components/form';
-import { GoogleButton, GoogleMark } from '@/components/google-button';
+import { Question, useConfirm } from '@/components/confirm';
+import { FormError, FormGroup, FormRow } from '@/components/form';
+import { GoogleButton } from '@/components/google-button';
 import { Icon } from '@/components/icon';
 import { LegalNotice } from '@/components/legal';
+import { usePaper } from '@/components/one/paper';
 import { Sheet, SheetButton, SheetGroup, SheetRow } from '@/components/sheet';
-import { radius, spacing, useColors } from '@/constants/theme';
+import { EDGE, words } from '@/components/tabs/parts';
+import { useColors } from '@/constants/theme';
 import { countUnsent, getAccount, localSummary, type Account } from '@/db/sync';
 import { accountTables, useQuery } from '@/db/use-query';
 import {
@@ -64,6 +66,7 @@ const identityTitles: Record<Provider, string> = {
 export function AccountRows() {
   const db = useSQLiteContext();
   const c = useColors();
+  const paper = usePaper();
   const account = useQuery(getAccount, [], { tables: accountTables });
   const online = useNetworkState().isInternetReachable !== false;
   const [busy, setBusy] = useState<Busy>();
@@ -165,62 +168,44 @@ export function AccountRows() {
 
   return (
     <View>
-      {!account && process.env.EXPO_OS === 'ios' ? (
-        <View>
+      {account ? (
+        <FormGroup style={styles.first}>
+          <Profile account={account} />
+          <SyncRow account={account} />
+          <FormRow
+            label={busy ? busyTitles[busy] : 'Sign Out'}
+            busy={busy !== undefined}
+            disabled={busy !== undefined}
+            onPress={leave}
+          />
+          {failed && <FormError text={failed} />}
+        </FormGroup>
+      ) : (
+        <View style={styles.signIn}>
           <SignInButtons
             busy={busy !== undefined ? via : undefined}
             onPress={(provider) => busy === undefined && startSignIn(provider)}
           />
           {failed && (
-            <Text accessibilityLiveRegion="polite" style={[styles.legal, { color: c.destructive }]}>
+            <Text accessibilityLiveRegion="polite" style={[words.small, styles.failed, { color: c.destructive }]}>
               {failed}
             </Text>
           )}
-          <LegalNotice style={styles.legal} />
-        </View>
-      ) : (
-        <View>
-          <FormGroup>
-            {account ? (
-              <>
-                <Profile account={account} />
-                <SyncRow account={account} />
-                <Pressable accessibilityRole="button" disabled={busy !== undefined} onPress={leave}>
-                  {({ pressed }) => (
-                    <View
-                      style={[
-                        styles.row,
-                        styles.separator,
-                        { borderTopColor: c.separator, opacity: pressed ? 0.6 : 1 },
-                      ]}>
-                      <Text style={[styles.label, { color: c.destructive }]}>
-                        {busy ? busyTitles[busy] : 'Sign Out'}
-                      </Text>
-                      {busy && <ActivityIndicator color={c.textSecondary} />}
-                    </View>
-                  )}
-                </Pressable>
-              </>
-            ) : (
-              <Pressable accessibilityRole="button" disabled={busy !== undefined} onPress={() => startSignIn('google')}>
-                {({ pressed }) => (
-                  <View style={[styles.row, { opacity: pressed ? 0.6 : 1 }]}>
-                    {busy ? <ActivityIndicator color={c.textSecondary} /> : <GoogleMark size={20} />}
-                    <Text style={[styles.label, { color: c.text }]}>
-                      {busy ? busyTitles[busy] : 'Continue with Google'}
-                    </Text>
-                  </View>
-                )}
-              </Pressable>
+          <View style={styles.legal}>
+            <LegalNotice
+              colors={{ text: paper.dim, link: paper.ink }}
+              style={[words.small, busy !== undefined && styles.agreed]}
+            />
+            {/* It can take a while on a new phone. */}
+            {busy !== undefined && (
+              <Text accessibilityLiveRegion="polite" style={[words.small, styles.doing, { color: paper.dim }]}>
+                {busyTitles[busy]}
+              </Text>
             )}
-            {failed && <FormError text={failed} />}
-          </FormGroup>
-          {!account && <LegalNotice style={styles.legal} />}
+          </View>
         </View>
       )}
-      {account && (
-        <IdentityRows account={account} disabled={busy !== undefined} onInUse={switchTo} style={styles.below} />
-      )}
+      {account && <IdentityRows account={account} disabled={busy !== undefined} onInUse={switchTo} />}
 
       <Sheet visible={choiceOpen} onClose={() => setChoiceOpen(false)} onClosed={afterChoice} title="Keep Which Data?">
         {choosing && (
@@ -234,14 +219,12 @@ export function AccountRows() {
               title="This Phone"
               value={describe(choosing.local)}
               icon={{ ios: 'iphone', android: 'smartphone' }}
-              separator
               onPress={() => choose('phone')}
             />
             <SheetRow
               title="Your Account"
               value={describe(choosing.data)}
               icon={{ ios: 'person.crop.circle', android: 'account_circle' }}
-              separator
               onPress={() => choose('account')}
             />
           </SheetGroup>
@@ -282,6 +265,7 @@ function SignInButtons({
         ) : (
           <GoogleButton
             key={provider}
+            style={styles.google}
             busy={busy === 'google'}
             onLayout={(event) => setGoogleHeight(event.nativeEvent.layout.height)}
             onPress={() => onPress('google')}
@@ -292,8 +276,8 @@ function SignInButtons({
   );
 }
 
-/** The least height of a sign-in button: Google's own, before a larger text size grows it. */
-const MIN_BUTTON = 50;
+/** The least height of a sign-in button, before a larger text size grows Google's. */
+const MIN_BUTTON = 56;
 
 /**
  * The ways into the account, each with its email, and buttons to add the ones it hasn't got.
@@ -304,15 +288,14 @@ function IdentityRows({
   account,
   disabled,
   onInUse,
-  style,
 }: {
   account: Account;
   disabled: boolean;
   onInUse: (provider: Provider) => void;
-  style?: StyleProp<ViewStyle>;
 }) {
   const db = useSQLiteContext();
   const c = useColors();
+  const paper = usePaper();
   const [changing, setChanging] = useState<{ provider: Provider; removing: boolean }>();
   const [failed, setFailed] = useState<string>();
   const [confirm, confirmSheet] = useConfirm();
@@ -352,10 +335,10 @@ function IdentityRows({
   };
 
   return (
-    <View style={[styles.identities, style]}>
+    <View>
       {identities.length > 0 && (
-        <FormGroup>
-          {identities.map((identity, at) => {
+        <FormGroup style={styles.next}>
+          {identities.map((identity) => {
             const removing = changing?.removing && changing.provider === identity.provider;
             const canRemove = removable(identities, identity, signInProviders);
             return (
@@ -363,25 +346,18 @@ function IdentityRows({
                 key={identity.provider}
                 accessibilityRole={canRemove ? 'button' : undefined}
                 disabled={!canRemove || disabled || changing !== undefined}
-                onPress={() => remove(identity)}>
-                {({ pressed }) => (
-                  <View
-                    style={[
-                      styles.row,
-                      at > 0 && styles.separator,
-                      { borderTopColor: c.separator, opacity: pressed ? 0.6 : 1 },
-                    ]}>
-                    <Text style={[styles.identityTitle, { color: removing ? c.destructive : c.text }]}>
-                      {removing ? 'Removing…' : identityTitles[identity.provider]}
-                    </Text>
-                    {removing ? (
-                      <ActivityIndicator color={c.textSecondary} style={styles.end} />
-                    ) : (
-                      <Text style={[styles.identityEmail, { color: c.textSecondary }]} numberOfLines={1}>
-                        {identity.email}
-                      </Text>
-                    )}
-                  </View>
+                onPress={() => remove(identity)}
+                style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+                {/* The title stays whole, and a long relay address is cut short instead. */}
+                <Text style={[words.text, { color: removing ? c.destructive : paper.ink }]}>
+                  {removing ? 'Removing…' : identityTitles[identity.provider]}
+                </Text>
+                {removing ? (
+                  <ActivityIndicator color={paper.dim} style={styles.end} />
+                ) : (
+                  <Text style={[words.text, styles.address, { color: paper.dim }]} numberOfLines={1}>
+                    {identity.email}
+                  </Text>
                 )}
               </Pressable>
             );
@@ -389,7 +365,15 @@ function IdentityRows({
           {failed && <FormError text={failed} />}
         </FormGroup>
       )}
-      <SignInButtons only={toAdd} busy={changing && !changing.removing ? changing.provider : undefined} onPress={add} />
+      {toAdd.length > 0 && (
+        <View style={styles.adds}>
+          <SignInButtons
+            only={toAdd}
+            busy={changing && !changing.removing ? changing.provider : undefined}
+            onPress={add}
+          />
+        </View>
+      )}
       {confirmSheet}
     </View>
   );
@@ -425,9 +409,9 @@ function useSignOutSheet(): [(title: string) => Promise<Where | null>, ReactElem
       visible={open}
       onClose={() => setOpen(false)}
       onClosed={() => request?.resolve(chosen.current)}
-      title={request?.title}>
-      <SheetButton title="Sign Out" tone="destructive" onPress={() => choose('here')} />
-      <SheetButton title="Sign Out Everywhere" tone="destructive" onPress={() => choose('everywhere')} />
+      heading={request && <Question title={request.title} />}>
+      <SheetButton title="Sign Out" tone="accent" onPress={() => choose('here')} />
+      <SheetButton title="Sign Out Everywhere" tone="quiet" onPress={() => choose('everywhere')} />
       <SheetButton title="Cancel" tone="cancel" onPress={() => setOpen(false)} />
     </Sheet>
   );
@@ -437,6 +421,7 @@ function useSignOutSheet(): [(title: string) => Promise<Where | null>, ReactElem
 
 function Profile({ account }: { account: Account }) {
   const c = useColors();
+  const paper = usePaper();
   const initial = (account.name || account.email)[0]?.toUpperCase();
   return (
     <View style={[styles.row, styles.profile]}>
@@ -444,25 +429,27 @@ function Profile({ account }: { account: Account }) {
         <Image
           source={{ uri: account.photo }}
           // The circle is there from the start, and the photo fades into it.
-          style={[styles.avatar, { backgroundColor: c.accentTint }]}
+          style={[styles.avatar, { backgroundColor: paper.quiet }]}
           transition={150}
           cachePolicy="disk"
         />
       ) : (
         <View style={[styles.avatar, { backgroundColor: c.accentTint }]}>
           {initial ? (
-            <Text style={[styles.avatarInitial, { color: c.accent }]}>{initial}</Text>
+            <Text allowFontScaling={false} style={[styles.initial, { color: c.accent }]}>
+              {initial}
+            </Text>
           ) : (
-            <Icon ios="person.fill" android="person" size={24} color={c.accent} />
+            <Icon ios="person.fill" android="person" filled size={26} color={c.accent} />
           )}
         </View>
       )}
       <View style={styles.who}>
-        <Text style={[styles.name, { color: c.text }]} numberOfLines={1}>
+        <Text style={[styles.name, { color: paper.ink }]} numberOfLines={1}>
           {account.name || account.email || 'Signed In'}
         </Text>
         {account.name !== '' && (
-          <Text style={[styles.email, { color: c.textSecondary }]} numberOfLines={1}>
+          <Text style={[words.small, { color: paper.dim }]} numberOfLines={1}>
             {account.email}
           </Text>
         )}
@@ -472,7 +459,7 @@ function Profile({ account }: { account: Account }) {
 }
 
 function SyncRow({ account }: { account: Account }) {
-  const c = useColors();
+  const paper = usePaper();
   const now = useNow(true, 30_000);
   const { syncing, failed } = useSyncState();
   const online = useNetworkState().isInternetReachable !== false;
@@ -492,9 +479,9 @@ function SyncRow({ account }: { account: Account }) {
           ? 'Not yet'
           : `Synced ${ago(account.synced_at, now)}`;
   return (
-    <View style={[styles.row, styles.separator, { borderTopColor: c.separator }]}>
-      <Text style={[styles.label, { color: c.text }]}>Sync</Text>
-      <Text style={[styles.value, { color: c.textSecondary }]}>{value}</Text>
+    <View style={styles.row}>
+      <Text style={[words.text, { color: paper.ink }]}>Sync</Text>
+      <Text style={[words.text, styles.address, { color: paper.dim }]}>{value}</Text>
     </View>
   );
 }
@@ -502,7 +489,6 @@ function SyncRow({ account }: { account: Account }) {
 /** Settings' last group, kept away from the everyday rows. */
 export function DeleteAccountRow() {
   const db = useSQLiteContext();
-  const c = useColors();
   const account = useQuery(getAccount, [], { tables: accountTables });
   const [deleting, setDeleting] = useState(false);
   const [failed, setFailed] = useState<string>();
@@ -535,15 +521,14 @@ export function DeleteAccountRow() {
 
   return (
     <View>
-      <FormGroup>
-        <Pressable accessibilityRole="button" disabled={deleting} onPress={remove}>
-          {({ pressed }) => (
-            <View style={[styles.row, { opacity: pressed ? 0.6 : 1 }]}>
-              <Text style={[styles.label, { color: c.destructive }]}>{deleting ? 'Deleting…' : 'Delete Account'}</Text>
-              {deleting && <ActivityIndicator color={c.textSecondary} />}
-            </View>
-          )}
-        </Pressable>
+      <FormGroup style={styles.last}>
+        <FormRow
+          destructive
+          label={deleting ? 'Deleting…' : 'Delete Account'}
+          busy={deleting}
+          disabled={deleting}
+          onPress={remove}
+        />
         {failed && <FormError text={failed} />}
       </FormGroup>
       {confirmSheet}
@@ -576,29 +561,24 @@ function ago(at: number, now: number): string {
 }
 
 const styles = StyleSheet.create({
-  // As far below the group above as Settings' groups are apart.
-  below: { marginTop: spacing.lg },
-  identities: { gap: spacing.sm + 4 },
-  buttons: { gap: spacing.sm },
-  // The title stays whole, and a long relay address is cut short instead.
-  identityTitle: { fontSize: 17 },
-  identityEmail: { flex: 1, fontSize: 17, textAlign: 'right' },
+  first: { marginTop: 14 },
+  next: { marginTop: 20 },
+  last: { marginTop: 20 },
+  signIn: { marginTop: 24, paddingHorizontal: EDGE },
+  adds: { marginTop: 12, paddingHorizontal: EDGE },
+  buttons: { gap: 12 },
+  google: { minHeight: MIN_BUTTON },
+  failed: { marginTop: 12, textAlign: 'center' },
+  legal: { marginTop: 14 },
+  agreed: { opacity: 0 },
+  doing: { ...StyleSheet.absoluteFill, textAlign: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 8 },
+  pressed: { opacity: 0.55 },
+  address: { flex: 1, textAlign: 'right' },
   end: { marginLeft: 'auto' },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm + 4,
-    minHeight: 48,
-    paddingHorizontal: spacing.md,
-  },
-  separator: { borderTopWidth: StyleSheet.hairlineWidth },
-  legal: { textAlign: 'left', paddingHorizontal: spacing.md, marginTop: spacing.sm },
-  profile: { paddingVertical: spacing.sm + 4 },
-  avatar: { width: 48, height: 48, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
-  avatarInitial: { fontSize: 20, fontWeight: '700' },
+  profile: { gap: 14, paddingVertical: 12 },
+  avatar: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
+  initial: { fontSize: 24, fontWeight: '700' },
   who: { flex: 1, gap: 2 },
-  name: { fontSize: 17, fontWeight: '600' },
-  email: { fontSize: 15 },
-  label: { flex: 1, fontSize: 17 },
-  value: { fontSize: 17 },
+  name: { fontSize: 22, lineHeight: 28, fontWeight: '700', letterSpacing: -0.6 },
 });

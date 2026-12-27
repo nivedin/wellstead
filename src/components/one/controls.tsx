@@ -127,13 +127,15 @@ type GoProps = {
   kind: string;
   /** While resting, when the thing to do is wait. */
   hushed?: boolean;
+  /** Something has to come first: it lights up once that's there. */
   disabled?: boolean;
   onPress: () => void;
 };
 
 /** The one main button. */
-export function GoButton({ title, detail, above, kind, hushed = false, disabled = false, onPress }: GoProps) {
+export function GoButton({ title, detail, above, kind, hushed: waits = false, disabled = false, onPress }: GoProps) {
   const paper = usePaper();
+  const hushed = waits || disabled;
   const lit = useSharedValue(hushed ? 0 : 1);
   useEffect(() => {
     lit.set(withTiming(hushed ? 0 : 1, { duration: 360, reduceMotion: ReduceMotion.Never }));
@@ -153,8 +155,9 @@ export function GoButton({ title, detail, above, kind, hushed = false, disabled 
         onPress();
       }}
       accessibilityLabel={[above, title, detail].filter(Boolean).join(', ')}
-      style={[styles.go, disabled && styles.cannot]}>
-      <View style={[StyleSheet.absoluteFill, styles.face, { backgroundColor: paper.hush }]} />
+      style={styles.go}>
+      {/* On a sheet the page's own would hardly show. */}
+      <View style={[StyleSheet.absoluteFill, styles.face, { backgroundColor: disabled ? paper.quiet : paper.hush }]} />
       <Animated.View
         style={[
           StyleSheet.absoluteFill,
@@ -177,7 +180,7 @@ export function GoButton({ title, detail, above, kind, hushed = false, disabled 
           adjustsFontSizeToFit
           minimumFontScale={0.7}
           maxFontSizeMultiplier={above === undefined ? MAX_TEXT_SCALE : 1}
-          style={[styles.goTitle, above !== undefined && styles.goUnder, { color: hushed ? paper.ink : paper.goInk }]}>
+          style={[styles.goTitle, above !== undefined && styles.goUnder, { color: disabled ? paper.faint : hushed ? paper.ink : paper.goInk }]}>
           {title}
           {detail && <Text style={[styles.goDetail, { color: hushed ? paper.dim : paper.goDim }]}>{`  ${detail}`}</Text>}
         </Text>
@@ -198,7 +201,6 @@ const styles = StyleSheet.create({
   stepOver: { lineHeight: 22 },
   stepOf: { fontSize: 13, lineHeight: 15, fontWeight: '500' },
   go: { height: GO },
-  cannot: { opacity: 0.3 },
   face: { borderRadius: GO / 2, borderCurve: 'continuous' },
   goTitle: { fontSize: 21, fontWeight: '700', letterSpacing: -0.3, paddingHorizontal: 20 },
   goAbove: { fontSize: 13, lineHeight: 17, fontWeight: '500', letterSpacing: -0.1, paddingHorizontal: 24 },

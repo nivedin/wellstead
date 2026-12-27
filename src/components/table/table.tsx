@@ -33,13 +33,13 @@ import {
   updateWorkoutExercise,
   type WorkoutDetail,
 } from '@/db/workouts';
-import { DIAL_STEP } from '@/lib/dial';
 import { pickExercises } from '@/lib/exercise-pick';
 import { exerciseTimes } from '@/lib/exercise-time';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
 import { fadeOut } from '@/lib/motion';
 import type { Suggestion } from '@/lib/progression';
 import { scheduleRestAlert } from '@/lib/rest-alert';
+import { REST_STEP } from '@/lib/rest-times';
 import { openHowTo } from '@/lib/set-log';
 import { supersetLabels } from '@/lib/set-format';
 import { FALL, frameOf, roomFor, type Frame } from '@/lib/table/place';
@@ -199,8 +199,7 @@ function Board({
         <ReorderArea
           items={workout.exercises.map((e) => ({ id: e.id, title: e.exercise.name, badge: labels.get(e.id) }))}
           onMove={(id, to) => moveWorkoutExercise(db, id, to)}
-          onDragging={setDragging}
-          ink={paper.ink}>
+          onDragging={setDragging}>
           <Animated.ScrollView
             ref={scroller}
             onScroll={onScroll}
@@ -350,7 +349,7 @@ function Board({
         onClose={() => setDial(null)}
         // A rest started by hand is one that's wanted: it opens on a time even when rests are off.
         seconds={settings.default_rest_seconds || 90}
-        min={DIAL_STEP}
+        min={REST_STEP}
         action="Start"
         onDone={async (seconds) => scheduleRestAlert(await startRest(db, workout.id, seconds))}
       />

@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import { addDays, sameTimeOn, startOfDay } from '../lib/days';
 
 import { openTestDb } from './test-db';
-import { deleteWater, hasLoggedWater, listWater, logWater, restoreWater, waterByDay } from './water';
+import { deleteWater, hasLoggedWater, lastWater, listWater, logWater, restoreWater, waterByDay } from './water';
 
 describe('water days', () => {
   const now = new Date(2026, 10, 10, 14, 30).getTime();
@@ -18,6 +18,18 @@ describe('water days', () => {
     assert.equal(await hasLoggedWater(db), true);
     await deleteWater(db, id);
     assert.equal(await hasLoggedWater(db), true);
+  });
+
+  it('knows how much the latest drink was, of those still there', async () => {
+    const db = await openTestDb();
+    assert.equal(await lastWater(db), null);
+    await logWater(db, 250, now);
+    const later = await logWater(db, 500, now + 60_000);
+    // Logged after it, to the day before.
+    await logWater(db, 100, addDays(now, -1));
+    assert.equal(await lastWater(db), 500);
+    await deleteWater(db, later);
+    assert.equal(await lastWater(db), 250);
   });
 
   it('logs to a past day, which then lists and totals it', async () => {

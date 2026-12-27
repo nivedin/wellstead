@@ -149,6 +149,7 @@
       "./plugins/latest-intent",
       "./plugins/optional-features",
       "./plugins/release-signing",
+      "./plugins/text-width",
       [
         "expo-audio",
         {

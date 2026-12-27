@@ -18,7 +18,6 @@ import { TodayLists } from '@/components/tabs/today-lists';
 import { TodayMeasures } from '@/components/tabs/today-measures';
 import { useTemplateSheet } from '@/components/template-sheet';
 import { useWaterLog } from '@/components/water-log';
-import { useWeightLog } from '@/components/weight-log';
 import { useWorkoutShown } from '@/components/workout-bar';
 import { useColors } from '@/constants/theme';
 import { listBodyWeight } from '@/db/body-weight';
@@ -84,7 +83,6 @@ export default function TodayTab() {
   const steps = useSteps(today, 1);
   const pagePadding = useTabPagePadding();
   const waterLog = useWaterLog(settings?.unit ?? 'kg');
-  const weightLog = useWeightLog(settings?.unit ?? 'kg', weights?.[0]?.kg);
   const [choosing, setChoosing] = useState(false);
   const [openTemplate, templateSheet] = useTemplateSheet();
   const begin = useBegin();
@@ -207,7 +205,7 @@ export default function TodayTab() {
                     detail: `Weight, ${change != null && change !== 0 ? formatWeightChange(change, unit) : recentDay(latest.logged_at, today).toLowerCase()}`,
                     onPress: () => router.push('/weight'),
                   }
-                : { value: 'Log Weight', detail: 'Weight', asks: true, onPress: weightLog.open }
+                : { value: 'Log Weight', detail: 'Weight', asks: true, onPress: () => router.push('/weight') }
           }
         />
 
@@ -233,7 +231,6 @@ export default function TodayTab() {
       </Animated.ScrollView>
       <StatusBarCover shown={offset > 0} />
       {waterLog.amountSheet}
-      {weightLog.sheet}
       <ChooseWorkout visible={choosing} onClose={() => setChoosing(false)} now={now} today={today} />
       {templateSheet}
     </View>

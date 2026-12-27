@@ -2,13 +2,9 @@ import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { usePaper } from '@/components/one/paper';
-import { Sheet } from '@/components/sheet';
-import { hex } from '@/constants/theme';
+import { Sheet, SHEET_SCALE } from '@/components/sheet';
 
-import { HEADING_SCALE, words } from './parts';
-
-/** How far a sheet's own words follow the phone's text size: twice as large, and still a sheet. */
-export const SHEET_SCALE = 2;
+import { EDGE, HEADING_SCALE, words } from './parts';
 
 type Props = {
   visible: boolean;
@@ -46,19 +42,16 @@ export function TabSheet({ title, detail, children, ...sheet }: Props) {
     </View>
   );
   return (
-    <Sheet
-      {...sheet}
-      heading={heading}
-      surface={{ color: paper.sheet, radius: 36, handle: hex[paper.dark ? 'dark' : 'light'].textSecondary }}>
+    <Sheet {...sheet} heading={heading}>
       <View style={styles.inside}>{children}</View>
     </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  // The sheet's own padding is 16; its words stand as far in as the tabs', and start close under the heading.
-  inside: { paddingHorizontal: 4, marginTop: -10 },
-  heading: { zIndex: 1, paddingHorizontal: 20, paddingTop: 16 },
+  // What's in it starts close under the heading.
+  inside: { marginTop: -10 },
+  heading: { zIndex: 1, paddingHorizontal: EDGE, paddingTop: 16 },
   fade: { position: 'absolute', left: 0, right: 0, bottom: -14, height: 14 },
   title: { fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.7 },
 });

@@ -37,9 +37,10 @@ export type Place = { size: number; x: number; col: number };
 
 /**
  * Places the number in the middle, as large as `most` and the stage allow. `roomy` keeps room for two digits and a
- * half, so it stays where it is while the weight changes. A whole number is at most `room` wide.
+ * half, so it stays where it is while the weight changes. A whole number is at most `room` wide, and `alone` with
+ * nothing said beside it.
  */
-export function place(figures: string, roomy: boolean, most: number, widths: Widths, room = 312): Place {
+export function place(figures: string, roomy: boolean, most: number, widths: Widths, room = 312, alone = false): Place {
   'worklet';
   const middle = STAGE.width / 2;
   const [whole, half] = parts(figures);
@@ -48,7 +49,7 @@ export function place(figures: string, roomy: boolean, most: number, widths: Wid
     const size = Math.min(most, room / width);
     const w = width * size;
     // A number this wide gives the unit its room.
-    const shift = w > 300 ? -14 : 0;
+    const shift = w > 300 && !alone ? -14 : 0;
     return { size, x: middle - (w - TRACK * size) / 2 + shift, col: middle + w / 2 + 9 + shift };
   }
   const large = Math.max(Math.max(2, whole.length) * slot(widths), width);

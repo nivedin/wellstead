@@ -20,7 +20,5 @@ function kept(asset: number) {
 /* eslint-disable @typescript-eslint/no-require-imports -- how Metro bundles an asset */
 /** The bytes of `assets/body/body.bin`, which the live body and the clips move. */
 export const readModel = kept(require('../../../assets/body/body.bin'));
-/** The bytes of `assets/body/body-lit.bin`, the body standing by one lamp. */
-export const readLitModel = kept(require('../../../assets/body/body-lit.bin'));
 /** The bytes of `assets/body/turntable.bin`, the body on Profile's turntable. */
 export const readTurntableModel = kept(require('../../../assets/body/turntable.bin'));

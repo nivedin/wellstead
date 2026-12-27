@@ -1,11 +1,10 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
-import { FormGroup } from '@/components/form';
+import { FormRow } from '@/components/form';
 import { GrainyGradient } from '@/components/grainy-gradient';
 import { Icon } from '@/components/icon';
 import { Eyebrow, ink, plusFeatures } from '@/components/plus';
-import { spacing, useColors } from '@/constants/theme';
 import { fadeIn } from '@/lib/motion';
 import { openPlus, recheckPlus, usePlus } from '@/lib/plus';
 import { PLUS_MONTHLY, type PlusStatus } from '@/lib/plus-protocol';
@@ -33,7 +32,6 @@ export function PlusCard() {
 }
 
 function Member({ status }: { status: PlusStatus }) {
-  const c = useColors();
   const plus = status.plus!;
   const plan = plus.product === 'dailygoals.plus.yearly' ? 'Yearly' : 'Monthly';
   const few = status.left <= FEW;
@@ -85,21 +83,14 @@ function Member({ status }: { status: PlusStatus }) {
         </View>
       </View>
       {canBuy && plus.store === storeName && (
-        <FormGroup>
-          <Pressable
-            accessibilityRole="button"
-            onPress={async () => {
-              await manageSubscriptions(plus.product).catch(() => {});
-              await recheckPlus();
-            }}>
-            {({ pressed }) => (
-              <View style={[styles.row, { opacity: pressed ? 0.6 : 1 }]}>
-                <Text style={[styles.rowLabel, { color: c.accent }]}>Manage Subscription</Text>
-                <Icon ios="chevron.right" android="chevron_right" size={14} weight="semibold" color={c.textSecondary} />
-              </View>
-            )}
-          </Pressable>
-        </FormGroup>
+        <FormRow
+          page
+          label="Manage Subscription"
+          onPress={async () => {
+            await manageSubscriptions(plus.product).catch(() => {});
+            await recheckPlus();
+          }}
+        />
       )}
     </>
   );
@@ -142,7 +133,7 @@ function Invite({ status }: { status: PlusStatus }) {
 }
 
 const styles = StyleSheet.create({
-  block: { gap: spacing.md },
+  block: { marginTop: 24, paddingHorizontal: 20, gap: 8 },
   card: { borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden', minHeight: 150 },
   inside: { padding: 18, gap: 10 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 28 },
@@ -153,14 +144,6 @@ const styles = StyleSheet.create({
   fill: { height: 6, borderRadius: 3, backgroundColor: ink.white },
   foot: { flexDirection: 'row', justifyContent: 'space-between' },
   footText: { color: ink.soft, fontSize: 13 },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
-    minHeight: 48,
-  },
-  rowLabel: { fontSize: 17 },
   more: {
     width: 28,
     height: 28,

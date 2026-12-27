@@ -7,32 +7,19 @@ import {
   GLSL3,
   Group,
   LinearFilter,
-  Matrix4,
   Mesh,
   OrthographicCamera,
   PerspectiveCamera,
-  Raycaster,
   RawShaderMaterial,
   Scene,
-  Vector2,
   WebGLRenderer,
   WebGLRenderTarget,
   type Texture,
 } from 'three';
 
-import { freeNow, nextFrame } from '@/lib/gl';
-import { BONE_COUNT } from '@/lib/motion/solver';
-
 const MUSCLE_IDS = 13;
-/** The rig's bones, as `assets/body/rig.json` numbers them. */
-const BONES = BONE_COUNT;
 const FOV = 20;
 const HALF_HEIGHT = 0.98;
-/** How quickly a flick dies away, per second. */
-const FRICTION = 3.2;
-/** How much of the way a turn or a colour moves, per second. */
-const TURN = 7;
-const FADE = 14;
 /** How far muscles recede while another is selected. */
 const FADED = 0.45;
 
@@ -63,35 +50,6 @@ ${seen}
 void main() {
   vec4 view = modelViewMatrix * vec4(position, 1.0);
   vNormal = normalMatrix * normal.xyz;
-  vView = -view.xyz;
-  vTint = tints[int(normal.w * 127.0 + 0.5)];
-  vBaked = color;
-  gl_Position = seen(view, color.a);
-}`;
-
-/** The same body moved by a clip's bones: each vertex follows up to four of them, by its weights. */
-const skinnedVertexShader = /* glsl */ `
-precision highp float;
-uniform mat4 viewMatrix;
-uniform mat4 projectionMatrix;
-uniform vec3 tints[${MUSCLE_IDS}];
-uniform mat4 bones[${BONES}];
-in vec3 position;
-in vec4 normal;
-in vec4 color;
-in vec4 skinIndex;
-in vec4 skinWeight;
-out vec3 vNormal;
-out vec3 vView;
-out vec3 vTint;
-out vec4 vBaked;
-${seen}
-
-void main() {
-  mat4 skin = bones[int(skinIndex.x)] * skinWeight.x + bones[int(skinIndex.y)] * skinWeight.y
-    + bones[int(skinIndex.z)] * skinWeight.z + bones[int(skinIndex.w)] * skinWeight.w;
-  vec4 view = viewMatrix * skin * vec4(position, 1.0);
-  vNormal = mat3(viewMatrix) * mat3(skin) * normal.xyz;
   vView = -view.xyz;
   vTint = tints[int(normal.w * 127.0 + 0.5)];
   vBaked = color;
@@ -212,7 +170,7 @@ export type BodyLook = {
 /** One entry per muscle in `bodyMuscles`: how far towards the accent, and how far faded back. */
 export type BodyTint = { heat: number; faded: boolean };
 
-/** Reads what `scripts/body-rig/export.py` and `scripts/build-lit-body.mjs` wrote. */
+/** Reads what `scripts/body-rig/export.py` wrote. */
 export function readModel(data: ArrayBuffer) {
   const head = new DataView(data);
   const vertices = head.getUint32(0, true);
@@ -245,30 +203,22 @@ export function canvasOf(width: number, height: number) {
   } as unknown as HTMLCanvasElement;
 }
 
-/**
- * The mesh, its material and a camera framing it, shared by the live body, its stills and the clips.
- * A `skinned` body is moved by `bones`, each taking the model's stored positions to where they are.
- */
-export function createBody(data: ArrayBuffer, aspect: number, skinned = false) {
+/** The mesh, its material and a camera framing it. */
+function createBody(data: ArrayBuffer, aspect: number) {
   const { geometry, scale, center } = readModel(data);
   const tints = Array.from({ length: MUSCLE_IDS }, () => new Color());
   const targets = Array.from({ length: MUSCLE_IDS }, () => new Color());
-  const bones = Array.from({ length: BONES }, () => new Matrix4());
   const material = new RawShaderMaterial({
-    vertexShader: skinned ? skinnedVertexShader : vertexShader,
+    vertexShader,
     fragmentShader,
     glslVersion: GLSL3,
     side: DoubleSide,
-    uniforms: { tints: { value: tints }, lift: { value: 0 }, ...(skinned && { bones: { value: bones } }) },
+    uniforms: { tints: { value: tints }, lift: { value: 0 } },
   });
   const mesh = new Mesh(geometry, material);
-  if (!skinned) {
-    mesh.scale.setScalar(scale);
-    mesh.position.fromArray(center);
-  }
+  mesh.scale.setScalar(scale);
+  mesh.position.fromArray(center);
   mesh.frustumCulled = false;
-  /** Takes stored positions to the model's space, for the bones to start from. */
-  const stored = new Matrix4().makeScale(scale, scale, scale).setPosition(center[0], center[1], center[2]);
 
   const turntable = new Group();
   turntable.add(mesh);
@@ -279,11 +229,6 @@ export function createBody(data: ArrayBuffer, aspect: number, skinned = false) {
   camera.position.z = HALF_HEIGHT / Math.tan((FOV * Math.PI) / 360);
 
   return {
-    geometry,
-    material,
-    mesh,
-    bones,
-    stored,
     turntable,
     scene,
     camera,
@@ -302,145 +247,9 @@ export function createBody(data: ArrayBuffer, aspect: number, skinned = false) {
         target.convertSRGBToLinear();
       });
       material.uniforms.lift.value = look.lift;
-      return backgroundMix;
-    },
-    dispose() {
-      geometry.dispose();
-      material.dispose();
     },
   };
 }
-
-/** The body, drawn only when something on it moves, so it costs nothing while it's still. */
-export function createBodyScene(gl: ExpoWebGLRenderingContext, data: ArrayBuffer) {
-  const width = gl.drawingBufferWidth;
-  const height = gl.drawingBufferHeight;
-  const renderer = new WebGLRenderer({ canvas: canvasOf(width, height), context: gl as unknown as WebGL2RenderingContext });
-  renderer.setViewport(0, 0, width, height);
-  const smoothing = createSmoothing(renderer, width, height);
-
-  const { geometry, mesh, turntable, scene, camera, tints, targets, aim, dispose } = createBody(data, width / height);
-  const raycaster = new Raycaster();
-  const ids = geometry.getAttribute('normal').array as Int8Array;
-
-  let yaw = 0;
-  let turnTo: number | null = null;
-  let spin = 0;
-  let dragging = false;
-  let scheduled = false;
-  let last = 0;
-  let disposed = false;
-  let listener: ((yaw: number) => void) | null = null;
-
-  function frame(now: number) {
-    scheduled = false;
-    if (disposed) return;
-    const seconds = Math.min((now - last) / 1000, 0.05);
-    last = now;
-    let moving = false;
-
-    if (turnTo !== null) {
-      yaw += (turnTo - yaw) * (1 - Math.exp(-TURN * seconds));
-      if (Math.abs(turnTo - yaw) < 0.002) turnTo = null;
-      else moving = true;
-    } else if (!dragging && Math.abs(spin) > 0.02) {
-      yaw += spin * seconds;
-      spin *= Math.exp(-FRICTION * seconds);
-      moving = true;
-    }
-
-    const fade = 1 - Math.exp(-FADE * seconds);
-    tints.forEach((tint, i) => {
-      const target = targets[i];
-      const gap = Math.abs(target.r - tint.r) + Math.abs(target.g - tint.g) + Math.abs(target.b - tint.b);
-      if (gap < 0.003) tint.copy(target);
-      else {
-        tint.lerp(target, fade);
-        moving = true;
-      }
-    });
-
-    turntable.rotation.y = yaw;
-    listener?.(yaw);
-    if (smoothing) smoothing.render(scene, camera);
-    else renderer.render(scene, camera);
-    gl.endFrameEXP();
-    if (moving) draw();
-  }
-
-  function draw() {
-    if (scheduled || disposed) return;
-    scheduled = true;
-    if (last === 0) last = performance.now();
-    nextFrame(gl, frame);
-  }
-
-  return {
-    /** Sets the colours, fading to them unless `at once`. */
-    setLook(look: BodyLook, muscles: BodyTint[], atOnce = false) {
-      const backgroundMix = aim(look, muscles);
-      if (atOnce) tints.forEach((tint, i) => tint.copy(targets[i]));
-      // A render target clears to the value as given, with no conversion for the screen.
-      renderer.setClearColor(smoothing ? backgroundMix : new Color(look.background));
-      draw();
-    },
-
-    drag(radians: number) {
-      dragging = true;
-      turnTo = null;
-      yaw += radians;
-      draw();
-    },
-
-    release(radiansPerSecond: number) {
-      dragging = false;
-      spin = radiansPerSecond;
-      draw();
-    },
-
-    /** Turns the short way round to `radians`. */
-    turnTo(radians: number) {
-      const full = Math.PI * 2;
-      spin = 0;
-      turnTo = yaw + ((((radians - yaw + Math.PI) % full) + full) % full) - Math.PI;
-      draw();
-    },
-
-    yaw: () => yaw,
-
-    /** Told the turn each time the body is drawn. */
-    listen(to: ((yaw: number) => void) | null) {
-      listener = to;
-    },
-
-    turnNow(radians: number) {
-      spin = 0;
-      turnTo = null;
-      yaw = radians;
-      draw();
-    },
-
-    /** The muscle id at a point, each from 0 to 1 across the view. 0 is nothing or not a muscle. */
-    pick(x: number, y: number) {
-      turntable.updateMatrixWorld();
-      raycaster.setFromCamera(new Vector2(x * 2 - 1, 1 - y * 2), camera);
-      const hit = raycaster.intersectObject(mesh)[0];
-      return hit?.face ? ids[hit.face.a * 4 + 3] : 0;
-    },
-
-    draw,
-
-    dispose() {
-      disposed = true;
-      smoothing?.dispose();
-      dispose();
-      renderer.dispose();
-      freeNow(gl);
-    },
-  };
-}
-
-export type BodyScene = ReturnType<typeof createBodyScene>;
 
 /**
  * Draws the body into an offscreen image, on a transparent background, for `GLView.takeSnapshotAsync`
@@ -470,5 +279,3 @@ export function createBodyStills(gl: ExpoWebGLRenderingContext, data: ArrayBuffe
     },
   };
 }
-
-export type BodyStills = ReturnType<typeof createBodyStills>;

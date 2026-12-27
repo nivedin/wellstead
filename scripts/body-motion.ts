@@ -10,8 +10,16 @@ import { Matrix4, Vector3 } from 'three';
 import { clips, poseAt } from '../src/lib/motion/clips';
 import { bandShift, clipReach, frameView } from '../src/lib/motion/framing';
 import { createMechanism } from '../src/lib/motion/mechanism';
-import { propFinishes, props } from '../src/lib/motion/props';
+import { props, type PropMaterial } from '../src/lib/motion/props';
 import { clipBounds, createPoser, fixedProps, heldProps, rigBones } from '../src/lib/motion/solver';
+
+/** What the equipment is made of, in linear light. */
+const colors: Record<PropMaterial, [number, number, number]> = {
+  frame: [0.075, 0.08, 0.09],
+  steel: [0.52, 0.54, 0.57],
+  iron: [0.03, 0.03, 0.034],
+  pad: [0.016, 0.016, 0.018],
+};
 
 const [id, count = '4'] = process.argv.slice(2);
 const clip = clips.find((c) => c.id === id);
@@ -67,7 +75,7 @@ process.stdout.write(
       pivot: new Vector3(...(clip.arc ?? [0, 0, 0])).applyMatrix4(matrix.clone().invert()).toArray(),
     })),
     props,
-    colors: Object.fromEntries(Object.entries(propFinishes.light).map(([k, f]) => [k, f.color])),
+    colors,
     views: clip.views,
     app: { ...app, shift: bandShift(app.band), cameras },
     centre: low.clone().add(high).multiplyScalar(0.5).toArray(),

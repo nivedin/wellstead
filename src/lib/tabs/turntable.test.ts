@@ -16,6 +16,7 @@ import {
   STAGE,
   TURNED,
   WAVES,
+  WHOLE,
   withoutDisc,
   WORKOUT,
   writeTurntable,
@@ -76,6 +77,16 @@ test('a tap finds the muscle that faces you there', () => {
   // The head, the disc and the room round the body are no muscle.
   assert.equal(at(0, 126, 70), null);
   assert.equal(at(0, STAGE.width / 2, 530), null);
+  assert.equal(at(0, 10, 200), null);
+});
+
+test('and so it does on all of it, head to foot', () => {
+  const at = (turn: number, x: number, y: number) => bodyMuscles[muscleAt(body, turn + TURNED, x, y, WHOLE) - 1] ?? null;
+  assert.equal(at(0, 125, 141), 'chest');
+  assert.equal(at(0, 118, 395), 'quads');
+  assert.equal(at(Math.PI, 140, 165), 'back');
+  assert.equal(at(Math.PI, 130, 414), 'hamstrings');
+  assert.equal(at(0, 150, 45), null);
   assert.equal(at(0, 10, 200), null);
 });
 

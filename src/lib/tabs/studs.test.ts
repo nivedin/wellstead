@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { yearMonths } from '../training';
-import { daysOf, monthAt, studsIn } from './studs';
+import { daysOf, monthAt, settings, studsIn } from './studs';
 
 describe('a year of studs', () => {
   const page = studsIn(350);
@@ -34,8 +34,11 @@ describe('a year of studs', () => {
   });
 
   it('fills the page, whatever its width', () => {
-    for (const width of [320, 350, 388, 720]) {
-      const at = studsIn(width);
+    for (const [width, setting] of [320, 350, 388, 720].flatMap((width) => [
+      [width, settings.small] as const,
+      [width, settings.large] as const,
+    ])) {
+      const at = studsIn(width, 1, setting);
       const last = monthAt(11, at);
       assert.ok(Math.abs(last.x + at.month.width - width) < 1e-6);
       assert.ok(last.y > at.month.height);

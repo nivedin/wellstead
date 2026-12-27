@@ -6,7 +6,7 @@ import { usePaper } from '@/components/one/paper';
 import { useAccent, useColors } from '@/constants/theme';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
 import { recolored } from '@/lib/one/recolor';
-import { daysOf, monthAt, studsIn } from '@/lib/tabs/studs';
+import { daysOf, monthAt, settings, studsIn } from '@/lib/tabs/studs';
 import { startOfMonth } from '@/lib/training';
 
 import { words } from './parts';
@@ -24,18 +24,24 @@ type Props = {
   /** The first of the month of the first workout. */
   first: number;
   width: number;
+  /** On its own: larger, with a dot for each day of rest. */
+  large?: boolean;
+  /** The month that's open. */
+  chosen?: number;
   onPick: (month: number) => void;
 };
 
 /** How far a lit day's light reaches, on days 7 wide. */
 const LIGHT = 10;
 const RING = 1.5;
+/** A day of rest in a large year, against one trained. */
+const REST = 0.4;
 /** Months with nothing in them to open are fainter. */
 const CLOSED = 0.5;
 const alpha = (share: number) => Math.round(share * 255).toString(16).padStart(2, '0');
 
 /** A year day by day: those trained are lit, those planned this week are ringed, and so is today. A month opens on its own. */
-export function YearStuds({ months, today, trained, planned, counts, first, width, onPick }: Props) {
+export function YearStuds({ months, today, trained, planned, counts, first, width, large = false, chosen, onPick }: Props) {
   const c = useColors();
   const accent = useAccent();
   const paper = usePaper();
@@ -44,13 +50,14 @@ export function YearStuds({ months, today, trained, planned, counts, first, widt
   const isOpen = (month: number) => month >= first && month <= thisMonth;
   const { fontScale } = useWindowDimensions();
   const text = Math.min(MAX_TEXT_SCALE, Math.max(1, fontScale));
-  const studs = studsIn(width, text);
+  const setting = large ? settings.large : settings.small;
+  const studs = studsIn(width, text, setting);
   const { day, month: box } = studs;
   const k = day / 7;
   const height = monthAt(months.length - 1, studs).y + box.height;
 
   const picture = useMemo(() => {
-    const size = studsIn(width, text);
+    const size = studsIn(width, text, setting);
     const r = size.day / 2;
     const paint = (color: string) => {
       const made = Skia.Paint();
@@ -100,14 +107,14 @@ export function YearStuds({ months, today, trained, planned, counts, first, widt
           if (trained.has(day)) {
             if (dark) canvas.drawCircle(0, 0, (LIGHT * size.day) / 7, light);
             canvas.drawCircle(0, 0, r, lit);
-          } else if (day !== today && !planned.has(day)) canvas.drawCircle(0, 0, r, rest);
+          } else if (large || (day !== today && !planned.has(day))) canvas.drawCircle(0, 0, large ? r * REST : r, rest);
           if (day === today) canvas.drawCircle(0, 0, r - RING / 2, now);
           else if (planned.has(day)) canvas.drawCircle(0, 0, r - RING / 2, coming);
           canvas.restore();
         }
       });
     });
-  }, [months, today, trained, planned, first, width, text, dark, ink, accent, c.accent]);
+  }, [months, today, trained, planned, first, width, text, setting, large, dark, ink, accent, c.accent]);
 
   return (
     <View style={{ height }}>
@@ -126,6 +133,7 @@ export function YearStuds({ months, today, trained, planned, counts, first, widt
             onPress={() => onPick(month)}
             accessibilityRole="button"
             accessibilityLabel={`${date.toLocaleDateString(undefined, { month: 'long' })}, ${count === 0 ? 'no workouts' : `${count} ${count === 1 ? 'workout' : 'workouts'}`}`}
+            accessibilityState={chosen === undefined ? undefined : { selected: month === chosen }}
             // A month before the first workout or still to come holds nothing to hear.
             accessibilityElementsHidden={!open}
             importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
@@ -133,7 +141,7 @@ export function YearStuds({ months, today, trained, planned, counts, first, widt
             {({ pressed }) => (
               <>
                 <View style={[styles.label, !open && styles.closed]}>
-                  <Text numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[words.small, styles.name, { color: paper.ink }]}>
+                  <Text numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[words.small, styles.name, { color: month === chosen ? c.accent : paper.ink }]}>
                     {date.toLocaleDateString(undefined, { month: 'short' })}
                   </Text>
                   {count > 0 && (

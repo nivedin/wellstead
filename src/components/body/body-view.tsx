@@ -9,12 +9,12 @@ import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { isThere, whileThere } from '@/lib/gl';
 import { inFront } from '@/lib/in-front';
 
-import { readModel } from './body-model';
-import type { BodyLook, BodyTint } from './body-scene';
 import { useStandIn } from './stand-in';
 
 /** A swipe across the screen turns the body this far. */
 const TURN_PER_SCREEN = Math.PI * 1.4;
+/** A finger that goes no further than this, in points, is a tap. */
+export const TAP = 10;
 
 /** What a body on screen is drawn by: angles are in radians, and a point is from 0 to 1 across the view. */
 export type LiveScene<Look, Muscles> = {
@@ -78,13 +78,6 @@ const drawn = (gl: ExpoWebGLRenderingContext) =>
       resolve();
     });
   });
-
-const loadBody = async () => {
-  const [{ createBodyScene }, data] = await Promise.all([import('./body-scene'), readModel()]);
-  return (gl: ExpoWebGLRenderingContext) => createBodyScene(gl, data);
-};
-
-export const BodyView = (props: Omit<LiveProps<BodyLook, BodyTint[]>, 'load'>) => <LiveBody load={loadBody} {...props} />;
 
 /** A body drawn as it's turned, over all of what it's in. What a finger does to it is up to that. */
 export function LiveStage<Look, Muscles, Scene extends LiveScene<Look, Muscles>>({
@@ -212,6 +205,8 @@ export function LiveBody<Look, Muscles>({ onPick, onTurn, style, ...stage }: Liv
 
   const tap = useTapGesture({
     runOnJS: true,
+    // A finger that moves is on its way to scroll the page.
+    maxDistance: TAP,
     onActivate: (e) => {
       if (scene.current) onPick(scene.current.pick(e.x / size.current.width, e.y / size.current.height));
     },
