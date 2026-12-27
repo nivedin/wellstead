@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FetchingPill } from '@/components/fetching-pill';
 import { WorkoutBar } from '@/components/workout-bar';
 import { useColors } from '@/constants/theme';
-import { TAB_BAR, WindowInsets } from '@/lib/window-insets';
+import { tabBar, WindowInsets } from '@/lib/window-insets';
 
 // Android has its own bar in `_layout.android.tsx`.
 // The tab pages run under the status bar and pad themselves, so they opt out of the automatic insets.
@@ -28,8 +28,8 @@ export default function TabsLayout() {
           <NativeTabs.Trigger.Icon sf="person.fill" />
         </NativeTabs.Trigger>
       </NativeTabs>
-      <WorkoutBar tabBarHeight={TAB_BAR + insets.bottom} />
-      <FetchingPill tabBarHeight={TAB_BAR + insets.bottom} />
+      <WorkoutBar tabBarHeight={tabBar(insets.bottom)} />
+      <FetchingPill tabBarHeight={tabBar(insets.bottom)} />
     </WindowInsets>
   );
 }

@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,9 +24,10 @@ const HEIGHT = 58;
 const SIDE = 20;
 const OVER = 10;
 
-// Whether a page showing the workout itself, Today's card in progress, has asked for the bar to step aside.
-let hidden = false;
+// The pages in view that show the workout themselves, Today's and Workout's first screens: the bar steps aside for them.
+const showing = new Set<symbol>();
 const listeners = new Set<() => void>();
+const tell = () => listeners.forEach((listener) => listener());
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => {
@@ -34,11 +35,18 @@ const subscribe = (listener: () => void) => {
   };
 };
 
-/** Hides the bar, not the rest controls, while a page already shows the workout; false brings it back. */
-export function hideWorkoutBar(hide: boolean) {
-  if (hidden === hide) return;
-  hidden = hide;
-  for (const listener of listeners) listener();
+/** Hides the bar, not the rest controls, while the page calling this already shows the workout. */
+export function useWorkoutShown(shown: boolean) {
+  useEffect(() => {
+    if (!shown) return;
+    const page = Symbol();
+    showing.add(page);
+    tell();
+    return () => {
+      showing.delete(page);
+      tell();
+    };
+  }, [shown]);
 }
 
 /** The extra room a page needs at its end, so the bar never covers its last row. */
@@ -55,7 +63,7 @@ export function useWorkoutBarPadding() {
 export function WorkoutBar({ tabBarHeight }: { tabBarHeight?: number }) {
   const active = useActiveWorkout();
   const keypadOpen = useKeypadOpen();
-  const stepAside = useSyncExternalStore(subscribe, () => hidden);
+  const stepAside = useSyncExternalStore(subscribe, () => showing.size > 0);
   const insets = useSafeAreaInsets();
   const paper = usePaper();
   const still = useReducedMotion();

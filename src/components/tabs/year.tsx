@@ -1,6 +1,6 @@
 import { Canvas, createPicture, PaintStyle, Picture as Drawing, Skia, TileMode } from '@shopify/react-native-skia';
 import { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { usePaper } from '@/components/one/paper';
 import { useAccent, useColors } from '@/constants/theme';
@@ -42,13 +42,15 @@ export function YearStuds({ months, today, trained, planned, counts, first, widt
   const { dark, ink } = paper;
   const thisMonth = startOfMonth(today);
   const isOpen = (month: number) => month >= first && month <= thisMonth;
-  const studs = studsIn(width);
+  const { fontScale } = useWindowDimensions();
+  const text = Math.min(MAX_TEXT_SCALE, Math.max(1, fontScale));
+  const studs = studsIn(width, text);
   const { day, month: box } = studs;
   const k = day / 7;
   const height = monthAt(months.length - 1, studs).y + box.height;
 
   const picture = useMemo(() => {
-    const size = studsIn(width);
+    const size = studsIn(width, text);
     const r = size.day / 2;
     const paint = (color: string) => {
       const made = Skia.Paint();
@@ -105,7 +107,7 @@ export function YearStuds({ months, today, trained, planned, counts, first, widt
         }
       });
     });
-  }, [months, today, trained, planned, first, width, dark, ink, accent, c.accent]);
+  }, [months, today, trained, planned, first, width, text, dark, ink, accent, c.accent]);
 
   return (
     <View style={{ height }}>

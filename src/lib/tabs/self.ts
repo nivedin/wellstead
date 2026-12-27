@@ -1,27 +1,22 @@
 import type { MainMuscle } from '../ai-protocol';
 import { daysAgo, startOfDay } from '../days';
-import { rangePlace, type BodyMuscle, type MuscleProgress } from '../muscle-progress';
-
-type Range = readonly [number, number];
+import type { BodyMuscle, MuscleProgress } from '../muscle-progress';
 
 /** The main muscles beside the body on Profile, each near its height on it: the front's at its left, the back's at its right. `at` is from the status bar's foot. */
 export const beside: { muscle: MainMuscle; side: 'left' | 'right'; at: number }[] = [
-  { muscle: 'shoulders', side: 'left', at: 215 },
+  { muscle: 'shoulders', side: 'left', at: 211 },
   { muscle: 'chest', side: 'left', at: 299 },
   { muscle: 'quads', side: 'left', at: 453 },
-  { muscle: 'back', side: 'right', at: 243 },
-  { muscle: 'glutes', side: 'right', at: 357 },
+  { muscle: 'back', side: 'right', at: 239 },
+  { muscle: 'glutes', side: 'right', at: 355 },
   { muscle: 'hamstrings', side: 'right', at: 471 },
 ];
 /** The two closest to each other. */
-export const CLOSEST = 84;
+export const CLOSEST = 88;
 
-/** A meter runs to half again the top of the range, so it shows how far past it a muscle went. */
-export const reachOf = ([, high]: Range) => high * 1.5;
-
-/** How many of the six are in the goal's range. */
-export const inRange = (progress: MuscleProgress[], range: Range) =>
-  beside.filter(({ muscle }) => rangePlace(progress.find((p) => p.muscle === muscle)?.sets ?? 0, range) === 'in').length;
+/** How many of the six have the week's sets the goal asks for, `least`. */
+export const onGoal = (progress: MuscleProgress[], least: number) =>
+  beside.filter(({ muscle }) => (progress.find((p) => p.muscle === muscle)?.sets ?? 0) >= least).length;
 
 /** Started on, a muscle's clearly lit straight away, then all the way at the week's target. */
 const FIRST = 0.3;
@@ -37,9 +32,12 @@ export function glowsOf(progress: MuscleProgress[], picked: BodyMuscle | null): 
   });
 }
 
-/** By the day it was, as the workout's own is said: last evening is yesterday, however few hours ago. */
-export const lastTrained = (hours: number, now: number) =>
-  hours === Infinity ? 'Not trained lately' : daysAgo(now - hours * 3_600_000, startOfDay(now));
+/** "Trained 5 days ago", by the day it was, as the workout's own is said: last evening is yesterday, however few hours ago. */
+export function lastTrained(hours: number, now: number): string {
+  if (hours === Infinity) return 'Not trained lately';
+  const day = daysAgo(now - hours * 3_600_000, startOfDay(now));
+  return `Trained ${day === 'Today' || day === 'Yesterday' ? day.toLowerCase() : day}`;
+}
 
 /** How wide a digit is, and what's between them, for a size of 1. */
 const DIGIT = 0.6;

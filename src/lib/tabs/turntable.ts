@@ -1,5 +1,5 @@
 /**
- * The body on Profile's turntable: how it's lit, and how `assets/body/turntable.bin` holds it. The lamps stay where they
+ * The body on its turntable, on Profile and Workout: how it's lit and seen, and how `assets/body/turntable.bin` holds it. The lamps stay where they
  * are as it turns, so what of each one falls on any point of the body only depends on which way it faces: a short sum of
  * waves for each point, worked out once by `scripts/one/turntable.ts`, soft shadows and all.
  *
@@ -43,11 +43,40 @@ export const TICKS = 72;
 
 /** The stage it's drawn on, in points, and the camera: a metre at the body's middle is `METRE` points. */
 export const STAGE = { width: 270, height: 560 };
-export const EYE: Three = [0, -5.6, 1.25];
-export const LOOK: Three = [0, 0, 0.88];
-export const METRE = 262;
+const EYE: Three = [0, -5.6, 1.25];
+const LOOK: Three = [0, 0, 0.88];
+const METRE = 262;
 /** It isn't square to you when it faces you, so it has depth. In radians. */
 export const TURNED = (22 * Math.PI) / 180;
+
+/** What the body's seen through, in points: a metre takes `metre` of them where the camera looks, which is `middle` down the view. */
+export type View = {
+  eye: Three;
+  look: Three;
+  metre: number;
+  middle: number;
+  width: number;
+  height: number;
+  /** With one, it stands on nothing and goes into the page: by here from the top, from here on to the foot, and between these when it's cut at the hips. */
+  fades?: { head: number; foot: number; hips: [number, number] };
+};
+/** On Profile: all of it, on its disc. */
+export const PROFILE: View = { eye: EYE, look: LOOK, metre: METRE, middle: STAGE.height / 2, ...STAGE };
+/** On Workout: closer up, and as wide as the body gets with its arms out, whichever way it's turned. */
+export const WORKOUT: View = {
+  eye: [0, -4.6, 1.42],
+  look: [0, 0, 1.2],
+  metre: 346,
+  middle: 280,
+  width: 240,
+  height: 470,
+  fades: { head: 60, foot: 350, hips: [31, 164] },
+};
+/** Where the camera goes from there: up, in metres, and in closer; and whether it sees the body from the hips down. */
+export type Framing = { up: number; closer: number; hips: boolean };
+
+/** How far the camera is from what it looks at. */
+export const awayIn = ({ eye, look }: View) => Math.hypot(look[0] - eye[0], look[1] - eye[1], look[2] - eye[2]);
 
 export type Model = {
   points: number;
@@ -122,8 +151,8 @@ const unit = (a: Three): Three => {
   const length = Math.hypot(...a);
   return [a[0] / length, a[1] / length, a[2] / length];
 };
-/** How far the body's middle is from the camera, and the camera's own three ways. */
-export const AWAY = Math.hypot(...less(LOOK, EYE));
+/** How far the body's middle is from the camera on Profile, and the camera's own three ways. */
+const AWAY = awayIn(PROFILE);
 const AHEAD = unit(less(LOOK, EYE));
 const RIGHT = unit(cross(AHEAD, [0, 0, 1]));
 const UP = cross(RIGHT, AHEAD);
@@ -134,6 +163,13 @@ export const SUNK = 0.022;
 const FINGER = 7;
 /** Where it's looked: under its middle, then all round it. */
 const SPOTS = [[0, 0], ...Array.from({ length: 6 }, (_, i) => [Math.cos((i * Math.PI) / 3) * FINGER, Math.sin((i * Math.PI) / 3) * FINGER])];
+
+/** How much of the index is the body's own: the disc and its ticks come after it. */
+export function withoutDisc({ index, normal }: Pick<Model, 'index' | 'normal'>): number {
+  let end = index.length;
+  while (end > 0 && normal[index[end - 1] * 4 + 3] >= PART.disc) end -= 3;
+  return end;
+}
 
 /**
  * The muscle at a point of the stage with the body turned so far, or if there's none right there, the one that's most

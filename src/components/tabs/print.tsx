@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useColorScheme, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useAccent } from '@/constants/theme';
-import { BOX } from '@/lib/tabs/line';
+import { BOX } from '@/lib/tabs/stance';
 import { FIGURE } from '@/lib/table/lifter';
 
 import { forgetStill, printKey, stillNow, wantStill, type Print, type PrintLook, type Still } from './prints';

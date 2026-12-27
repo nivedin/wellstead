@@ -6,7 +6,7 @@ import { FetchingPill } from '@/components/fetching-pill';
 import { Icon } from '@/components/icon';
 import { WorkoutBar } from '@/components/workout-bar';
 import { useColors } from '@/constants/theme';
-import { TAB_BAR } from '@/lib/window-insets';
+import { tabBar } from '@/lib/window-insets';
 
 /**
  * A hidden page's drawings are taken from it, and they're made again when it's back. So it comes back unseen, over the
@@ -28,7 +28,7 @@ const handover: BottomTabNavigationOptions = {
 export default function TabsLayout() {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const barHeight = TAB_BAR + insets.bottom;
+  const barHeight = tabBar(insets.bottom);
 
   return (
     <>

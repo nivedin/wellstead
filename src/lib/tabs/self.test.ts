@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { bodyMuscles, muscleProgress, type MuscleProgress } from '../muscle-progress';
-import { beside, CLOSEST, figureSize, glowsOf, inRange, lastTrained, reachOf } from './self';
+import { beside, CLOSEST, figureSize, glowsOf, lastTrained, onGoal } from './self';
 
 const progress = (sets: Partial<Record<string, number>>): MuscleProgress[] =>
   muscleProgress([], 'muscle', 0).map((p) => ({ ...p, sets: sets[p.muscle] ?? 0, done: (sets[p.muscle] ?? 0) / p.target }));
@@ -17,14 +17,12 @@ describe('the muscles beside the body', () => {
     }
   });
 
-  it('counts the ones in the range, its ends included', () => {
-    assert.equal(inRange(progress({}), [10, 14]), 0);
-    assert.equal(inRange(progress({ chest: 10, back: 14, quads: 15, glutes: 9.5 }), [10, 14]), 2);
+  it('counts the ones that got there, and past it', () => {
+    assert.equal(onGoal(progress({}), 10), 0);
+    assert.equal(onGoal(progress({ chest: 10, back: 14, quads: 25, glutes: 9.5 }), 10), 3);
     // Calves are on the body, but not one of the six.
-    assert.equal(inRange(progress({ calves: 12 }), [10, 14]), 0);
+    assert.equal(onGoal(progress({ calves: 12 }), 10), 0);
   });
-
-  it('has room on its meter past the top of the range', () => assert.equal(reachOf([10, 14]), 21));
 });
 
 describe('glowsOf', () => {
@@ -48,12 +46,12 @@ describe('glowsOf', () => {
 describe('lastTrained', () => {
   const one = new Date(2026, 11, 26, 13).getTime();
   it('says which day it was, not how many hours have passed', () => {
-    assert.equal(lastTrained(3, one), 'Today');
+    assert.equal(lastTrained(3, one), 'Trained today');
     // Eight the evening before.
-    assert.equal(lastTrained(17, one), 'Yesterday');
-    assert.equal(lastTrained(37, one), 'Yesterday');
+    assert.equal(lastTrained(17, one), 'Trained yesterday');
+    assert.equal(lastTrained(37, one), 'Trained yesterday');
     // Six in the evening, three days before.
-    assert.equal(lastTrained(67, one), '3 days ago');
+    assert.equal(lastTrained(67, one), 'Trained 3 days ago');
   });
   it('has nothing to say of one that was never trained', () => assert.equal(lastTrained(Infinity, one), 'Not trained lately'));
 });

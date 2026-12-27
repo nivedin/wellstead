@@ -1,12 +1,17 @@
 import { scoreSql } from './score';
-import type { Db, Muscle } from './types';
+import type { Db, Muscle, Unit } from './types';
 
-/** A lift's best set in each workout, by estimated 1RM in kg, oldest first. */
+/** A workout's best set of a lift, and the 1RM it's estimated to be, in kg. */
+export type LiftSession = { at: number; e1rm: number; weight_kg: number; reps: number };
+
+/** A lift's best set in each workout, oldest first. */
 export type Lift = {
   exercise_id: string;
   name: string;
   muscle: Muscle;
-  sessions: { at: number; e1rm: number }[];
+  /** The one it's shown in, where that isn't the app's. */
+  unit: Unit | null;
+  sessions: LiftSession[];
   /** Its best since `recentSince` beat every set before then. Never on a first time. */
   newBest: boolean;
 };
@@ -14,7 +19,7 @@ export type Lift = {
 const done = `w.ended_at IS NOT NULL AND w.deleted_at IS NULL AND we.deleted_at IS NULL
   AND ws.deleted_at IS NULL AND ws.completed_at IS NOT NULL`;
 
-type Session = { exercise_id: string; name: string; muscle: Muscle; at: number; position: number; e1rm: number };
+type Session = Pick<Lift, 'exercise_id' | 'name' | 'muscle' | 'unit'> & LiftSession & { position: number };
 
 const averagePosition = (sessions: Session[]) => sessions.reduce((sum, s) => sum + s.position, 0) / sessions.length;
 
@@ -24,15 +29,18 @@ const averagePosition = (sessions: Session[]) => sessions.reduce((sum, s) => sum
  */
 export async function listLifts(db: Db, since: number, recentSince: number, count = 4): Promise<Lift[]> {
   const rows = await db.getAllAsync<Session>(
-    `SELECT e.id AS exercise_id, e.name, e.muscle, w.started_at AS at, MIN(we.position) AS position, MAX(${scoreSql}) AS e1rm
-     FROM workout_set ws
-     JOIN workout_exercise we ON we.id = ws.workout_exercise_id
-     JOIN workout w ON w.id = we.workout_id
-     JOIN exercise e ON e.id = we.exercise_id
-     WHERE e.kind = 'weight_reps' AND e.deleted_at IS NULL AND w.started_at >= ? AND ${done}
-     GROUP BY e.id, w.id
-     HAVING e1rm > 0
-     ORDER BY w.started_at`,
+    `SELECT * FROM (
+       SELECT e.id AS exercise_id, e.name, e.muscle, e.unit, w.started_at AS at, ws.weight_kg, ws.reps, ${scoreSql} AS e1rm,
+         MIN(we.position) OVER (PARTITION BY e.id, w.id) AS position,
+         ROW_NUMBER() OVER (PARTITION BY e.id, w.id ORDER BY ${scoreSql} DESC, we.position, ws.position) AS place
+       FROM workout_set ws
+       JOIN workout_exercise we ON we.id = ws.workout_exercise_id
+       JOIN workout w ON w.id = we.workout_id
+       JOIN exercise e ON e.id = we.exercise_id
+       WHERE e.kind = 'weight_reps' AND e.deleted_at IS NULL AND w.started_at >= ? AND ${done}
+     )
+     WHERE place = 1 AND e1rm > 0
+     ORDER BY at`,
     since,
   );
   const byExercise = new Map<string, Session[]>();
@@ -58,14 +66,15 @@ export async function listLifts(db: Db, since: number, recentSince: number, coun
   const bestBefore = new Map(earlier.map((row) => [row.exercise_id, row.best]));
 
   return chosen.map((sessions) => {
-    const { exercise_id, name, muscle } = sessions[0];
+    const { exercise_id, name, muscle, unit } = sessions[0];
     const recent = Math.max(0, ...sessions.filter((s) => s.at >= recentSince).map((s) => s.e1rm));
     const before = bestBefore.get(exercise_id) ?? 0;
     return {
       exercise_id,
       name,
       muscle,
-      sessions: sessions.map(({ at, e1rm }) => ({ at, e1rm })),
+      unit,
+      sessions: sessions.map(({ at, e1rm, weight_kg, reps }) => ({ at, e1rm, weight_kg, reps })),
       newBest: before > 0 && recent > before,
     };
   });

@@ -5,7 +5,7 @@ import { withoutEquipment } from '../labels';
 /** A line of History: its heading, a month, or a workout done in it. */
 export type HistoryItem =
   | { type: 'title' }
-  | { type: 'month'; key: string; title: string; count: number }
+  | { type: 'month'; key: string; title: string; count: number; first: boolean }
   | { type: 'workout'; workout: WorkoutSummary };
 
 /** History as it's listed: workouts by month, both newest first. A month of another year says which. */
@@ -13,13 +13,13 @@ export function historyItems(history: WorkoutSummary[], now: number): HistoryIte
   if (history.length === 0) return [];
   const year = new Date(now).getFullYear();
   const items: HistoryItem[] = [{ type: 'title' }];
-  let month = { type: 'month' as const, key: '', title: '', count: 0 };
+  let month = { type: 'month' as const, key: '', title: '', count: 0, first: true };
   for (const workout of history) {
     const at = new Date(workout.started_at);
     const key = `${at.getFullYear()}-${at.getMonth()}`;
     if (month.key !== key) {
       const title = at.toLocaleDateString(undefined, { month: 'long', ...(at.getFullYear() !== year && { year: 'numeric' }) });
-      month = { type: 'month', key, title, count: 0 };
+      month = { type: 'month', key, title, count: 0, first: items.length === 1 };
       items.push(month);
     }
     month.count++;

@@ -1,5 +1,6 @@
 /**
- * Draws the lifters of the workout's table and packs them: `assets/table/` and `src/components/table/art.ts`.
+ * Draws the lifters of the workout's table and of Profile's lifts, and packs them: `assets/table/` and
+ * `src/components/table/art.ts`.
  *
  *   node scripts/one/table.mjs [part of a name, as in "dark/lifter-plank"]
  *
@@ -72,7 +73,7 @@ const drawn = new Promise((resolve, reject) => {
       const file = join(assets, `${name}.webp`);
       mkdirSync(dirname(file), { recursive: true });
       // The lifters are small and there are many of them; a rep is over in under a second.
-      const how = name.startsWith('mask/') ? ['-near_lossless', '60'] : name.includes('/rep-') ? ['-q', '45', '-alpha_q', '50'] : name.includes('/lifter-') ? ['-q', '78', '-alpha_q', '90'] : ['-q', '88', '-alpha_q', '92'];
+      const how = name.startsWith('mask/') ? ['-near_lossless', '60'] : name.includes('/rep-') ? ['-q', '45', '-alpha_q', '50'] : name.includes('/lifter-') ? ['-q', '78', '-alpha_q', '90'] : name.includes('/large-') ? ['-q', '80', '-alpha_q', '90'] : ['-q', '88', '-alpha_q', '92'];
       execFileSync('cwebp', ['-quiet', ...how, '-m', '6', '-sharp_yuv', png, '-o', file]);
       places.set(name, url.searchParams.get('box').split(',').map((v) => Math.round(v * 100) / 100));
       process.stdout.write(`${name}\n`);
@@ -110,8 +111,8 @@ mkdirSync(dirname(list), { recursive: true });
 writeFileSync(
   list,
   `/**
- * The lifters of the workout's table and where each sits on the 390 × 844 stage: x, y, width and height. Written by
- * \`scripts/one/table.mjs\`; the muscles are burgundy's, for \`accentMatrix\` to turn.
+ * The lifters of the workout's table and of Profile's lifts, and where each sits on the 390 × 844 stage: x, y, width and
+ * height. Written by \`scripts/one/table.mjs\`; the muscles are burgundy's, for \`accentMatrix\` to turn.
  */
 const at = (source: number, x: number, y: number, width: number, height: number) => ({ source, x, y, width, height });
 

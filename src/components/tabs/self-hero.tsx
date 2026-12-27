@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
+import { Icon } from '@/components/icon';
 import { usePaper } from '@/components/one/paper';
 import { useColors } from '@/constants/theme';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
@@ -10,7 +11,7 @@ import { muscleLabel } from '@/lib/labels';
 import { fadeIn } from '@/lib/motion';
 import { bodyMuscles, facingOf, roundSets, type BodyMuscle, type MuscleProgress } from '@/lib/muscle-progress';
 import type { SelfFit } from '@/lib/tabs/fit';
-import { beside, CLOSEST, figureSize, glowsOf, inRange, lastTrained, reachOf } from '@/lib/tabs/self';
+import { beside, CLOSEST, figureSize, glowsOf, lastTrained, onGoal } from '@/lib/tabs/self';
 
 import { EDGE, words } from './parts';
 import { Turntable } from './turntable';
@@ -19,7 +20,7 @@ type Range = readonly [number, number];
 type Week = {
   /** Every muscle's last seven days. */
   progress: MuscleProgress[];
-  /** The sets each should get in them, by the goal. */
+  /** The sets each main one should get in them, by the goal. */
   range: Range;
   /** When that was worked out. */
   now: number;
@@ -33,6 +34,8 @@ type Totals = {
 };
 type Props = {
   fit: SelfFit;
+  /** As it is with nothing floating over the page: the body's drawn that large, and stands smaller while something does. */
+  full: SelfFit;
   week: Week | undefined;
   totals: Totals | undefined;
   /** The tab has been opened, so the body's worth making. */
@@ -40,53 +43,38 @@ type Props = {
 };
 
 const POOL = { dark: '#1D1618', light: '#FFFFFF' };
-/** How large the count is on the screen it was drawn for. */
-const COUNT = 150;
 /** For a size of 1: how high its line is, no closer than the font's own, where digits stand in it, and how tall they are. */
 const LINE = 1.2;
 const FOOT = process.env.EXPO_OS === 'ios' ? 0.9555 : 0.9415;
 const CAP = 0.705;
-/** How wide a muscle's sets are, and how tall. */
+/** How wide a muscle's sets are, and how tall: its words, which grow with the text size, and the line under them. */
 const WIDE = 88;
-const TALL = 60;
+const SAYS = 52;
+const UNDER = 7;
 
 /** Profile's first screen: every workout so far, the body that did the last seven days' on its turntable, and what each main muscle got. */
-export function SelfHero({ fit, week, totals, opened }: Props) {
+export function SelfHero({ fit, full, week, totals, opened }: Props) {
   const paper = usePaper();
+  const { width, fontScale } = useWindowDimensions();
   const [picked, setPicked] = useState<BodyMuscle | null>(null);
   const [facing, setFacing] = useState<{ radians: number } | null>(null);
   const glows = useMemo(() => glowsOf(week?.progress ?? [], picked), [week?.progress, picked]);
   const { k, stands } = fit;
   const pool = POOL[paper.dark ? 'dark' : 'light'];
-  // Two muscles beside each other stay apart, however large the text.
-  const scale = Math.min(MAX_TEXT_SCALE, (CLOSEST * k - 8) / (TALL - 8));
+  const sides = EDGE + fit.side;
+  // Two muscles over each other stay apart, however large the text.
+  const most = Math.max(1, Math.min(MAX_TEXT_SCALE, (CLOSEST * k - UNDER - 8) / SAYS));
+  const wide = WIDE * Math.min(most, Math.max(1, fontScale));
   const shown = week?.progress.find((p) => p.muscle === picked);
 
   const pick = (muscle: BodyMuscle | null) => {
     if (muscle !== picked) Haptics.selectionAsync();
     setPicked(muscle);
   };
-  const choose = (muscle: BodyMuscle) => {
+  const choose = (muscle: BodyMuscle | null) => {
     pick(muscle === picked ? null : muscle);
-    if (muscle !== picked) setFacing({ radians: facingOf(muscle) });
+    if (muscle && muscle !== picked) setFacing({ radians: facingOf(muscle) });
   };
-
-  const said = (key: string, side: 'left' | 'right', strong: string | null, quiet: string) => (
-    <Animated.View
-      key={key}
-      entering={fadeIn(180)}
-      pointerEvents="none"
-      style={[styles.said, { top: fit.said, [side]: EDGE + fit.side }, side === 'right' && styles.right]}>
-      {strong !== null && (
-        <Text maxFontSizeMultiplier={scale} style={[words.small, styles.bold, { color: paper.ink }]}>
-          {strong}
-        </Text>
-      )}
-      <Text maxFontSizeMultiplier={scale} style={[words.small, { color: paper.dim }]}>
-        {quiet}
-      </Text>
-    </Animated.View>
-  );
 
   return (
     <View style={{ height: fit.height }}>
@@ -95,26 +83,37 @@ export function SelfHero({ fit, week, totals, opened }: Props) {
         style={[styles.pool, { height: fit.height + 90, experimental_backgroundImage: `radial-gradient(64% 40% at 50% 40%, ${pool}, ${pool}00)` }]}
       />
 
-      {totals && <Count workouts={totals.workouts} fit={fit} />}
+      {totals && <Count workouts={totals.workouts} hours={Math.round(totals.hours)} fit={fit} />}
 
       {opened && (
         <Turntable
+          // What it's drawn on can't be made another size.
+          key={`${full.stands.width} ${full.stands.height}`}
           glows={glows}
           facing={facing}
-          onPick={(id) => pick(bodyMuscles[id - 1] ?? null)}
+          onPick={(id) => choose(bodyMuscles[id - 1] ?? null)}
           onTurn={() => pick(null)}
-          style={{ position: 'absolute', ...stands }}
+          style={{
+            position: 'absolute',
+            left: stands.left,
+            top: stands.top,
+            width: full.stands.width,
+            height: full.stands.height,
+            transformOrigin: 'left top',
+            transform: [{ scale: k / full.k }],
+          }}
         />
       )}
 
-      {/* A muscle that isn't beside the body says its own name. */}
-      {shown && !beside.some((b) => b.muscle === shown.muscle)
-        ? said(shown.muscle, 'left', muscleLabel[shown.muscle], `${roundSets(shown.sets)} ${roundSets(shown.sets) === '1' ? 'set' : 'sets'}`)
-        : said('week', 'left', null, 'Last 7 days')}
-      {shown && week
-        ? said(`${shown.muscle} rest`, 'right', shown.rested ? 'Rested' : 'Recovering', lastTrained(shown.hoursRested, week.now))
-        : week && said('range', 'right', null, `${inRange(week.progress, week.range)} of ${beside.length} in range`)}
-
+      {week && (
+        <Text
+          // Clear of the shoulder beside it.
+          maxFontSizeMultiplier={Math.min(most, 1.15)}
+          pointerEvents="none"
+          style={[words.small, styles.said, { top: fit.said, left: sides, color: paper.dim }]}>
+          Sets in 7 days
+        </Text>
+      )}
       {week &&
         beside.map(({ muscle, side, at }) => {
           const its = week.progress.find((p) => p.muscle === muscle);
@@ -124,47 +123,81 @@ export function SelfHero({ fit, week, totals, opened }: Props) {
                 key={muscle}
                 its={its}
                 range={week.range}
-                scale={scale}
+                most={most}
                 picked={muscle === picked}
                 away={picked !== null && muscle !== picked}
                 onPress={() => choose(muscle)}
-                style={{ top: fit.top + at * k, [side]: EDGE + fit.side }}
+                style={{ top: fit.top + at * k, [side]: sides, width: wide }}
                 right={side === 'right'}
               />
             )
           );
         })}
 
-      {totals && (
-        <Animated.View entering={fadeIn(200)} style={[styles.totals, { top: fit.totals, left: EDGE + fit.side, right: EDGE + fit.side }]}>
-          <Total value={String(totals.trained)} of={totals.planned > 0 ? `of ${totals.planned} this week` : 'this week'} />
-          <Total value={Math.round(totals.hours).toLocaleString()} of={Math.round(totals.hours) === 1 ? 'hour' : 'hours'} />
+      {totals && week && (
+        <Animated.View
+          key={shown?.muscle ?? 'week'}
+          entering={fadeIn(200)}
+          pointerEvents="none"
+          style={[styles.feet, { top: fit.feet, left: sides, right: sides }]}>
+          {shown ? (
+            <>
+              <Foot
+                figure={roundSets(shown.sets)}
+                {...ofGoal(shown, week.range)}
+                under={muscleLabel[shown.muscle]}
+                least={(width - 2 * sides - GAP) / 2}
+              />
+              <Foot said={shown.rested ? 'Rested' : 'Recovering'} under={lastTrained(shown.hoursRested, week.now)} />
+            </>
+          ) : (
+            <>
+              <Foot
+                figure={String(totals.trained)}
+                said={totals.planned > 0 ? `of ${totals.planned} workouts` : totals.trained === 1 ? 'workout' : 'workouts'}
+                under="this week"
+                least={(width - 2 * sides - GAP) / 2}
+              />
+              <Foot figure={String(onGoal(week.progress, week.range[0]))} said={`of ${beside.length} muscles`} under="on goal" />
+            </>
+          )}
         </Animated.View>
       )}
     </View>
   );
 }
 
+/** What a muscle's sets are out of, and whether it's got there. The goal's range is for the main ones: another only says how many. */
+function ofGoal({ muscle, sets }: MuscleProgress, [low, high]: Range) {
+  if (!beside.some((b) => b.muscle === muscle)) return { said: roundSets(sets) === '1' ? 'set' : 'sets', met: false };
+  return { said: `of ${low}–${high} sets`, met: sets >= low };
+}
+
 /** Every workout so far, behind the head of who did them. */
-function Count({ workouts, fit }: { workouts: number; fit: SelfFit }) {
+function Count({ workouts, hours, fit }: { workouts: number; hours: number; fit: SelfFit }) {
   const paper = usePaper();
   const { width, fontScale } = useWindowDimensions();
   const figures = workouts.toLocaleString();
-  const left = fit.side + 24 * fit.k;
-  const label = 74 * Math.min(MAX_TEXT_SCALE, Math.max(1, fontScale));
-  const size = figureSize(figures, width - left - fit.side - EDGE - label, COUNT * fit.k);
+  const lines = [workouts === 1 ? 'workout' : 'workouts'];
+  if (hours > 0) lines.push(`${hours.toLocaleString()} ${hours === 1 ? 'hour' : 'hours'}`);
+  const said = fit.low ? [lines.join(' · ')] : lines;
+  const left = fit.side + EDGE;
+  const label = 10 + 8.7 * Math.max(...said.map((line) => line.length)) * Math.min(MAX_TEXT_SCALE, Math.max(1, fontScale));
+  const size = figureSize(figures, width - left - fit.side - EDGE - label, fit.digits / CAP);
   return (
     <Animated.View
       entering={fadeIn(200)}
       accessible
-      accessibilityLabel={`${figures} ${workouts === 1 ? 'workout' : 'workouts'}`}
+      accessibilityLabel={[figures, ...lines].join(' ')}
       pointerEvents="none"
       style={[styles.count, { left, top: fit.count - FOOT * size }]}>
       <Text allowFontScaling={false} style={{ color: paper.ink, fontSize: size, lineHeight: LINE * size, fontWeight: '700', letterSpacing: -0.045 * size }}>
         {figures}
       </Text>
-      <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.label, { color: paper.dim, marginTop: (FOOT - CAP) * size - 2 }]}>
-        {workouts === 1 ? 'workout' : 'workouts'}
+      <Text
+        maxFontSizeMultiplier={MAX_TEXT_SCALE}
+        style={[words.text, styles.label, { color: paper.dim, marginTop: (FOOT - CAP) * size - 3 }]}>
+        {said.join('\n')}
       </Text>
     </Animated.View>
   );
@@ -173,7 +206,8 @@ function Count({ workouts, fit }: { workouts: number; fit: SelfFit }) {
 type MuscleProps = {
   its: MuscleProgress;
   range: Range;
-  scale: number;
+  /** The most its words grow with the text size. */
+  most: number;
   picked: boolean;
   /** Another one's picked. */
   away: boolean;
@@ -182,40 +216,43 @@ type MuscleProps = {
   right: boolean;
 };
 
-/** A muscle's sets, over a line with the goal's range marked on it. */
-function Muscle({ its, range, scale, picked, away, onPress, style, right }: MuscleProps) {
+/** A muscle's sets of what the goal asks for, over a line that fills on the way there. */
+function Muscle({ its, range, most, picked, away, onPress, style, right }: MuscleProps) {
   const c = useColors();
   const paper = usePaper();
   const [low, high] = range;
-  const share = (sets: number) => `${Math.min(1, sets / reachOf(range)) * 100}%` as const;
+  const met = its.sets >= low;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected: picked }}
-      accessibilityLabel={`${muscleLabel[its.muscle]}, ${roundSets(its.sets)} sets of ${low} to ${high}`}
+      accessibilityLabel={`${muscleLabel[its.muscle]}, ${roundSets(its.sets)} of ${low} to ${high} sets`}
       hitSlop={6}
       onPress={onPress}
       style={({ pressed }) => [styles.muscle, style, pressed && styles.pressed]}>
-      <Animated.View style={{ opacity: away ? 0.26 : 1, transitionProperty: 'opacity', transitionDuration: 250 }}>
+      <Animated.View style={{ opacity: away ? 0.3 : 1, transitionProperty: 'opacity', transitionDuration: 250 }}>
         <Text
           numberOfLines={1}
           adjustsFontSizeToFit
           minimumFontScale={0.75}
-          maxFontSizeMultiplier={scale}
+          maxFontSizeMultiplier={most}
           style={[words.small, right && styles.toRight, { color: paper.dim }]}>
           {muscleLabel[its.muscle]}
         </Text>
-        <Text numberOfLines={1} maxFontSizeMultiplier={scale} style={[styles.sets, right && styles.toRight, { color: paper.ink }]}>
-          {roundSets(its.sets)}
-        </Text>
+        <View style={[styles.got, right && styles.atRight]}>
+          <Text numberOfLines={1} maxFontSizeMultiplier={most} style={[words.small, { color: paper.dim }]}>
+            <Text style={[styles.sets, { color: paper.ink }]}>{roundSets(its.sets)}</Text>
+            {!met && ` of ${low}`}
+          </Text>
+          {met && <Icon ios="checkmark" android="check" size={16} weight="bold" color={c.accent} />}
+        </View>
         <View style={[styles.meter, { backgroundColor: paper.off }]}>
-          <View style={[styles.part, { left: share(low), width: share(high - low), backgroundColor: paper.faint }]} />
           {its.sets > 0 && (
             <View
               style={[
-                styles.part,
                 styles.done,
-                { width: share(its.sets), backgroundColor: c.accent, boxShadow: paper.dark ? `0 0 9px ${c.accent}8C` : undefined },
+                { width: `${Math.min(1, its.sets / low) * 100}%`, backgroundColor: met ? c.accent : paper.faint },
+                met && paper.dark && { boxShadow: `0 0 9px ${c.accent}8C` },
               ]}
             />
           )}
@@ -225,30 +262,64 @@ function Muscle({ its, range, scale, picked, away, onPress, style, right }: Musc
   );
 }
 
-function Total({ value, of }: { value: string; of: string }) {
+type FootProps = {
+  figure?: string;
+  /** It's what the goal asks for. */
+  met?: boolean;
+  said: string;
+  /** Said more quietly under that. */
+  under: string;
+  /** The least room it takes, so what's beside it stands in the middle. */
+  least?: number;
+};
+
+/** A figure at the body's feet, and what it is. */
+function Foot({ figure, met = false, said, under, least }: FootProps) {
+  const c = useColors();
   const paper = usePaper();
   return (
-    <Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={[words.text, styles.total, { color: paper.dim }]}>
-      <Text style={[styles.value, { color: paper.ink }]}>{value}</Text> {of}
-    </Text>
+    <View accessible accessibilityLabel={[figure, said, under].filter(Boolean).join(' ')} style={[styles.foot, least === undefined ? styles.rest : { minWidth: least }]}>
+      {figure !== undefined && (
+        <Text maxFontSizeMultiplier={1.15} style={[styles.value, { color: met ? c.accent : paper.ink }]}>
+          {figure}
+        </Text>
+      )}
+      <View style={styles.rest}>
+        {[said, under].map((line, i) => (
+          <Text
+            key={i}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.75}
+            maxFontSizeMultiplier={1.15}
+            style={[i === 0 ? words.text : words.small, i === 0 && styles.first, { color: i === 0 ? paper.ink : paper.dim }]}>
+            {line}
+          </Text>
+        ))}
+      </View>
+    </View>
   );
 }
+
+/** Between the two at its feet. */
+const GAP = 14;
 
 const styles = StyleSheet.create({
   pool: { position: 'absolute', left: 0, right: 0, top: 0 },
   count: { position: 'absolute', flexDirection: 'row' },
-  label: { marginLeft: 5, fontSize: 17, lineHeight: 22, fontWeight: '500', letterSpacing: -0.2 },
+  label: { marginLeft: 10 },
   said: { position: 'absolute' },
-  right: { alignItems: 'flex-end' },
-  bold: { fontWeight: '700' },
-  muscle: { position: 'absolute', width: WIDE },
+  muscle: { position: 'absolute' },
   pressed: { opacity: 0.55 },
   toRight: { textAlign: 'right' },
+  got: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  atRight: { justifyContent: 'flex-end' },
   sets: { fontSize: 28, lineHeight: 32, fontWeight: '700', letterSpacing: -0.84 },
-  meter: { height: 3, marginTop: 5, borderRadius: 1.5 },
-  part: { position: 'absolute', top: 0, height: 3 },
-  done: { left: 0, borderRadius: 1.5 },
-  totals: { position: 'absolute', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 },
-  total: { flexShrink: 1 },
-  value: { fontSize: 46, lineHeight: 48, fontWeight: '700', letterSpacing: -1.6 },
+  meter: { height: 3, marginTop: 4, borderRadius: 1.5 },
+  done: { height: 3, borderRadius: 1.5 },
+  feet: { position: 'absolute', flexDirection: 'row', gap: GAP },
+  foot: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  rest: { flexShrink: 1 },
+  value: { fontSize: 46, lineHeight: 48, fontWeight: '700', letterSpacing: -1.6, fontVariant: ['tabular-nums'] },
+  first: { lineHeight: 22 },
 });

@@ -19,6 +19,13 @@ describe('a year of studs', () => {
     }
   });
 
+  it('has room for names in large text', () => {
+    const large = studsIn(350, 1.3);
+    assert.equal(daysOf(year[5], large)[0].y - daysOf(year[5], page)[0].y, 7.5);
+    assert.equal(large.month.height - page.month.height, 7.5);
+    assert.equal(large.day, page.day);
+  });
+
   it('starts its weeks on Monday', () => {
     // 1 June 2026 is a Monday, 1 March a Sunday.
     const column = (month: number) => Math.round((daysOf(year[month], page)[0].x - page.day / 2) / page.pitch);

@@ -1,6 +1,6 @@
 import { STAGE } from '../one/camera';
 import type { Fit } from '../one/scenes';
-import { STAGE_FOOT } from './line';
+import { STAGE as WHOLE, WORKOUT } from './turntable';
 
 /** Where the picture starts on the stage, and the foot of what's said under it. */
 const HEAD = 118;
@@ -35,87 +35,114 @@ export function fitToday(width: number, room: number, top: number): TodayFit {
   return { fit: { k, x: (width - STAGE.width * k) / 2, y }, foot, buttons, height: buttons + BUTTON + GAP };
 }
 
-/** The head of who's in front is this far down the line's stage, and as far under the status bar's foot. */
-const HEADS = 100;
-const HEADED = 53;
-/** From the line's foot: the names over it, the lines under them, the buttons, and the page's next part. */
-const NAMES = -50;
-const LINES = 56;
-const BUTTONS = 68;
-const EMPTY = 138;
-const NEXT = 212;
-/** Start Empty Workout's height, and a name's. */
-export const BARE = 48;
-export const NAME = 54;
+/** Between one part of Workout or Profile and the next: the first screen ends as far down as takes the next one out of view. */
+export const APART = 72;
+const HIDDEN = 6;
 
-export type LineFit = {
-  fit: Fit;
-  /** Where the names start, the lines under them end, the buttons start, and Start Empty Workout does. */
+/** Workout's, from the status bar's foot: where the body's view starts, and in it, where its head does and the names on its fade end. */
+const SEEN = 37;
+const CROWN = 61;
+const NAMED = 468;
+/** The head starts this far down at least, clear of the folders. */
+const UNDER_FOLDERS = 92;
+/** The names' height, two lines about the chosen one, and Start Empty Workout's; and what's between them and the buttons. */
+export const NAME = 54;
+const LINES = 48;
+export const BARE = 48;
+export const UNDER_NAMES = 6;
+const OVER_BUTTONS = 22;
+const UNDER_BUTTONS = 16;
+/** Start Empty Workout ends this far over the tab bar at least, and the body gives way this far for that. */
+const OVER_BAR = 14;
+const SMALLEST = 0.55;
+/** The room a larger phone has left goes to these, up to so much, and the rest under it all. */
+const SPARE = { over: { share: 0.3, most: 12 }, under: { share: 0.2, most: 8 } };
+
+export type StandFit = {
+  /** Where the body's view is on the page. */
+  body: { left: number; top: number; width: number; height: number };
+  /** Where the names start; what comes after them follows from there, with this much over the buttons and under them. */
   names: number;
-  foot: number;
-  buttons: number;
-  empty: number;
+  over: number;
+  under: number;
   height: number;
 };
 
-/** Fits Workout's first screen, as `fitToday` does Today's. */
-export function fitLine(width: number, room: number, top: number): LineFit {
+/** Fits Workout's first screen, as `fitToday` does Today's. `text` is how much larger than drawn its lines are, and `page` how tall the page is. */
+export function fitStand(width: number, room: number, top: number, text: number, page: number): StandFit {
   const wide = width / STAGE.width;
-  const tall = (room - CLEAR - EMPTY - BARE - top - HEADED) / (STAGE_FOOT - HEADS);
-  const k = Math.min(MOST, Math.max(LEAST * wide, Math.min(wide, tall)));
-  const y = top + HEADED - HEADS * k;
-  const line = y + STAGE_FOOT * k;
+  const rest = UNDER_NAMES + LINES * text + OVER_BUTTONS + BUTTON + UNDER_BUTTONS + BARE;
+  const left = room - OVER_BAR - rest - top;
+  const tall = Math.min((left - SEEN) / NAMED, (left - UNDER_FOLDERS) / (NAMED - CROWN));
+  const k = Math.min(MOST, Math.max(SMALLEST * Math.min(1, wide), Math.min(wide, tall)));
+  const seen = top + Math.max(SEEN, UNDER_FOLDERS - CROWN * k);
+  const named = seen + NAMED * k;
+  const spare = Math.max(0, room - OVER_BAR - named - rest);
+  const more = ({ share, most }: { share: number; most: number }) => Math.min(most, spare * share);
+  const [over, under] = [more(SPARE.over), more(SPARE.under)];
   return {
-    fit: { k, x: (width - STAGE.width * k) / 2, y },
-    names: line + NAMES,
-    foot: line + LINES,
-    buttons: line + BUTTONS,
-    empty: line + EMPTY,
-    height: line + NEXT,
+    body: { left: (width - WORKOUT.width * k) / 2, top: seen, width: WORKOUT.width * k, height: WORKOUT.height * k },
+    names: named - NAME,
+    over: OVER_BUTTONS + over,
+    under: UNDER_BUTTONS + under,
+    height: Math.max(named + rest + over + under + 2 * OVER_BAR, page - APART + HIDDEN),
   };
 }
 
-/** Profile's, from the status bar's foot: the foot of its count, the body's own stage, what's said over the muscles, and the totals. */
-const COUNT = 158;
-const STANDS = { left: 60, top: 81, width: 270, height: 560 };
-const SAID = 173;
-const TOTALS = 633;
-/** How tall the totals are, and the room under them. */
+/** Profile's, from the status bar's foot: the foot of its count, the body's own stage, what's said over the muscles, and what's at its feet. */
+const COUNT = 150;
+/** How tall the count's digits are, which start this far down at least, clear of the name over them. */
+const DIGITS = 98.7;
+const UNDER_NAME = 40;
+const STANDS = { left: 60, top: 71 };
+const SAID = 177;
+const FEET = 653;
+/** Where the disc it stands on ends: on a short screen what's at its feet comes up to that. */
+const DISC = 622;
+/** How tall what's at the feet is, and the room under it. */
 const TOTAL = 48;
-const AFTER = 12;
+const AFTER = 30;
+/** The muscles beside the body are still apart when it's this small. */
+const LEAST_SELF = 0.72;
 
 export type SelfFit = {
   k: number;
   top: number;
   /** How far what's beside the body stands in from the sides: on a wide screen it stays by it. */
   side: number;
-  /** Where the count's digits stand. */
+  /** Where the count's digits stand, and the tallest they are. */
   count: number;
+  digits: number;
+  /** The head's too near them for two lines beside them. */
+  low: boolean;
   stands: { left: number; top: number; width: number; height: number };
   said: number;
-  totals: number;
+  feet: number;
   height: number;
 };
 
-/** Fits Profile's first screen, as `fitToday` does Today's. */
-export function fitSelf(width: number, room: number, top: number): SelfFit {
+/** Fits Profile's first screen, as `fitToday` does Today's. `room` is less while a workout's bar floats over the page, which is `page` tall. */
+export function fitSelf(width: number, room: number, top: number, page: number): SelfFit {
   const wide = width / STAGE.width;
-  const tall = (room - CLEAR - TOTAL - top) / TOTALS;
-  const k = Math.min(MOST, Math.max(LEAST * wide, Math.min(wide, tall)));
-  const totals = top + TOTALS * k;
+  const tall = (room - CLEAR - TOTAL - top) / FEET;
+  const k = Math.min(MOST, Math.max(LEAST_SELF * Math.min(1, wide), Math.min(wide, tall)));
+  const digits = Math.min(DIGITS * k, COUNT * k - UNDER_NAME);
+  const feet = top + Math.max(DISC * k, Math.min(FEET * k, room - CLEAR - TOTAL - top));
   return {
     k,
     top,
     side: Math.max(0, (width - STAGE.width * MOST) / 2),
     count: top + COUNT * k,
+    digits,
+    low: digits < DIGITS * k,
     stands: {
       left: width / 2 + (STANDS.left - STAGE.width / 2) * k,
       top: top + STANDS.top * k,
-      width: STANDS.width * k,
-      height: STANDS.height * k,
+      width: WHOLE.width * k,
+      height: WHOLE.height * k,
     },
     said: top + SAID * k,
-    totals,
-    height: totals + TOTAL + AFTER,
+    feet,
+    height: Math.max(feet + TOTAL + AFTER, page - APART + HIDDEN),
   };
 }
