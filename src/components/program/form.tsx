@@ -67,7 +67,7 @@ export function ProgramForm({ goal, days, experience, equipment, unit, under, on
   };
 
   // As large as leaves the first of what they train with in sight, over the button.
-  const room = tall - heading - TITLE - under - STAGE.top - PIECES - PIECE - 4 - BUTTON - rests;
+  const room = tall - heading - TITLE - under - STAGE.top - PIECES - PIECE - 22 - BUTTON - rests;
   const by = Math.min(1.1, Math.max(0.8, Math.min(width / 390, room / STAGE.height)));
   const [wide, high] = [STAGE.width, STAGE.height].map((v) => Math.round(v * by));
   return (
@@ -157,7 +157,7 @@ export function ProgramForm({ goal, days, experience, equipment, unit, under, on
 }
 
 /** The lifter's picture on a screen 390 wide, and how far past its right edge that goes: they stand clear of the goals. */
-const STAGE = { width: 300, height: 344, past: 26, top: 12 };
+const STAGE = { width: 300, height: 344, past: 26, top: 0 };
 /** How far what they train with is under them; and the page's title, and the button at its foot. */
 const PIECES = 8;
 const TITLE = 40;

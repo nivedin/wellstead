@@ -169,7 +169,12 @@ export default function ProgramScreen() {
     <Shell
       foot={
         signedIn ? (
-          <GoButton kind="build" title="Build" disabled={equipment.length === 0} onPress={build} />
+          <GoButton
+            kind="build"
+            title={`Build a ${days}-Day Program`}
+            disabled={equipment.length === 0}
+            onPress={build}
+          />
         ) : (
           <GoButton kind="sign-in" title="Sign In to Build" onPress={() => router.push('/settings')} />
         )
@@ -177,13 +182,14 @@ export default function ProgramScreen() {
       <PageScroll>
         <PageHeading title={TITLE} />
         <PhotoCard />
+        <Or />
         <ProgramForm
           goal={goal}
           days={days}
           experience={experience}
           equipment={equipment}
           unit={settings.unit}
-          under={PHOTO.top + PHOTO.height}
+          under={PHOTO.top + PHOTO.height + OR.top + OR.height}
           onChange={(next) => setWanted((was) => ({ ...was, ...next }))}
         />
       </PageScroll>
@@ -254,6 +260,24 @@ function shownProgram(program: Program, exercises: Exercise[]) {
   };
 }
 
+/** How high what's between the two ways to build is, and how far under the photo. */
+const OR = { top: 20, height: 24 };
+
+/** A photo is all a program needs, and so are the choices under it. */
+function Or() {
+  const paper = usePaper();
+  const line = <View style={[styles.line, { backgroundColor: paper.line }]} />;
+  return (
+    <View style={styles.or}>
+      {line}
+      <Text maxFontSizeMultiplier={1.15} style={[words.text, { color: paper.dim }]}>
+        or
+      </Text>
+      {line}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   under: { marginTop: 4 },
@@ -267,6 +291,15 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: '#1C1C1E',
   },
+  or: {
+    height: OR.height,
+    marginTop: OR.top,
+    marginHorizontal: EDGE,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  line: { flex: 1, height: StyleSheet.hairlineWidth },
   /** The writing's gone where the title begins. */
   shade: { experimental_backgroundImage: 'linear-gradient(rgba(0,0,0,0) 26%, rgba(0,0,0,0.95) 72%)' },
   photoWords: {
