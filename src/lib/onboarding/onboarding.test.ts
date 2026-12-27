@@ -4,8 +4,10 @@ import { describe, it } from 'node:test';
 
 import { exerciseLibrary } from '@/db/exercise-library';
 import { trainingGoals } from '@/db/enums';
+import { bodyMuscles, facingOf } from '@/lib/muscle-progress';
 
-import { daysFor, planFor, type Gear, type Years } from './plan';
+import { trainedBy } from './first';
+import { daysFor, planFor, weekOf, type Gear, type Years } from './plan';
 import { dialAt, headAt, onEdge, restAt, SHOWN, snapped, tallFor } from './plinth';
 import { after, before, stepsFor, steps } from './steps';
 
@@ -32,6 +34,46 @@ describe('the first plan', () => {
     ]);
     // Today itself, when it's one of them, and Sunday last but one from a Saturday.
     assert.deepEqual(planFor({ ...all, days: [5, 6] }, 6).schedule.map((s) => s.weekday), [6, 0]);
+  });
+
+  it('says what each day of the week is, from Monday', () => {
+    const week = (days: number[], today: number) => weekOf(planFor({ ...all, days }, today)).map((on) => on?.name ?? 'Rest');
+    assert.deepEqual(week([0, 1, 2, 4, 5], 1), ['Push Day', 'Pull Day', 'Leg Day', 'Rest', 'Push Day', 'Pull Day', 'Rest']);
+    // From a Thursday the first of them is Friday's.
+    assert.deepEqual(week([0, 1, 2, 4, 5], 4), ['Leg Day', 'Push Day', 'Pull Day', 'Rest', 'Push Day', 'Pull Day', 'Rest']);
+    assert.deepEqual(week([6], 3), ['Rest', 'Rest', 'Rest', 'Rest', 'Rest', 'Rest', 'Full Body']);
+  });
+
+  it('never has the same workout two days running, when the week can be had without', () => {
+    for (let set = 1; set < 128; set++) {
+      const days = [0, 1, 2, 3, 4, 5, 6].filter((day) => set & (1 << day));
+      for (const gear of ['gym', 'none'] as Gear[]) {
+        for (let today = 0; today < 7; today++) {
+          const plan = planFor({ ...all, gear, days }, today);
+          const week = weekOf(plan).map((on) => on?.name);
+          assert.equal(plan.schedule[0].template, 0);
+          assert.equal(new Set(week.filter(Boolean)).size, plan.templates.length);
+          if (plan.templates.length === 1) continue;
+          const twice = week.filter((name, i) => name && name === week[(i + 1) % 7]).length;
+          // Two workouts can't take seven days in turn.
+          assert.equal(twice, days.length === 7 && plan.templates.length === 2 ? 1 : 0, `${gear} ${days} from ${today}: ${week}`);
+        }
+      }
+    }
+  });
+
+  it('shows every workout from a side with muscles it lights', () => {
+    for (const years of ['new', 'some', 'long'] as Years[]) {
+      for (const gear of ['gym', 'dumbbells', 'none'] as Gear[]) {
+        for (const days of [[0], [0, 1, 2, 3], [0, 1, 2, 3, 4]]) {
+          for (const planned of planFor({ goal: null, years, gear, days }, 0).templates) {
+            const { glow, behind } = trainedBy(planned);
+            const seen = bodyMuscles.map((muscle, i) => (facingOf(muscle) > 0 === behind ? glow[i] : 0));
+            assert.ok(Math.max(...seen) > 0.65, `${years} ${gear} ${planned.name}: ${seen}`);
+          }
+        }
+      }
+    }
   });
 
   it('only has exercises the library has, five a day, none twice', () => {

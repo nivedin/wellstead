@@ -84,16 +84,34 @@ function daysOf(count: number, gear: Gear | null): Day[] {
   return ['Push Day', 'Pull Day', 'Leg Day'];
 }
 
+/** What a plan has on each day of the week, from Monday: null for a rest day. */
+export const weekOf = ({ templates, schedule }: Plan): (PlannedTemplate | null)[] =>
+  Array.from({ length: 7 }, (_, day) => {
+    const on = schedule.find(({ weekday }) => weekday === (day + 1) % 7);
+    return on ? templates[on.template] : null;
+  });
+
 /** The days someone trains when they haven't said, by how long they've lifted: 0 for Monday. */
 const usualDays: Record<Years, number[]> = { new: [0, 2, 4], some: [0, 1, 3, 5], long: [0, 1, 2, 4, 5] };
 
 export const daysFor = ({ days, years }: Pick<Answers, 'days' | 'years'>) => days ?? usualDays[years ?? 'new'];
+
+/**
+ * Which workout each of these weekdays has, in turn. The week comes round again, and where that would be the same one two
+ * days running, one's passed over if it helps.
+ */
+function inTurn(weekdays: number[], workouts: number): number[] {
+  const ways = weekdays.map((_, after) => weekdays.map((_, i) => (i + (i >= weekdays.length - after ? 1 : 0)) % workouts));
+  const twice = (way: number[]) => way.filter((workout, i) => workout === way[weekdays.indexOf((weekdays[i] + 1) % 7)]).length;
+  return ways.reduce((best, way) => (twice(way) < twice(best) ? way : best));
+}
 
 /** A first plan, its first workout on the first of their days from `today` on (0 is Sunday), and the rest in turn. */
 export function planFor({ goal, years, gear, days }: PlanFor, today: number): Plan {
   const from = exercises[(gear ?? 'gym') === 'gym' ? (years === 'some' || years === 'long' ? 'gym' : 'new') : gear!];
   const names = daysOf(days.length, gear);
   const ahead = days.map((day) => (day + 1) % 7).sort((a, b) => ((a - today + 7) % 7) - ((b - today + 7) % 7));
+  const turns = inTurn(ahead, names.length);
   return {
     templates: names.map((name) => ({
       name,
@@ -104,6 +122,6 @@ export function planFor({ goal, years, gear, days }: PlanFor, today: number): Pl
         seconds: HOLDS.has(exercise) ? HOLD_SECONDS : null,
       })),
     })),
-    schedule: ahead.map((weekday, i) => ({ weekday, template: i % names.length })),
+    schedule: ahead.map((weekday, i) => ({ weekday, template: turns[i] })),
   };
 }

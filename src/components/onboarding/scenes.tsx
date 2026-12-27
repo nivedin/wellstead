@@ -1,6 +1,6 @@
-import { createPicture, Group, Picture as Drawing, RadialGradient, Rect, Shader } from '@shopify/react-native-skia';
+import { Group, ImageShader, RadialGradient, Rect, Shader } from '@shopify/react-native-skia';
 import * as Haptics from 'expo-haptics';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Easing,
   ReduceMotion,
@@ -13,14 +13,13 @@ import {
   type SharedValue,
 } from 'react-native-reanimated';
 
-import { Layer, make, TINT, tintOf } from '@/components/one/body';
-import { drawMoving, inkOf, useMoving } from '@/components/one/number';
+import { glowParts, Layer, LIT, make, TINT, tintOf } from '@/components/one/body';
 import type { Picture } from '@/components/one/pictures';
 import { Sheet, useBeat } from '@/components/one/scene';
 import type { AccentId } from '@/constants/accents';
-import { useColors } from '@/constants/theme';
 import type { TrainingGoal } from '@/db/enums';
-import type { Fit } from '@/lib/one/scenes';
+import type { Fit, Glow } from '@/lib/one/scenes';
+import type { Trained } from '@/lib/onboarding/first';
 import type { Gear, Years } from '@/lib/onboarding/plan';
 
 import { useArt } from './pictures';
@@ -209,29 +208,99 @@ export function Floor({ dark, at = { x: 202, y: 505 } }: { dark: boolean; at?: {
 
 // ---- The week
 
-const weeks = [1, 2, 3, 4, 5, 6, 7].map((n) => `week-${n}`);
+/**
+ * How many pictures they turn round by, from the front to behind them. They were taken as far apart as they're fast, so
+ * going through them evenly they start and stop gently, and where they're slow no two are seen at once.
+ */
+const TURN = 16;
+const turnPictures = ['week-front-0', ...Array.from({ length: TURN - 1 }, (_, i) => `week-turn/${String(i + 1).padStart(2, '0')}`), 'week-back-0'];
+/** Every muscle lit, from either side, and where each of them is. */
+const litPictures = ['week-front-1', 'week-back-1'];
+const wherePictures = ['week-front-where', 'week-back-where'].flatMap((name) => [0, 1, 2, 3].map((i) => `${name}-${i}`));
 
-/** A bar with a plate for each day of the week they'll train, and how many that is. */
-export function WeekScene({ fit, dark, accent, days, by }: SceneProps & { days: number; by: number }) {
-  const c = useColors();
-  const pictures = useArt(dark, weeks);
-  const moving = useMoving({ figures: String(days), by, most: 160 });
-  const ink = inkOf(dark);
-  const word = days === 1 ? 'day' : 'days';
+/** Someone turning round, one picture into the next. At either end their muscles are as lit as `lights` has them; on the way, not at all. */
+const turning = make(`uniform shader was;
+uniform shader now;
+uniform shader lit;
+uniform float turned;
+uniform float2 lights;${LIT}${TINT}
+half4 main(float2 p) {
+  half4 l = lit.eval(p);
+  float on = litAt(p);
+  return tinted(mix(mix(was.eval(p), l, on * lights.x), mix(now.eval(p), l, on * lights.y), turned));
+}`);
+
+/** The light goes out before they turn, and comes on as they've come round. */
+const ROUND = { waits: 70, ms: 460 };
+const LIGHT = { out: 110, waits: 390, on: 280 };
+const unlit: Glow = Array.from({ length: 12 }, () => 0);
+
+/** Whoever does a day's workout, its muscles lit. On a rest day none are, and they stay as they stood. */
+export function WeekScene({ fit, dark, accent, trained }: SceneProps & { trained: Trained | null }) {
+  const turns = useArt(dark, turnPictures);
+  const lits = useArt(dark, litPictures);
+  const where = useArt(dark, wherePictures);
+  const still = useReducedMotion();
+  const [behind, setBehind] = useState(trained?.behind ?? false);
+  if (trained && trained.behind !== behind) setBehind(trained.behind);
+
+  const turn = useSharedValue(behind ? 1 : 0);
+  const light = useSharedValue(0);
+  const glow = useSharedValue(trained?.glow ?? unlit);
+  useEffect(() => {
+    const [from, to] = [turn.get(), behind ? 1 : 0];
+    const round = withTiming(to, { duration: ROUND.ms * Math.abs(to - from), easing: Easing.linear, reduceMotion: ReduceMotion.Never });
+    // Sent back on their way round, they go from where they are.
+    turn.set(from === 0 || from === 1 ? withDelay(ROUND.waits, round, ReduceMotion.Never) : round);
+    light.set(withSequence(ReduceMotion.Never, fadeTo(0, LIGHT.out), later(1, LIGHT.waits, LIGHT.on)));
+  }, [behind, turn, light]);
+  useEffect(() => {
+    // Slow to start: by then the light's out, if they're to turn first.
+    glow.set(withTiming(trained?.glow ?? unlit, { duration: 300, easing: Easing.inOut(Easing.quad), reduceMotion: ReduceMotion.Never }));
+  }, [trained, glow]);
+
+  // The two pictures they're between. With Reduce Motion there's only the one side and the other.
+  const at = useDerivedValue(() => turn.get() * TURN);
+  const was = useDerivedValue(() => (still ? 0 : Math.min(TURN - 1, Math.floor(at.get()))));
+  const now = useDerivedValue(() => (still ? TURN : was.get() + 1));
+  const side = useDerivedValue(() => (turn.get() < 0.5 ? 0 : 1));
+
   const beat = useBeat();
-  const number = useDerivedValue(() => {
+  const tint = tintOf(accent);
+  const uniforms = useDerivedValue(() => {
     beat.get();
-    return createPicture((canvas) => drawMoving(canvas, moving, 268, word, 1, ink, c.accent));
+    const lit = light.get();
+    return {
+      ...tint,
+      ...glowParts(glow.get()),
+      turned: still ? turn.get() : at.get() - was.get(),
+      lights: [was.get() === 0 ? lit : 0, now.get() === TURN ? lit : 0],
+    };
   });
   return (
-    <Sheet fit={fit} top={130} foot={580}>
-      <Drawing picture={number} />
-      {pictures?.map((picture, i) => (
-        <Chosen key={weeks[i]} on={i + 1 === days} into={220} out={160} picture={picture} accent={accent} />
-      ))}
+    <Sheet fit={fit} top={180} foot={740}>
+      {turns && lits && where && (
+        <Rect x={95} y={180} width={200} height={560}>
+          <Shader source={turning} uniforms={uniforms}>
+            <Picked from={turns} at={was} />
+            <Picked from={turns} at={now} />
+            <Picked from={lits} at={side} />
+            {[0, 1, 2, 3].map((i) => (
+              <Picked key={i} from={[where[i], where[4 + i]]} at={side} />
+            ))}
+          </Shader>
+        </Rect>
+      )}
     </Sheet>
   );
 }
 
+/** Whichever of these pictures it is just then. */
+function Picked({ from, at }: { from: Picture[]; at: { get: () => number } }) {
+  const image = useDerivedValue(() => from[at.get()].image);
+  const rect = useDerivedValue(() => from[at.get()].to);
+  return <ImageShader image={image} rect={rect} fit="fill" tx="decal" ty="decal" />;
+}
+
 /** What each scene is drawn from, to have it ahead. */
-export const pictures = { goal: goalPictures, hands: handPictures, week: weeks };
+export const pictures = { goal: goalPictures, hands: handPictures, week: [...turnPictures, ...litPictures, ...wherePictures] };

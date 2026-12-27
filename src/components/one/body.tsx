@@ -131,12 +131,10 @@ export function useTint(accent: AccentId): SharedValue<ReturnType<typeof tintOf>
   return now as SharedValue<ReturnType<typeof tintOf>>;
 }
 
-export const glowParts = (glow: Glow) => ({
-  glow0: glow.slice(0, 3),
-  glow1: glow.slice(3, 6),
-  glow2: glow.slice(6, 9),
-  glow3: glow.slice(9, 12),
-});
+export const glowParts = (glow: Glow) => {
+  'worklet';
+  return { glow0: glow.slice(0, 3), glow1: glow.slice(3, 6), glow2: glow.slice(6, 9), glow3: glow.slice(9, 12) };
+};
 
 export const Layer = ({ image, on }: { image: SkImage | SharedValue<SkImage>; on: Picture['to'] }) => (
   <ImageShader image={image} {...on} fit="fill" tx="clamp" ty="clamp" />

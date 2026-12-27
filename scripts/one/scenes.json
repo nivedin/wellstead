@@ -387,6 +387,70 @@
         {"name": "light/line-stand-back-0", "pose": "st1", "cam": "line", "lights": "plank-day", "turn": 196, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [250, 410]},
         {"name": "light/line-stand-back-1", "pose": "st1", "cam": "line", "lights": "plank-day", "turn": 196, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [250, 410], "lit": "all"}
       ]
+    },
+    "week": {
+      "look": "night",
+      "hot": ["pec_major"],
+      "help": [],
+      "groups": true,
+      "every": {"inked": false, "shaftOnly": true},
+      "scenes": [
+        {"name": "dark/week-front-0", "pose": "st1", "cam": "line", "lights": "line", "turn": -40, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [310, 900]},
+        {"name": "dark/week-front-1", "pose": "st1", "cam": "line", "lights": "line", "turn": -40, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [310, 900], "lit": "all"},
+        {"name": "dark/week-back-0", "pose": "st1", "cam": "line", "lights": "line", "turn": -216, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [310, 900]},
+        {"name": "dark/week-back-1", "pose": "st1", "cam": "line", "lights": "line", "turn": -216, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [310, 900], "lit": "all"},
+        {"name": "dark/week-turn/01", "pose": "st1", "cam": "line", "lights": "line", "turn": -41.7, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "dark/week-turn/02", "pose": "st1", "cam": "line", "lights": "line", "turn": -46.7, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "dark/week-turn/03", "pose": "st1", "cam": "line", "lights": "line", "turn": -54.8, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "dark/week-turn/04", "pose": "st1", "cam": "line", "lights": "line", "turn": -65.8, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "dark/week-turn/05", "pose": "st1", "cam": "line", "lights": "line", "turn": -79.1, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "dark/week-turn/06", "pose": "st1", "cam": "line", "lights": "line", "turn": -94.3, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "dark/week-turn/07", "pose": "st1", "cam": "line", "lights": "line", "turn": -110.8, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "dark/week-turn/08", "pose": "st1", "cam": "line", "lights": "line", "turn": -128, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "dark/week-turn/09", "pose": "st1", "cam": "line", "lights": "line", "turn": -145.2, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "dark/week-turn/10", "pose": "st1", "cam": "line", "lights": "line", "turn": -161.7, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "dark/week-turn/11", "pose": "st1", "cam": "line", "lights": "line", "turn": -176.9, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "dark/week-turn/12", "pose": "st1", "cam": "line", "lights": "line", "turn": -190.2, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "dark/week-turn/13", "pose": "st1", "cam": "line", "lights": "line", "turn": -201.2, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "dark/week-turn/14", "pose": "st1", "cam": "line", "lights": "line", "turn": -209.3, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "dark/week-turn/15", "pose": "st1", "cam": "line", "lights": "line", "turn": -214.3, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "mask/week-front-0", "pose": "st1", "cam": "line", "turn": -40, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [310, 900], "who": [1, 2, 3]},
+        {"name": "mask/week-front-1", "pose": "st1", "cam": "line", "turn": -40, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [310, 900], "who": [4, 5, 6]},
+        {"name": "mask/week-front-2", "pose": "st1", "cam": "line", "turn": -40, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [310, 900], "who": [7, 8, 9]},
+        {"name": "mask/week-front-3", "pose": "st1", "cam": "line", "turn": -40, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [310, 900], "who": [10, 11, 12]},
+        {"name": "mask/week-back-0", "pose": "st1", "cam": "line", "turn": -216, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [310, 900], "who": [1, 2, 3]},
+        {"name": "mask/week-back-1", "pose": "st1", "cam": "line", "turn": -216, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [310, 900], "who": [4, 5, 6]},
+        {"name": "mask/week-back-2", "pose": "st1", "cam": "line", "turn": -216, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [310, 900], "who": [7, 8, 9]},
+        {"name": "mask/week-back-3", "pose": "st1", "cam": "line", "turn": -216, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [310, 900], "who": [10, 11, 12]}
+      ]
+    },
+    "week-day": {
+      "look": "day",
+      "hot": ["pec_major"],
+      "help": [],
+      "groups": true,
+      "every": {"inked": false, "shaftOnly": true, "sky": true},
+      "scenes": [
+        {"name": "light/week-front-0", "pose": "st1", "cam": "line", "lights": "plank-day", "turn": -40, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [310, 900]},
+        {"name": "light/week-front-1", "pose": "st1", "cam": "line", "lights": "plank-day", "turn": -40, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [310, 900], "lit": "all"},
+        {"name": "light/week-back-0", "pose": "st1", "cam": "line", "lights": "plank-day", "turn": -216, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [310, 900]},
+        {"name": "light/week-back-1", "pose": "st1", "cam": "line", "lights": "plank-day", "turn": -216, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [310, 900], "lit": "all"},
+        {"name": "light/week-turn/01", "pose": "st1", "cam": "line", "lights": "plank-day", "turn": -41.7, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "light/week-turn/02", "pose": "st1", "cam": "line", "lights": "plank-day", "turn": -46.7, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "light/week-turn/03", "pose": "st1", "cam": "line", "lights": "plank-day", "turn": -54.8, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "light/week-turn/04", "pose": "st1", "cam": "line", "lights": "plank-day", "turn": -65.8, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "light/week-turn/05", "pose": "st1", "cam": "line", "lights": "plank-day", "turn": -79.1, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "light/week-turn/06", "pose": "st1", "cam": "line", "lights": "plank-day", "turn": -94.3, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "light/week-turn/07", "pose": "st1", "cam": "line", "lights": "plank-day", "turn": -110.8, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "light/week-turn/08", "pose": "st1", "cam": "line", "lights": "plank-day", "turn": -128, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "light/week-turn/09", "pose": "st1", "cam": "line", "lights": "plank-day", "turn": -145.2, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "light/week-turn/10", "pose": "st1", "cam": "line", "lights": "plank-day", "turn": -161.7, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "light/week-turn/11", "pose": "st1", "cam": "line", "lights": "plank-day", "turn": -176.9, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "light/week-turn/12", "pose": "st1", "cam": "line", "lights": "plank-day", "turn": -190.2, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "light/week-turn/13", "pose": "st1", "cam": "line", "lights": "plank-day", "turn": -201.2, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "light/week-turn/14", "pose": "st1", "cam": "line", "lights": "plank-day", "turn": -209.3, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64},
+        {"name": "light/week-turn/15", "pose": "st1", "cam": "line", "lights": "plank-day", "turn": -214.3, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [180, 520], "samples": 64}
+      ]
     }
   }
 }

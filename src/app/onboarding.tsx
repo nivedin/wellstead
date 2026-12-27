@@ -37,6 +37,7 @@ import {
   TEXT_SCALE,
   Units,
   useRow,
+  useTextScale,
   Week,
   type Answer,
 } from '@/components/onboarding/controls';
@@ -68,9 +69,9 @@ import { abandonSignIn, canSignIn, finishSignIn, signIn, signInError, type Pendi
 import { pressKey, startEntry, type Entry, type Key } from '@/lib/keypad';
 import { trainingGoalLabel } from '@/lib/labels';
 import { fadeIn, fadeOut, riseIn } from '@/lib/motion';
-import { firstShot, plainShot, type Held } from '@/lib/onboarding/first';
-import { fitStep, footOf, GO, OVER, pageOf, SIDE, type Pictured } from '@/lib/onboarding/fit';
-import { daysFor, planFor, type Answers, type Gear, type Years } from '@/lib/onboarding/plan';
+import { firstShot, plainShot, trainedBy, type Held } from '@/lib/onboarding/first';
+import { fitStep, fitWeek, footOf, GO, OVER, pageOf, SIDE, type Pictured } from '@/lib/onboarding/fit';
+import { daysFor, planFor, weekOf, type Answers, type Gear, type Years } from '@/lib/onboarding/plan';
 import { DIALS, perPoint, said, snapped, type Says } from '@/lib/onboarding/plinth';
 import { after, before, stepsFor, type Known, type Step } from '@/lib/onboarding/steps';
 import { PROTEIN_GOAL, proteinSum } from '@/lib/protein';
@@ -112,7 +113,7 @@ const questions: Record<Step, string> = {
   goal: 'What are you training for?',
   years: 'How long have you lifted?',
   gear: 'What do you train with?',
-  days: 'Which days?',
+  days: 'Which days do you train?',
   weight: 'What do you weigh?',
   height: 'How tall are you?',
   protein: 'Your daily protein',
@@ -249,8 +250,14 @@ function Onboarding({ settings, signedIn }: { settings: Settings; signedIn: bool
   const range = weightRange[unit];
   const weights: Steps = { step: 0.1, least: range.from, most: range.to };
   const weightDial = useMemo(() => ({ ...DIALS.weight, least: range.from, most: range.to }), [range]);
+  const days = daysFor(answers);
   const plan = useMemo(() => planFor({ ...answers, days: daysFor(answers) }, new Date().getDay()), [answers]);
   const first = useMemo(() => firstShot(plan), [plan]);
+  const week = useMemo(() => weekOf(plan), [plan]);
+  /** The day whose muscles are lit: the first they'll train, till they've touched another. */
+  const [touchedDay, setTouchedDay] = useState<number | null>(null);
+  const lit = touchedDay ?? (plan.schedule[0].weekday + 6) % 7;
+  const trained = useMemo(() => week[lit] && trainedBy(week[lit]), [week, lit]);
 
   // ---- Going through it
   const go = (to: At, on: boolean) => {
@@ -260,6 +267,7 @@ function Onboarding({ settings, signedIn }: { settings: Settings; signedIn: bool
     setFailed(null);
     Keyboard.dismiss();
     if (to === null) setWelcome(true);
+    if (to === 'days') setTouchedDay(null);
     if (to === 'protein') {
       const from = `${goal}:${answers.kg}:${answers.cm}`;
       const worked = answers.grams !== null && workedFrom === from ? answers.grams : proteinSum(goal, kg, answers.cm).grams;
@@ -501,6 +509,7 @@ function Onboarding({ settings, signedIn }: { settings: Settings; signedIn: bool
   const lift = useAnimatedStyle(() => ({ transform: [{ translateY: -Math.max(0, keyboard.height.get() > 0 ? keyboard.height.get() + 16 - rests : 0) }] }));
 
   const row = useRow();
+  const textScale = useTextScale();
   const today = useTodayFit();
   const home = useSharedValue(0);
 
@@ -539,7 +548,9 @@ function Onboarding({ settings, signedIn }: { settings: Settings; signedIn: bool
 
   const screen = size && pageOf(size.width, size.height, insets);
   const typing = size && pageOf(size.width, size.height, insets, keys);
+  const weekFit = screen && fitWeek(screen, textScale);
   const fitOf = (step: Pictured) => {
+    if (step === 'days') return weekFit!.body;
     const on = step === 'name' ? typing! : screen!;
     return fitStep(step, on, footOf(step, on, step === 'goal' ? goals.length : 3, row));
   };
@@ -575,7 +586,7 @@ function Onboarding({ settings, signedIn }: { settings: Settings; signedIn: bool
       case 'hands':
         return <HandsScene {...shared} years={answers.years} gear={step === 'gear' ? answers.gear : null} felt={at === step} />;
       case 'week':
-        return <WeekScene {...shared} days={daysFor(answers).length} by={by} />;
+        return <WeekScene {...shared} trained={trained} />;
       case 'body':
         return <Plinth {...shared} {...bodies[step as Body]} level={level} edge={edge} cm={tall.at} measured={step === 'height'} typing={typed !== null} />;
       case 'plan':
@@ -589,7 +600,6 @@ function Onboarding({ settings, signedIn }: { settings: Settings; signedIn: bool
       }
     }
   };
-  const [by, setBy] = useState(0);
 
   const bodies = {
     weight: { text: weightText, by: weight.by, known: answers.kg !== null || typed !== null, foot: 268, most: 160, turned: weight.at, dial: weightDial, dialSays: 'whole' as const },
@@ -743,23 +753,18 @@ function Onboarding({ settings, signedIn }: { settings: Settings; signedIn: bool
       case 'years':
         return <Options bottom={size.height - screen.go + OVER.list} after={0} options={years} value={answers.years} onChange={(years) => set({ years, days: null })} />;
       case 'gear':
-        return (
-          <>
-            <Options bottom={size.height - screen.go + OVER.list} after={0} options={gears} value={answers.gear} onChange={(gear) => set({ gear })} />
-            {/* Drawn ahead of the page that shows them, as each plate takes a moment. */}
-            <Ahead>
-              <Week top={0} days={[0]} onChange={() => {}} />
-            </Ahead>
-          </>
-        );
+        return <Options bottom={size.height - screen.go + OVER.list} after={0} options={gears} value={answers.gear} onChange={(gear) => set({ gear })} />;
       case 'days':
         return (
           <Week
-            top={screen.go - OVER.days}
-            days={daysFor(answers)}
-            onChange={(days) => {
-              setBy(Math.sign(days.length - daysFor(answers).length));
-              set({ days });
+            fit={weekFit!}
+            week={week.map((on) => on && on.name)}
+            lit={lit}
+            onTurn={(day) => {
+              setTouchedDay(day);
+              const others = days.filter((other) => other !== day);
+              // There's always one to train on.
+              if (others.length) set({ days: others.length < days.length ? others : [...days, day].sort() });
             }}
           />
         );
@@ -816,6 +821,7 @@ function Onboarding({ settings, signedIn }: { settings: Settings; signedIn: bool
               <Daily name="Water" figure={waterNow.toLocaleString()} unit={water} onLess={setWater(-1)} onMore={setWater(1)} />
               <Daily name="Steps" figure={settings.step_goal.toLocaleString()} onLess={setSteps(-1)} onMore={setSteps(1)} />
             </Rises>
+            {/* Drawn ahead of the page that shows them, as each plate takes a moment. */}
             <Ahead>
               <Colors top={0} value={accent} onChange={() => {}} />
             </Ahead>
@@ -923,7 +929,10 @@ function Onboarding({ settings, signedIn }: { settings: Settings; signedIn: bool
         style={[StyleSheet.absoluteFill, { opacity: going ? 0 : 1, transitionProperty: 'opacity', transitionDuration: 220 }]}>
         <Animated.View key={at} exiting={fadeOut(110)} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
           {question && (
-            <Question top={screen.ask} room={at === 'weight' || at === 'height' ? 84 : at === 'save' ? 88 : 0}>
+            <Question
+              top={screen.ask}
+              room={at === 'weight' || at === 'height' ? 84 : at === 'save' ? 88 : 0}
+              detail={at === 'days' ? `${days.length} ${days.length === 1 ? 'day' : 'days'} a week` : undefined}>
               {question}
             </Question>
           )}

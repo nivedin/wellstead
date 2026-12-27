@@ -11,9 +11,9 @@ import { useRepeat } from '@/components/one/controls';
 import { usePaper } from '@/components/one/paper';
 import { PressScale } from '@/components/press-scale';
 import { accents, type AccentId } from '@/constants/accents';
-import { AccentProvider } from '@/constants/theme';
-import { riseIn } from '@/lib/motion';
-import { GO, SIDE } from '@/lib/onboarding/fit';
+import { AccentProvider, useColors } from '@/constants/theme';
+import { fadeIn, fadeOut, riseIn } from '@/lib/motion';
+import { GO, SIDE, type WeekFit } from '@/lib/onboarding/fit';
 
 const ease = cubicBezier(0.23, 1, 0.32, 1);
 /** How far a page's words follow the phone's text size: they're large to begin with. */
@@ -60,8 +60,8 @@ export function Bars({ top, count, at, shown }: { top: number; count: number; at
   );
 }
 
-/** The question, on one line however it's set. `room` is what's beside it. */
-export function Question({ top, room = 0, children }: { top: number; room?: number; children: string }) {
+/** The question, on one line however it's set, and what the answer comes to under it. `room` is what's beside it. */
+export function Question({ top, room = 0, detail, children }: { top: number; room?: number; detail?: string; children: string }) {
   const paper = usePaper();
   return (
     <Rises style={[styles.question, { top, right: SIDE + room }]}>
@@ -74,6 +74,11 @@ export function Question({ top, room = 0, children }: { top: number; room?: numb
         style={[styles.ask, { color: paper.ink }]}>
         {children}
       </Text>
+      {detail && (
+        <Text maxFontSizeMultiplier={TEXT_SCALE} style={[styles.detail, { color: paper.dim }]}>
+          {detail}
+        </Text>
+      )}
     </Rises>
   );
 }
@@ -106,8 +111,10 @@ export function Units<T extends string>({ top, options, value, onChange }: { top
   );
 }
 
-/** One answer's height, with the phone's text size. */
-export const useRow = () => Math.round(48 * Math.min(TEXT_SCALE, Math.max(1, useWindowDimensions().fontScale)));
+/** The phone's text size, as far as a page's words follow it. */
+export const useTextScale = () => Math.min(TEXT_SCALE, Math.max(1, useWindowDimensions().fontScale));
+/** One answer's height, with it. */
+export const useRow = () => Math.round(48 * useTextScale());
 
 export type Answer<T> = { value: T; title: string; note?: string };
 
@@ -159,11 +166,75 @@ export function Answers<T extends string>({ bottom, after, options, value, onCha
   );
 }
 
-const PLATE = 44;
-const COLOR = 40;
+/** Each weekday, from Monday, in full and as short as it goes. */
+const weekdays = Array.from({ length: 7 }, (_, i) => {
+  const day = new Date(2024, 0, 1 + i);
+  return { name: day.toLocaleDateString(undefined, { weekday: 'long' }), short: day.toLocaleDateString(undefined, { weekday: 'short' }) };
+});
 
-/** How large a plate is where eight or seven of them have the width of a phone. */
-const plateSize = (width: number, count: number, most: number) => Math.min(most, Math.floor((width - 2 * SIDE - 4 * (count - 1)) / count));
+/** How large a day is written, and how close a workout's letters stand, a point of its size. */
+const DAY = 17;
+const CLOSE = -0.028;
+/** How far under the middle of its line type stands, a point of its size. */
+const STANDS = 0.35;
+
+type WeekProps = {
+  fit: WeekFit;
+  /** Each day's workout, from Monday: null for a rest day. */
+  week: (string | null)[];
+  /** The day whose muscles are lit. */
+  lit: number;
+  onTurn: (day: number) => void;
+};
+
+/** The week, a row a day: its workout, or rest. A tap turns one into the other. */
+export function Week({ fit: { top, row, name: size, day, end }, week, lit, onTurn }: WeekProps) {
+  const paper = usePaper();
+  const c = useColors();
+  const small = DAY * useTextScale();
+  return (
+    <Rises style={[styles.week, { top, width: end + 12 }]}>
+      {weekdays.map(({ name, short }, i) => {
+        const workout = week[i];
+        const said = workout ?? 'Rest';
+        return (
+          <Pressable
+            key={name}
+            accessibilityRole="checkbox"
+            accessibilityLabel={name}
+            accessibilityValue={{ text: said }}
+            accessibilityState={{ checked: workout !== null }}
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              onTurn(i);
+            }}
+            style={({ pressed }) => [styles.weekday, { height: row }, pressed && styles.pressed]}>
+            <Animated.Text
+              allowFontScaling={false}
+              numberOfLines={1}
+              style={[
+                styles.weekdayName,
+                { width: day, fontSize: small, transform: [{ translateY: STANDS * (size - small) }], transitionProperty: 'color', transitionDuration: 200 },
+                workout !== null && i === lit ? { color: c.accent, fontWeight: '600' } : { color: paper.dim },
+              ]}>
+              {short}
+            </Animated.Text>
+            <Animated.View key={said} entering={fadeIn(180).delay(60)} exiting={fadeOut(90)} style={[styles.workout, { left: SIDE + day }]}>
+              <Text
+                allowFontScaling={false}
+                numberOfLines={1}
+                style={[{ fontSize: size, letterSpacing: CLOSE * size }, workout === null ? { color: paper.dim } : { color: paper.ink, fontWeight: '700' }]}>
+                {said}
+              </Text>
+            </Animated.View>
+          </Pressable>
+        );
+      })}
+    </Rises>
+  );
+}
+
+const COLOR = 40;
 
 /** One plate turning into another. */
 function Plate({ size, off, on, chosen }: { size: number; off: DayPlate; on: DayPlate; chosen: boolean }) {
@@ -179,53 +250,13 @@ function Plate({ size, off, on, chosen }: { size: number; off: DayPlate; on: Day
   );
 }
 
-/** Each weekday, from Monday: its name and the letter it goes by. */
-const weekdays = Array.from({ length: 7 }, (_, i) => {
-  const day = new Date(2024, 0, 1 + i);
-  return { name: day.toLocaleDateString(undefined, { weekday: 'long' }), letter: day.toLocaleDateString(undefined, { weekday: 'narrow' }) };
-});
-
-/** The week as seven plates, those they train on lit. There's always one. */
-export function Week({ top, days, onChange }: { top: number; days: number[]; onChange: (days: number[]) => void }) {
-  const paper = usePaper();
-  const { width } = useWindowDimensions();
-  const size = plateSize(width, 7, PLATE);
-  return (
-    <Rises style={[styles.strip, { top }]}>
-      {weekdays.map(({ name, letter }, i) => {
-        const chosen = days.includes(i);
-        return (
-          <PressScale
-            key={i}
-            accessibilityRole="checkbox"
-            accessibilityLabel={name}
-            accessibilityState={{ checked: chosen }}
-            scale={0.92}
-            hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
-            onPress={() => {
-              if (chosen && days.length === 1) return;
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              onChange(chosen ? days.filter((day) => day !== i) : [...days, i].sort());
-            }}
-            style={styles.day}>
-            <Plate size={size} chosen={chosen} off={{ day: 'rest', lit: false, dark: paper.dark }} on={{ day: 'open', lit: true, dark: paper.dark }} />
-            <Text maxFontSizeMultiplier={TEXT_SCALE} style={[styles.letter, chosen ? { color: paper.ink, fontWeight: '600' } : { color: paper.dim }]}>
-              {letter}
-            </Text>
-          </PressScale>
-        );
-      })}
-    </Rises>
-  );
-}
-
 const colors = Object.keys(accents) as AccentId[];
 
 /** The accents, each a plate in its own. */
 export function Colors({ top, value, onChange }: { top: number; value: AccentId; onChange: (id: AccentId) => void }) {
   const paper = usePaper();
   const { width } = useWindowDimensions();
-  const size = plateSize(width, colors.length, COLOR);
+  const size = Math.min(COLOR, Math.floor((width - 2 * SIDE - 4 * (colors.length - 1)) / colors.length));
   return (
     <Rises style={[styles.strip, { top }]}>
       {colors.map((id) => (
@@ -338,6 +369,7 @@ const styles = StyleSheet.create({
   bar: { flex: 1, height: 4, borderRadius: 2 },
   question: { position: 'absolute', left: SIDE },
   ask: { fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.73 },
+  detail: { marginTop: 3, fontSize: 17, lineHeight: 22, letterSpacing: -0.2 },
   units: { position: 'absolute', right: 8 },
   unitRow: { flexDirection: 'row' },
   unit: { minWidth: 36, height: 44, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
@@ -346,9 +378,11 @@ const styles = StyleSheet.create({
   answer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   answerTitle: { flexShrink: 1, fontSize: 28, fontWeight: '700', letterSpacing: -0.78 },
   note: { fontSize: 15, lineHeight: 19, letterSpacing: -0.08, textAlign: 'right' },
+  week: { position: 'absolute', left: 0 },
+  weekday: { justifyContent: 'center', paddingLeft: SIDE },
+  weekdayName: { letterSpacing: -0.2 },
+  workout: { position: 'absolute', top: 0, bottom: 0, justifyContent: 'center' },
   strip: { position: 'absolute', left: SIDE, right: SIDE, flexDirection: 'row', justifyContent: 'space-between' },
-  day: { alignItems: 'center', gap: 4 },
-  letter: { fontSize: 15, lineHeight: 20 },
   daily: { height: 112 },
   dailyName: { fontSize: 17, lineHeight: 22, letterSpacing: -0.2 },
   figure: { marginTop: 2, fontSize: 64, lineHeight: 74, fontWeight: '700', letterSpacing: -2.9, fontVariant: ['tabular-nums'] },
