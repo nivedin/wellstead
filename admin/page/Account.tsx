@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import type { AdminAccount, AdminAccountDetail, AiKind } from '../../src/lib/admin-protocol';
+import { FOREVER } from '../../src/lib/plus-protocol';
 import type { Usage } from '../worker/report';
 import { BarChart, Ranked, Tile } from './charts';
 import { ago, bytes, clock, day, grouped, initials } from './format';
@@ -13,6 +14,8 @@ const KINDS: Record<AiKind, string> = {
   review: 'Weekly Review',
   program: 'Build My Program',
   paste: 'Paste a Program',
+  photo: 'From a Photo',
+  workout: 'AI Review',
 };
 const REASONS = { offensive: 'Offensive', unsafe: 'Unsafe', other: 'Other' } as const;
 /** What each synced table holds, as a person would say it. */
@@ -143,7 +146,7 @@ export function AccountPage({
               <dt>Plus</dt>
               <dd>
                 {account.plus
-                  ? `${STORES[account.plus.store]}${account.plus.sandbox ? ' sandbox' : ''} · ${account.plus.renews ? 'renews' : 'ends'} ${day(account.plus.activeUntil, now)}`
+                  ? `${STORES[account.plus.store]}${account.plus.sandbox ? ' sandbox' : ''} · ${lasts(account.plus, now)}`
                   : 'Free'}
               </dd>
             </div>
@@ -171,6 +174,12 @@ export function AccountPage({
               <dt>ID</dt>
               <dd className="mono">{account.id}</dd>
             </div>
+            {detail?.revenueCatId && (
+              <div>
+                <dt>RevenueCat</dt>
+                <dd className="mono">{detail.revenueCatId}</dd>
+              </div>
+            )}
           </dl>
         </section>
       </div>
@@ -268,7 +277,7 @@ export function AccountPage({
                       {s.sandbox ? ' sandbox' : ''}
                     </td>
                     <td className="muted">{plan(s.productId)}</td>
-                    <td className="muted wrap">{`${s.activeUntil < now ? 'Ended' : s.renews ? 'Renews' : 'Ends'} ${day(s.activeUntil, now)}`}</td>
+                    <td className="muted wrap">{capital(lasts(s, now))}</td>
                     <td className="num">{usedAgo(s.checkedAt, now)}</td>
                   </tr>
                 ))}
@@ -340,8 +349,18 @@ function usedAgo(at: number, now: number): string {
   return text === 'Just now' || text === 'Yesterday' ? text.toLowerCase() : text;
 }
 
-/** Monthly or Yearly, from the store's product id. */
+/** How long a purchase gives Plus: for good with Lifetime, until it renews or ends, or no longer once refunded. */
+function lasts({ activeUntil, renews }: { activeUntil: number; renews: boolean }, now: number): string {
+  if (activeUntil === 0) return 'refunded';
+  if (activeUntil === FOREVER) return 'lifetime';
+  return `${activeUntil < now ? 'ended' : renews ? 'renews' : 'ends'} ${day(activeUntil, now)}`;
+}
+
+const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
+
+/** Lifetime, Monthly or Yearly, from the store's product id. */
 function plan(productId: string): string {
+  if (/lifetime/i.test(productId)) return 'Lifetime';
   if (/year|annual/i.test(productId)) return 'Yearly';
   if (/month/i.test(productId)) return 'Monthly';
   return productId;

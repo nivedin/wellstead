@@ -1,394 +1,282 @@
-import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Image } from 'expo-image';
+import { useState, type ReactNode } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
-import { Icon, type IconName } from '@/components/icon';
-import { radius, spacing, useColors } from '@/constants/theme';
+import { Icon } from '@/components/icon';
+import type { AccentId } from '@/constants/accents';
+import { radius, spacing, useAccentId, useColors, useNightAccent } from '@/constants/theme';
+import { fadeIn } from '@/lib/motion';
 import type { PlusContext } from '@/lib/plus';
-import { PLUS_MONTHLY, type AiKind, type PlusProduct } from '@/lib/plus-protocol';
+import { LIFETIME, PLUS_MONTHLY, REVIEWS_MONTHLY, type AiKind, type PlusProduct } from '@/lib/plus-protocol';
 import { stepsSource } from '@/lib/steps';
 import { storeName, type StoreProduct } from '@/lib/store';
 
 /**
- * The pieces of the Wellstead Plus paywall: always dark, on the accent's near-black, whatever the theme. What it shows
- * of a feature is a picture of it with made-up training, hidden from screen readers, which read the words beside it.
+ * The pieces of the Wellstead Plus paywall: always black, whatever the theme. What it shows of a feature is a picture
+ * of it with made-up training, hidden from screen readers, which read the words beside it.
  */
 
 export const ink = {
   white: '#FFFFFF',
   soft: 'rgba(255,255,255,0.66)',
   faint: 'rgba(255,255,255,0.44)',
-  glass: 'rgba(255,255,255,0.06)',
-  edge: 'rgba(255,255,255,0.12)',
-  bone: 'rgba(255,255,255,0.14)',
 };
 
-const icons = {
-  build: { ios: 'calendar', android: 'calendar_month' },
-  review: { ios: 'chart.bar.fill', android: 'bar_chart' },
-  paste: { ios: 'doc.text.fill', android: 'description' },
-  check: { ios: 'checkmark', android: 'check' },
-  choose: { ios: 'checkmark.circle', android: 'check_circle' },
-  match: { ios: 'magnifyingglass', android: 'search' },
-  list: { ios: 'list.bullet', android: 'format_list_bulleted' },
-} satisfies Record<string, IconName>;
+/** The paywall's greys. */
+const night = { card: '#1C1C1E', row: '#242427', text: '#A1A1A8', bar: '#8E8E95', line: 'rgba(255,255,255,0.09)' };
 
-/** A picture, not words: screen readers pass over it. */
-function Picture({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  return (
-    <View style={style} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {children}
-    </View>
-  );
-}
-
-/** The small capitals above a title. */
+/** The small capitals above a title, on the accent's gradient. */
 export function Eyebrow({ children }: { children: string }) {
   const c = useColors();
   return <Text style={[styles.eyebrow, { color: c.gradient.low }]}>{children.toUpperCase()}</Text>;
 }
 
+/** Plus's features, in the order Plus always lists them. */
+export const plusFeatures: { kind: AiKind; name: string }[] = [
+  { kind: 'program', name: 'Build My Program' },
+  { kind: 'workout', name: 'AI Review' },
+  { kind: 'photo', name: 'From a Photo' },
+  { kind: 'review', name: 'Weekly Review' },
+  { kind: 'paste', name: 'Paste a Program' },
+];
+
 /** A title whose last words take the accent. */
-export function Headline({
-  text,
-  accent,
-  size = 34,
-  center = false,
-}: {
-  text: string;
-  accent: string;
-  size?: number;
-  center?: boolean;
-}) {
-  const c = useColors();
+export function Headline({ text, accent, size }: { text: string; accent: string; size: number }) {
+  const { text: bright } = useNightAccent();
   return (
     <Text
       accessibilityRole="header"
-      style={[
-        styles.headline,
-        { fontSize: size, lineHeight: Math.round(size * 1.12), letterSpacing: -size / 38 },
-        center && styles.center,
-      ]}>
-      {text} <Text style={{ color: c.accentBright }}>{accent}</Text>
+      numberOfLines={2}
+      adjustsFontSizeToFit
+      maxFontSizeMultiplier={1.15}
+      style={[styles.headline, { fontSize: size, lineHeight: headlineLine(size), letterSpacing: -size * 0.03 }]}>
+      {text} <Text style={{ color: bright }}>{accent}</Text>
     </Text>
   );
 }
 
-function Body({ children }: { children: string }) {
-  return <Text style={styles.body}>{children}</Text>;
-}
-
-/** The accent's square behind a white symbol. */
-function Badge({ icon, size = 32 }: { icon: IconName; size?: number }) {
-  const c = useColors();
-  return (
-    <View
-      style={[
-        styles.badge,
-        {
-          width: size,
-          height: size,
-          borderRadius: size * 0.28,
-          experimental_backgroundImage: `linear-gradient(160deg, ${c.accentBright}, ${c.accentFill})`,
-        },
-      ]}>
-      <Icon {...icon} size={size * 0.5} weight="semibold" color={ink.white} />
-    </View>
-  );
-}
-
-/** What a feature does for the person, in a line and a little more. */
-function Point({ icon, title, detail }: { icon: IconName; title: string; detail: string }) {
-  return (
-    <View style={styles.point}>
-      <Badge icon={icon} />
-      <View style={styles.pointText}>
-        <Text style={styles.pointTitle}>{title}</Text>
-        <Text style={styles.pointDetail}>{detail}</Text>
-      </View>
-    </View>
-  );
-}
-
-/** Plus's three features, a line each on what they give, in the order Plus always lists them. */
-export const plusFeatures: { kind: AiKind; name: string; line: string }[] = [
-  { kind: 'program', name: 'Build My Program', line: 'A new program when you want one' },
-  { kind: 'review', name: 'Weekly Review', line: 'Changes for the week ahead' },
-  { kind: 'paste', name: 'Paste a Program', line: 'Any program, ready to train' },
-];
-
-const featureIcons: Record<AiKind, IconName> = { program: icons.build, review: icons.review, paste: icons.paste };
-
-/** What Plus gives, once it's bought: each feature and what it does, without a count. */
-export function PlusFeatures() {
-  return (
-    <Glass style={styles.features}>
-      {plusFeatures.map(({ kind, name, line }, i) => (
-        <View key={kind}>
-          {i > 0 && <View style={styles.featureRule} />}
-          <View style={styles.feature} accessible accessibilityLabel={`${name}. ${line}.`}>
-            <Point icon={featureIcons[kind]} title={name} detail={line} />
-          </View>
-        </View>
-      ))}
-    </Glass>
-  );
-}
-
-function Bone({ width, height = 8 }: { width: `${number}%`; height?: number }) {
-  return <View style={[styles.bone, { width, height }]} />;
-}
-
-function Glass({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  return <View style={[styles.glass, style]}>{children}</View>;
-}
-
-function Chip({ title, dot }: { title: string; dot?: boolean }) {
-  const c = useColors();
-  return (
-    <View style={styles.chip}>
-      {dot && <View style={[styles.chipDot, { backgroundColor: c.accentBright }]} />}
-      <Text style={styles.chipText}>{title}</Text>
-    </View>
-  );
-}
-
-const week = [
-  { day: 'M', name: 'Upper' },
-  { day: 'T', name: 'Lower' },
-  { day: 'W' },
-  { day: 'T', name: 'Upper' },
-  { day: 'F', name: 'Lower' },
-  { day: 'S' },
-  { day: 'S' },
-];
-
-/** A week of training days, each named, as Build My Program schedules them. */
-function WeekTiles() {
-  const c = useColors();
-  return (
-    <View style={styles.tiles}>
-      {week.map((tile, i) => (
-        <View key={i} style={[styles.tile, tile.name ? styles.tileOn : styles.tileOff]}>
-          <Text style={[styles.tileDay, { color: tile.name ? c.accentFill : ink.faint }]}>{tile.day}</Text>
-          {tile.name && <Text style={[styles.tileName, { color: c.accentFill }]}>{tile.name}</Text>}
-        </View>
-      ))}
-    </View>
-  );
-}
-
-/** Sets a muscle got, against the range the goal asks for: short ones in the accent. */
-function MuscleBars() {
-  const c = useColors();
-  const rows = [
-    { name: 'Chest', sets: 12 },
-    { name: 'Back', sets: 13 },
-    { name: 'Shoulders', sets: 11 },
-    { name: 'Hamstrings', sets: 6, short: true },
-  ];
-  return (
-    <View style={styles.bars}>
-      {rows.map((row) => (
-        <View key={row.name} style={styles.barRow}>
-          <Text style={[styles.barName, row.short && styles.barNameShort]}>{row.name}</Text>
-          <View style={styles.barTrack}>
-            {/* The goal's range, 10 to 14 of 16. */}
-            <View style={styles.barRange} />
-            <View
-              style={[
-                styles.barFill,
-                { width: `${(row.sets / 16) * 100}%`, backgroundColor: row.short ? c.accentBright : ink.soft },
-              ]}
-            />
-          </View>
-          <Text style={[styles.barSets, row.short && { color: ink.white }]}>{row.sets}</Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-/** Build My Program, Weekly Review and Paste a Program, fanned out. */
-function FeatureStack() {
-  const c = useColors();
-  return (
-    <Picture style={styles.stack}>
-      <Glass style={[styles.stackCard, styles.stackLeft]}>
-        <View style={styles.stackHead}>
-          <Badge icon={icons.paste} size={28} />
-          <View>
-            <Text style={styles.stackTitle}>Paste a Program</Text>
-            <Text style={styles.stackNote}>Read set by set</Text>
-          </View>
-        </View>
-        <Text style={styles.mono}>{'A1. DB bench 4x8–10\nA2. SA row 4x10'}</Text>
-      </Glass>
-      <Glass style={[styles.stackCard, styles.stackRight]}>
-        <View style={styles.stackHead}>
-          <Badge icon={icons.review} size={28} />
-          <View>
-            <Text style={styles.stackTitle}>Weekly Review</Text>
-            <Text style={styles.stackNote}>Fixes what’s off</Text>
-          </View>
-        </View>
-        <MuscleBars />
-      </Glass>
-      <View
-        style={[
-          styles.stackFront,
-          {
-            experimental_backgroundImage: `linear-gradient(155deg, ${c.gradient.base} 10%, ${c.gradient.left} 70%, ${c.gradient.right})`,
-          },
-        ]}>
-        <Text style={styles.frontNote}>Built · 4 days</Text>
-        <Text style={styles.frontTitle}>Upper Lower</Text>
-        <WeekTiles />
-      </View>
-    </Picture>
-  );
-}
-
-/** A day of a program still being written. */
-function DayCard({ title }: { title: string }) {
-  const c = useColors();
-  return (
-    <Glass style={styles.dayCard}>
-      <View style={styles.dayHead}>
-        <Text style={[styles.dayTitle, { color: c.gradient.low }]} numberOfLines={1}>
-          {title.toUpperCase()}
-        </Text>
-        <View style={[styles.dayDot, { backgroundColor: c.accentBright }]} />
-      </View>
-      <Bone width="70%" height={9} />
-      <Bone width="88%" height={6} />
-      <Bone width="52%" height={6} />
-    </Glass>
-  );
-}
-
-function TitleBlock({ eyebrow, text, accent, body }: { eyebrow: string; text: string; accent: string; body?: string }) {
-  return (
-    <View style={styles.titleBlock}>
-      <Eyebrow>{eyebrow}</Eyebrow>
-      <Headline text={text} accent={accent} />
-      {body && <Body>{body}</Body>}
-    </View>
-  );
-}
+export const headlineLine = (size: number) => Math.round(size * 1.08);
 
 const goalWord = { muscle: 'muscle', strength: 'strength', lean: 'fat-loss', fitness: 'fitness' } as const;
 
-/** The top of the paywall: what the person was about to do, or Plus as a whole. */
-export function PlusHero({ context }: { context: PlusContext }) {
+/** What the paywall says first: about what the person was about to do, or Plus as a whole. */
+export function plusHeadline(context: PlusContext): { text: string; accent: string } {
   switch (context.from) {
     case 'program':
-      return (
-        <View style={styles.hero}>
-          <TitleBlock
-            eyebrow="Build My Program"
-            text={`Your ${context.days}-day ${goalWord[context.goal]} plan, in`}
-            accent="seconds."
-          />
-          <Picture style={styles.heroPicture}>
-            <View style={styles.chips}>
-              {context.chips.map((chip) => (
-                <Chip key={chip} title={chip} />
-              ))}
-            </View>
-            <View style={styles.dayGrid}>
-              {Array.from({ length: Math.min(context.days, 4) }, (_, i) => (
-                <DayCard key={i} title={`Day ${i + 1}`} />
-              ))}
-            </View>
-          </Picture>
-          <View style={styles.points}>
-            <Point icon={icons.build} title="Your weekly schedule" detail="So Up Next always knows what’s due" />
-            <Point icon={icons.review} title="Kept right every week" detail="Weekly Review adjusts it as you train" />
-          </View>
-        </View>
-      );
+      return { text: `Your ${context.days}-day ${goalWord[context.goal]} plan, in`, accent: 'seconds.' };
     case 'review':
-      return (
-        <View style={styles.hero}>
-          <TitleBlock eyebrow={`Weekly Review · ${context.week}`} text="Fix what held your week" accent="back." />
-          <Picture style={styles.heroPicture}>
-            <View style={styles.chips}>
-              {context.chips.map((chip) => (
-                <Chip key={chip} title={chip} dot />
-              ))}
-            </View>
-            <View style={styles.changes}>
-              {[1, 2, 3].map((n) => (
-                <Glass key={n} style={styles.change}>
-                  <View style={styles.changeText}>
-                    <Text style={styles.changeTitle}>CHANGE {n}</Text>
-                    <Bone width={n === 2 ? '62%' : '80%'} />
-                  </View>
-                  <View style={styles.changeCircle} />
-                </Glass>
-              ))}
-            </View>
-          </Picture>
-          <View style={styles.points}>
-            <Point icon={icons.choose} title="You choose what changes" detail="Untick any you don’t want, then Apply" />
-            <Point icon={icons.review} title="A fresh look every week" detail="As your training changes" />
-          </View>
-        </View>
-      );
+      return { text: 'Fix what held your week', accent: 'back.' };
     case 'paste':
-      return (
-        <View style={styles.hero}>
-          <TitleBlock eyebrow="Paste a Program" text="Your program, ready to" accent="train." />
-          <Picture style={styles.heroPicture}>
-            {context.lines.length > 0 && (
-              <Glass style={styles.quote}>
-                <Text style={styles.quoteTitle} numberOfLines={1}>
-                  {context.lines[0]}
-                </Text>
-                {context.lines.length > 1 && (
-                  <Text style={styles.mono} numberOfLines={3}>
-                    {context.lines.slice(1).join('\n')}
-                  </Text>
-                )}
-              </Glass>
-            )}
-            <View style={styles.dayGrid}>
-              <DayCard title="Day 1" />
-              <DayCard title="Day 2" />
-            </View>
-          </Picture>
-          <View style={styles.points}>
-            <Point icon={icons.match} title="Matched to your exercises" detail="DB bench, SA row, BSS: read like a lifter would" />
-            <Point icon={icons.list} title="Every set, superset and note" detail="Warm-ups, drops, 12/10/8, rest and RPE" />
-          </View>
-        </View>
-      );
+      return { text: 'Your program, ready to', accent: 'train.' };
+    case 'photo':
+      return { text: 'From the gym’s board to', accent: 'your phone.' };
+    case 'workout':
+      return { text: `Every ${context.name},`, accent: 'explained.' };
     case 'settings':
-      return (
-        <View style={styles.hero}>
-          <FeatureStack />
-          <TitleBlock
-            eyebrow="Wellstead Plus"
-            text="Your programming,"
-            accent="handled."
-            body="Build a program, paste any program, and get a review every week that keeps it right."
-          />
-        </View>
-      );
+      return { text: 'Your programming,', accent: 'handled.' };
   }
 }
 
-/** One feature, told: its picture, then what it does. */
-function Section({ eyebrow, title, body, children }: { eyebrow: string; title: string; body: string; children: ReactNode }) {
+const planWords: Record<PlusProduct, { title: string; per: string }> = {
+  'dailygoals.plus.lifetime': { title: 'Lifetime', per: 'once' },
+  'dailygoals.plus.yearly': { title: 'Yearly', per: 'a year' },
+  'dailygoals.plus.monthly': { title: 'Monthly', per: 'a month' },
+};
+
+export const planTitle = (product: PlusProduct) => planWords[product].title;
+
+/** What buying a plan means, in a line. */
+export const planTerms = (product: PlusProduct, price: string) =>
+  product === LIFETIME ? 'One payment. Never renews.' : `Renews at ${price} ${planWords[product].per}. Cancel anytime.`;
+
+export type StoreProducts = Partial<Record<PlusProduct, StoreProduct>>;
+
+/** Each plan in a row of its own, priced as the person's store prices it. */
+export function PlanPicker({
+  plans,
+  products,
+  chosen,
+  onChoose,
+  rowHeight,
+  disabled,
+}: {
+  plans: PlusProduct[];
+  products: StoreProducts | null;
+  chosen: PlusProduct;
+  onChoose: (product: PlusProduct) => void;
+  rowHeight: number;
+  disabled?: boolean;
+}) {
+  const yearly = products?.['dailygoals.plus.yearly'];
+  const monthly = products?.['dailygoals.plus.monthly'];
+  const saving = yearly && monthly ? Math.floor((1 - yearly.price / (monthly.price * 12)) * 100) : 0;
   return (
-    <View style={styles.section}>
-      <Picture>{children}</Picture>
-      <View style={styles.sectionText}>
-        <Eyebrow>{eyebrow}</Eyebrow>
-        <Text accessibilityRole="header" style={styles.sectionTitle}>
+    <View accessibilityRole="radiogroup" style={styles.plans}>
+      {plans.map((plan) => (
+        <Plan
+          key={plan}
+          {...planWords[plan]}
+          badge={plan === 'dailygoals.plus.yearly' && saving >= 5 ? `Save ${saving}%` : undefined}
+          price={products?.[plan]?.displayPrice}
+          chosen={chosen === plan}
+          onPress={() => onChoose(plan)}
+          height={rowHeight}
+          disabled={disabled}
+        />
+      ))}
+    </View>
+  );
+}
+
+function Plan({
+  title,
+  per,
+  badge,
+  price,
+  chosen,
+  onPress,
+  height,
+  disabled,
+}: {
+  title: string;
+  per: string;
+  badge?: string;
+  price?: string;
+  chosen: boolean;
+  onPress: () => void;
+  height: number;
+  disabled?: boolean;
+}) {
+  const accent = useNightAccent();
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ checked: chosen, disabled }}
+      accessibilityLabel={[title, price && `${price} ${per}`, badge].filter(Boolean).join(', ')}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.plan,
+        { minHeight: height, opacity: pressed ? 0.8 : 1 },
+        chosen ? { borderColor: accent.bright, backgroundColor: accent.tint } : styles.planOther,
+      ]}>
+      <View style={[styles.radio, chosen ? { backgroundColor: accent.bright } : styles.radioOff]}>
+        {chosen && <Icon ios="checkmark" android="check" size={12} weight="heavy" color="#000000" />}
+      </View>
+      {/* The price goes under the name when a large text size or a long price leaves no room beside it. */}
+      <View style={styles.planWords}>
+        <View style={styles.planName}>
+          <Text style={styles.planTitle}>{title}</Text>
+          {badge && (
+            <View style={[styles.badge, { backgroundColor: accent.tint }]}>
+              <Text style={[styles.badgeText, { color: accent.text }]} numberOfLines={1}>
+                {badge}
+              </Text>
+            </View>
+          )}
+        </View>
+        <View style={styles.planCost}>
+          {price ? (
+            <Text style={styles.planPrice} numberOfLines={1}>
+              {price}
+            </Text>
+          ) : (
+            <View style={styles.bone} />
+          )}
+          <Text style={styles.planPer} numberOfLines={1}>
+            {per}
+          </Text>
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
+/** The white pill that buys, with the price it takes. */
+export function BuyButton({
+  title,
+  price,
+  busy,
+  onPress,
+}: {
+  title: string;
+  price?: string;
+  busy?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={price ? `${title}, ${price}` : title}
+      accessibilityState={{ busy, disabled: busy }}
+      disabled={busy}
+      onPress={onPress}
+      style={({ pressed }) => [styles.buy, { opacity: pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] }]}>
+      {busy ? (
+        <ActivityIndicator color="#000000" />
+      ) : (
+        <Text style={styles.buyText} numberOfLines={1} adjustsFontSizeToFit>
           {title}
+          {price && <Text style={styles.buyPrice}> · {price}</Text>}
         </Text>
-        <Body>{body}</Body>
+      )}
+    </Pressable>
+  );
+}
+
+/** Five lifts side by side in one picture, their muscles lit in each accent. */
+const liftPictures: Record<AccentId, number> = {
+  burgundy: require('../../assets/plus/lifts-burgundy.webp'),
+  ember: require('../../assets/plus/lifts-ember.webp'),
+  amber: require('../../assets/plus/lifts-amber.webp'),
+  forest: require('../../assets/plus/lifts-forest.webp'),
+  teal: require('../../assets/plus/lifts-teal.webp'),
+  ocean: require('../../assets/plus/lifts-ocean.webp'),
+  indigo: require('../../assets/plus/lifts-indigo.webp'),
+  plum: require('../../assets/plus/lifts-plum.webp'),
+};
+const lifts = ['Bench Press', 'Bent-Over Row', 'Overhead Press', 'Pull Up', 'Squat'] as const;
+const PICTURE = 60;
+
+function Lift({ name, raw, first, children }: { name: (typeof lifts)[number]; raw?: string; first?: boolean; children: ReactNode }) {
+  const accent = useNightAccent();
+  const picture = liftPictures[useAccentId()];
+  return (
+    <View style={[styles.lift, !first && styles.rule]}>
+      <View
+        style={[
+          styles.liftPicture,
+          { experimental_backgroundImage: `radial-gradient(circle at 50% 100%, ${accent.tint}, rgba(255,255,255,0.04) 80%)` },
+        ]}>
+        <Image source={picture} style={[styles.liftStrip, { left: -PICTURE * lifts.indexOf(name) }]} contentFit="fill" />
+      </View>
+      <View style={styles.liftText}>
+        {raw && <Text style={styles.raw}>{raw}</Text>}
+        <Text style={styles.liftName}>{name}</Text>
+      </View>
+      {children}
+    </View>
+  );
+}
+
+const muscles = [
+  { name: 'Chest', sets: 12 },
+  { name: 'Back', sets: 13 },
+  { name: 'Shoulders', sets: 11 },
+  { name: 'Quads', sets: 6, short: true },
+];
+
+/** One feature: what it does, then what it makes. */
+function Section({ title, line, children }: { title: string; line: string; children: ReactNode }) {
+  return (
+    <View>
+      <Text accessibilityRole="header" style={styles.title}>
+        {title}
+      </Text>
+      <Text style={styles.line}>{line}</Text>
+      <View style={styles.card} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {children}
       </View>
     </View>
   );
@@ -396,68 +284,83 @@ function Section({ eyebrow, title, body, children }: { eyebrow: string; title: s
 
 /** Each feature but the one the paywall opened for, what stays free, and the questions people ask. */
 export function PlusStory({ skip }: { skip?: AiKind }) {
-  const c = useColors();
+  const accent = useNightAccent();
   return (
     <View style={styles.story}>
       {skip !== 'program' && (
-        <Section
-          eyebrow="Build My Program"
-          title="Answer four questions. Train tomorrow."
-          body="Your goal, days a week, equipment and experience become a template for each day, sets and reps for your level, and a weekly schedule.">
-          <Glass style={styles.storyCard}>
-            <View style={styles.chips}>
-              {['Get Stronger', '4 days a week', 'Full gym', 'Intermediate'].map((chip) => (
-                <Chip key={chip} title={chip} />
-              ))}
-            </View>
-            <WeekTiles />
-          </Glass>
+        <Section title="Build My Program" line="Answer four questions. Train tomorrow.">
+          <Lift name="Bench Press" first>
+            <Text style={styles.sets}>4 × 5</Text>
+          </Lift>
+          <Lift name="Bent-Over Row">
+            <Text style={styles.sets}>4 × 6</Text>
+          </Lift>
+          <Lift name="Overhead Press">
+            <Text style={styles.sets}>3 × 8</Text>
+          </Lift>
+          <Lift name="Pull Up">
+            <Text style={styles.sets}>3 × 8</Text>
+          </Lift>
+        </Section>
+      )}
+      {skip !== 'workout' && (
+        <Section title="AI Review" line="How it went, and what to do next time.">
+          <Text style={styles.brief}>
+            <Text style={styles.white}>Bench went up to 80 kg</Text> and{' '}
+            <Text style={styles.white}>all four sets held.</Text> Next time,{' '}
+            <Text style={{ color: accent.text }}>rest two minutes</Text> on Incline.
+          </Text>
+        </Section>
+      )}
+      {skip !== 'photo' && (
+        <Section title="From a Photo" line="Point at the gym’s board. Start the workout.">
+          <Lift name="Bench Press" raw="1. Bench 5x5" first>
+            <Text style={styles.sets}>5 × 5</Text>
+          </Lift>
+          <Lift name="Bent-Over Row" raw="2. BB Row 4x8">
+            <Text style={styles.sets}>4 × 8</Text>
+          </Lift>
+          <Lift name="Overhead Press" raw="3. OHP 3x8">
+            <Text style={styles.sets}>3 × 8</Text>
+          </Lift>
         </Section>
       )}
       {skip !== 'review' && (
-        <Section
-          eyebrow="Weekly Review"
-          title="Your plan, kept right."
-          body="Every week Plus reads your sets per muscle, stalled lifts and missed days, and suggests up to three changes. You apply the ones you want.">
-          <Glass style={styles.storyCard}>
-            <MuscleBars />
-            <View style={styles.storyChanges}>
-              {['+ 2 sets Romanian Deadlift · Lower A', 'Swap Incline Bench for Dips'].map((line) => (
-                <View key={line} style={styles.storyChange}>
-                  <Icon {...icons.check} size={13} weight="bold" color={c.accentBright} />
-                  <Text style={styles.storyChangeText}>{line}</Text>
+        <Section title="Weekly Review" line="Up to three changes a week. You apply the ones you want.">
+          <View style={styles.bars}>
+            {muscles.map(({ name, sets, short }) => (
+              <View key={name} style={styles.barRow}>
+                <Text style={[styles.barName, short && styles.white]} maxFontSizeMultiplier={1.15}>{name}</Text>
+                <View style={styles.barTrack}>
+                  <View
+                    style={[
+                      styles.barFill,
+                      { width: `${(sets / 16) * 100}%`, backgroundColor: short ? accent.bright : night.bar },
+                    ]}
+                  />
                 </View>
-              ))}
+                <Text style={[styles.barSets, short && styles.white]} maxFontSizeMultiplier={1.15}>{sets}</Text>
+              </View>
+            ))}
+          </View>
+          <Lift name="Squat">
+            <View style={[styles.badge, { backgroundColor: accent.tint }]}>
+              <Text style={[styles.change, { color: accent.text }]}>+2 sets</Text>
             </View>
-          </Glass>
+          </Lift>
         </Section>
       )}
       {skip !== 'paste' && (
-        <Section
-          eyebrow="Paste a Program"
-          title="Any program. Every set."
-          body="From a coach, a book or a forum: paste it and every exercise, set, superset and note becomes a template.">
-          <View style={styles.pasteRow}>
-            <View style={styles.note}>
-              <Text style={styles.noteText}>{'A1. DB bench 4x8–10\nA2. SA row 4x10\nB. Incline 12/10/8\n   + drop'}</Text>
-            </View>
-            <Icon ios="chevron.right" android="chevron_right" size={14} weight="bold" color={ink.faint} />
-            <Glass style={styles.result}>
-              {[
-                ['Bench Press', '4 × 8–10'],
-                ['One Arm Row', '4 × 10'],
-                ['Incline Press', '12, 10, 8'],
-              ].map(([name, sets]) => (
-                <View key={name} style={styles.resultRow}>
-                  <Text style={styles.resultName} numberOfLines={1}>
-                    {name}
-                  </Text>
-                  <Text style={styles.resultSets}>{sets}</Text>
-                </View>
-              ))}
-              <Text style={[styles.resultNote, { color: c.gradient.low }]}>Superset A · drop set kept</Text>
-            </Glass>
-          </View>
+        <Section title="Paste a Program" line="From a coach, a book or a forum. Every set kept.">
+          <Lift name="Bench Press" raw="A1. BB bench 4x8-10" first>
+            <Text style={styles.sets}>4 × 8–10</Text>
+          </Lift>
+          <Lift name="Bent-Over Row" raw="A2. BOR 4x10">
+            <Text style={styles.sets}>4 × 10</Text>
+          </Lift>
+          <Lift name="Overhead Press" raw="B. OHP 12/10/8">
+            <Text style={styles.sets}>12, 10, 8</Text>
+          </Lift>
         </Section>
       )}
       <FreeTable />
@@ -466,55 +369,51 @@ export function PlusStory({ skip }: { skip?: AiKind }) {
   );
 }
 
-const freeRows: { name: string; free: 'yes' | 'try' | 'no'; plus: string | null }[] = [
-  { name: 'Logging and templates', free: 'yes', plus: null },
-  { name: `Sync and ${stepsSource}`, free: 'yes', plus: null },
-  { name: 'Next weight and Up Next', free: 'yes', plus: null },
-  { name: 'Build My Program', free: 'try', plus: null },
-  { name: 'Weekly Review fixes', free: 'try', plus: null },
-  { name: 'Paste a Program', free: 'try', plus: null },
-  { name: 'Programs or reviews', free: 'no', plus: `${PLUS_MONTHLY} a month` },
+const freeRows: { name: string; free: 'yes' | 'try' | 'no'; plus?: string }[] = [
+  { name: 'Logging and templates', free: 'yes' },
+  { name: `Sync and ${stepsSource}`, free: 'yes' },
+  { name: 'Next weight and Up Next', free: 'yes' },
+  { name: 'Build My Program', free: 'try' },
+  { name: 'AI Review', free: 'try' },
+  { name: 'From a Photo', free: 'try' },
+  { name: 'Weekly Review fixes', free: 'try' },
+  { name: 'Paste a Program', free: 'try' },
+  { name: 'AI Reviews a month', free: 'no', plus: String(REVIEWS_MONTHLY) },
+  { name: 'Everything else a month', free: 'no', plus: String(PLUS_MONTHLY) },
 ];
 
 /** What's free and what Plus adds, side by side. */
 function FreeTable() {
-  const c = useColors();
+  const accent = useNightAccent();
   return (
-    <View style={styles.tableBlock}>
-      <Text accessibilityRole="header" style={styles.blockTitle}>
+    <View>
+      <Text accessibilityRole="header" style={[styles.title, styles.titleAlone]}>
         Everything free stays free.
       </Text>
-      <View style={styles.table}>
-        <View
-          style={[
-            styles.plusColumn,
-            { experimental_backgroundImage: `linear-gradient(180deg, ${c.accentFill}, ${c.gradient.base})` },
-          ]}
-        />
-        <View style={styles.tableRow}>
-          <Text style={styles.tableName} />
-          <Text style={[styles.tableHead, styles.freeCell]}>Free</Text>
-          <Text style={[styles.tableHead, styles.plusCell, { color: ink.white }]}>Plus</Text>
+      <View style={[styles.card, styles.table]}>
+        <View style={styles.tableHead} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Text style={[styles.tableHeadText, styles.cell]} maxFontSizeMultiplier={1.15}>Free</Text>
+          <Text style={[styles.tableHeadText, styles.cell, styles.white]} maxFontSizeMultiplier={1.15}>Plus</Text>
         </View>
-        {freeRows.map((row, i) => (
+        {freeRows.map((row) => (
           <View
             key={row.name}
-            style={[styles.tableRow, i > 0 && styles.tableRule]}
+            style={[styles.tableRow, styles.rule]}
             accessible
             accessibilityLabel={`${row.name}: free, ${row.free === 'yes' ? 'yes' : row.free === 'try' ? 'one try' : 'no'}; Plus, ${row.plus ?? 'yes'}`}>
             <Text style={styles.tableName}>{row.name}</Text>
-            <View style={styles.freeCell}>
+            <View style={styles.cell}>
               {row.free === 'yes' ? (
-                <Icon {...icons.check} size={14} weight="semibold" color={ink.soft} />
+                <Icon ios="checkmark" android="check" size={14} weight="semibold" color={night.text} />
               ) : (
-                <Text style={styles.tableTry}>{row.free === 'try' ? '1 try' : '—'}</Text>
+                <Text style={styles.tableTry} maxFontSizeMultiplier={1.15}>{row.free === 'try' ? '1 try' : '—'}</Text>
               )}
             </View>
-            <View style={styles.plusCell}>
+            <View style={styles.cell}>
               {row.plus ? (
                 <Text style={styles.tablePlus}>{row.plus}</Text>
               ) : (
-                <Icon {...icons.check} size={14} weight="bold" color={ink.white} />
+                <Icon ios="checkmark" android="check" size={14} weight="bold" color={accent.text} />
               )}
             </View>
           </View>
@@ -526,337 +425,128 @@ function FreeTable() {
 
 const questions = [
   {
+    q: 'Is there a limit?',
+    a: `${REVIEWS_MONTHLY} AI Reviews a month, and ${PLUS_MONTHLY} programs, photos or weekly reviews, on every plan, Lifetime too.`,
+  },
+  {
     q: 'Can I cancel anytime?',
-    a: `Yes, in ${storeName === 'google' ? 'Google Play' : 'your Apple Account'}. Plus runs to the end of what you paid for.`,
+    a: `Yes, in ${storeName === 'google' ? 'Google Play' : 'your Apple Account'}. Plus runs to the end of what you paid for. Lifetime has nothing to cancel.`,
   },
   { q: 'What happens to my programs if I stop?', a: 'They stay. Everything Plus made is yours, as ordinary templates.' },
   {
     q: 'What does the AI see?',
-    a: 'Only your training: goal, exercises, sets and dates, and what you paste. Never your name, email or heart rate.',
-  },
-  {
-    q: 'Is there a limit?',
-    a: `${PLUS_MONTHLY} programs or reviews a month: each program built or pasted, and each Weekly Review, is one. A review every week uses 4 or 5.`,
+    a: 'Only your training: goal, exercises, sets and dates, and any text or photo you give it. Heart rate only if you turn it on. Never your name or email.',
   },
 ];
 
 function Questions() {
+  const [open, setOpen] = useState<string | null>(null);
   return (
-    <View style={styles.tableBlock}>
-      <Text accessibilityRole="header" style={styles.blockTitle}>
+    <View>
+      <Text accessibilityRole="header" style={[styles.title, styles.titleAlone]}>
         Questions
       </Text>
-      {questions.map(({ q, a }, i) => (
-        <View key={q} style={[styles.question, i > 0 && styles.tableRule]}>
-          <Text style={styles.questionTitle}>{q}</Text>
-          <Text style={styles.questionAnswer}>{a}</Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-/** The two plans, the year first, priced as the person's store prices them. */
-export function PlanPicker({
-  products,
-  chosen,
-  onChoose,
-  disabled,
-}: {
-  products: Record<PlusProduct, StoreProduct> | null;
-  chosen: PlusProduct;
-  onChoose: (product: PlusProduct) => void;
-  disabled?: boolean;
-}) {
-  const yearly = products?.['dailygoals.plus.yearly'];
-  const monthly = products?.['dailygoals.plus.monthly'];
-  const saving = yearly && monthly ? Math.floor((1 - yearly.price / (monthly.price * 12)) * 100) : 0;
-  return (
-    <View style={styles.plans}>
-      <Plan
-        title="Yearly"
-        badge={saving >= 5 ? `Save ${saving}%` : undefined}
-        price={yearly?.displayPrice}
-        per="a year"
-        note={yearly?.monthlyPrice ? `${yearly.monthlyPrice} a month` : undefined}
-        chosen={chosen === 'dailygoals.plus.yearly'}
-        onPress={() => onChoose('dailygoals.plus.yearly')}
-        disabled={disabled}
-      />
-      <Plan
-        title="Monthly"
-        price={monthly?.displayPrice}
-        per="a month"
-        note="Billed monthly"
-        chosen={chosen === 'dailygoals.plus.monthly'}
-        onPress={() => onChoose('dailygoals.plus.monthly')}
-        disabled={disabled}
-      />
-    </View>
-  );
-}
-
-function Plan({
-  title,
-  badge,
-  price,
-  per,
-  note,
-  chosen,
-  onPress,
-  disabled,
-}: {
-  title: string;
-  badge?: string;
-  price?: string;
-  per: string;
-  note?: string;
-  chosen: boolean;
-  onPress: () => void;
-  disabled?: boolean;
-}) {
-  const c = useColors();
-  return (
-    <Pressable
-      accessibilityRole="radio"
-      accessibilityState={{ checked: chosen, disabled }}
-      accessibilityLabel={price ? `${title}, ${price} ${per}${note ? `, ${note}` : ''}` : title}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.plan,
-        chosen ? styles.planChosen : styles.planOther,
-        { opacity: pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] },
-      ]}>
-      <View style={styles.planHead}>
-        <Text style={styles.planTitle}>{title}</Text>
-        {badge && (
-          <View style={[styles.saving, { backgroundColor: c.gradient.low }]}>
-            <Text style={[styles.savingText, { color: c.accentFill }]}>{badge.toUpperCase()}</Text>
+      <View style={[styles.card, styles.questions]}>
+        {questions.map(({ q, a }, i) => (
+          <View key={q} style={i > 0 && styles.rule}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ expanded: open === q }}
+              onPress={() => setOpen(open === q ? null : q)}
+              style={({ pressed }) => [styles.question, { opacity: pressed ? 0.6 : 1 }]}>
+              <Text style={styles.questionText}>{q}</Text>
+              <View style={open === q && styles.turned}>
+                <Icon ios="chevron.down" android="keyboard_arrow_down" size={14} weight="semibold" color={night.text} />
+              </View>
+            </Pressable>
+            {open === q && (
+              <Animated.Text entering={fadeIn(200)} style={styles.answer}>
+                {a}
+              </Animated.Text>
+            )}
           </View>
-        )}
-        <View style={styles.planSpace} />
-        <View style={[styles.radio, chosen && styles.radioOn]}>
-          {chosen && <Icon {...icons.check} size={11} weight="heavy" color={c.gradient.base} />}
-        </View>
+        ))}
       </View>
-      {price ? (
-        <Text style={styles.planPrice} numberOfLines={1} adjustsFontSizeToFit>
-          {price} <Text style={styles.planPer}>{per}</Text>
-        </Text>
-      ) : (
-        <View style={styles.planPriceBone}>
-          <Bone width="70%" height={18} />
-        </View>
-      )}
-      <Text style={styles.planNote} numberOfLines={1}>
-        {note ?? ' '}
-      </Text>
-    </Pressable>
-  );
-}
-
-/** The white pill that buys. */
-export function SubscribeButton({ title, busy, onPress }: { title: string; busy: boolean; onPress: () => void }) {
-  const c = useColors();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ busy, disabled: busy }}
-      disabled={busy}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.subscribe,
-        { opacity: pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] },
-      ]}>
-      {busy ? (
-        <ActivityIndicator color={c.gradient.base} />
-      ) : (
-        <Text style={[styles.subscribeText, { color: c.gradient.base }]}>{title}</Text>
-      )}
-    </Pressable>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   eyebrow: { fontSize: 13, fontWeight: '700', letterSpacing: 1.4 },
+  white: { color: ink.white },
+  brief: { color: ink.faint, fontSize: 22, lineHeight: 28, fontWeight: '700', letterSpacing: -0.4, padding: 18 },
   headline: { color: ink.white, fontWeight: '700' },
-  center: { textAlign: 'center' },
-  body: { color: ink.soft, fontSize: 17, lineHeight: 24 },
-  badge: { alignItems: 'center', justifyContent: 'center', borderCurve: 'continuous' },
-  point: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  pointText: { flex: 1, gap: 1 },
-  pointTitle: { color: ink.white, fontSize: 17, fontWeight: '600' },
-  pointDetail: { color: ink.soft, fontSize: 15 },
-  features: { alignSelf: 'stretch', paddingVertical: 4 },
-  feature: { paddingHorizontal: 16, paddingVertical: 12 },
-  // From the text's edge: the row's padding, the badge and the gap after it.
-  featureRule: { height: StyleSheet.hairlineWidth, backgroundColor: ink.edge, marginLeft: 16 + 32 + 14 },
-  bone: { borderRadius: 4, backgroundColor: ink.bone },
-  glass: {
-    backgroundColor: ink.glass,
-    borderColor: ink.edge,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 20,
-    borderCurve: 'continuous',
-  },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
+  plans: { gap: 8, paddingHorizontal: spacing.md },
+  plan: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 10,
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 18,
     borderCurve: 'continuous',
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderColor: ink.edge,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 2,
   },
-  chipDot: { width: 6, height: 6, borderRadius: 3 },
-  chipText: { color: ink.white, fontSize: 15 },
-  tiles: { flexDirection: 'row', gap: 6 },
-  tile: {
-    flex: 1,
-    aspectRatio: 0.9,
-    borderRadius: 8,
-    borderCurve: 'continuous',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tileOn: { backgroundColor: 'rgba(255,255,255,0.92)' },
-  tileOff: { backgroundColor: 'rgba(255,255,255,0.08)' },
-  tileDay: { fontSize: 11, fontWeight: '700' },
-  tileName: { fontSize: 9, fontWeight: '700' },
-  bars: { gap: 9 },
-  barRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  barName: { width: 82, color: ink.soft, fontSize: 13 },
-  barNameShort: { color: ink.white, fontWeight: '600' },
-  barTrack: { flex: 1, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.10)', overflow: 'hidden' },
-  barRange: {
-    position: 'absolute',
-    left: `${(10 / 16) * 100}%`,
-    width: `${(4 / 16) * 100}%`,
-    top: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(255,255,255,0.16)',
-  },
-  barFill: { height: 6, borderRadius: 3 },
-  barSets: { width: 20, textAlign: 'right', color: ink.soft, fontSize: 13, fontVariant: ['tabular-nums'] },
-  stack: { height: 330, marginHorizontal: spacing.md, marginBottom: spacing.sm },
-  stackCard: { position: 'absolute', width: '62%', padding: 14, gap: 12, backgroundColor: 'rgba(40,12,22,0.72)' },
-  stackLeft: { left: -4, top: 54, transform: [{ rotate: '-7deg' }] },
-  stackRight: { right: -4, top: 26, transform: [{ rotate: '6deg' }] },
-  stackHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  stackTitle: { color: ink.white, fontSize: 15, fontWeight: '600' },
-  stackNote: { color: ink.soft, fontSize: 12 },
-  stackFront: {
-    position: 'absolute',
-    left: '7%',
-    right: '7%',
-    top: 132,
-    borderRadius: 24,
-    borderCurve: 'continuous',
-    padding: 18,
-    gap: 6,
-    borderColor: 'rgba(255,255,255,0.14)',
-    borderWidth: StyleSheet.hairlineWidth,
-    boxShadow: '0 18px 40px rgba(0,0,0,0.45)',
-  },
-  frontNote: { color: 'rgba(255,255,255,0.8)', fontSize: 14, marginBottom: 34 },
-  frontTitle: { color: ink.white, fontSize: 30, fontWeight: '700', letterSpacing: -0.8, marginBottom: 6 },
-  mono: { color: ink.soft, fontSize: 12, lineHeight: 17, fontFamily: 'Menlo' },
-  hero: { gap: spacing.lg },
-  heroPicture: { gap: 14, paddingHorizontal: spacing.md },
-  titleBlock: { gap: 10, paddingHorizontal: spacing.lg },
-  points: { gap: 18, paddingHorizontal: spacing.lg },
-  dayGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  dayCard: { flexBasis: '47%', flexGrow: 1, padding: 14, gap: 9, minHeight: 92 },
-  dayHead: { flexDirection: 'row', alignItems: 'center', marginBottom: 2 },
-  dayTitle: { flex: 1, fontSize: 13, fontWeight: '700', letterSpacing: 1 },
-  dayDot: { width: 6, height: 6, borderRadius: 3 },
-  changes: { gap: 10 },
-  change: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 14, gap: 12 },
-  changeText: { flex: 1, gap: 10 },
-  changeTitle: { color: 'rgba(255,255,255,0.8)', fontSize: 12, fontWeight: '700', letterSpacing: 1.2 },
-  changeCircle: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: ink.faint },
-  quote: { padding: 16, gap: 8 },
-  quoteTitle: { color: ink.white, fontSize: 16, fontWeight: '600' },
-  story: { gap: 56, paddingTop: 56 },
-  section: { gap: spacing.lg },
-  sectionText: { gap: 10, paddingHorizontal: spacing.lg },
-  sectionTitle: { color: ink.white, fontSize: 28, lineHeight: 32, fontWeight: '700', letterSpacing: -0.7 },
-  storyCard: { marginHorizontal: spacing.md, padding: 16, gap: 16 },
-  storyChanges: { gap: 8 },
-  storyChange: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  storyChangeText: { color: ink.white, fontSize: 14 },
-  pasteRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: spacing.md },
-  note: {
-    flex: 0.9,
-    padding: 12,
-    borderRadius: 12,
-    borderCurve: 'continuous',
-    backgroundColor: '#F3EEE6',
-    transform: [{ rotate: '-2deg' }],
-  },
-  noteText: { color: '#2B2520', fontSize: 11, lineHeight: 16, fontFamily: 'Menlo' },
-  result: { flex: 1.1, padding: 12, gap: 6 },
-  resultRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  resultName: { flex: 1, color: ink.white, fontSize: 13, fontWeight: '600' },
-  resultSets: { color: ink.soft, fontSize: 12, fontVariant: ['tabular-nums'] },
-  resultNote: { fontSize: 11, marginTop: 2 },
-  tableBlock: { gap: spacing.md, paddingHorizontal: spacing.md },
-  blockTitle: {
+  planOther: { borderColor: 'transparent', backgroundColor: 'rgba(36,36,39,0.92)' },
+  radio: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  radioOff: { borderWidth: 2, borderColor: '#5A5A60' },
+  planWords: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 10 },
+  planName: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10 },
+  planCost: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  planTitle: { color: ink.white, fontSize: 17, fontWeight: '600' },
+  badge: { paddingHorizontal: 7, paddingVertical: 3, borderRadius: 8, borderCurve: 'continuous' },
+  badgeText: { fontSize: 13, lineHeight: 17, fontWeight: '600' },
+  planPrice: { color: ink.white, fontSize: 20, fontWeight: '700', letterSpacing: -0.3, fontVariant: ['tabular-nums'] },
+  planPer: { minWidth: 56, color: night.text, fontSize: 15 },
+  bone: { width: 64, height: 16, borderRadius: 5, backgroundColor: 'rgba(255,255,255,0.14)' },
+  buy: { minHeight: 56, borderRadius: radius.pill, backgroundColor: ink.white, alignItems: 'center', justifyContent: 'center' },
+  buyText: { color: '#000000', fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  buyPrice: { color: '#5C5C62', fontWeight: '400' },
+  story: { gap: 56, paddingTop: 96, paddingHorizontal: spacing.md },
+  title: {
     color: ink.white,
-    fontSize: 28,
+    fontSize: 26,
     lineHeight: 32,
     fontWeight: '700',
-    letterSpacing: -0.7,
+    letterSpacing: -0.6,
     paddingHorizontal: spacing.sm,
   },
-  table: { borderRadius: 20, borderCurve: 'continuous', backgroundColor: ink.glass },
-  plusColumn: { position: 'absolute', top: 0, bottom: 0, right: 0, width: 92, borderRadius: 20, borderCurve: 'continuous' },
-  tableRow: { flexDirection: 'row', alignItems: 'center', minHeight: 50, paddingLeft: 14 },
-  tableRule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: ink.edge },
-  tableName: { flex: 1, color: ink.white, fontSize: 15 },
-  tableHead: { color: ink.soft, fontSize: 13, fontWeight: '600', textAlign: 'center' },
-  freeCell: { width: 64, alignItems: 'center' },
-  plusCell: { width: 92, alignItems: 'center' },
-  tableTry: { color: ink.faint, fontSize: 13 },
-  tablePlus: { color: ink.white, fontSize: 13, fontWeight: '700' },
-  question: { gap: 6, paddingVertical: 16, paddingHorizontal: spacing.sm },
-  questionTitle: { color: ink.white, fontSize: 17, fontWeight: '600' },
-  questionAnswer: { color: ink.soft, fontSize: 15, lineHeight: 21 },
-  plans: { flexDirection: 'row', gap: 10 },
-  plan: { flex: 1, borderRadius: 18, borderCurve: 'continuous', paddingHorizontal: 14, paddingVertical: 12, gap: 4 },
-  planChosen: { backgroundColor: 'rgba(255,255,255,0.10)', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.92)' },
-  planOther: { backgroundColor: ink.glass, borderWidth: 1.5, borderColor: ink.edge },
-  planHead: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 22 },
-  planTitle: { color: ink.white, fontSize: 15, fontWeight: '600' },
-  planSpace: { flex: 1 },
-  saving: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
-  savingText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.6 },
-  radio: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 1.5,
-    borderColor: ink.faint,
-    alignItems: 'center',
-    justifyContent: 'center',
+  titleAlone: { marginBottom: 14 },
+  line: { color: night.text, fontSize: 17, lineHeight: 23, paddingHorizontal: spacing.sm, marginTop: 4, marginBottom: spacing.md },
+  card: { borderRadius: 22, borderCurve: 'continuous', backgroundColor: night.card, paddingVertical: 4, overflow: 'hidden' },
+  rule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: night.line },
+  lift: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 8, paddingLeft: 10, paddingRight: spacing.md },
+  liftPicture: {
+    width: PICTURE,
+    height: PICTURE,
+    borderRadius: 14,
+    borderCurve: 'continuous',
+    overflow: 'hidden',
+    backgroundColor: night.row,
   },
-  radioOn: { backgroundColor: ink.white, borderColor: ink.white },
-  planPrice: { color: ink.white, fontSize: 24, fontWeight: '700', letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
-  planPer: { color: ink.soft, fontSize: 14, fontWeight: '500', letterSpacing: 0 },
-  planPriceBone: { height: 29, justifyContent: 'center' },
-  planNote: { color: ink.faint, fontSize: 12 },
-  subscribe: {
-    height: 56,
-    borderRadius: radius.pill,
-    backgroundColor: ink.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-    boxShadow: '0 8px 30px rgba(255,255,255,0.12)',
-  },
-  subscribeText: { fontSize: 17, fontWeight: '600' },
+  liftStrip: { position: 'absolute', top: 0, width: PICTURE * lifts.length, height: PICTURE },
+  liftText: { flex: 1 },
+  liftName: { color: ink.white, fontSize: 17, lineHeight: 22, fontWeight: '600' },
+  raw: { color: night.text, fontSize: 13, lineHeight: 18, fontFamily: process.env.EXPO_OS === 'ios' ? 'Menlo' : 'monospace' },
+  sets: { color: night.text, fontSize: 17, fontVariant: ['tabular-nums'] },
+  change: { fontSize: 15, fontWeight: '600' },
+  bars: { paddingHorizontal: spacing.md, paddingTop: 10, paddingBottom: 10 },
+  barRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 36 },
+  barName: { width: 88, color: night.text, fontSize: 17 },
+  barTrack: { flex: 1, height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.10)' },
+  barFill: { height: 8, borderRadius: 4 },
+  barSets: { width: 24, textAlign: 'right', color: night.text, fontSize: 17, fontVariant: ['tabular-nums'] },
+  table: { paddingVertical: 0, paddingLeft: spacing.md, paddingRight: spacing.sm },
+  tableHead: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', height: 40 },
+  tableHeadText: { color: night.text, fontSize: 13, fontWeight: '600', textAlign: 'center' },
+  tableRow: { flexDirection: 'row', alignItems: 'center', minHeight: 48 },
+  tableName: { flex: 1, color: ink.white, fontSize: 17 },
+  tableTry: { color: night.text, fontSize: 15 },
+  tablePlus: { color: ink.white, fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  cell: { width: 52, alignItems: 'center' },
+  questions: { paddingVertical: 0, paddingHorizontal: spacing.md },
+  question: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 54, paddingVertical: 8 },
+  questionText: { flex: 1, color: ink.white, fontSize: 17 },
+  turned: { transform: [{ rotate: '180deg' }] },
+  answer: { color: night.text, fontSize: 15, lineHeight: 21, paddingBottom: spacing.md },
 });

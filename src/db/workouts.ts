@@ -138,6 +138,10 @@ export async function hasOpenSet(db: Db): Promise<boolean> {
   return row !== null;
 }
 
+/** Starts a workout from exercises as they were written, such as a gym board's: weights not written come from last time. */
+export const startWritten = (db: Db, name: string, exercises: Plan['exercises']): Promise<string> =>
+  insertWorkout(db, { template_id: null, name, notes: '', exercises });
+
 /** Starts a new workout with a past one's exercises and sets, none of them checked. */
 export async function copyWorkout(db: Db, workoutId: string): Promise<string | null> {
   const workout = await getWorkoutDetail(db, workoutId);

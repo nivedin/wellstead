@@ -10,6 +10,7 @@ import {
   isPlusProduct,
   nextMonth,
   PLUS_MONTHLY,
+  REVIEWS_MONTHLY,
   type AppleClaim,
   type GoogleClaim,
   type PlusProduct,
@@ -150,15 +151,18 @@ export async function restorePlus(): Promise<PlusStatus | null> {
     found = await owned();
   }
   let status: PlusStatus | null = null;
+  let refused: unknown = null;
   for (const transaction of found) {
     try {
       status = await handOver(transaction);
     } catch (error) {
-      // One that ran out as it was asked about.
-      if (!(error instanceof ApiError && error.code === 'unknown_purchase')) throw error;
+      // One that ran out as it was asked about. Any other waits: Lifetime may be this account's where a plan isn't.
+      if (!(error instanceof ApiError && error.code === 'unknown_purchase')) refused = error;
     }
   }
-  return status?.plus ? status : null;
+  if (status?.plus) return status;
+  if (refused) throw refused;
+  return null;
 }
 
 /**
@@ -196,14 +200,15 @@ export function watchPurchases(): () => void {
 }
 
 /**
- * What the paywall was opened for: a feature whose free try is used, with what the person was doing in it, or Plus as
- * a whole, from Settings.
+ * What the paywall was opened for: a feature whose free try is used, or Plus as a whole, from Settings.
  */
 export type PlusContext =
   | { from: 'settings' }
-  | { from: 'program'; days: number; goal: TrainingGoal; chips: string[] }
-  | { from: 'review'; week: string; chips: string[] }
-  | { from: 'paste'; lines: string[] };
+  | { from: 'program'; days: number; goal: TrainingGoal }
+  | { from: 'review' }
+  | { from: 'paste' }
+  | { from: 'photo' }
+  | { from: 'workout'; name: string };
 
 let opening: PlusContext = { from: 'settings' };
 let closing: ((carryOn: boolean) => void) | null = null;
@@ -255,7 +260,7 @@ export async function offerPlus(
   free: string,
 ): Promise<boolean> {
   if (error.code === 'month_limit') {
-    await say('No more this month', monthUsed());
+    await say('No more this month', monthUsed(context.from === 'workout'));
     return false;
   }
   if (!canBuy) {
@@ -265,8 +270,9 @@ export async function offerPlus(
   return openPlus(context);
 }
 
-/** What a month of Plus used up says under its title: what Plus includes, and when more come. */
-function monthUsed(now = Date.now()): string {
+/** What a month of Plus used up says under its title: what Plus includes, and when more come. AI Reviews have their own. */
+function monthUsed(workout: boolean, now = Date.now()): string {
   const day = new Date(nextMonth(now)).toLocaleDateString(undefined, { day: 'numeric', month: 'long', timeZone: 'UTC' });
-  return `Plus includes ${PLUS_MONTHLY} programs or reviews a month. More on ${day}.`;
+  const included = workout ? `${REVIEWS_MONTHLY} AI Reviews` : `${PLUS_MONTHLY} programs, photos or weekly reviews`;
+  return `Plus includes ${included} a month. More on ${day}.`;
 }

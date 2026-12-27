@@ -4,10 +4,20 @@ import { describe, it } from 'node:test';
 
 import type { PastedExercise, PastedSet, Program } from '../lib/ai-protocol';
 
-import { applyPasted, applyProgram, listLibrary, listProgramExercises, spreadWeek, toAiExercises } from './program';
+import {
+  applyPasted,
+  applyProgram,
+  listLibrary,
+  listProgramExercises,
+  saveCopied,
+  spreadWeek,
+  startCopied,
+  toAiExercises,
+} from './program';
 import { getPlannedNames, getSchedule, setScheduleDay } from './schedule';
 import { getTemplateDraft, listFolders, listTemplates, newTemplateDraft, saveTemplate } from './templates';
 import { openTestDb } from './test-db';
+import { completeSet, finishWorkout, getActiveWorkout, getWorkoutDetail, updateSet } from './workouts';
 
 describe('program exercises', () => {
   it('lists only the equipment chosen, without cardio', async () => {
@@ -191,6 +201,55 @@ describe('applying a pasted program', () => {
       [1, 'A'],
       [4, 'B'],
     ]);
+  });
+});
+
+describe('one copied workout', () => {
+  const upper = {
+    name: 'Upper A',
+    exercises: [
+      pastedLine({ rest_seconds: 90, superset: '1', sets: [set({ reps: 8 }), set({ reps: 8 })] }),
+      pastedLine({ rest_seconds: 90, superset: '1', note: 'slow' }),
+    ],
+  };
+
+  it('is saved as a template on its own, in no folder, and leaves the week alone', async () => {
+    const db = await openTestDb();
+    const library = await listLibrary(db);
+    const id = await saveCopied(db, upper, library.slice(0, 2));
+    const draft = await getTemplateDraft(db, id);
+    assert.equal(draft?.name, 'Upper A');
+    assert.equal(draft?.folder_id, null);
+    assert.deepEqual(
+      draft?.exercises.map((e) => [e.exercise_id, e.rest_seconds, e.notes, e.sets.length]),
+      [
+        [library[0].id, 90, '', 2],
+        [library[1].id, 90, 'slow', 3],
+      ],
+    );
+    assert.ok(draft!.exercises[0].superset_id && draft!.exercises[0].superset_id === draft!.exercises[1].superset_id);
+    assert.deepEqual(await listFolders(db), []);
+    assert.equal((await getSchedule(db)).size, 0);
+  });
+
+  it('starts as a workout, with last time’s weight where none is written, and saves no template', async () => {
+    const db = await openTestDb();
+    const bench = (await listLibrary(db)).find((e) => e.name === 'Bench Press (Barbell)')!;
+    const once = await startCopied(db, { name: 'Before', exercises: [pastedLine({ sets: [set()] })] }, [bench]);
+    const done = (await getWorkoutDetail(db, once))!.exercises[0].sets[0];
+    await updateSet(db, done.id, { weight_kg: 80, reps: 8 });
+    await completeSet(db, done.id);
+    await finishWorkout(db, once);
+
+    const id = await startCopied(db, { name: 'Upper A', exercises: [pastedLine({ sets: [set({ reps: 5 })] })] }, [bench]);
+    assert.equal((await getActiveWorkout(db))?.id, id);
+    const workout = (await getWorkoutDetail(db, id))!;
+    assert.equal(workout.name, 'Upper A');
+    assert.equal(workout.template_id, null);
+    assert.deepEqual(workout.exercises[0].sets.map((s) => [s.weight_kg, s.reps, s.completed_at]), [[80, 5, null]]);
+    assert.deepEqual(await listTemplates(db), []);
+    // One at a time, as every workout.
+    await assert.rejects(startCopied(db, upper, [bench, bench]));
   });
 });
 

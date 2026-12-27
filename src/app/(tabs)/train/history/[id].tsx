@@ -15,6 +15,7 @@ import { momentsAcross, Timeline } from '@/components/past/timeline';
 import { EDGE, HEADING_SCALE, Meter, PR, Section, words } from '@/components/tabs/parts';
 import { hour12 } from '@/components/time-sheet';
 import { workoutActions } from '@/components/workout-menu';
+import { AiReviewEntry } from '@/components/workout-review/entry';
 import type { Unit } from '@/db/types';
 import { useActiveWorkout, useQuery, useSettings } from '@/db/use-query';
 import { getFinishSummary, getWorkoutDetail, type FinishSummary, type WorkoutDetail } from '@/db/workouts';
@@ -224,6 +225,8 @@ function Whole({ workout, summary, unit, heart }: WholeProps) {
         )}
       </CameTo>
 
+      <AiReviewEntry workoutId={workout.id} heart={heart !== null} style={styles.review} />
+
       <Animated.View layout={slide} style={styles.rest}>
         {notes !== '' && <Text style={[words.text, styles.notes, { color: paper.ink }]}>{notes}</Text>}
         <View style={styles.entries}>
@@ -274,6 +277,7 @@ function Whole({ workout, summary, unit, heart }: WholeProps) {
 const styles = StyleSheet.create({
   when: { flexShrink: 1 },
   through: { marginTop: 12, paddingHorizontal: EDGE },
+  review: { marginTop: 36, marginHorizontal: EDGE },
   rest: { marginTop: 56 },
   notes: { paddingHorizontal: EDGE, marginBottom: 44 },
   entries: { gap: 44 },

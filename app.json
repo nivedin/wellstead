@@ -82,8 +82,17 @@
         "expo-image-picker",
         {
           "photosPermission": "Wellstead puts a photo you choose behind a workout card.",
-          "cameraPermission": "Wellstead puts a photo you take behind a workout card.",
+          "cameraPermission": "Wellstead reads the workout in a photo you take, or puts the photo behind a workout card.",
           "microphonePermission": "Wellstead hears the sets you log by voice during a workout."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Wellstead reads the workout in a photo you take, or puts the photo behind a workout card.",
+          "microphonePermission": "Wellstead hears the sets you log by voice during a workout.",
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": false
         }
       ],
       [
@@ -125,7 +134,7 @@
       [
         "@kingstinct/react-native-healthkit",
         {
-          "NSHealthShareUsageDescription": "Your daily steps are shown against your step goal, and your heart rate on each workout.",
+          "NSHealthShareUsageDescription": "Your daily steps are shown against your step goal, and your heart rate on each workout, and in its AI Review if you turn that on.",
           "NSHealthUpdateUsageDescription": "Your finished workouts and body weight are saved to Apple Health.",
           "background": false
         }

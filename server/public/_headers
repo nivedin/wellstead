@@ -1,0 +1,15 @@
+# Headers for the site's files. The Worker's own answers, the API's, never get them.
+# Pages keep Workers' default "Cache-Control: public, max-age=0, must-revalidate", with an ETag: a browser asks
+# again every time, gets 304 when nothing changed, and sees a deploy at once.
+# media-src allows blob: because site.js plays each video from memory: Workers' static assets ignore Range, and
+# Safari plays no video from a server that does.
+
+/*
+  Content-Security-Policy: default-src 'self'; img-src 'self' data:; media-src 'self' blob:; font-src 'self'; style-src 'self'; script-src 'self' 'sha256-IQEI5B9SdcaSB2SXiqBCmETdkGyOtvh4eJlI9zS1Jlk='; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()
+
+# Every file in site/ carries its content's hash in its name (site-tools/hash.mjs), so it never changes.
+/site/*
+  Cache-Control: public, max-age=31536000, immutable

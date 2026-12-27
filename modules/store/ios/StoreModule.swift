@@ -89,12 +89,9 @@ public class StoreModule: Module {
 }
 
 private func describe(_ product: Product) -> [String: Any] {
-  let period = product.subscription?.subscriptionPeriod
-  let yearly = period?.unit == .year && period?.value == 1
-  return [
+  [
     "id": product.id,
     "displayPrice": product.displayPrice,
-    "monthlyPrice": yearly ? (product.price / 12).formatted(product.priceFormatStyle) : NSNull(),
     "price": NSDecimalNumber(decimal: product.price).doubleValue,
   ]
 }

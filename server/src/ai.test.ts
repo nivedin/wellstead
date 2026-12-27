@@ -2,19 +2,26 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
 
 import { changeKinds, checkPasted, type PasteRequest, type ProgramRequest, type ReviewRequest } from '../../src/lib/ai-protocol';
-import { aiKinds, PLUS_MONTHLY } from '../../src/lib/plus-protocol';
+import type { PhotoRequest } from '../../src/lib/photo-protocol';
+import { aiKinds, PLUS_MONTHLY, REVIEWS_MONTHLY } from '../../src/lib/plus-protocol';
+import type { WorkoutReviewRequest } from '../../src/lib/workout-review-protocol';
 import {
   buildProgram,
   pastePrompt,
   programPrompt,
+  photoPrompt,
   readPasted,
+  readPhoto,
   release,
   reserve,
   reviewPrompt,
   reviewSchema,
   reviewTraining,
+  reviewWorkout,
+  workoutReviewPrompt,
   type Ask,
   type Effort,
+  type Prompt,
 } from './ai';
 import { migratedD1, type TestDb } from './test-d1';
 
@@ -84,14 +91,32 @@ describe('reserve', () => {
     assert.equal(typeof (await reserve(db, 'a', 'program', NOW)), 'number');
   });
 
-  test('with Plus, twenty a month of any kind, the free tries aside', async () => {
+  test('with Plus, twenty a month of any kind but AI Review, the free tries aside', async () => {
     subscribe('a', NOW + DAY);
+    const shared = aiKinds.filter((kind) => kind !== 'workout');
     for (let i = 0; i < PLUS_MONTHLY; i++) {
-      assert.equal(typeof (await reserve(db, 'a', aiKinds[i % 3], NOW)), 'number', `request ${i + 1}`);
+      assert.equal(typeof (await reserve(db, 'a', shared[i % shared.length], NOW)), 'number', `request ${i + 1}`);
     }
     assert.equal(await reserve(db, 'a', 'paste', NOW), 'month_limit');
     // The free tries didn't count, and were used up by the requests of each kind.
     assert.equal(count(), PLUS_MONTHLY);
+  });
+
+  test('with Plus, AI Review has thirty a month of its own, whatever else was used', async () => {
+    subscribe('a', NOW + DAY);
+    for (let i = 0; i < REVIEWS_MONTHLY; i++) {
+      assert.equal(typeof (await reserve(db, 'a', 'workout', NOW)), 'number', `review ${i + 1}`);
+    }
+    assert.equal(await reserve(db, 'a', 'workout', NOW), 'month_limit');
+    for (let i = 0; i < PLUS_MONTHLY; i++) assert.equal(typeof (await reserve(db, 'a', 'photo', NOW)), 'number');
+    assert.equal(await reserve(db, 'a', 'photo', NOW), 'month_limit');
+  });
+
+  test('without Plus, a photo and an AI Review each have a free try, then the paywall', async () => {
+    for (const kind of ['photo', 'workout'] as const) {
+      assert.equal(typeof (await reserve(db, 'a', kind, NOW)), 'number');
+      assert.equal(await reserve(db, 'a', kind, NOW), 'no_allowance');
+    }
   });
 
   test('Plus’s requests come back at the start of each month, UTC', async () => {
@@ -413,3 +438,154 @@ describe('checkPasted', () => {
   });
 });
 
+
+const photo: PhotoRequest = {
+  photo: '/9j/4AAQSkZJRg==',
+  width: 1000,
+  height: 2000,
+  unit: 'lb',
+  exercises: [
+    { name: 'Bench Press (Barbell)', muscle: 'chest', equipment: 'barbell', kind: 'weight_reps' },
+    { name: 'Bicep Curl (Dumbbell)', muscle: 'biceps', equipment: 'dumbbell', kind: 'weight_reps' },
+  ],
+};
+
+const written = {
+  line: 'Bench 3x8',
+  exercise: 0,
+  sets: [{ count: 3, tag: 'normal', reps: 8, reps_high: null, seconds: null, weight: 100, unit: null, percent: null }],
+  rest_seconds: 90,
+  superset: null,
+  note: null,
+  doubt: null,
+  box: [100, 400, 900, 500],
+  unsure: { what: 'reps', other: 6, unit: null, box: [700, 400, 900, 500] },
+};
+const board = {
+  problem: 'none',
+  name: 'Upper A',
+  workouts: [{ name: 'Upper A', box: [100, 200, 500, 300], exercises: [written] }],
+  week: [],
+};
+const blurred = { problem: 'unreadable', name: '', workouts: [], week: [] };
+
+describe('readPhoto', () => {
+  test('sends the picture before the words, and answers with places as shares of it', async () => {
+    let sent: Prompt | null = null;
+    const result = await readPhoto(db, async (_system, prompt) => ((sent = prompt), board), 'a', photo, NOW);
+    assert.deepEqual(sent, { photo: photo.photo, text: photoPrompt(photo) });
+    assert.ok(result.ok);
+    const [workout] = result.value.workouts;
+    assert.deepEqual(workout.box, { x: 0.1, y: 0.1, width: 0.4, height: 0.05 });
+    const [bench] = workout.exercises;
+    assert.deepEqual(bench.box, { x: 0.1, y: 0.2, width: 0.8, height: 0.05 });
+    assert.deepEqual(bench.unsure, { what: 'reps', other: 6, box: { x: 0.7, y: 0.2, width: 0.2, height: 0.05 } });
+    assert.equal(bench.sets.length, 3);
+    assert.equal(bench.sets[0].weight_kg, 45.36);
+    assert.equal(count(), 1);
+  });
+
+  test('one that can’t be read, or holds no workout, uses nothing and isn’t asked about twice', async () => {
+    for (const reason of ['unreadable', 'not_program'] as const) {
+      let asked = 0;
+      const answer = { ...blurred, problem: reason };
+      const result = await readPhoto(db, async () => (asked++, answer), 'a', photo, NOW);
+      assert.deepEqual(result, { ok: false, reason });
+      assert.equal(asked, 1);
+    }
+    assert.equal(count(), 0);
+  });
+
+  test('asks again at high effort when the answer makes no sense, and counts nothing when that doesn’t either', async () => {
+    const efforts: Effort[] = [];
+    const result = await readPhoto(db, async (_s, _p, _schema, effort) => (efforts.push(effort), null), 'a', photo, NOW);
+    assert.deepEqual(result, { ok: false, reason: 'no_answer' });
+    assert.deepEqual(efforts, ['medium', 'high']);
+    assert.equal(count(), 0);
+  });
+});
+
+const workout: WorkoutReviewRequest = {
+  goal: 'muscle',
+  unit: 'kg',
+  name: 'Push A',
+  logged: 62,
+  minutes: 48,
+  sets: 3,
+  volume: 1920,
+  exercises: [
+    {
+      name: 'Incline Press (Dumbbell)',
+      muscle: 'chest',
+      equipment: 'dumbbell',
+      kind: 'weight_reps',
+      unit: 'kg',
+      planned: { sets: 3, rest: 90 },
+      superset: false,
+      sets: [
+        { weight: 30, reps: 10, seconds: null, rest: null, pulse: null },
+        { weight: 30, reps: 8, seconds: null, rest: 70, pulse: 138 },
+        { weight: 30, reps: 6, seconds: null, rest: 70, pulse: 141 },
+      ],
+      before: [
+        {
+          days: 7,
+          rest: 120,
+          sets: [10, 10, 9].map((reps) => ({ weight: 30, reps, seconds: null })),
+        },
+      ],
+    },
+  ],
+  before: [{ days: 7, minutes: 52, sets: 3, volume: 2070 }],
+  heart: { average: 121, highest: 152 },
+  changeable: true,
+};
+const brief = {
+  sentences: [
+    { exercise: 0, parts: [{ text: 'Your', kind: 'joining' }, { text: 'Incline rests fell to 1:10,', kind: 'fact' }, { text: 'and you', kind: 'joining' }, { text: 'lost five reps.', kind: 'fact' }] },
+    { exercise: 0, parts: [{ text: 'Next time,', kind: 'joining' }, { text: 'rest two minutes.', kind: 'next' }] },
+  ],
+  changes: [{ kind: 'rest', exercise: 0, to: 120 }],
+};
+
+describe('reviewWorkout', () => {
+  test('answers with the brief and its changes, and counts it apart from the week’s review', async () => {
+    const result = await reviewWorkout(db, async () => brief, 'a', workout, NOW);
+    assert.ok(result.ok);
+    assert.deepEqual(result.value.changes, [{ kind: 'rest', exercise: 0, to: 120 }]);
+    assert.equal(count(), 1);
+    assert.equal(typeof (await reserve(db, 'a', 'review', NOW)), 'number');
+    assert.equal(await reserve(db, 'a', 'workout', NOW), 'no_allowance');
+  });
+
+  test('a brief with a number the workout doesn’t hold is asked for again, and never shown', async () => {
+    const wrong = structuredClone(brief);
+    wrong.sentences[0].parts[3].text = 'lost nine reps.';
+    const efforts: Effort[] = [];
+    const result = await reviewWorkout(db, async (_s, _p, _schema, effort) => (efforts.push(effort), wrong), 'a', workout, NOW);
+    assert.deepEqual(result, { ok: false, reason: 'no_answer' });
+    assert.deepEqual(efforts, ['medium', 'high']);
+    assert.equal(count(), 0);
+  });
+});
+
+describe('workoutReviewPrompt', () => {
+  test('spells out each set, its rest and pulse, and what it came to against last time', () => {
+    const text = workoutReviewPrompt(workout);
+    assert.match(text, /Workout: Push A\. Today: 48 min, 3 sets, 1920 kg lifted\./);
+    assert.match(text, /Pulse: average 121, highest 152\./);
+    assert.match(text, /30 kg × 8, after 1:10 rest, pulse 138 before it/);
+    assert.match(text, /top weight the same; total reps −5; sets the same; rests 1:10, were 2:00/);
+    assert.match(text, /7 days ago: 30 kg × 10; 30 kg × 10; 30 kg × 9 \(rests about 2:00\)/);
+  });
+
+  test('says nothing of a pulse that wasn’t sent, and asks for no changes without a template', () => {
+    const quiet = structuredClone(workout);
+    quiet.heart = null;
+    quiet.changeable = false;
+    for (const s of quiet.exercises[0].sets) s.pulse = null;
+    const text = workoutReviewPrompt(quiet);
+    assert.doesNotMatch(text, /pulse/i);
+    assert.match(text, /can’t be changed/);
+  });
+});

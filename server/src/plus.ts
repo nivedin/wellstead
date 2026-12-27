@@ -1,8 +1,12 @@
 import {
+  aiKinds,
   isPlusProduct,
+  LIFETIME,
   monthStart,
   nextMonth,
   PLUS_MONTHLY,
+  REVIEWS_MONTHLY,
+  type AiKind,
   type PlusProduct,
   type PlusStatus,
   type StoreName,
@@ -11,8 +15,8 @@ import {
 import type { Db } from './accounts';
 
 /**
- * Wellstead Plus: which account each subscription belongs to, and what its store, the App Store or Google Play, last
- * said about it. A subscription belongs to the account its purchase named, by the account's store token, for good: a
+ * Wellstead Plus: which account each purchase of it belongs to, and what its store, the App Store or Google Play, last
+ * said about it. Lifetime, paid for once, is kept as a subscription that never runs out and never renews. A subscription belongs to the account its purchase named, by the account's store token, for good: a
  * transaction id or purchase token proves nothing about who holds it, so it never moves to another. One naming no
  * account, such as one bought with an offer code, or whose account was deleted, goes to the account that held the
  * purchase it replaced, if any, or else to the first account that hands it over.
@@ -23,7 +27,7 @@ const DAY = 24 * HOUR;
 /** How long a store goes on trying to charge for a renewal that failed: Apple's 60 days, Google's grace and hold. */
 const BILLING_RETRY = 60 * DAY;
 
-/** A Plus subscription as its store describes it now. */
+/** A Plus subscription, or Lifetime, as its store describes it now. */
 export type StoreSubscription = {
   store: StoreName;
   /** What the store knows it by: Apple's original transaction id, or Google Play's purchase token. */
@@ -35,11 +39,13 @@ export type StoreSubscription = {
   accountToken: string | null;
   /** On Google Play, the purchase this one took over from, as when someone subscribes again. */
   replaces: string | null;
-  /** When it stops giving Plus: the end of what was paid for, or of its grace period; 0 once refunded. */
+  /** When it stops giving Plus: the end of what was paid for, or of its grace period; `FOREVER` for Lifetime; 0 once refunded. */
   activeUntil: number;
   renews: boolean;
   /** Google Play waits to hear it was delivered, and refunds it after three days without. */
   unacknowledged: boolean;
+  /** The store's own record of it, for RevenueCat: Apple's signed transaction, or Google Play's purchase token. */
+  receipt: string;
 };
 
 /** A store's answer about a purchase: its subscription, none it knows of, or no answer to be had now. */
@@ -51,6 +57,8 @@ export type Billing = {
   lookUp: (id: string, now: number) => Promise<LookUp>;
   /** Tells the store a subscription has been delivered, where the store needs to hear it. */
   acknowledge?: (subscription: StoreSubscription, now: number) => Promise<void>;
+  /** Hears of each subscription as it's kept, and the account holding it. Never waited for. */
+  kept?: (accountId: string, subscription: StoreSubscription, now: number) => void;
 };
 
 /** The id purchases give the App Store for the account, made the first time it's asked for. */
@@ -95,6 +103,7 @@ async function save(db: Db, accountId: string, subscription: StoreSubscription, 
 async function keep(db: Db, billing: Billing, accountId: string, subscription: StoreSubscription, now: number) {
   await save(db, accountId, subscription, now);
   if (subscription.unacknowledged && subscription.activeUntil > now) await billing.acknowledge?.(subscription, now);
+  billing.kept?.(accountId, subscription, now);
 }
 
 /** Who holds the subscription kept by `id`, if any account does. */
@@ -191,17 +200,29 @@ export async function bringUpToDate(db: Db, stores: Stores, accountId: string, n
 /** What the phone is told about the account's Plus. */
 export async function plusStatus(db: Db, accountId: string, now: number): Promise<PlusStatus> {
   const token = await storeToken(db, accountId);
-  const subscription = await db
+  const active = await db
     .prepare(
       `SELECT product_id, store, active_until, renews FROM subscription WHERE account_id = ? AND active_until > ?
-       ORDER BY active_until DESC LIMIT 1`,
+       ORDER BY active_until DESC`,
     )
     .bind(accountId, now)
-    .first<{ product_id: string; store: StoreName; active_until: number; renews: number }>();
+    .all<{ product_id: string; store: StoreName; active_until: number; renews: number }>();
+  const [plus, ...others] = active.results.flatMap(({ product_id: product, store, active_until: until, renews }) =>
+    isPlusProduct(product) ? [{ product, until, renews: renews === 1, store }] : [],
+  );
+  const renewing =
+    plus?.product === LIFETIME
+      ? others.flatMap(({ product, until, renews, store }) =>
+          renews && product !== LIFETIME ? [{ product, until, store }] : [],
+        )[0]
+      : undefined;
   const used = await db
-    .prepare('SELECT COUNT(*) AS n FROM ai_request WHERE account_id = ? AND plus = 1 AND created_at >= ?')
+    .prepare(
+      `SELECT COUNT(*) FILTER (WHERE kind != 'workout') AS n, COUNT(*) FILTER (WHERE kind = 'workout') AS reviews
+       FROM ai_request WHERE account_id = ? AND plus = 1 AND created_at >= ?`,
+    )
     .bind(accountId, monthStart(now))
-    .first<{ n: number }>();
+    .first<{ n: number; reviews: number }>();
   const { results } = await db
     .prepare('SELECT DISTINCT kind FROM ai_request WHERE account_id = ?')
     .bind(accountId)
@@ -209,17 +230,11 @@ export async function plusStatus(db: Db, accountId: string, now: number): Promis
   const tried = new Set(results.map((r) => r.kind));
   return {
     token,
-    plus:
-      subscription && isPlusProduct(subscription.product_id)
-        ? {
-            product: subscription.product_id,
-            until: subscription.active_until,
-            renews: subscription.renews === 1,
-            store: subscription.store,
-          }
-        : null,
+    plus: plus ?? null,
+    ...(renewing && { renewing }),
     left: Math.max(0, PLUS_MONTHLY - (used?.n ?? 0)),
+    reviews_left: Math.max(0, REVIEWS_MONTHLY - (used?.reviews ?? 0)),
     resets_at: nextMonth(now),
-    free: { program: !tried.has('program'), review: !tried.has('review'), paste: !tried.has('paste') },
+    free: Object.fromEntries(aiKinds.map((kind) => [kind, !tried.has(kind)])) as Record<AiKind, boolean>,
   };
 }

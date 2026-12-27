@@ -1,26 +1,29 @@
 import * as Haptics from 'expo-haptics';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
+import { useAiConsent } from '@/components/ai-consent';
 import { AiReport } from '@/components/ai-report';
 import { Stopped, Working } from '@/components/ai-work';
 import { useConfirm } from '@/components/confirm';
 import { FormCheck, FormDay, FormFact, FormGroup, FormRow } from '@/components/form';
+import { Icon } from '@/components/icon';
 import { Menu } from '@/components/menu';
 import { GoButton } from '@/components/one/controls';
 import { usePaper } from '@/components/one/paper';
 import { Page, PageHeading, PageScroll } from '@/components/page/page';
-import { EDGE, words } from '@/components/tabs/parts';
+import { PressScale } from '@/components/press-scale';
+import { EDGE, HEADING_SCALE, words } from '@/components/tabs/parts';
 import { applyProgram, listProgramExercises, toAiExercises } from '@/db/program';
-import { getSettings, updateSetting } from '@/db/settings';
 import { getAccount } from '@/db/sync';
 import { equipments, trainingGoals, type Equipment, type Exercise, type TrainingGoal } from '@/db/types';
 import { accountTables, useQuery, useSettings } from '@/db/use-query';
 import { ApiError } from '@/lib/account';
-import { aiBlocked, aiConsent, aiOff, requestProgram } from '@/lib/ai';
+import { aiBlocked, aiOff, requestProgram } from '@/lib/ai';
 import { experiences, MAX_DAYS, MIN_DAYS, type Experience, type Program } from '@/lib/ai-protocol';
 import { programSentence } from '@/lib/ai-sentences';
 import { weekdayNames } from '@/lib/days';
@@ -46,6 +49,7 @@ export default function ProgramScreen() {
   const settings = useSettings();
   const signedIn = useQuery(async (db) => (await getAccount(db)) !== null, [], { tables: accountTables });
   const [confirm, confirmSheet] = useConfirm();
+  const [ask, consentSheet] = useAiConsent();
 
   const [goal, setGoal] = useState<TrainingGoal | null>(null);
   const [days, setDays] = useState(3);
@@ -63,17 +67,10 @@ export default function ProgramScreen() {
   const toggle = (e: Equipment) =>
     setEquipment((chosen) => (chosen.includes(e) ? chosen.filter((x) => x !== e) : [...chosen, e]));
 
-  const build = async (): Promise<void> => {
-    // As stored: carrying on after the paywall runs this again from the render it began in.
-    if (!(await getSettings(db)).ai_consent) {
-      const agreed = await confirm({
-        title: aiConsent,
-        action: 'Continue',
-        destructive: false,
-      });
-      if (!agreed) return;
-      await updateSetting(db, 'ai_consent', true);
-    }
+  const build = async () => {
+    if (await ask('Build My Program')) await send();
+  };
+  const send = async (): Promise<void> => {
     setFailed(null);
     const exercises = await listProgramExercises(db, equipment);
     setBuilding(shuffled(exercises));
@@ -90,15 +87,10 @@ export default function ProgramScreen() {
       // Back to the form first: its sheet is where the refusal is said.
       setBuilding(null);
       if (noneLeft(error)) {
-        const context: PlusContext = {
-          from: 'program',
-          days,
-          goal: chosenGoal,
-          chips: [trainingGoalLabel[chosenGoal], `${days} days a week`, experienceLabel[experience]],
-        };
+        const context: PlusContext = { from: 'program', days, goal: chosenGoal };
         const say = (title: string, message?: string) =>
           confirm({ title, message, action: 'OK', destructive: false, cancel: false });
-        if (await offerPlus(error, context, say, 'You’ve used your free program.')) await build();
+        if (await offerPlus(error, context, say, 'You’ve used your free program.')) await send();
       } else if (aiBlocked(error)) {
         await confirm({ title: aiOff, action: 'OK', destructive: false, cancel: false });
       } else {
@@ -140,6 +132,7 @@ export default function ProgramScreen() {
           ]}
         />
         {confirmSheet}
+        {consentSheet}
       </Shell>
     );
   }
@@ -197,7 +190,8 @@ export default function ProgramScreen() {
       }>
       <PageScroll>
         <PageHeading title={TITLE} />
-        <FormGroup style={styles.first}>
+        <PhotoCard />
+        <FormGroup style={styles.choices}>
           <Choice
             label="Goal"
             options={trainingGoals.map((value) => ({ value, title: trainingGoalLabel[value] }))}
@@ -224,6 +218,7 @@ export default function ProgramScreen() {
         </FormGroup>
       </PageScroll>
       {confirmSheet}
+      {consentSheet}
     </Shell>
   );
 }
@@ -236,6 +231,29 @@ function Shell({ title = TITLE, foot, children }: { title?: string; foot?: React
     <Page over leave="close" title={title} foot={foot}>
       {children}
     </Page>
+  );
+}
+
+/** From a Photo, by the look of what it reads: a gym's board. */
+function PhotoCard() {
+  return (
+    <PressScale
+      scale={0.98}
+      accessibilityLabel="From a Photo"
+      onPress={() => {
+        Haptics.selectionAsync();
+        router.push('/photo');
+      }}
+      style={styles.photo}>
+      <Image source={require('../../assets/photo/board.webp')} contentFit="cover" contentPosition="top" style={StyleSheet.absoluteFill} />
+      <View style={[StyleSheet.absoluteFill, styles.shade]} />
+      <View style={styles.photoWords}>
+        <Text maxFontSizeMultiplier={HEADING_SCALE} style={styles.photoTitle}>
+          From a Photo
+        </Text>
+        <Icon ios="camera" android="photo_camera" size={24} weight="medium" color="#FFFFFF" />
+      </View>
+    </PressScale>
   );
 }
 
@@ -284,5 +302,26 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   under: { marginTop: 4 },
   first: { marginTop: 14 },
+  photo: {
+    height: 190,
+    marginTop: 20,
+    marginHorizontal: EDGE,
+    borderRadius: 28,
+    borderCurve: 'continuous',
+    overflow: 'hidden',
+    backgroundColor: '#1C1C1E',
+  },
+  shade: { experimental_backgroundImage: 'linear-gradient(rgba(0,0,0,0) 34%, rgba(0,0,0,0.84) 84%)' },
+  photoWords: {
+    position: 'absolute',
+    left: 20,
+    right: 20,
+    bottom: 15,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  photoTitle: { color: '#FFFFFF', fontSize: 22, lineHeight: 28, fontWeight: '700', letterSpacing: -0.6 },
+  choices: { marginTop: 24 },
   report: { marginTop: 32, marginLeft: EDGE },
 });

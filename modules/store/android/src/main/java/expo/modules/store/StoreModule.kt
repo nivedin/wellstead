@@ -20,8 +20,6 @@ import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
-import java.text.NumberFormat
-import java.util.Currency
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -83,16 +81,10 @@ class StoreModule : Module(), PurchasesUpdatedListener {
 
     AsyncFunction("purchase") Coroutine { id: String, token: String ->
       val details = productDetails(listOf(id)).firstOrNull() ?: throw NoProductException()
-      val plan = basePlan(details) ?: throw NoProductException()
+      val product = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(details)
+      offerToken(details)?.let(product::setOfferToken)
       val params = BillingFlowParams.newBuilder()
-        .setProductDetailsParamsList(
-          listOf(
-            BillingFlowParams.ProductDetailsParams.newBuilder()
-              .setProductDetails(details)
-              .setOfferToken(plan.offerToken)
-              .build(),
-          ),
-        )
+        .setProductDetailsParamsList(listOf(product.build()))
         .setObfuscatedAccountId(token)
         .build()
       val answer = CompletableDeferred<Pair<BillingResult, List<Purchase>>>()
@@ -209,12 +201,17 @@ class StoreModule : Module(), PurchasesUpdatedListener {
     billing
   }
 
+  /** The products, subscriptions first: Google Play is asked about one type at a time. */
   private suspend fun productDetails(ids: List<String>): List<ProductDetails> {
+    val plans = productDetails(ids, ProductType.SUBS)
+    val rest = ids - plans.map { it.productId }.toSet()
+    return if (rest.isEmpty()) plans else plans + productDetails(rest, ProductType.INAPP)
+  }
+
+  private suspend fun productDetails(ids: List<String>, type: String): List<ProductDetails> {
     val billing = ready()
     val params = QueryProductDetailsParams.newBuilder()
-      .setProductList(
-        ids.map { QueryProductDetailsParams.Product.newBuilder().setProductId(it).setProductType(ProductType.SUBS).build() },
-      )
+      .setProductList(ids.map { QueryProductDetailsParams.Product.newBuilder().setProductId(it).setProductType(type).build() })
       .build()
     return suspendCancellableCoroutine { continuation ->
       billing.queryProductDetailsAsync(params) { result, found ->
@@ -228,10 +225,12 @@ class StoreModule : Module(), PurchasesUpdatedListener {
     }
   }
 
-  /** The subscriptions this Google Account pays for now, bought or waiting for payment. */
-  private suspend fun owned(): List<Purchase> {
+  /** What this Google Account has paid for: the subscriptions running now, and what it bought once. */
+  private suspend fun owned(): List<Purchase> = owned(ProductType.SUBS) + owned(ProductType.INAPP)
+
+  private suspend fun owned(type: String): List<Purchase> {
     val billing = ready()
-    val params = QueryPurchasesParams.newBuilder().setProductType(ProductType.SUBS).build()
+    val params = QueryPurchasesParams.newBuilder().setProductType(type).build()
     val purchases = suspendCancellableCoroutine { continuation ->
       billing.queryPurchasesAsync(params) { result, found ->
         if (!continuation.isActive) return@queryPurchasesAsync
@@ -259,21 +258,21 @@ class StoreModule : Module(), PurchasesUpdatedListener {
 private fun basePlan(details: ProductDetails): ProductDetails.SubscriptionOfferDetails? =
   details.subscriptionOfferDetails?.firstOrNull { it.offerId == null }
 
-/** A product as `StoreProduct` has it, from its base plan's price. */
-private fun describe(details: ProductDetails): Map<String, Any?>? {
-  val phase = basePlan(details)?.pricingPhases?.pricingPhaseList?.lastOrNull() ?: return null
-  val yearly = phase.billingPeriod == "P1Y"
-  return mapOf(
-    "id" to details.productId,
-    "displayPrice" to phase.formattedPrice,
-    "monthlyPrice" to if (yearly) money(phase.priceAmountMicros / 12, phase.priceCurrencyCode) else null,
-    "price" to phase.priceAmountMicros / 1_000_000.0,
-  )
-}
+/** What names the offer being bought: a subscription's base plan, or a one-time product's price. */
+private fun offerToken(details: ProductDetails): String? =
+  basePlan(details)?.offerToken ?: details.oneTimePurchaseOfferDetails?.offerToken
 
-/** An amount in the store's currency, written as this phone writes money. */
-private fun money(micros: Long, currency: String): String =
-  NumberFormat.getCurrencyInstance().apply { this.currency = Currency.getInstance(currency) }.format(micros / 1_000_000.0)
+/** A product as `StoreProduct` has it, from its base plan's price or its own. */
+private fun describe(details: ProductDetails): Map<String, Any?>? {
+  val phase = basePlan(details)?.pricingPhases?.pricingPhaseList?.lastOrNull()
+  val once = details.oneTimePurchaseOfferDetails
+  val (price, micros) = when {
+    phase != null -> phase.formattedPrice to phase.priceAmountMicros
+    once != null -> once.formattedPrice to once.priceAmountMicros
+    else -> return null
+  }
+  return mapOf("id" to details.productId, "displayPrice" to price, "price" to micros / 1_000_000.0)
+}
 
 private fun Purchase.sells(id: String) = productsList.any { it.productId == id }
 

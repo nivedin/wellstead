@@ -16,6 +16,7 @@ import { addLibraryExercises } from './migrations';
 import { exclusive, transaction } from './transaction';
 import { workoutKey } from './transfer';
 import type { Db } from './types';
+import { dropOrphanReviews } from './workout-review';
 
 /** Every table that syncs, by its key. The migration that records their changes lists the same. */
 export const syncedTables = new Map([
@@ -200,6 +201,7 @@ export async function replaceWithAccount(db: Db, profile: Who, account: Fetched,
     await addLibraryExercises(db);
     // Every workout is here now, so heart rate without one has none to come back to.
     await dropOrphanHearts(db);
+    await dropOrphanReviews(db);
   });
 }
 
@@ -237,9 +239,11 @@ export async function dropCopies(db: Db, rows: SyncRow[]): Promise<void> {
       );
       await db.runAsync('DELETE FROM workout_exercise WHERE workout_id = ?', id);
       await db.runAsync('DELETE FROM workout WHERE id = ?', id);
-      // Heart rate never syncs, so the account's copy can't bring it: it moves to that copy here.
+      // Heart rate and AI Review never sync, so the account's copy can't bring them: they move to that copy here.
       await db.runAsync('UPDATE OR IGNORE workout_heart SET workout_id = ? WHERE workout_id = ?', theirId, id);
       await db.runAsync('DELETE FROM workout_heart WHERE workout_id = ?', id);
+      await db.runAsync('UPDATE OR IGNORE workout_review SET workout_id = ? WHERE workout_id = ?', theirId, id);
+      await db.runAsync('DELETE FROM workout_review WHERE workout_id = ?', id);
     }
   });
 }
@@ -248,9 +252,12 @@ export async function dropCopies(db: Db, rows: SyncRow[]): Promise<void> {
 export async function endAccount(db: Db, { keepData }: { keepData: boolean }): Promise<void> {
   await withoutForeignKeys(db, async () => {
     await clearAccount(db);
+    // What Claude may read was this person's answer: whoever signs in next is asked.
+    await db.runAsync("DELETE FROM setting WHERE key IN ('ai_allow', 'ai_heart')");
     if (keepData) return;
     await removeSyncedData(db);
     await db.runAsync('DELETE FROM workout_heart WHERE workout_id IS NOT NULL');
+    await db.runAsync('DELETE FROM workout_review WHERE workout_id IS NOT NULL');
     await db.runAsync("DELETE FROM setting WHERE key = 'onboarded'");
     await addLibraryExercises(db);
   });
@@ -343,6 +350,7 @@ export async function sync(db: Db, send: Send): Promise<void> {
       // Caught up: a restore after signing in has brought back every workout it will, so heart rate
       // still without one belongs to none. Never before, as the rows arrive over many syncs.
       await dropOrphanHearts(db);
+      await dropOrphanReviews(db);
       return;
     }
   }

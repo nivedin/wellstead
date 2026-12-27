@@ -470,6 +470,22 @@ export const migrations: ((db: Db) => Promise<void>)[] = [
     await recordChanges(db, 'protein');
     await keepNewer(db, 'protein');
   },
+  // AI Review of a workout, kept so it can be read again. This phone's own, like `workout_heart`, and it goes the same
+  // ways, as it may speak of heart rate: with its workout here, and in sync.ts where workouts are deleted outright.
+  async (db) => {
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS workout_review (
+        workout_id TEXT PRIMARY KEY NOT NULL,
+        data TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TRIGGER IF NOT EXISTS workout_soft_delete_review AFTER UPDATE OF deleted_at ON workout
+      WHEN NEW.deleted_at IS NOT NULL
+      BEGIN
+        DELETE FROM workout_review WHERE workout_id = NEW.id;
+      END;
+    `);
+  },
 ];
 
 export async function migrate(db: Db): Promise<void> {

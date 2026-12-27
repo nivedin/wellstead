@@ -1,0 +1,48 @@
+<!doctype html>
+<!--
+  The share image, public/site/og.jpg (1200 × 630): the hero in one picture, with the site's font, the W, the
+  hero's light (hero-light.css, as on the page) and its still, which site-tools/hero draws.
+  node site-tools/og.mjs draws it in headless Chrome. It names the site's files by their plain names; og.mjs finds
+  them under their hashed names too.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wellstead share image</title>
+<link rel="stylesheet" href="hero-light.css">
+<style>
+  @font-face {
+    font-family: "Inter";
+    src: url("../public/site/fonts/inter.woff2") format("woff2");
+    font-weight: 100 900;
+    font-display: block;
+  }
+  /* hero-light.css draws in the accent on <html>: burgundy's lights (accents.ts), as the still is burgundy's. */
+  :root { --left: #B0244F; --right: #D9506F; --low: #FFC9D3; }
+  html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: #000; }
+  body { position: relative; font-family: "Inter", sans-serif; color: #F5F5F7; -webkit-font-smoothing: antialiased; }
+  .hero-stage { position: absolute; left: 672px; top: 0; width: 468px; aspect-ratio: 520 / 700; }
+  .hero-stage .hero-light {
+    inset: -20% -75%;
+    background:
+      radial-gradient(closest-side, color-mix(in srgb, var(--left) 26%, transparent), transparent) 50% 50% / 52% 82% no-repeat,
+      radial-gradient(closest-side, color-mix(in srgb, var(--left) 24%, transparent), transparent);
+  }
+  .hero-stage img { position: absolute; top: 0; left: -11.539%; width: 123.077%; height: 100%; mix-blend-mode: screen; }
+  .brand { position: absolute; left: 76px; top: 67px; display: flex; align-items: center; gap: 17px; font-size: 34px; line-height: 40px; font-weight: 700; letter-spacing: -.01em; }
+  /* The W (its box 1656.25 × 1000) as tall as the name's capitals (Inter's are 0.727 of the size), with half the
+     size between them, as build 6's share-card lockup has it. At 24.7 px tall it takes the main cut. */
+  .brand img { width: calc(34px * .727 * 1.65625); height: calc(34px * .727); }
+  h1 { position: absolute; left: 76px; top: 250px; margin: 0; font-size: 72px; line-height: 1; font-weight: 800; letter-spacing: -.04em; }
+  .grad { background-image: linear-gradient(90deg, #FFC9D3, #E0607E); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent; }
+  /* The body model's credit, which CC BY-SA 4.0 asks for wherever the body appears, in the footer's grey. */
+  .credit { position: absolute; left: 76px; bottom: 48px; margin: 0; font-size: 16px; line-height: 20px; font-weight: 500; color: #86868B; }
+</style>
+</head>
+<body>
+  <div class="hero-stage"><div class="hero-light"></div><img src="../public/site/media/hero-burgundy.webp" alt=""></div>
+  <div class="brand"><img src="../public/site/mark.svg" alt="">Wellstead</div>
+  <h1>Today’s workout.<br><span class="grad">Two taps away.</span></h1>
+  <p class="credit">Body model adapted from Gymmetry, Z-Anatomy and BodyParts3D · CC BY-SA 4.0</p>
+</body>
+</html>

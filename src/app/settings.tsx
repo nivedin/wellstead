@@ -125,6 +125,12 @@ export default function SettingsScreen() {
           />
           {voiceShown && <FormSwitch label="Voice Logging" value={settings.voice_logging} onChange={voiceLogging} />}
           {voiceFailed && <FormError text={voiceFailed} />}
+          <FormRow
+            page
+            label="AI"
+            value={settings.ai_allow ? 'Always Allowed' : 'Asks First'}
+            onPress={() => router.push('/ai-settings')}
+          />
           {/* Only while the system has them off: without them a timer's end can sound late. It opens the system's switch. */}
           {alarmsAllowed === false && <FormSwitch label="Alarms & Reminders" value={false} onChange={askForExactAlarms} />}
         </FormGroup>

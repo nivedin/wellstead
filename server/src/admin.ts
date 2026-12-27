@@ -83,7 +83,14 @@ export async function adminAccounts(db: Db, now: number): Promise<AdminProfile[]
 /** One account's details but for its Durable Object's counts; null if there's no such account. Never a session's token, a refresh token or a transaction id. */
 export async function adminAccountDetail(db: Db, accountId: string, now: number): Promise<Omit<AdminAccountDetail, 'tables'> | null> {
   const [account, sessions, identities, subscriptions, ai, reports] = await Promise.all([
-    db.prepare('SELECT id FROM account WHERE id = ?').bind(accountId).all<{ id: string }>(),
+    db
+      .prepare(
+        `SELECT CASE WHEN EXISTS (SELECT 1 FROM subscription WHERE account_id = account.id AND revenuecat_at IS NOT NULL)
+           THEN store_token END AS revenuecat_id
+         FROM account WHERE id = ?`,
+      )
+      .bind(accountId)
+      .all<{ revenuecat_id: string | null }>(),
     db
       .prepare('SELECT created_at, used_at FROM session WHERE account_id = ? ORDER BY used_at DESC')
       .bind(accountId)
@@ -113,7 +120,7 @@ export async function adminAccountDetail(db: Db, accountId: string, now: number)
   ]);
   if (account.results.length === 0) return null;
   const kinds = ai.results;
-  const order: AiKind[] = ['review', 'program', 'paste'];
+  const order: AiKind[] = ['review', 'program', 'paste', 'photo', 'workout'];
   return {
     sessions: sessions.results.map((r) => ({ createdAt: r.created_at, usedAt: r.used_at })),
     identities: identities.results.map((r) => ({ provider: r.provider, email: r.email, createdAt: r.created_at })),
@@ -125,6 +132,7 @@ export async function adminAccountDetail(db: Db, accountId: string, now: number)
       renews: r.renews === 1,
       checkedAt: r.checked_at,
     })),
+    revenueCatId: account.results[0].revenuecat_id,
     ai: order.map((kind) => {
       const row = kinds.find((k) => k.kind === kind);
       return { kind, thisMonth: row?.month ?? 0, allTime: row?.total ?? 0 };

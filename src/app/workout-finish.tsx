@@ -15,6 +15,7 @@ import { Page, PageScroll, usePage } from '@/components/page/page';
 import { CameTo, tookFact, type Fact } from '@/components/past/came-to';
 import { HeartRate } from '@/components/past/pulse';
 import { EDGE, HEADING_SCALE, RoundButton, Section, words } from '@/components/tabs/parts';
+import { AiReviewEntry } from '@/components/workout-review/entry';
 import { useColors } from '@/constants/theme';
 import type { WorkoutRecap } from '@/db/recap';
 import type { Unit } from '@/db/types';
@@ -148,6 +149,8 @@ function Finished({ id, data, settings }: FinishedProps) {
           </Text>
         )}
       </CameTo>
+
+      <AiReviewEntry workoutId={id} heart={heart !== null} style={styles.review} />
 
       <Section wide title="This Week" detail={`${trained.count} ${trained.unit}`} style={styles.week}>
         <WeekDays today={day} week={days} />
@@ -314,6 +317,7 @@ const styles = StyleSheet.create({
   top: { position: 'absolute', left: EDGE, right: EDGE, height: 48, flexDirection: 'row', alignItems: 'center', gap: 7 },
   far: { marginLeft: 'auto' },
   strongest: { marginTop: 18, paddingHorizontal: EDGE },
+  review: { marginTop: 36, marginHorizontal: EDGE },
   week: { marginTop: 46 },
   rows: { marginTop: -7 },
   bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 12, height: BARS },

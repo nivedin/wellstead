@@ -243,23 +243,33 @@ export function FormText({
   );
 }
 
-/** A label with an on/off switch. */
-export function FormSwitch({
-  label,
-  value,
-  onChange,
-}: {
+type SwitchProps = {
   label: string;
+  /** Under it: what turning it on gives, or what it changes. */
+  detail?: ReactNode;
+  /** The same, aloud, where it isn't plain text. */
+  said?: string;
   value: boolean;
   onChange: (value: boolean) => void;
-}) {
+};
+
+/** A label with an on/off switch. */
+export function FormSwitch({ label, detail, said, value, onChange }: SwitchProps) {
   const c = useColors();
   const paper = usePaper();
+  const more = said ?? (typeof detail === 'string' ? detail : undefined);
   return (
     <View style={styles.row}>
-      <Text style={[words.text, styles.label, { color: paper.ink }]}>{label}</Text>
+      {detail === undefined ? (
+        <Text style={[words.text, styles.label, { color: paper.ink }]}>{label}</Text>
+      ) : (
+        <View style={styles.label}>
+          <Text style={[words.text, { color: paper.ink }]}>{label}</Text>
+          <Text style={[words.text, { color: paper.dim }]}>{detail}</Text>
+        </View>
+      )}
       <Switch
-        accessibilityLabel={label}
+        accessibilityLabel={more ? `${label}, ${more}` : label}
         value={value}
         style={styles.switch}
         onValueChange={onChange}

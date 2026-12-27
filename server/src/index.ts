@@ -7,6 +7,7 @@ import {
   isReportRequest,
   isReviewRequest,
 } from '../../src/lib/ai-protocol';
+import { isPhotoRequest, PHOTO_BYTES, type PhotoProblem } from '../../src/lib/photo-protocol';
 import { isAppleClaim, isGoogleClaim, type StoreName } from '../../src/lib/plus-protocol';
 import {
   isAppleProof,
@@ -18,12 +19,21 @@ import {
   type Provider,
   type SignInResponse,
 } from '../../src/lib/sync-protocol';
-import { buildProgram, claude, readPasted, reviewTraining, type Refusal } from './ai';
+import { isWorkoutReviewRequest } from '../../src/lib/workout-review-protocol';
+import { buildProgram, claude, readPasted, readPhoto, reviewTraining, reviewWorkout, type Refusal } from './ai';
 import { accountView, appleIdentity, deleteAccount, link, signInWith, unlink, useNonce, type Store } from './accounts';
 import { appleConfig, codeForDeletion, revokeAtDeletion, storeAppleToken, type AppleSecrets } from './apple';
 import { appleBilling, appStoreConfig, fromApple, notifiedTransaction, type AppStoreSecrets } from './app-store';
 import { fromPlay, notifiedToken, playBilling, playConfig, type PlaySecrets } from './play';
 import { bringUpToDate, claim, plusStatus, refresh, type Billing, type Stores } from './plus';
+import {
+  forgetDeleted,
+  passOn,
+  report as reportPurchase,
+  reportWaiting,
+  revenueCatConfig,
+  type RevenueCatEnv,
+} from './revenuecat';
 import { sha256Hex, verifyApple, verifyGoogle, type Proven } from './proof';
 import { keepReport } from './report';
 import { parseSync } from './store';
@@ -51,15 +61,19 @@ type Account = { id: string; email: string; name: string; given_name: string; ph
  * - POST /ai/review with a `ReviewRequest`: changes for the week from Claude, counted the same way.
  * - POST /ai/paste with a `PasteRequest`: a pasted program in the app's form, counted the same way unless the
  *   text wasn't a program.
+ * - POST /ai/photo with a `PhotoRequest`: the workouts in a photo, counted the same way unless there are none or it
+ *   can't be read. The photo goes to Claude and is kept nowhere.
+ * - POST /ai/workout with a `WorkoutReviewRequest`: a review of one workout, counted on its own.
  * - POST /ai/report with a `ReportRequest`: keeps an answer someone reported, for a person to read.
  * - GET /plus: the account's Wellstead Plus (`PlusStatus`).
  * - POST /plus/apple with an `AppleClaim`, or POST /plus/google with a `GoogleClaim`: gives the account the
- *   subscription a purchase belongs to, once its store confirms it, and answers with the account's Plus.
+ *   purchase, once its store confirms it, and answers with the account's Plus.
  * - POST /app-store/notifications: Apple's App Store Server Notifications, each a cue to ask Apple about the
- *   subscription it names. Only from Apple's network, 17.0.0.0/8.
+ *   purchase it names. Only from Apple's network, 17.0.0.0/8.
  * - POST /play/notifications: Google Play's real-time developer notifications, pushed by Pub/Sub, each a cue to ask
- *   Google about the subscription it names. Only with Google's token for the push subscription's service account.
+ *   Google about the purchase it names. Only with Google's token for the push subscription's service account.
  * Everything but signing in and the stores' notifications needs `Authorization: Bearer <token>`.
+ * Once a day it also sends RevenueCat what it hasn't taken yet, and has it delete accounts that are gone.
  */
 const DAY = 24 * 60 * 60 * 1000;
 /** A phone unopened this long signs in again. */
@@ -87,12 +101,12 @@ export default {
           return error(403, 'Not allowed');
         }
         if (!(await env.SIGN_IN_LIMIT.limit({ key: `notify:${from}` })).success) return error(429, 'Too many requests');
-        return await notified(request, env);
+        return await notified(request, env, ctx);
       }
       if (route === 'POST /play/notifications') {
         const from = request.headers.get('CF-Connecting-IP') ?? 'unknown';
         if (!(await env.SIGN_IN_LIMIT.limit({ key: `notify:${from}` })).success) return error(429, 'Too many requests');
-        return await playNotified(request, env);
+        return await playNotified(request, env, ctx);
       }
 
       const session = await authenticate(request, env, ctx);
@@ -132,21 +146,25 @@ export default {
         case 'DELETE /account':
           return await closeAccount(request, env, ctx, accountId);
         case 'POST /ai/program':
-          return await program(request, env, accountId);
+          return await program(request, env, ctx, accountId);
         case 'POST /ai/review':
-          return await review(request, env, accountId);
+          return await review(request, env, ctx, accountId);
         case 'POST /ai/paste':
-          return await paste(request, env, accountId);
+          return await paste(request, env, ctx, accountId);
+        case 'POST /ai/photo':
+          return await photo(request, env, ctx, accountId);
+        case 'POST /ai/workout':
+          return await workoutReview(request, env, ctx, accountId);
         case 'POST /ai/report':
           return await report(request, env, accountId);
         case 'GET /plus': {
           const now = Date.now();
-          await bringUpToDate(env.DB, stores(env), accountId, now);
+          await bringUpToDate(env.DB, stores(env, ctx), accountId, now);
           return Response.json(await plusStatus(env.DB, accountId, now));
         }
         case 'POST /plus/apple':
         case 'POST /plus/google':
-          return await claimPurchase(request, env, accountId, route.endsWith('google') ? 'google' : 'apple');
+          return await claimPurchase(request, env, ctx, accountId, route.endsWith('google') ? 'google' : 'apple');
         default:
           return error(404, 'Not found');
       }
@@ -155,6 +173,13 @@ export default {
       console.error(route, e);
       return error(500, 'Something went wrong');
     }
+  },
+  /** Daily (`triggers` in wrangler.jsonc). */
+  async scheduled(_controller, env, ctx): Promise<void> {
+    const config = revenueCat(env);
+    if (!config) return;
+    await forgetDeleted(env.DB, config);
+    await reportWaiting(env.DB, config, stores(env, ctx), Date.now());
   },
 } satisfies ExportedHandler<Env>;
 
@@ -182,7 +207,11 @@ async function readText(request: Request, limit: number): Promise<string> {
 
 /** The body as JSON, or null when it isn't. */
 async function readJson(request: Request, limit: number): Promise<unknown> {
-  const text = await readText(request, limit);
+  return parsed(await readText(request, limit));
+}
+
+/** Text as JSON, or null when it isn't. */
+function parsed(text: string): unknown {
   try {
     return JSON.parse(text);
   } catch {
@@ -218,10 +247,17 @@ function googlePlay(env: Env): Billing | undefined {
   return play;
 }
 
-/** The stores Plus is sold in whose secrets are set. */
-function stores(env: Env): Stores {
+const revenueCat = (env: Env) => revenueCatConfig(env as RevenueCatEnv);
+
+/** The stores Plus is sold in whose secrets are set, each passing what it keeps on to RevenueCat once that's set up. */
+function stores(env: Env, ctx: ExecutionContext): Stores {
+  const config = revenueCat(env);
+  const kept: Billing['kept'] = config
+    ? (accountId, subscription, now) => ctx.waitUntil(reportPurchase(env.DB, config, accountId, subscription, now))
+    : undefined;
   const apple = appStore(env);
-  return { apple: apple ? appleBilling(apple) : undefined, google: googlePlay(env) };
+  const google = googlePlay(env);
+  return { apple: apple ? { ...appleBilling(apple), kept } : undefined, google: google ? { ...google, kept } : undefined };
 }
 
 /**
@@ -356,50 +392,78 @@ async function closeAccount(request: Request, env: Env, ctx: ExecutionContext, a
   }
   await deleteAccount(env.DB, store(env), accountId);
   if (identity || code) ctx.waitUntil(revokeAtDeletion(apple(env), accountId, identity?.refreshToken ?? null, code));
+  const watching = revenueCat(env);
+  if (watching) ctx.waitUntil(forgetDeleted(env.DB, watching));
   return new Response(null, { status: 204 });
 }
 
 type AiSecrets = { ANTHROPIC_API_KEY?: string };
 
-async function program(request: Request, env: Env, accountId: string): Promise<Response> {
+/** Whether Claude was asked and gave nothing to use, as against the account having no request to make. */
+const noAnswer = (reason: Refusal | 'no_answer' | PhotoProblem): reason is 'no_answer' | PhotoProblem =>
+  reason === 'no_answer' || reason === 'not_program' || reason === 'unreadable';
+
+async function program(request: Request, env: Env, ctx: ExecutionContext, accountId: string): Promise<Response> {
   const body = await readJson(request, AI_BYTES);
   if (!isProgramRequest(body)) return error(400, 'Malformed request');
   const key = (env as Env & AiSecrets).ANTHROPIC_API_KEY;
   if (!key) return error(503, 'Not available');
   const now = Date.now();
-  await bringUpToDate(env.DB, stores(env), accountId, now);
+  await bringUpToDate(env.DB, stores(env, ctx), accountId, now);
   const result = await buildProgram(env.DB, claude(key, 'program'), accountId, body, now);
   if (result.ok) return Response.json(result.value);
-  return result.reason === 'no_answer' || result.reason === 'not_program'
-    ? error(502, 'No program came back')
-    : refused(result.reason);
+  return noAnswer(result.reason) ? error(502, 'No program came back') : refused(result.reason);
 }
 
-async function review(request: Request, env: Env, accountId: string): Promise<Response> {
+async function review(request: Request, env: Env, ctx: ExecutionContext, accountId: string): Promise<Response> {
   const body = await readJson(request, AI_BYTES);
   if (!isReviewRequest(body)) return error(400, 'Malformed request');
   const key = (env as Env & AiSecrets).ANTHROPIC_API_KEY;
   if (!key) return error(503, 'Not available');
   const now = Date.now();
-  await bringUpToDate(env.DB, stores(env), accountId, now);
+  await bringUpToDate(env.DB, stores(env, ctx), accountId, now);
   const result = await reviewTraining(env.DB, claude(key, 'review'), accountId, body, now);
   if (result.ok) return Response.json(result.value);
-  return result.reason === 'no_answer' || result.reason === 'not_program'
-    ? error(502, 'No review came back')
-    : refused(result.reason);
+  return noAnswer(result.reason) ? error(502, 'No review came back') : refused(result.reason);
 }
 
-async function paste(request: Request, env: Env, accountId: string): Promise<Response> {
+async function paste(request: Request, env: Env, ctx: ExecutionContext, accountId: string): Promise<Response> {
   const body = await readJson(request, AI_BYTES);
   if (!isPasteRequest(body)) return error(400, 'Malformed request');
   const key = (env as Env & AiSecrets).ANTHROPIC_API_KEY;
   if (!key) return error(503, 'Not available');
   const now = Date.now();
-  await bringUpToDate(env.DB, stores(env), accountId, now);
+  await bringUpToDate(env.DB, stores(env, ctx), accountId, now);
   const result = await readPasted(env.DB, claude(key, 'paste'), accountId, body, now);
   if (result.ok) return Response.json(result.value);
   if (result.reason === 'not_program') return error(422, 'Not a program', 'not_program');
-  return result.reason === 'no_answer' ? error(502, 'No program came back') : refused(result.reason);
+  return noAnswer(result.reason) ? error(502, 'No program came back') : refused(result.reason);
+}
+
+async function photo(request: Request, env: Env, ctx: ExecutionContext, accountId: string): Promise<Response> {
+  const body = await readJson(request, PHOTO_BYTES);
+  if (!isPhotoRequest(body)) return error(400, 'Malformed request');
+  const key = (env as Env & AiSecrets).ANTHROPIC_API_KEY;
+  if (!key) return error(503, 'Not available');
+  const now = Date.now();
+  await bringUpToDate(env.DB, stores(env, ctx), accountId, now);
+  const result = await readPhoto(env.DB, claude(key, 'photo'), accountId, body, now);
+  if (result.ok) return Response.json(result.value);
+  if (result.reason === 'not_program') return error(422, 'No workout in the photo', result.reason);
+  if (result.reason === 'unreadable') return error(422, 'Can’t be read', result.reason);
+  return noAnswer(result.reason) ? error(502, 'No workout came back') : refused(result.reason);
+}
+
+async function workoutReview(request: Request, env: Env, ctx: ExecutionContext, accountId: string): Promise<Response> {
+  const body = await readJson(request, AI_BYTES);
+  if (!isWorkoutReviewRequest(body)) return error(400, 'Malformed request');
+  const key = (env as Env & AiSecrets).ANTHROPIC_API_KEY;
+  if (!key) return error(503, 'Not available');
+  const now = Date.now();
+  await bringUpToDate(env.DB, stores(env, ctx), accountId, now);
+  const result = await reviewWorkout(env.DB, claude(key, 'workout'), accountId, body, now);
+  if (result.ok) return Response.json(result.value);
+  return noAnswer(result.reason) ? error(502, 'No review came back') : refused(result.reason);
 }
 
 /**
@@ -418,7 +482,13 @@ async function report(request: Request, env: Env, accountId: string): Promise<Re
   return new Response(null, { status: 204 });
 }
 
-async function claimPurchase(request: Request, env: Env, accountId: string, store: StoreName): Promise<Response> {
+async function claimPurchase(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  accountId: string,
+  store: StoreName,
+): Promise<Response> {
   const body = await readJson(request, CLAIM_BYTES);
   const id =
     store === 'google'
@@ -429,7 +499,7 @@ async function claimPurchase(request: Request, env: Env, accountId: string, stor
         ? body.transactionId
         : null;
   if (id === null) return error(400, 'Malformed request');
-  const billing = stores(env)[store];
+  const billing = stores(env, ctx)[store];
   if (!billing) return error(503, 'Not available');
   const now = Date.now();
   switch (await claim(env.DB, billing, accountId, id, now)) {
@@ -444,24 +514,27 @@ async function claimPurchase(request: Request, env: Env, accountId: string, stor
   }
 }
 
-/** Apple's answer is always the subscription as Apple now has it, so a notification is only read for which one. */
-async function notified(request: Request, env: Env): Promise<Response> {
+/** Apple's answer is always the purchase as Apple now has it, so a notification is only read for which one. */
+async function notified(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const config = appStore(env);
+  const billing = stores(env, ctx).apple;
   // Apple tries again later.
-  if (!config) return error(503, 'Not available');
-  const transaction = notifiedTransaction(await readJson(request, NOTIFICATION_BYTES), config.bundleId);
-  if (transaction && !(await refresh(env.DB, appleBilling(config), transaction, Date.now())))
-    return error(503, 'Try again');
+  if (!config || !billing) return error(503, 'Not available');
+  const text = await readText(request, NOTIFICATION_BYTES);
+  const transaction = notifiedTransaction(parsed(text), config.bundleId);
+  if (transaction && !(await refresh(env.DB, billing, transaction, Date.now()))) return error(503, 'Try again');
+  const watching = revenueCat(env);
+  if (transaction && watching) ctx.waitUntil(passOn(env.DB, watching, transaction, text));
   return new Response(null, { status: 200 });
 }
 
 /**
- * Google's answer is always the subscription as Google now has it, so a notification is only read for which one. Any
+ * Google's answer is always the purchase as Google now has it, so a notification is only read for which one. Any
  * answer but 503 tells Pub/Sub it arrived.
  */
-async function playNotified(request: Request, env: Env): Promise<Response> {
+async function playNotified(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const config = playConfig(env as Env & PlaySecrets);
-  const billing = googlePlay(env);
+  const billing = stores(env, ctx).google;
   // Pub/Sub tries again later.
   if (!config || !billing) return error(503, 'Not available');
   const endpoint = new URL(request.url);

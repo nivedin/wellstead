@@ -2,7 +2,9 @@
   // The tests and what they import, on Node.
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "types": ["node"]
+    "types": ["node"],
+    "jsx": "react-jsx",
+    "lib": ["es2024", "dom", "dom.iterable"]
   },
   "include": ["worker/**/*.test.ts", "page/**/*.test.ts"],
   "exclude": []

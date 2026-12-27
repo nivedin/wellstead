@@ -226,7 +226,8 @@ export async function link(db: Db, store: Store, accountId: string, proven: Prov
       if (!isUnique(e)) throw e;
       continue;
     }
-    if (results[6].meta.changes === 1) {
+    // More than one where its subscriptions and the like went with it: D1 counts those too.
+    if (results[6].meta.changes > 0) {
       // Only now the account is gone, its storage: no account or session names it any more.
       try {
         await store.destroy(owner);

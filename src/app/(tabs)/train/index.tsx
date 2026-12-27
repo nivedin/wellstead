@@ -117,6 +117,11 @@ export default function WorkoutTab() {
           onPress: () => router.push('/program'),
         },
         {
+          title: 'From a Photo',
+          icon: { ios: 'camera', android: 'photo_camera' },
+          onPress: () => router.push('/photo'),
+        },
+        {
           title: 'Paste a Program',
           icon: { ios: 'doc.on.clipboard', android: 'content_paste' },
           onPress: () => router.push('/paste'),

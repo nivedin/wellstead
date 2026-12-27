@@ -4,9 +4,12 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-11-09",
   "observability": { "enabled": true },
-  // The website at /, with its styles, script and images in site/, and the Privacy Policy and Terms at /privacy and /terms.
-  // A path that names no file goes to the Worker.
-  "assets": { "directory": "./public" },
+  // The website at /, with its styles, script, font and media in site/, and the Privacy Policy, Terms and Support at
+  // /privacy, /terms and /support. public/_headers sets their headers.
+  // A path that names no file goes to the Worker, except a browser's visit (Sec-Fetch-Mode: navigate), which gets
+  // 404.html with status 404 and never reaches the Worker. Don't add run_worker_first beside it: given a list, every
+  // path off the list is answered without the Worker (404.html, or 405 to a POST), the API's too.
+  "assets": { "directory": "./public", "not_found_handling": "404-page" },
   // Accounts and sessions only; each user's data lives in their own UserData object.
   "d1_databases": [
     {
@@ -31,8 +34,16 @@
     "GOOGLE_JWKS_URL": "https://www.googleapis.com/oauth2/v3/certs",
     // The iPhone app's bundle id; Apple's identity tokens name it as their audience.
     "APPLE_CLIENT_ID": "com.nivedin.dailygoals",
-    "APPLE_JWKS_URL": "https://appleid.apple.com/auth/keys"
-  }
+    "APPLE_JWKS_URL": "https://appleid.apple.com/auth/keys",
+    // Only accounts made from this moment on are sent to RevenueCat: they agreed to the Privacy Policy that names it,
+    // which was live before then. Those from before were promised word in the app first.
+    "REVENUECAT_SINCE": "2026-12-24T17:00:00Z",
+    // The public API key of RevenueCat's App Store app: purchases are sent with it, as RevenueCat refuses the secret
+    // one for them. Its Google Play app's goes in REVENUECAT_PLAY_APP; until then Android's purchases wait.
+    "REVENUECAT_APP_STORE_APP": "appl_MHNUJqDtJwXeRDxLePCyAipcCYd"
+  },
+  // What RevenueCat hasn't taken yet, and accounts it has still to delete.
+  "triggers": { "crons": ["17 3 * * *"] }
   // Secrets, set with `npx wrangler secret put <name>` (locally in .dev.vars), from the Sign in with Apple key:
   // APPLE_TEAM_ID, APPLE_KEY_ID and APPLE_PRIVATE_KEY (the .p8 file's text). Without them Apple sign-in still
   // works, and deleting an account skips withdrawing Apple's access and logs that it did.
@@ -41,4 +52,6 @@
   // From Google Cloud, for Wellstead Plus on Android: PLAY_SERVICE_ACCOUNT (the service account's JSON key, the
   // account Play Console lets see and manage orders, and the one Pub/Sub pushes notifications as). Without it buying
   // Plus on Android answers 503, and nothing else changes.
+  // From RevenueCat: REVENUECAT_KEY (a secret API key, which only deletes customers) and REVENUECAT_APPLE_URL (the Apple Server Notification URL in
+  // its App Store app's settings). Without the key nothing is sent there, and nothing else changes.
 }

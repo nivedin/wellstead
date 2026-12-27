@@ -6,6 +6,7 @@ import { useMemo, useRef, useState, type ComponentRef, type ReactNode } from 're
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
+import { useAiConsent } from '@/components/ai-consent';
 import { AiReport } from '@/components/ai-report';
 import { Stopped, Working } from '@/components/ai-work';
 import { useConfirm } from '@/components/confirm';
@@ -30,18 +31,18 @@ import {
   type StoredReview,
 } from '@/db/review';
 import { getPlannedNames } from '@/db/schedule';
-import { getSettings, updateSetting, type Settings } from '@/db/settings';
+import type { Settings } from '@/db/settings';
 import { getAccount } from '@/db/sync';
 import { accountTables, useQuery, useSettings } from '@/db/use-query';
 import { ApiError } from '@/lib/account';
-import { aiBlocked, aiConsent, aiOff, requestReview } from '@/lib/ai';
+import { aiBlocked, aiOff, requestReview } from '@/lib/ai';
 import { setRange, type ReviewChange, type ReviewRequest } from '@/lib/ai-protocol';
-import { weekFacts, weekSentences } from '@/lib/ai-sentences';
+import { weekSentences } from '@/lib/ai-sentences';
 import { addDays, daysAgo, startOfDay, weekdayName } from '@/lib/days';
 import { inBrackets, muscleLabel, withoutEquipment } from '@/lib/labels';
 import { fadeIn } from '@/lib/motion';
 import { workedMuscles } from '@/lib/muscle-progress';
-import { noneLeft, offerPlus, type PlusContext } from '@/lib/plus';
+import { noneLeft, offerPlus } from '@/lib/plus';
 import type { ExerciseWork } from '@/lib/recommend';
 import { parseReminderTime } from '@/lib/reminder-times';
 import { setChange } from '@/lib/set-change';
@@ -141,6 +142,7 @@ function Review({ settings }: { settings: Settings }) {
   );
   const [today] = useState(() => startOfDay(Date.now()));
   const [confirm, confirmSheet] = useConfirm();
+  const [allow, consentSheet] = useAiConsent();
   const [page, setPage] = useState<Page>('week');
   const [asking, setAsking] = useState(false);
   /** Why asking failed: the server said so, and nothing was used, or it didn't answer. */
@@ -179,13 +181,10 @@ function Review({ settings }: { settings: Settings }) {
   const say = (title: string, message?: string) =>
     confirm({ title, message, action: 'OK', destructive: false, cancel: false });
 
-  const ask = async (): Promise<void> => {
-    // As stored: carrying on after the paywall runs this again from the render it began in.
-    if (!(await getSettings(db)).ai_consent) {
-      const agreed = await confirm({ title: aiConsent, action: 'Continue', destructive: false });
-      if (!agreed) return;
-      await updateSetting(db, 'ai_consent', true);
-    }
+  const ask = async () => {
+    if (await allow('Weekly Review')) await send();
+  };
+  const send = async (): Promise<void> => {
     setFailed(null);
     setAsking(true);
     try {
@@ -195,8 +194,7 @@ function Review({ settings }: { settings: Settings }) {
     } catch (error) {
       setAsking(false);
       if (noneLeft(error)) {
-        const context: PlusContext = { from: 'review', week: range, chips: weekFacts(week) };
-        if (await offerPlus(error, context, say, 'You’ve used your free review.')) await ask();
+        if (await offerPlus(error, { from: 'review' }, say, 'You’ve used your free review.')) await send();
       } else if (aiBlocked(error)) {
         await confirm({ title: aiOff, action: 'OK', destructive: false, cancel: false });
       } else {
@@ -234,6 +232,7 @@ function Review({ settings }: { settings: Settings }) {
       <Shell over={false} leave="close" title="" along={along}>
         <Working label={`Reviewing ${range}`} lines={weekSentences(week)} />
         {confirmSheet}
+        {consentSheet}
       </Shell>
     );
   }
@@ -248,6 +247,7 @@ function Review({ settings }: { settings: Settings }) {
           ]}
         />
         {confirmSheet}
+        {consentSheet}
       </Shell>
     );
   }
@@ -307,6 +307,7 @@ function Review({ settings }: { settings: Settings }) {
       <StatusBar style="auto" />
       <Told on={`${page} ${answers.length}`} work={work} title={title} dates={page === 'week' ? range : undefined} told={told} under={under} />
       {confirmSheet}
+      {consentSheet}
     </Shell>
   );
 }

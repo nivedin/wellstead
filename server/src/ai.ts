@@ -15,8 +15,29 @@ import {
   type Review,
   type ReviewRequest,
 } from '../../src/lib/ai-protocol';
-import type { TrainingGoal } from '../../src/db/enums';
-import { monthStart, PLUS_MONTHLY, type AiKind } from '../../src/lib/plus-protocol';
+import type { TrainingGoal, Unit } from '../../src/db/enums';
+import {
+  checkPhoto,
+  photoProblems,
+  unsureKinds,
+  type PhotoProblem,
+  type PhotoProgram,
+  type PhotoRequest,
+} from '../../src/lib/photo-protocol';
+import { monthStart, PLUS_MONTHLY, REVIEWS_MONTHLY, type AiKind } from '../../src/lib/plus-protocol';
+import {
+  against,
+  checkWorkoutReview,
+  MAX_WORKOUT_CHANGES,
+  partKinds,
+  topWeight,
+  usualRest,
+  workoutChangeKinds,
+  type ReviewedExercise,
+  type ReviewedSet,
+  type WorkoutReview,
+  type WorkoutReviewRequest,
+} from '../../src/lib/workout-review-protocol';
 import type { Db } from './accounts';
 import { hasPlus } from './plus';
 
@@ -31,8 +52,8 @@ export type Refusal = 'no_allowance' | 'month_limit' | 'blocked';
 
 /**
  * Records a request about to be made, if the account may make it: its id, or why not. With Plus it counts against
- * the month; without, against the free try of its kind. One statement each, so two requests at once can't both take
- * the last one.
+ * the month, where reviews of a workout have a count of their own; without, against the free try of its kind. One
+ * statement each, so two requests at once can't both take the last one.
  */
 export async function reserve(db: Db, accountId: string, kind: AiKind, now: number): Promise<number | Refusal> {
   const account = await db
@@ -45,10 +66,11 @@ export async function reserve(db: Db, accountId: string, kind: AiKind, now: numb
       .prepare(
         `INSERT INTO ai_request (account_id, kind, created_at, plus)
          SELECT ?1, ?2, ?3, 1
-         WHERE (SELECT COUNT(*) FROM ai_request WHERE account_id = ?1 AND plus = 1 AND created_at >= ?4) < ?5
+         WHERE (SELECT COUNT(*) FROM ai_request
+                WHERE account_id = ?1 AND plus = 1 AND created_at >= ?4 AND (kind = 'workout') = (?2 = 'workout')) < ?5
          RETURNING id`,
       )
-      .bind(accountId, kind, now, monthStart(now), PLUS_MONTHLY)
+      .bind(accountId, kind, now, monthStart(now), kind === 'workout' ? REVIEWS_MONTHLY : PLUS_MONTHLY)
       .first<{ id: number }>();
     return row?.id ?? 'month_limit';
   }
@@ -70,8 +92,20 @@ export async function release(db: Db, id: number): Promise<void> {
 
 export type Effort = 'medium' | 'high';
 
+/** What's asked, with the picture it's about when there's one: a JPEG in base64. */
+export type Prompt = string | { photo: string; text: string };
+
 /** Asks Claude, answering with the JSON it wrote to `schema`, or null when it gave none. */
-export type Ask = (system: string, prompt: string, schema: Record<string, unknown>, effort: Effort) => Promise<unknown>;
+export type Ask = (system: string, prompt: Prompt, schema: Record<string, unknown>, effort: Effort) => Promise<unknown>;
+
+/** A picture comes before the words about it. */
+const contentOf = (prompt: Prompt) =>
+  typeof prompt === 'string'
+    ? prompt
+    : [
+        { type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data: prompt.photo } },
+        { type: 'text' as const, text: prompt.text },
+      ];
 
 const MODEL = 'claude-sonnet-5-5';
 
@@ -85,7 +119,7 @@ export function claude(apiKey: string, label: AiKind): Ask {
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
       system,
-      messages: [{ role: 'user', content: prompt }],
+      messages: [{ role: 'user', content: contentOf(prompt) }],
       output_config: { format: { type: 'json_schema', schema }, effort },
     });
     // Counts only, to measure what a request costs. Never what was asked or answered.
@@ -176,7 +210,7 @@ export const programSchema = object({
 
 const efforts: Effort[] = ['medium', 'high'];
 
-export type AiResult<T> = { ok: true; value: T } | { ok: false; reason: Refusal | 'no_answer' | 'not_program' };
+export type AiResult<T> = { ok: true; value: T } | { ok: false; reason: Refusal | 'no_answer' | PhotoProblem };
 
 /** A program for the request, counted against the account's allowance only if one came. */
 export async function buildProgram(
@@ -304,13 +338,8 @@ export async function reviewTraining(
   return review ? { ok: true, value: review } : { ok: false, reason: 'no_answer' };
 }
 
-export const pasteSystem = `You copy a weight training program someone pasted into Wellstead, a workout logging app, into the app's form. You're given the text and a numbered list of the exercises in their library, each with its main muscle and equipment. Copy what's written, faithfully and completely; never design, add or improve anything. Programs come from coaches, apps, spreadsheets, forums and notes, in every shorthand lifters use, so read the whole text first and work out how it's laid out before copying it.
-
-Workouts:
-- Each workout in the text becomes a workout, in the order written, named as the text names it (Push, Upper A, Day 1). Leave out warm-up routines that aren't exercises (5 min bike, mobility), cardio finishers without sets, and anything that isn't a workout.
-- If the program runs over several weeks or phases, copy each different workout once, as the first week has it, and leave out how it changes from week to week.
-
-Exercises:
+/** How what's written is matched to the library, and its sets read: the same pasted or in a photo. */
+const copyRules = `Exercises:
 - Match each exercise to the list by what it is, not its exact words. Know lifters' shorthand: DB dumbbell, BB barbell, KB kettlebell, SA single-arm, RDL Romanian deadlift, SLDL stiff-leg deadlift, OHP overhead press, CGBP close-grip bench, BSS Bulgarian split squat, GHR glute-ham raise, lat pulldown, pec deck, skull crushers, face pulls, and the like. Plurals, word order and spelling don't matter.
 - Use the equipment written, or what the exercise's context says (machine, cable, Smith). When none is written, take the usual one: a barbell for bench press, squat, deadlift, rows and overhead press; dumbbells for curls, flyes and lateral raises; a cable for pushdowns and face pulls.
 - When no exercise in the list is that exercise, give null; never give a different exercise or a near one (a hack squat isn't a squat, an incline press isn't a flat one).
@@ -320,7 +349,15 @@ Sets: groups of sets alike, in order, each with how many sets it is (count).
 - "4x6-8" or "4 sets of 6-8" is one group: count 4, reps 6, reps_high 8; one number gives reps_high null. "3x12,10,8" or "12/10/8" is three groups of one, with those reps. "5x5" is count 5 of 5.
 - Warm-up sets written as such (warm-up, ramp, feeder, "2 warm-up sets") are tag warmup and come first; working sets are normal; a drop set is drop; a set to failure is failure. "AMRAP" or "+" on the last set (5x5+) makes that last set a group of its own, tag failure, with the reps written.
 - A timed set (plank 3x30s, 1 min) gives seconds and null reps. A set with no reps written gives null reps.
-- weight only when a load is written as a weight, on the sets it's for, with unit kg or lb as written, or null when no unit is written. A load written as a percentage of a max gives percent (the low end of a range) and null weight.
+- weight only when a load is written as a weight, on the sets it's for, with unit kg or lb as written, or null when no unit is written. A load written as a percentage of a max gives percent (the low end of a range) and null weight.`;
+
+export const pasteSystem = `You copy a weight training program someone pasted into Wellstead, a workout logging app, into the app's form. You're given the text and a numbered list of the exercises in their library, each with its main muscle and equipment. Copy what's written, faithfully and completely; never design, add or improve anything. Programs come from coaches, apps, spreadsheets, forums and notes, in every shorthand lifters use, so read the whole text first and work out how it's laid out before copying it.
+
+Workouts:
+- Each workout in the text becomes a workout, in the order written, named as the text names it (Push, Upper A, Day 1). Leave out warm-up routines that aren't exercises (5 min bike, mobility), cardio finishers without sets, and anything that isn't a workout.
+- If the program runs over several weeks or phases, copy each different workout once, as the first week has it, and leave out how it changes from week to week.
+
+${copyRules}
 
 Other fields:
 - rest_seconds only when a rest is written for the exercise; otherwise null.
@@ -353,36 +390,38 @@ export function pastePrompt(request: PasteRequest): string {
 const numberOrNull = { anyOf: [{ type: 'number' }, { type: 'null' }] };
 const textOrNull = { anyOf: [{ type: 'string' }, { type: 'null' }] };
 
+const unitOrNull = { anyOf: [{ type: 'string', enum: ['kg', 'lb'] }, { type: 'null' }] };
+
+/** What an exercise is copied as, pasted or in a photo. */
+const copiedExercise = {
+  line: { type: 'string' },
+  exercise: wholeOrNull,
+  sets: {
+    type: 'array',
+    items: object({
+      count: whole,
+      tag: { type: 'string', enum: [...pastedTags] },
+      reps: wholeOrNull,
+      reps_high: wholeOrNull,
+      seconds: wholeOrNull,
+      weight: numberOrNull,
+      unit: unitOrNull,
+      percent: numberOrNull,
+    }),
+  },
+  rest_seconds: wholeOrNull,
+  superset: textOrNull,
+  note: textOrNull,
+  doubt: textOrNull,
+};
+
 export const pasteSchema = object({
   name: { type: 'string' },
   workouts: {
     type: 'array',
     items: object({
       name: { type: 'string' },
-      exercises: {
-        type: 'array',
-        items: object({
-          line: { type: 'string' },
-          exercise: wholeOrNull,
-          sets: {
-            type: 'array',
-            items: object({
-              count: whole,
-              tag: { type: 'string', enum: [...pastedTags] },
-              reps: wholeOrNull,
-              reps_high: wholeOrNull,
-              seconds: wholeOrNull,
-              weight: numberOrNull,
-              unit: { anyOf: [{ type: 'string', enum: ['kg', 'lb'] }, { type: 'null' }] },
-              percent: numberOrNull,
-            }),
-          },
-          rest_seconds: wholeOrNull,
-          superset: textOrNull,
-          note: textOrNull,
-          doubt: textOrNull,
-        }),
-      },
+      exercises: { type: 'array', items: object(copiedExercise) },
     }),
   },
   week: { type: 'array', items: object({ weekday: whole, workout: whole }) },
@@ -415,3 +454,230 @@ export async function readPasted(
   return pasted.workouts.length ? { ok: true, value: pasted } : { ok: false, reason: 'not_program' };
 }
 
+export const photoSystem = `You copy a workout from a photo into the form of Wellstead, a workout logging app. The photo is usually of a whiteboard or a printed sheet in a gym, or a page of a notebook or a screen. You're given it, its size in pixels, and a numbered list of the exercises in the person's library, each with its main muscle and equipment. Copy what's written, faithfully and completely; never design, add or improve anything. Read the whole photo first and work out how it's laid out before copying it: columns, days side by side, arrows, brackets, ticks and crossed-out lines.
+
+Workouts:
+- Each workout written becomes a workout, in the order written, named as it's titled (Upper A, Day 1, Legs). With no title, name it in one or two words for what it trains.
+- A plain list of exercises with sets and reps is one workout. Days or sections side by side, each with exercises of its own, are workouts of their own.
+- Leave out what isn't part of a workout: opening times, class names, scores, names of people, old writing half rubbed out, warm-ups that aren't exercises (5 min bike), cardio without sets, and lines crossed out.
+
+${copyRules}
+- Rounds of a circuit are sets: "4 rounds" of exercises listed with reps gives each exercise count 4, all in one superset.
+
+Other fields:
+- rest_seconds: a rest written for the exercise, or one written for the whole workout, given to each of its exercises. Otherwise null.
+- superset: exercises written as done together (A1/A2, a bracket or line joining them, "superset", a circuit) get the same short group, like "A"; otherwise null.
+- note: what's written about how to do the exercise and isn't a set, rep, weight or rest, as written and short (RPE 8, 3-1-1, each side). Otherwise null.
+- doubt: always null here.
+- unsure: only when a mark could honestly be read two ways, because it's smudged, cut off, in glare or badly written: what (sets, reps, weight or exercise), other (the other reading: a number, or for an exercise its number in the list), unit (kg or lb for a weight, otherwise null), and box, round that mark and its line's numbers only. Give your best reading in the exercise itself. Null when you can read it, which is most of the time.
+
+Places:
+- box is [x1, y1, x2, y2], the left, top, right and bottom edges in the photo's pixels.
+- An exercise's box goes round its whole line, from its number or name to its last figure, and no other line. A workout's box goes round its title; null without one.
+
+The program:
+- week: only when weekdays are written, numbered 0 for Sunday to 6 for Saturday; otherwise an empty list. Single letters in the order of the week are weekdays too, each read by its place: in M, T, T, F the second T is Thursday. Day 1 and Day 2 aren't weekdays.
+- name: the program's name if one is written, or the workout's when there's only one, or two to four words saying what it is; at most 60 characters.
+- problem: "none" when there's a workout you can read. "unreadable" when there's writing but it's too blurred, dark, small or cut off to read most of it; then give no workouts, and never guess. "not_program" when there's no workout in the photo; then give no workouts.`;
+
+export function photoPrompt(request: PhotoRequest): string {
+  return [
+    `The photo is ${request.width} pixels wide and ${request.height} pixels high.`,
+    `Weights without a unit are in ${request.unit}.`,
+    '',
+    'Exercises:',
+    ...request.exercises.map(
+      (e, i) =>
+        `${i}. ${e.name} (${e.muscle.replace('_', ' ')}, ${e.equipment}${e.kind === 'duration' ? ', timed' : ''})`,
+    ),
+  ].join('\n');
+}
+
+const boxOrNull = { anyOf: [{ type: 'array', items: whole }, { type: 'null' }] };
+
+export const photoSchema = object({
+  problem: { type: 'string', enum: ['none', ...photoProblems] },
+  name: { type: 'string' },
+  workouts: {
+    type: 'array',
+    items: object({
+      name: { type: 'string' },
+      box: boxOrNull,
+      exercises: {
+        type: 'array',
+        items: object({
+          ...copiedExercise,
+          box: boxOrNull,
+          unsure: {
+            anyOf: [
+              object({
+                what: { type: 'string', enum: [...unsureKinds] },
+                other: { type: 'number' },
+                unit: unitOrNull,
+                box: boxOrNull,
+              }),
+              { type: 'null' },
+            ],
+          },
+        }),
+      },
+    }),
+  },
+  week: { type: 'array', items: object({ weekday: whole, workout: whole }) },
+});
+
+/** Someone holding a phone up to a board is waiting: it's read at medium effort, and at high if that can't be used. */
+const photoEfforts: Effort[] = ['medium', 'high'];
+
+/** The workouts in a photo, counted against the account's allowance only if there are any. The photo isn't kept. */
+export async function readPhoto(
+  db: Db,
+  ask: Ask,
+  accountId: string,
+  request: PhotoRequest,
+  now: number,
+): Promise<AiResult<PhotoProgram>> {
+  const id = await reserve(db, accountId, 'photo', now);
+  if (typeof id === 'string') return { ok: false, reason: id };
+  let answer: PhotoProgram | PhotoProblem | null = null;
+  try {
+    const prompt = { photo: request.photo, text: photoPrompt(request) };
+    for (const effort of photoEfforts) {
+      answer = checkPhoto(await ask(photoSystem, prompt, photoSchema, effort), request);
+      if (answer) break;
+    }
+  } finally {
+    if (!answer || typeof answer === 'string') await release(db, id);
+  }
+  if (!answer) return { ok: false, reason: 'no_answer' };
+  return typeof answer === 'string' ? { ok: false, reason: answer } : { ok: true, value: answer };
+}
+
+export const workoutReviewSystem = `You review one workout for the person who just finished it, in Wellstead, a workout logging app. You're given what the app worked out: every set, about how long they rested before it, what was planned, the times they did each exercise before, and sometimes their pulse. You answer with a brief: a short paragraph they read in large letters, the last thing on the screen. The app already shows them every number and already suggests the next weight. What they can't see is what the numbers mean together, and that's what the brief is for.
+
+The brief:
+- Three to five short sentences, at most 45 words in all. Say what mattered most, why it happened when the numbers show why, and what to do next time.
+- Put the workout together: a lift that lost reps after its rests got shorter; a lift that held all its sets at a new weight; a pulse still high before a set that fell short; a slow climb over weeks; the last exercise fading as the workout ran long. Pick the one or two things worth hearing. Leave out what stayed the same unless that's the point.
+- Say a cause only when the numbers show it. Rests that got shorter and reps that fell can be put side by side. Never guess at sleep, food, stress, form or mood.
+- The last sentence says what to do next time, and starts "Next time,". When the plan worked, it's "Change nothing." Never suggest a weight: the app does.
+- Talk to them as "you", plainly, like a good training partner who has read the numbers. No praise for its own sake, no "great job", no exclamation marks, no questions, no lists. Someone with under 30 workouts logged gets everyday words; someone with more can take "volume" or "back-off set".
+- The voice, from someone else's workout: "Bench went up to 80 kg and all four sets held. Then your Incline rests fell to 1:10, and you lost five reps. Next time, rest two minutes on Incline and add a Lateral Raise set."
+- Call exercises what lifters call them, without the equipment: Bench, Incline, Shoulder Press, Lateral Raise. Never call a set that fell short a failure, and never tell them to train through pain or to push past what their pulse shows. You aren't a doctor: say nothing about health.
+
+Numbers:
+- Use only numbers you were given or the differences spelled out beside them, exactly as given. Don't work out others: no percentages, no averages, no estimated maxes. Rests as given (1:10), or a whole number of minutes in words (two minutes). Small counts read well in words (five reps, all four sets).
+- Weights in the unit given for the exercise.
+
+Form:
+- Each sentence is its pieces in order, which run together into the sentence, each with its own punctuation at its end. kind "fact" is a piece saying what happened, with its numbers ("Bench went up to 80 kg"); "joining" is the words between, that carry no news ("and", "then your"); "next" is what to do next time ("rest two minutes"). Keep each piece to a few words, so the facts and the advice stand out.
+- exercise is the number of the exercise the sentence is mostly about, or null for the workout as a whole.
+
+Changes:
+- changes holds what the last sentence says to do, so it can be saved to the template: "rest" sets an exercise's rest to a number of seconds, in steps of 15; "sets" sets its number of working sets, at most two more or fewer than planned. At most ${MAX_WORKOUT_CHANGES}, and one is often right. Everything in changes is said in the last sentence, with the same number, and everything there that can be saved is in changes.
+- Suggest one only when this workout or the last few point to it, not for one bad set. Longer rest when reps fell away and rests were short. A set more when an exercise has been comfortable for weeks; a set fewer when its last sets keep collapsing or the workout runs long.
+- When they rested less than planned and it cost them, telling them to keep to the plan is good advice, and isn't a change: changes holds only what would differ from the plan.
+- When you're told the workout can't be changed, or nothing needs to be, changes is empty.`;
+
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds) % 60).padStart(2, '0')}`;
+const signed = (n: number, text: string) => (n === 0 ? 'the same' : `${n > 0 ? '+' : '−'}${text}`);
+const daysAgo = (days: number) => (days === 0 ? 'earlier today' : days === 1 ? '1 day ago' : `${days} days ago`);
+
+function setText(s: ReviewedSet, unit: Unit): string {
+  if (s.seconds !== null && s.reps === null) return clock(s.seconds);
+  return s.weight ? `${s.weight} ${unit} × ${s.reps ?? 0}` : `${s.reps ?? 0} reps`;
+}
+
+function exerciseLines(e: ReviewedExercise, i: number): string[] {
+  const rest = usualRest(e.sets.map((s) => s.rest));
+  const last = e.before[0];
+  const change = last && against(e.sets, last.sets);
+  const timed = e.kind === 'duration';
+  return [
+    `${i}. ${e.name} (${e.muscle.replace('_', ' ')}, ${e.equipment}${e.superset ? ', in a superset' : ''})`,
+    `   Planned: ${e.planned.sets === null ? 'not in the template' : `${e.planned.sets} sets`}, rest ${e.planned.rest === null ? 'not set' : clock(e.planned.rest)}`,
+    `   Today: ${e.sets
+      .map((s) =>
+        [
+          setText(s, e.unit),
+          s.rest === null ? null : `after ${clock(s.rest)} rest`,
+          s.pulse === null ? null : `pulse ${s.pulse} before it`,
+        ]
+          .filter(Boolean)
+          .join(', '),
+      )
+      .join('; ')}${rest === null ? '' : ` (rests about ${clock(rest)})`}`,
+    ...(last && change
+      ? [
+          `   Against last time: ${[
+            topWeight(e.sets) || topWeight(last.sets) ? `top weight ${signed(change.weight, `${Math.abs(change.weight)} ${e.unit}`)}` : null,
+            timed ? `time ${signed(change.seconds, clock(Math.abs(change.seconds)))}` : `total reps ${signed(change.reps, String(Math.abs(change.reps)))}`,
+            `sets ${signed(change.sets, String(Math.abs(change.sets)))}`,
+            rest !== null && last.rest !== null ? `rests ${clock(rest)}, were ${clock(last.rest)}` : null,
+          ]
+            .filter(Boolean)
+            .join('; ')}`,
+        ]
+      : ['   Never done before']),
+    ...e.before.map(
+      (b) =>
+        `   ${daysAgo(b.days)}: ${b.sets.map((s) => setText(s, e.unit)).join('; ')}${b.rest === null ? '' : ` (rests about ${clock(b.rest)})`}`,
+    ),
+  ];
+}
+
+export function workoutReviewPrompt(request: WorkoutReviewRequest): string {
+  const { unit, heart } = request;
+  const totals = (t: { minutes: number; sets: number; volume: number }) =>
+    `${t.minutes} min, ${t.sets} sets${t.volume ? `, ${t.volume} ${unit} lifted` : ''}`;
+  return [
+    `Goal: ${goalWords[request.goal]}. Workouts logged so far: ${request.logged}.`,
+    `Workout: ${request.name}. Today: ${totals(request)}.`,
+    ...(heart ? [`Pulse: average ${heart.average}, highest ${heart.highest}.`] : []),
+    request.changeable ? 'Its template can be changed.' : 'It has no template, so it can’t be changed: give no changes.',
+    '',
+    `Times they did ${request.name} before, newest first:`,
+    ...(request.before.length ? request.before.map((b) => `- ${daysAgo(b.days)}: ${totals(b)}`) : ['- none']),
+    '',
+    'Exercises, in the order done. Working sets only; rests are worked out from when each set was checked, so they’re about right, not exact:',
+    ...request.exercises.flatMap(exerciseLines),
+  ].join('\n');
+}
+
+export const workoutReviewSchema = object({
+  sentences: {
+    type: 'array',
+    items: object({
+      exercise: wholeOrNull,
+      parts: { type: 'array', items: object({ text: { type: 'string' }, kind: { type: 'string', enum: [...partKinds] } }) },
+    }),
+  },
+  changes: {
+    type: 'array',
+    items: object({ kind: { type: 'string', enum: [...workoutChangeKinds] }, exercise: whole, to: whole }),
+  },
+});
+
+/** A review of one workout, counted against the account's allowance only if one came. */
+export async function reviewWorkout(
+  db: Db,
+  ask: Ask,
+  accountId: string,
+  request: WorkoutReviewRequest,
+  now: number,
+): Promise<AiResult<WorkoutReview>> {
+  const id = await reserve(db, accountId, 'workout', now);
+  if (typeof id === 'string') return { ok: false, reason: id };
+  let review: WorkoutReview | null = null;
+  try {
+    for (const effort of efforts) {
+      review = checkWorkoutReview(
+        await ask(workoutReviewSystem, workoutReviewPrompt(request), workoutReviewSchema, effort),
+        request,
+      );
+      if (review) break;
+    }
+  } finally {
+    if (!review) await release(db, id);
+  }
+  return review ? { ok: true, value: review } : { ok: false, reason: 'no_answer' };
+}

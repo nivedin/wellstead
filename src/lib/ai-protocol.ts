@@ -58,14 +58,14 @@ export const MAX_EXERCISES = 500;
 /** The most the server reads of an AI request. */
 export const AI_BYTES = 64 * 1024;
 
-const isText = (v: unknown, max: number): v is string =>
+export const isText = (v: unknown, max: number): v is string =>
   typeof v === 'string' && v.trim().length > 0 && v.length <= max;
-const isWhole = (v: unknown, min: number, max: number): v is number =>
+export const isWhole = (v: unknown, min: number, max: number): v is number =>
   typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const oneOf = <T>(list: readonly T[], v: unknown): v is T => list.includes(v as T);
+export const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+export const oneOf = <T>(list: readonly T[], v: unknown): v is T => list.includes(v as T);
 
-function isAiExercise(v: unknown): v is AiExercise {
+export function isAiExercise(v: unknown): v is AiExercise {
   return (
     isObject(v) &&
     isText(v.name, 100) &&
@@ -89,7 +89,7 @@ export function isProgramRequest(body: unknown): body is ProgramRequest {
   );
 }
 
-const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(n)));
+export const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(n)));
 
 /**
  * `value` as a program for `request`, its numbers kept within sense; null when it can't be one: an
@@ -400,9 +400,11 @@ export type PastedExercise = {
   doubt: string | null;
 };
 
+export type PastedWorkout = { name: string; exercises: PastedExercise[] };
+
 export type PastedProgram = {
   name: string;
-  workouts: { name: string; exercises: PastedExercise[] }[];
+  workouts: PastedWorkout[];
   /** Only when the text names each workout's weekday; 0 is Sunday. */
   week: { weekday: number; workout: number }[];
 };
@@ -421,7 +423,7 @@ export function isPasteRequest(body: unknown): body is PasteRequest {
 }
 
 const LB = 0.45359237;
-const orNull = (v: unknown, min: number, max: number) =>
+export const orNull = (v: unknown, min: number, max: number) =>
   typeof v === 'number' && Number.isFinite(v) && v >= min ? Math.min(max, Math.round(v)) : null;
 const words = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 
@@ -448,14 +450,31 @@ function checkPastedSet(v: unknown, unit: Unit): PastedSet | null {
  * Claude's answer as a pasted program, its numbers kept within sense; null when it can't be one. A program with
  * no workouts means the text wasn't one. Weights come back in the unit written, or the request's, and leave in kg.
  */
-export function checkPasted(value: unknown, request: PasteRequest): PastedProgram | null {
+export function checkPasted(value: unknown, request: Pick<PasteRequest, 'unit' | 'exercises'>): PastedProgram | null {
+  return checkCopied(value, request, {
+    workout: (workout) => workout,
+    exercise: (exercise) => exercise,
+  });
+}
+
+const blankSet: PastedSet = { tag: 'normal', reps: null, reps_high: null, seconds: null, weight_kg: null, percent: null };
+
+/** `checkPasted`, each exercise and workout then finished from what was written of it. */
+export function checkCopied<E extends PastedExercise, W extends { exercises: E[] }>(
+  value: unknown,
+  request: Pick<PasteRequest, 'unit' | 'exercises'>,
+  finish: {
+    workout: (workout: { name: string; exercises: E[] }, written: Record<string, unknown>) => W;
+    exercise: (exercise: PastedExercise, written: Record<string, unknown>) => E;
+  },
+): (Omit<PastedProgram, 'workouts'> & { workouts: W[] }) | null {
   if (!isObject(value) || !isText(value.name, 200) || !Array.isArray(value.workouts) || !Array.isArray(value.week)) {
     return null;
   }
-  const workouts: PastedProgram['workouts'] = [];
+  const workouts: W[] = [];
   for (const w of value.workouts.slice(0, MAX_PASTED_WORKOUTS)) {
     if (!isObject(w) || !Array.isArray(w.exercises)) return null;
-    const exercises: PastedExercise[] = [];
+    const exercises: E[] = [];
     for (const e of w.exercises.slice(0, 20)) {
       if (!isObject(e) || !Array.isArray(e.sets)) return null;
       const line = words(e.line, 80);
@@ -470,23 +489,31 @@ export function checkPasted(value: unknown, request: PasteRequest): PastedProgra
         const count = isObject(group) && 'count' in group ? (orNull(group.count, 1, 12) ?? 1) : 1;
         for (let n = 0; n < count && sets.length < 12; n++) sets.push({ ...checked });
       }
-      if (sets.length === 0) return null;
-      exercises.push({
-        line,
-        exercise,
-        sets,
-        rest_seconds: typeof e.rest_seconds === 'number' ? (orNull(e.rest_seconds / 15, 0, 40) ?? 0) * 15 : null,
-        superset: words(e.superset, 8),
-        note: words(e.note, 200),
-        doubt: words(e.doubt, 60),
-      });
+      // One named with no sets written is still an exercise: a set to fill in.
+      if (sets.length === 0) sets.push({ ...blankSet });
+      exercises.push(
+        finish.exercise(
+          {
+            line,
+            exercise,
+            sets,
+            rest_seconds: typeof e.rest_seconds === 'number' ? (orNull(e.rest_seconds / 15, 0, 40) ?? 0) * 15 : null,
+            superset: words(e.superset, 8),
+            note: words(e.note, 200),
+            doubt: words(e.doubt, 60),
+          },
+          e,
+        ),
+      );
     }
     // A superset of one is just an exercise.
     for (const [i, e] of exercises.entries()) {
       const joined = (j: number) => e.superset != null && exercises[j]?.superset === e.superset;
       if (!joined(i - 1) && !joined(i + 1)) e.superset = null;
     }
-    if (exercises.length) workouts.push({ name: words(w.name, 40) ?? `Workout ${workouts.length + 1}`, exercises });
+    if (exercises.length) {
+      workouts.push(finish.workout({ name: words(w.name, 40) ?? `Workout ${workouts.length + 1}`, exercises }, w));
+    }
   }
   const week: PastedProgram['week'] = [];
   for (const d of value.week) {

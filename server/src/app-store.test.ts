@@ -5,12 +5,27 @@ import { jwtVerify } from 'jose';
 
 import { apiToken, appStoreConfig, fromApple, lookUp, notifiedTransaction } from './app-store';
 import { HEDGE } from './ask';
-import { appStore, DAY, fakeApple, jws, notFound, signing, statuses, transaction } from './test-app-store';
+import { FOREVER } from '../../src/lib/plus-protocol';
+import {
+  appStore,
+  DAY,
+  fakeApple,
+  jws,
+  lifetime,
+  notFound,
+  signing,
+  statuses,
+  transaction,
+  transactionInfo,
+} from './test-app-store';
 
 const NOW = Date.UTC(2026, 11, 15, 12);
 const TOKEN = 'A1B2C3D4-0000-4000-8000-00000000000A';
-const PRODUCTION = 'https://api.storekit.apple.com/inApps/v1/subscriptions/2000000000000002';
-const SANDBOX = 'https://api.storekit-sandbox.apple.com/inApps/v1/subscriptions/2000000000000002';
+const asked = (host: string, about: string) => `https://${host}.apple.com/inApps/v1/${about}/2000000000000002`;
+const PRODUCTION = asked('api.storekit', 'transactions');
+const PRODUCTION_STATUS = asked('api.storekit', 'subscriptions');
+const SANDBOX = asked('api.storekit-sandbox', 'transactions');
+const SANDBOX_STATUS = asked('api.storekit-sandbox', 'subscriptions');
 
 /** Every line logged, as text. */
 function logs() {
@@ -75,10 +90,11 @@ describe('lookUp', () => {
       activeUntil: NOW + 300 * DAY,
       renews: true,
       unacknowledged: false,
+      receipt: jws(transaction(NOW + 300 * DAY, TOKEN)),
     });
     assert.deepEqual(
       apple.calls.map((c) => c.url),
-      [PRODUCTION],
+      [PRODUCTION, PRODUCTION_STATUS],
     );
     const authorization = new Headers(apple.calls[0].init.headers).get('Authorization') ?? '';
     await jwtVerify(authorization.replace(/^Bearer /, ''), signing.publicKey, { currentDate: new Date(NOW) });
@@ -93,7 +109,7 @@ describe('lookUp', () => {
     assert.equal(typeof found === 'object' && found.environment, 'Sandbox');
     assert.deepEqual(
       apple.calls.map((c) => c.url),
-      [PRODUCTION, SANDBOX],
+      [PRODUCTION, SANDBOX, SANDBOX_STATUS],
     );
   });
 
@@ -123,7 +139,7 @@ describe('lookUp', () => {
     assert.equal(typeof found === 'object' && found.activeUntil, NOW + DAY);
     assert.deepEqual(
       apple.calls.map((c) => c.url),
-      [PRODUCTION, PRODUCTION],
+      [PRODUCTION, PRODUCTION, PRODUCTION_STATUS],
     );
   });
 
@@ -133,13 +149,14 @@ describe('lookUp', () => {
     // The first request is never answered, as happens now and then; the second is at once.
     const fetcher = ((url: string) => {
       urls.push(url);
-      return urls.length === 1 ? new Promise(() => {}) : Promise.resolve(answer);
+      if (urls.length === 1) return new Promise(() => {});
+      return Promise.resolve(url === PRODUCTION ? transactionInfo(transaction(NOW + DAY, TOKEN)) : answer);
     }) as unknown as typeof fetch;
     const started = performance.now();
     const found = await ask(fetcher);
     const took = performance.now() - started;
     assert.equal(typeof found === 'object' && found.activeUntil, NOW + DAY);
-    assert.deepEqual(urls, [PRODUCTION, PRODUCTION]);
+    assert.deepEqual(urls, [PRODUCTION, PRODUCTION, PRODUCTION_STATUS]);
     assert.ok(took >= HEDGE - 50 && took < HEDGE + 1_000, `took ${took} ms`);
   });
 
@@ -200,6 +217,49 @@ describe('lookUp', () => {
   });
 });
 
+describe('lookUp, for Lifetime', () => {
+  test('gives Plus for good, without asking about the person’s subscriptions', async () => {
+    const apple = fakeApple(transactionInfo(lifetime(TOKEN)));
+    assert.deepEqual(await ask(apple.fetcher), {
+      store: 'apple',
+      id: '2000000000000009',
+      product: 'dailygoals.plus.lifetime',
+      environment: 'Production',
+      accountToken: TOKEN.toLowerCase(),
+      replaces: null,
+      activeUntil: FOREVER,
+      renews: false,
+      unacknowledged: false,
+      receipt: jws(lifetime(TOKEN)),
+    });
+    assert.deepEqual(
+      apple.calls.map((c) => c.url),
+      [PRODUCTION],
+    );
+  });
+
+  test('a refund ends it at once', async () => {
+    const found = await ask(fakeApple(transactionInfo(lifetime(TOKEN, { revocationDate: NOW, revocationReason: 0 }))).fetcher);
+    assert.equal(typeof found === 'object' && found.activeUntil, 0);
+  });
+
+  test('a test purchase is the sandbox’s', async () => {
+    const apple = fakeApple(notFound(), transactionInfo(lifetime(TOKEN, { environment: 'Sandbox' })));
+    const found = await ask(apple.fetcher);
+    assert.equal(typeof found === 'object' && found.environment, 'Sandbox');
+    assert.deepEqual(
+      apple.calls.map((c) => c.url),
+      [PRODUCTION, SANDBOX],
+    );
+  });
+
+  test('another app’s, or an answer without a transaction, is unknown', async () => {
+    const other = lifetime(TOKEN, { bundleId: 'com.example.other' });
+    assert.equal(await ask(fakeApple(transactionInfo(other)).fetcher), 'unknown');
+    assert.equal(await ask(fakeApple(Response.json({})).fetcher), 'unknown');
+  });
+});
+
 describe('fromApple', () => {
   test('is Apple’s 17.0.0.0/8 only', () => {
     for (const ip of ['17.0.0.1', '17.58.101.4', '::ffff:17.1.2.3']) assert.equal(fromApple(ip), true, ip);
@@ -212,6 +272,11 @@ describe('fromApple', () => {
 describe('notifiedTransaction', () => {
   const notification = (data: Record<string, unknown>) => ({
     signedPayload: jws({ notificationType: 'DID_RENEW', notificationUUID: 'u', version: '2.0', signedDate: NOW, data }),
+  });
+
+  test('names Lifetime when it’s about that, as when it’s refunded', () => {
+    const body = notification({ bundleId: appStore.bundleId, signedTransactionInfo: jws(lifetime(TOKEN)) });
+    assert.equal(notifiedTransaction(body, appStore.bundleId), '2000000000000009');
   });
 
   test('names the subscription a notification is about', () => {
