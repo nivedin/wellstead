@@ -9,14 +9,12 @@ import { BONE_COUNT, createPoser } from '../../src/lib/motion/solver';
 import {
   DAY,
   DISC,
-  EYE,
   FOURS,
   FRONT,
   LIT,
-  LOOK,
-  METRE,
   NUMBERS,
   PART,
+  PROFILE,
   RIMS,
   SKY,
   STAGE,
@@ -252,9 +250,9 @@ function blocked(ox: number, oy: number, oz: number, dx: number, dy: number, dz:
 const VIEWS = 90;
 const FINE = 3;
 const [wide, tall] = [STAGE.width * FINE, STAGE.height * FINE];
-const eye = new Vector3(...EYE);
-const ahead = new Vector3(...LOOK).sub(eye);
-const focal = METRE * ahead.length() * FINE;
+const eye = new Vector3(...PROFILE.eye);
+const ahead = new Vector3(...PROFILE.look).sub(eye);
+const focal = PROFILE.metre * ahead.length() * FINE;
 ahead.normalize();
 const right = new Vector3().crossVectors(ahead, new Vector3(0, 0, 1)).normalize();
 const up = new Vector3().crossVectors(right, ahead);

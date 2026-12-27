@@ -18,15 +18,13 @@ import { clearStills } from '@/components/body/stills';
 import { freeNow, isThere, nextFrame } from '@/lib/gl';
 import { isInFront } from '@/lib/in-front';
 import {
-  AWAY,
-  EYE,
+  awayIn,
   FOURS,
   FRONT,
-  LOOK,
-  METRE,
   muscleAt,
   NUMBERS,
   PART,
+  PROFILE,
   readTurntable,
   RIMS,
   rowsAt,
@@ -36,6 +34,9 @@ import {
   TOP,
   TURNED,
   WATT,
+  withoutDisc,
+  type Framing,
+  type View,
 } from '@/lib/tabs/turntable';
 
 /** The page's theme, and the rows of the matrix that turns the pictures' burgundy to the accent. */
@@ -45,6 +46,8 @@ export type TurntableLook = { dark: boolean; tint: { red: number[]; green: numbe
 const FRICTION = 3.2;
 const TURN = 7;
 const FADE = 11;
+/** The same for the camera, which goes with the body's turn and comes to rest after it. */
+const GLIDE = 5.6;
 /** The body's first turn, in seconds. */
 const ARRIVES = 1.1;
 /** Android has no smoothing of its own: it's drawn this much larger and brought down. */
@@ -78,6 +81,7 @@ out vec3 vAt;
 out vec3 vNormal;
 out vec4 vLamps;
 out vec2 vDay;
+out vec2 vDown;
 flat out int vPart;
 out float vGlow;
 
@@ -102,6 +106,7 @@ void main() {
   }
   vec4 view = viewMatrix * vec4(vAt, 1.0);
   gl_Position = projectionMatrix * view;
+  vDown = gl_Position.yw;
   if (vPart == ${PART.core}) {
     // What's under the muscles comes through them here and there, so it's hidden by what's a little way behind it too.
     vec4 behind = projectionMatrix * vec4(view.xyz * (1.0 + ${SUNK} / length(view.xyz)), 1.0);
@@ -120,10 +125,13 @@ uniform vec3 aims[4];
 uniform vec4 powers[4];
 uniform vec2 spreads[4];
 uniform vec3 red, green, blue;
+uniform vec4 fades;
+uniform vec3 hips;
 in vec3 vAt;
 in vec3 vNormal;
 in vec4 vLamps;
 in vec2 vDay;
+in vec2 vDown;
 flat in int vPart;
 in float vGlow;
 out vec4 outColor;
@@ -176,7 +184,17 @@ vec3 neutral(vec3 c) {
   c *= to / peak;
   return mix(c, vec3(to), 1.0 - 1.0 / (0.15 * (peak - to) + 1.0));
 }
+float between(float at, float from, float to) {
+  return clamp((at - from) / (to - from), 0.0, 1.0);
+}
+/** How much shows this far down the view, where it goes into the page: 1 is all of it. */
+float shows() {
+  float down = 0.5 - 0.5 * vDown.x / vDown.y;
+  return between(down, fades.x, fades.y) * between(down, fades.w, fades.z) * mix(1.0, between(down, hips.x, hips.y), hips.z);
+}
 void main() {
+  float shown = shows();
+  if (shown <= 0.0) discard;
   vec3 v = normalize(cameraPosition - vAt);
   vec3 n = normalize(vNormal);
   float nv = dot(n, v);
@@ -234,13 +252,13 @@ void main() {
   // The pictures' burgundy, turned to the accent.
   float leans = clamp((c.r - max(c.g, c.b)) / max(c.r, 0.001) * 20.0, 0.0, 1.0);
   c = mix(c, vec3(dot(red, c), dot(green, c), dot(blue, c)), leans);
-  outColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+  outColor = vec4(clamp(c, 0.0, 1.0), 1.0) * shown;
 }`;
 
 const linear = (hex: string) => new Vector3(...new Color(hex).toArray());
 
-/** The body on its turntable, drawn only when something on it moves, so it costs nothing while it's still. */
-export function createTurntable(gl: ExpoWebGLRenderingContext, data: ArrayBuffer) {
+/** The body on its turntable, seen through `view`. It's drawn only when something moves, so it costs nothing while it's still. */
+export function createTurntable(gl: ExpoWebGLRenderingContext, data: ArrayBuffer, view: View = PROFILE) {
   const [width, height] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
   const renderer = new WebGLRenderer({ canvas: canvasOf(width, height), context: gl as unknown as WebGL2RenderingContext, alpha: true, premultipliedAlpha: true });
   renderer.setViewport(0, 0, width, height);
@@ -253,9 +271,13 @@ export function createTurntable(gl: ExpoWebGLRenderingContext, data: ArrayBuffer
   geometry.setAttribute('normal', new BufferAttribute(model.normal, 4, true));
   model.waves.forEach((four, i) => geometry.setAttribute(`waves${i}`, new BufferAttribute(four, 4, true)));
   geometry.setIndex(new BufferAttribute(model.index, 1));
+  const { fades } = view;
+  if (fades) geometry.setDrawRange(0, withoutDisc(model));
 
   const rows = new Float32Array(5 * FOURS * 4);
   const glow = new Float32Array(13);
+  // As shares of the view's height. A view without them shows all there is.
+  const hips = fades ? [fades.hips[0] / view.height, fades.hips[1] / view.height, 0] : [0, 1, 0];
   const uniforms = {
     turned: { value: [1, 0, model.scale, 0] },
     rows: { value: rows },
@@ -269,6 +291,8 @@ export function createTurntable(gl: ExpoWebGLRenderingContext, data: ArrayBuffer
     red: { value: [1, 0, 0] },
     green: { value: [0, 1, 0] },
     blue: { value: [0, 0, 1] },
+    fades: { value: fades ? [0, fades.head / view.height, fades.foot / view.height, 1] : [-2, -1, 2, 3] },
+    hips: { value: hips },
   };
   const material = new RawShaderMaterial({ vertexShader, fragmentShader, glslVersion: GLSL3, side: DoubleSide, uniforms });
   const mesh = new Mesh(geometry, material);
@@ -276,12 +300,24 @@ export function createTurntable(gl: ExpoWebGLRenderingContext, data: ArrayBuffer
   const scene = new Scene();
   scene.add(mesh);
 
-  // The view may be another size than the stage, never another shape.
-  const camera = new PerspectiveCamera((Math.atan(STAGE.height / 2 / (METRE * AWAY)) * 360) / Math.PI, STAGE.width / STAGE.height, 1, 12);
+  // It may be drawn at another size than the view's own, never in another shape.
+  const camera = new PerspectiveCamera((Math.atan(view.middle / (view.metre * awayIn(view))) * 360) / Math.PI, 1, 1, 12);
   camera.up.set(0, 0, 1);
-  camera.position.set(...EYE);
-  camera.lookAt(...LOOK);
-  camera.updateMatrixWorld();
+  camera.setViewOffset(view.width, view.middle * 2, 0, 0, view.width, view.height);
+  /** Where the camera is, and where it's going: how far up, how much closer, and how much of that is from the hips down. */
+  const framed = [0, 1, 0];
+  const framing = [0, 1, 0];
+  function stand() {
+    const [up, closer, cut] = framed;
+    const [eye, look] = [view.eye, view.look];
+    camera.position.set(eye[0], eye[1], eye[2] + up);
+    camera.lookAt(look[0], look[1], look[2] + up);
+    camera.zoom = closer;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    hips[2] = cut;
+  }
+  stand();
 
   // The night's lamps. By day the light that falls on each point says it all.
   [TOP, FRONT, ...RIMS].forEach(({ at, aim, spread, power }, k) => {
@@ -359,6 +395,14 @@ export function createTurntable(gl: ExpoWebGLRenderingContext, data: ArrayBuffer
       }
     }
 
+    if (framed.some((at, i) => at !== framing[i])) {
+      const near = 1 - Math.exp(-GLIDE * seconds);
+      framed.forEach((at, i) => (framed[i] = at + (framing[i] - at) * near));
+      if (framed.every((at, i) => Math.abs(framing[i] - at) < 0.001)) framed.splice(0, 3, ...framing);
+      else moving = true;
+      stand();
+    }
+
     // The first few take longer on any phone.
     run = moving || dragging ? run + 1 : 0;
     if (run > 6) pace = run === 7 ? gap : pace + (gap - pace) * 0.15;
@@ -426,9 +470,19 @@ export function createTurntable(gl: ExpoWebGLRenderingContext, data: ArrayBuffer
       draw();
     },
     yaw: () => yaw,
+    /** Takes the camera there, gliding unless `atOnce`. */
+    frame({ up, closer, hips: cut }: Framing, atOnce = false) {
+      framing.splice(0, 3, up, closer, cut ? 1 : 0);
+      if (atOnce) {
+        framed.splice(0, 3, ...framing);
+        stand();
+      }
+      draw();
+    },
     listen(to: ((yaw: number, moving: boolean) => void) | null) {
       listener = to;
     },
+    /** On Profile. */
     pick: (x: number, y: number) => muscleAt(model, yaw + TURNED, x * STAGE.width, y * STAGE.height),
     draw,
     /** Draws it at once, which a page needn't wait for. */
@@ -464,3 +518,5 @@ export function createTurntable(gl: ExpoWebGLRenderingContext, data: ArrayBuffer
     },
   };
 }
+
+export type TurntableScene = ReturnType<typeof createTurntable>;

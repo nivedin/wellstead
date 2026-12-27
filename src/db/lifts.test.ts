@@ -94,7 +94,7 @@ describe('listLifts', () => {
 
   it("gives each workout's best set by estimated 1RM, oldest first, leaving out warm-ups", async () => {
     const db = await openTestDb();
-    await trained(db, 14, [['Squat (Barbell)', [[140, 3, 'warmup'], [100, 5], [100, 8]]]]);
+    await trained(db, 14, [['Squat (Barbell)', [[140, 3, 'warmup'], [100, 5], [100, 8], [105, 3]]]]);
     await trained(db, 10, [['Squat (Barbell)', [[120, 1]]]]);
 
     const [squat] = await listLifts(db, since, recentSince);
@@ -103,7 +103,32 @@ describe('listLifts', () => {
       squat.sessions.map((s) => Math.round(s.e1rm * 10) / 10),
       [126.7, 120],
     );
+    assert.deepEqual(squat.sessions.map((s) => [s.weight_kg, s.reps]), [[100, 8], [120, 1]]);
     assert.ok(squat.sessions[0].at < squat.sessions[1].at);
+  });
+
+  it('takes the best of an exercise done twice in a workout, by where it first came', async () => {
+    const db = await openTestDb();
+    for (const daysAgo of [9, 2])
+      await trained(db, daysAgo, [
+        ['Bench Press (Barbell)', [[60, 5]]],
+        ['Squat (Barbell)', [[100, 5]]],
+        ['Bench Press (Barbell)', [[80, 5], [80, 5]]],
+      ]);
+
+    const lifts = await listLifts(db, since, recentSince);
+    assert.deepEqual(lifts.map((l) => [l.name, l.sessions.length, l.sessions[0].weight_kg]), [
+      ['Bench Press (Barbell)', 2, 80],
+      ['Squat (Barbell)', 2, 100],
+    ]);
+  });
+
+  it('says which unit a lift has of its own', async () => {
+    const db = await openTestDb();
+    await trained(db, 9, [['Squat (Barbell)', [[100, 5]]], ['Leg Press (Machine)', [[150, 10]]]]);
+    await trained(db, 2, [['Squat (Barbell)', [[100, 5]]], ['Leg Press (Machine)', [[150, 10]]]]);
+    await db.runAsync("UPDATE exercise SET unit = 'lb' WHERE name = 'Leg Press (Machine)'");
+    assert.deepEqual((await listLifts(db, since, recentSince)).map((l) => l.unit), [null, 'lb']);
   });
 
   it('marks a new best only when the last week beat every set before it', async () => {

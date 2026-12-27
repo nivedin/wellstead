@@ -52,12 +52,6 @@ export function muscleProgress(log: LoggedExercise[], goal: TrainingGoal, now: n
   });
 }
 
-/** Where a muscle's sets sit against the goal's weekly range, low to high. */
-export type RangePlace = 'under' | 'in' | 'over';
-
-export const rangePlace = (sets: number, [low, high]: readonly [number, number]): RangePlace =>
-  sets < low ? 'under' : sets > high ? 'over' : 'in';
-
 /** A muscle a workout trained, with its sets. A helper's count at half. */
 export type WorkedMuscle = { muscle: BodyMuscle; sets: number };
 

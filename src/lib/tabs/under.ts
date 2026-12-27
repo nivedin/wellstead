@@ -11,14 +11,20 @@ export type Under = 'front' | 'back' | 'legs' | 'whole' | 'wholeback';
 const LEGS = 0.62;
 const WHOLE = 0.28;
 
-/** Which picture shows what's worked. Nothing worked in particular is the body from the front. */
-export function underOf(worked: WorkedMuscle[]): Under {
+/** The part of the body a workout is for. */
+export type Part = 'upper' | 'legs' | 'whole';
+export function partOf(worked: WorkedMuscle[]): Part {
   const all = worked.reduce((sum, w) => sum + w.sets, 0);
   const low = worked.reduce((sum, w) => sum + (legs.includes(w.muscle) ? w.sets : 0), 0) / (all || 1);
+  return low > LEGS ? 'legs' : low > WHOLE ? 'whole' : 'upper';
+}
+
+/** Which picture shows what's worked. Nothing worked in particular is the body from the front. */
+export function underOf(worked: WorkedMuscle[]): Under {
   const behind = facingWorked(worked) > 0;
-  if (low > LEGS) return behind ? 'wholeback' : 'legs';
-  if (low > WHOLE) return behind ? 'wholeback' : 'whole';
-  return behind ? 'back' : 'front';
+  const part = partOf(worked);
+  if (part === 'upper') return behind ? 'back' : 'front';
+  return behind ? 'wholeback' : part;
 }
 
 /** A workout's sets are spread out, so a muscle with this share of the most sets is as lit as that one. */

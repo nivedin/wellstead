@@ -23,13 +23,14 @@ const FLOATS = process.env.EXPO_OS === 'ios' && parseInt(String(Platform.Version
 export const tabBar = (bottom: number) => Math.max(FLOATS, BAR + bottom);
 
 /**
- * How much of a tab's page is in view over the tab bar, for a page that says how tall it is with `onLayout`: on
- * Android it ends where the bar starts, on iOS it runs on under it.
+ * How tall a tab's page is, and how much of it is in view over the tab bar, for a page that says so with `onLayout`:
+ * on Android it ends where the bar starts, on iOS it runs on under it.
  */
 export function useTabRoom() {
   const { bottom } = useWindowInsets();
   const { height } = useWindowDimensions();
-  const [page, setPage] = useState<number | null>(null);
-  const bar = page !== null && process.env.EXPO_OS === 'android' ? 0 : tabBar(bottom);
-  return { room: (page ?? height) - bar, onLayout: (e: LayoutChangeEvent) => setPage(e.nativeEvent.layout.height) };
+  const [laid, setLaid] = useState<number | null>(null);
+  const bar = laid !== null && process.env.EXPO_OS === 'android' ? 0 : tabBar(bottom);
+  const page = laid ?? height;
+  return { page, room: page - bar, onLayout: (e: LayoutChangeEvent) => setLaid(e.nativeEvent.layout.height) };
 }

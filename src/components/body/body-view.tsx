@@ -41,9 +41,9 @@ export type LiveScene<Look, Muscles> = {
   dispose: () => void;
 };
 
-type LiveProps<Look, Muscles> = {
+type StageProps<Look, Muscles, Scene extends LiveScene<Look, Muscles>> = {
   /** Reads what it's made of, and hands back what draws it. */
-  load: () => Promise<(gl: ExpoWebGLRenderingContext) => LiveScene<Look, Muscles>>;
+  load: () => Promise<(gl: ExpoWebGLRenderingContext) => Scene>;
   look: Look;
   muscles: Muscles;
   /** Turns the body to this many radians whenever it changes. */
@@ -52,14 +52,21 @@ type LiveProps<Look, Muscles> = {
   startAt?: number;
   /** It turns to face you from here when it's first seen. */
   arriveFrom?: number;
-  /** The muscle id tapped. 0 is nothing or not a muscle. */
-  onPick: (id: number) => void;
-  /** A finger starts to turn it. */
-  onTurn?: () => void;
+  /** Told of what draws it just before that first does: on Android each time its page is back. */
+  onOpen?: (scene: Scene) => void;
+  /** Whatever else a picture of it shows: one taken before that changed isn't of it any more. */
+  as?: string;
   /** It's on screen. */
   onReady?: () => void;
   /** Told whether the back faces you, each time that changes. */
   onSide?: (back: boolean) => void;
+};
+
+type LiveProps<Look, Muscles> = Omit<StageProps<Look, Muscles, LiveScene<Look, Muscles>>, 'onOpen' | 'as'> & {
+  /** The muscle id tapped. 0 is nothing or not a muscle. */
+  onPick: (id: number) => void;
+  /** A finger starts to turn it. */
+  onTurn?: () => void;
   style: ViewStyle;
 };
 
@@ -79,34 +86,32 @@ const loadBody = async () => {
 
 export const BodyView = (props: Omit<LiveProps<BodyLook, BodyTint[]>, 'load'>) => <LiveBody load={loadBody} {...props} />;
 
-/** A body drawn as it's turned. */
-export function LiveBody<Look, Muscles>({
+/** A body drawn as it's turned, over all of what it's in. What a finger does to it is up to that. */
+export function LiveStage<Look, Muscles, Scene extends LiveScene<Look, Muscles>>({
   load,
   look,
   muscles,
   facing,
   startAt = 0,
   arriveFrom,
-  onPick,
-  onTurn,
+  onOpen,
+  as = '',
   onReady,
   onSide,
-  style,
-}: LiveProps<Look, Muscles>) {
-  const { width } = useWindowDimensions();
-  const size = useRef({ width: 1, height: 1 });
-  const scene = useRef<LiveScene<Look, Muscles> | null>(null);
+}: StageProps<Look, Muscles, Scene>) {
+  const scene = useRef<Scene | null>(null);
   const gone = useRef(false);
   const latest = useRef({ look, muscles });
-  const side = useRef({ onSide, back: null as boolean | null });
+  const tell = useRef({ onOpen, onReady, onSide });
+  const back = useRef<boolean | null>(null);
   const reduceMotion = useReducedMotion();
   const [ready, setReady] = useState(false);
   const drawnOn = useRef<ExpoWebGLRenderingContext | null>(null);
-  const standIn = useStandIn(JSON.stringify([look, muscles]), () => drawnOn.current !== null && isThere(drawnOn.current));
+  const standIn = useStandIn(JSON.stringify([look, muscles]) + as, () => drawnOn.current !== null && isThere(drawnOn.current));
 
   useEffect(() => {
-    side.current.onSide = onSide;
-  }, [onSide]);
+    tell.current = { onOpen, onReady, onSide };
+  }, [onOpen, onReady, onSide]);
 
   useEffect(() => {
     latest.current = { look, muscles };
@@ -149,17 +154,19 @@ export function LiveBody<Look, Muscles>({
     if (gone.current || !isThere(gl)) return;
     const body = whileThere(gl, () => open(gl));
     if (!body) return;
-    const previous = scene.current;
+    // The one before has no name here: what listens to this one would keep it for good, and so every one there's been.
+    const turned = scene.current?.yaw();
+    scene.current?.dispose();
     body.listen((yaw, moving = false) => {
       if (body.still) standIn.moved(moving, body.still);
-      const back = Math.cos(yaw) < 0;
-      if (back === side.current.back) return;
-      side.current.back = back;
-      side.current.onSide?.(back);
+      const away = Math.cos(yaw) < 0;
+      if (away === back.current) return;
+      back.current = away;
+      tell.current.onSide?.(away);
     });
-    if (!previous && arriveFrom !== undefined && !reduceMotion) body.arrive?.(arriveFrom);
-    else body.turnNow(previous?.yaw() ?? startAt);
-    previous?.dispose();
+    if (turned === undefined && arriveFrom !== undefined && !reduceMotion) body.arrive?.(arriveFrom);
+    else body.turnNow(turned ?? startAt);
+    tell.current.onOpen?.(body);
     scene.current = body;
     drawnOn.current = gl;
     body.setLook(latest.current.look, latest.current.muscles, true);
@@ -168,8 +175,31 @@ export function LiveBody<Look, Muscles>({
     if (gone.current || scene.current !== body) return;
     setReady(true);
     standIn.drawn();
-    onReady?.();
+    tell.current.onReady?.();
   };
+
+  return (
+    <>
+      {standIn.uri !== null && (
+        <Image source={standIn.uri} cachePolicy="memory" style={[StyleSheet.absoluteFill, { opacity: standIn.shown ? 1 : 0 }]} />
+      )}
+      <Animated.View
+        style={[
+          styles.live,
+          { opacity: ready || standIn.shown ? 1 : 0, transitionProperty: 'opacity', transitionDuration: ready ? 200 : 0 },
+        ]}>
+        <GLView style={styles.live} onContextCreate={onContextCreate} />
+      </Animated.View>
+    </>
+  );
+}
+
+/** A body a swipe turns, and a tap finds a muscle on. */
+export function LiveBody<Look, Muscles>({ onPick, onTurn, style, ...stage }: LiveProps<Look, Muscles>) {
+  const { width } = useWindowDimensions();
+  const size = useRef({ width: 1, height: 1 });
+  const scene = useRef<LiveScene<Look, Muscles> | null>(null);
+  const reduceMotion = useReducedMotion();
 
   const pan = usePanGesture({
     runOnJS: true,
@@ -198,16 +228,7 @@ export function LiveBody<Look, Muscles>({
         }}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants">
-        {standIn.uri !== null && (
-          <Image source={standIn.uri} cachePolicy="memory" style={[StyleSheet.absoluteFill, { opacity: standIn.shown ? 1 : 0 }]} />
-        )}
-        <Animated.View
-          style={[
-            styles.live,
-            { opacity: ready || standIn.shown ? 1 : 0, transitionProperty: 'opacity', transitionDuration: ready ? 200 : 0 },
-          ]}>
-          <GLView style={styles.live} onContextCreate={onContextCreate} />
-        </Animated.View>
+        <LiveStage onOpen={(body) => (scene.current = body)} {...stage} />
       </View>
     </GestureDetector>
   );

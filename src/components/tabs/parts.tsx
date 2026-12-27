@@ -6,6 +6,7 @@ import { Icon, type IconName } from '@/components/icon';
 import { usePaper } from '@/components/one/paper';
 import { PressScale } from '@/components/press-scale';
 import { useColors } from '@/constants/theme';
+import { APART } from '@/lib/tabs/fit';
 
 /** How far a tab's words stand from the sides of the screen. */
 export const EDGE = 20;
@@ -27,15 +28,22 @@ type SectionProps = {
   detail?: string;
   /** The heading opens more, and says so. */
   onPress?: () => void;
+  /** With more room to itself, and its detail at the far side. */
+  wide?: boolean;
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
 };
 
 /** A part of a tab: its heading, then what's in it, on the page itself. */
-export function Section({ title, detail, onPress, style, children }: SectionProps) {
+export function Section({ title, detail, onPress, wide = false, style, children }: SectionProps) {
   const paper = usePaper();
+  const more = onPress && (
+    <View style={[styles.more, wide && styles.beside]}>
+      <Icon ios="chevron.right" android="chevron_right" size={16} weight="semibold" color={paper.faint} />
+    </View>
+  );
   const heading = (
-    <View style={styles.heading}>
+    <View style={[styles.heading, wide && styles.over]}>
       <Text
         accessibilityRole={onPress ? undefined : 'header'}
         maxFontSizeMultiplier={HEADING_SCALE}
@@ -43,20 +51,20 @@ export function Section({ title, detail, onPress, style, children }: SectionProp
         style={[styles.title, { color: paper.ink }]}>
         {title}
       </Text>
+      {wide && more}
       {detail !== undefined && (
-        <Text maxFontSizeMultiplier={HEADING_SCALE} numberOfLines={1} style={[styles.text, styles.detail, { color: paper.dim }]}>
+        <Text
+          maxFontSizeMultiplier={HEADING_SCALE}
+          numberOfLines={1}
+          style={[styles.text, styles.detail, wide && styles.far, { color: paper.dim }]}>
           {detail}
         </Text>
       )}
-      {onPress && (
-        <View style={styles.more}>
-          <Icon ios="chevron.right" android="chevron_right" size={16} weight="semibold" color={paper.faint} />
-        </View>
-      )}
+      {!wide && more}
     </View>
   );
   return (
-    <View style={[styles.section, style]}>
+    <View style={[styles.section, wide && styles.apart, style]}>
       {onPress ? (
         <Pressable
           accessibilityRole="button"
@@ -165,11 +173,15 @@ export const words = StyleSheet.create({
 
 const styles = StyleSheet.create({
   section: { marginTop: 46, paddingHorizontal: EDGE },
+  apart: { marginTop: APART },
   heading: { flexDirection: 'row', alignItems: 'baseline', gap: 9, marginBottom: 10 },
+  over: { marginBottom: 18 },
   title: { flexShrink: 1, fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.7 },
   text: { fontSize: 17, lineHeight: 24, letterSpacing: -0.2, fontVariant: ['tabular-nums'] },
   detail: { flexShrink: 1 },
+  far: { marginLeft: 'auto' },
   more: { marginLeft: -4 },
+  beside: { marginLeft: -3 },
   row: { minHeight: 56, paddingVertical: 9 },
   pressed: { opacity: 0.55 },
   chip: { alignSelf: 'center', height: 17, paddingHorizontal: 5, borderRadius: 5, borderCurve: 'continuous', justifyContent: 'center' },

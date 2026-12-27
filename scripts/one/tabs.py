@@ -24,7 +24,7 @@ DONE = tempfile.mkdtemp()
 # Today's lifter under the bar, and the bar itself: it goes over them, so its plates and its heat can change.
 UNDER = ['front', 'back', 'legs', 'whole', 'wholeback']
 BARS = ['loaded', 'light', 'bare', 'hot']
-# The line-up on Workout. By night one further off is a picture of its own, in the haze.
+# Someone standing for a workout, small, wherever others can be chosen on Today.
 LINE = ['hips-front', 'hips-back', 'stand-front', 'stand-back']
 # The page has faded to nothing by here, in the pictures' pixels.
 FOOT = 1180
@@ -101,7 +101,6 @@ for figure in UNDER:
 
 for pose in LINE:
     body(f'line-{pose}', ('dark', 'light'))
-    body(f'line-{pose}-far', ('dark',))
 
 # A rest day's lifter sits where One at a Time's does, whose muscles are marked already: in that frame.
 where = re.search(r"'seat-cold-0': at\(require\('[^']+'\), ([^)]+)\)", open(f'{APP}/src/components/one/art.ts').read())
@@ -113,7 +112,7 @@ for i in (0, 1):
 
 lines = [
     '/**',
-    " * The tabs' pictures and where each sits: Today's on the 390 × 844 stage, the line-up's in a 250 × 410 box. x, y,",
+    " * The tabs' pictures and where each sits: Today's on the 390 × 844 stage, the small ones' in a 250 × 410 box. x, y,",
     ' * width and height. Written by `scripts/one/tabs.py`; the muscles are burgundy, for `accentMatrix` to turn.',
     ' */',
     'const at = (source: number, x: number, y: number, width: number, height: number) => ({ source, x, y, width, height });',

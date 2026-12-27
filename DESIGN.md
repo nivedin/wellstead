@@ -26,7 +26,11 @@ The Table is the example. Its rows are plain text on the stage, with no boxes: d
 
 ## The three tabs
 
-Today, Workout and Profile are the example for a page that scrolls. The first screen is one picture with one thing to do, sized to end just over the tab bar on any phone: a lifter holding the bar with the day's workout standing on it, a line of lifters with a template each, your own body on its turntable. After it come lists on the page itself, with no cards and no dividers. A small lifter stands at a row's right only where they say which exercise or workout it is.
+Today, Workout and Profile are the example for a page that scrolls. The first screen is one picture with one thing to do, sized to end just over the tab bar on any phone: a lifter holding the bar with the day's workout standing on it, one large body that stands for whichever workout is chosen, your own body on its turntable. After it come lists on the page itself, with no cards and no dividers, 72 points from one section to the next. A small lifter stands at a row's right only where they say which exercise or workout it is.
+
+**One body, which changes.** Workout first had a line of lifters, one for each template, and the owner took it out: too many bodies, too close together. Now there's one, large, and choosing another workout lights other muscles, turns it and takes the camera there, while the names say which is which. Lifts on Profile is the same: four rows beside one lifter who does the chosen one, not a lifter for each. Whenever something is one of several, show one and let it change.
+
+**Choosing comes before opening.** The first tap on a row chooses it and changes the picture beside it; the chosen one, tapped, opens its page. A line is read by a finger along it, in the figures already there, so nothing new comes up over it.
 
 Water, steps and weight are plain figures. They had pictures too in the mock-ups, and the owner took them out: with so many things on one page asking to be looked at, none of them is the hero.
 
@@ -53,7 +57,7 @@ Points, for a 390 × 844 screen.
 | Main button | white to `#F0ECEB`, text `#0B0B0C` | `#26262A` to `#101012`, white text |
 | Sheet | `#151517` | `#FFFFFF` |
 
-- **Type:** the hero number up to 220, bold, tight. A second number 80, or 46 when there are two. A tab's headings 28 bold, and a figure in a list 46 or 28. The main button 21 bold. Everything else 17, or 15 where a line is under another, in the two text colours. Numbers are tabular.
+- **Type:** the hero number up to 220, bold, tight. A second number 80, or 46 when there are two. A tab's headings 28 bold, a name to choose by 40, and a figure in a list 46 or 28. The main button 21 bold. Everything else 17, or 15 where a line is under another, in the two text colours. Numbers are tabular.
 - **Shapes:** main button 64 high, 20 from the sides, 40 from the foot, a full pill. Round buttons 64. Sheets 36 at the top corners, menus 28.
 - **Time (ms):** a press 140 to 160. A fade 180 to 420. The rep 300 down and 380 up. The glow 700. A sheet 420 on `cubic-bezier(.32, .72, 0, 1)`; everything else eases out on `cubic-bezier(.23, 1, .32, 1)`.
 - **Pictures:** rendered by `scripts/one/render.py`, whose `scenes.json` holds the finishes, lights and cameras to start any new scene from, and made into the app's files by `scripts/one/export.py`, or `scripts/one/tabs.py` for the tabs' and `scripts/one/onboarding.py` for the questions'. What there's too much of to render, like a scene for every exercise, the phone draws itself with the same lamps, lens and finishes (`src/components/one/studio/`).

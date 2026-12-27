@@ -12,54 +12,51 @@ import { Asset } from 'expo-asset';
 import { Directory, File, Paths } from 'expo-file-system';
 
 import { glowParts, LIT, make, TINT, tintOf } from '@/components/one/body';
-import { loadPictures, type Picture, type Side } from '@/components/one/pictures';
+import { loadPictures, masks, sideOf, type Picture, type Side } from '@/components/one/pictures';
 import * as lifters from '@/components/table/art';
 import type { AccentId } from '@/constants/accents';
 import type { Muscle } from '@/db/types';
 import { exerciseClip } from '@/lib/exercise-clips';
 import { exerciseGlow, lookOf, type Figure, type Glow } from '@/lib/one/scenes';
-import { BOX, type Pose } from '@/lib/tabs/line';
-import { FIGURE } from '@/lib/table/lifter';
+import { BOX, type Pose } from '@/lib/tabs/stance';
+import { FIGURE, standingLarge } from '@/lib/table/lifter';
 
 import * as art from './art';
 
-/**
- * A small picture of the body, its muscles lit in the accent: someone doing an exercise, or standing in the line-up,
- * where by night one further off is in less light.
- */
-export type Print =
-  | { of: 'lifter'; name: string; muscle: Muscle }
-  | {
-      of: 'line';
-      pose: Pose;
-      glow: Glow;
-      far?: boolean;
-      /** For a row, where they stand no taller than a thumb: half as fine, and lit in steps. */
-      small?: boolean;
-    };
+/** A picture of the body, its muscles lit in the accent: someone doing an exercise, `large` where it's the one there, or standing for a workout. */
+export type Print = { of: 'lifter'; name: string; muscle: Muscle; large?: boolean } | { of: 'line'; pose: Pose; glow: Glow };
 export type PrintLook = { dark: boolean; accent: AccentId };
 /** How large what a print is of is drawn, and the part of that its picture covers. */
-export type Frame = { box: { width: number; height: number }; on: Picture['to'] };
-/** A print as a file, for a view; and unpacked, for a canvas. */
+type Frame = { box: { width: number; height: number }; on: Picture['to'] };
+/** A print as a file. */
 export type Still = Frame & { uri: string };
-export type Raster = Frame & { image: SkImage };
 
+/** One cut from a larger picture goes soft towards its edges: all round a small one, at the sides and the foot of a large one, and over that one's legs too. */
+const WHOLE = 0;
+const ROUND = 1;
+const STAGED = 2;
+const LEGS = 3;
+const EDGES = `uniform float2 size;
+uniform float edges;
+float shown(float2 p) {
+  float2 at = p / size;
+  if (edges == 1.0) return clamp((1.0 - length(at * 2.0 - 1.0)) / 0.4, 0.0, 1.0);
+  if (edges == 0.0) return 1.0;
+  float over = edges == 3.0 ? smoothstep(0.0, 0.3, at.y) : 1.0;
+  return over * smoothstep(0.0, 0.24, at.x) * smoothstep(0.0, 0.18, 1.0 - at.x) * smoothstep(0.02, 0.36, 1.0 - at.y);
+}`;
 /** Muscles lit by their masks. */
 const lit = make(`uniform shader plain;
 uniform shader lit;
-uniform float2 size;
-uniform float soft;${LIT}${TINT}
+${EDGES}${LIT}${TINT}
 half4 main(float2 p) {
-  half4 c = tinted(mix(plain.eval(p), lit.eval(p), litAt(p)));
-  return soft > 0.0 ? c * clamp((1.0 - length((p - size / 2.0) / (size / 2.0))) / soft, 0.0, 1.0) : c;
+  return tinted(mix(plain.eval(p), lit.eval(p), litAt(p))) * shown(p);
 }`);
 /** Muscles lit already. */
 const posed = make(`uniform shader plain;
-uniform float2 size;
-uniform float soft;${TINT}
+${EDGES}${TINT}
 half4 main(float2 p) {
-  half4 c = tinted(plain.eval(p));
-  return c * clamp((1.0 - length((p - size / 2.0) / (size / 2.0))) / soft, 0.0, 1.0);
+  return tinted(plain.eval(p)) * shown(p);
 }`);
 
 type Plan = Frame & {
@@ -68,73 +65,80 @@ type Plan = Frame & {
   sides: { side: Side; names: string[] }[];
   /** In pixels. */
   size: { width: number; height: number };
+  /** The part of the stage the pictures are on that's drawn, where that isn't all of them. */
+  area?: Picture['to'];
 };
 
-/** A lifter is cut from a larger picture, so it goes soft towards its edges, over this much of the way in. */
-const SOFT = 0.4;
-/** Pixels to a point of a print. */
+/** Pixels to a point of a print: the large lifter's points are the small one's, which it's nearly twice as large as. */
 const LIFTER = 3;
+const LARGE = 5.5;
 const LINE = 2;
-const SMALL = 1;
 
-/** Small ones are lit in quarters: no one could see the difference, and workouts that are much the same share one. */
-const lightOf = (print: Extract<Print, { of: 'line' }>): Glow =>
-  print.glow.map((v) => (print.small ? (v > 0 ? Math.max(1, Math.round(v * 4)) / 4 : 0) : Math.round(v * 100) / 100));
+const lightOf = (glow: Glow): Glow => glow.map((v) => Math.round(v * 100) / 100);
 
 function planOf(print: Print, { dark, accent }: PrintLook): Plan {
   const tint = tintOf(accent);
   const maskNames = (name: string) => [0, 1, 2, 3].map((i) => `${name}-${i}`);
   if (print.of === 'line') {
     const side = dark ? art.dark : art.light;
-    const name = `line-${print.pose}${print.far && dark ? '-far' : ''}`;
+    const name = `line-${print.pose}`;
     const { x, y, width, height } = (side as Side)[`${name}-0`];
-    const fine = print.small ? SMALL : LINE;
-    const size = { width: width * fine, height: height * fine };
+    const size = { width: width * LINE, height: height * LINE };
     return {
       box: BOX,
       on: { x, y, width, height },
       size,
       effect: lit,
-      uniforms: { ...tint, ...glowParts(lightOf(print)), size: [size.width, size.height], soft: 0 },
+      uniforms: { ...tint, ...glowParts(lightOf(print.glow)), size: [size.width, size.height], edges: WHOLE },
       sides: [
         { side, names: [`${name}-0`, `${name}-1`] },
         { side: art.mask, names: maskNames(name) },
       ],
     };
   }
+  const { large = false } = print;
   const side = dark ? lifters.dark : lifters.light;
-  const size = { width: FIGURE.width * LIFTER, height: FIGURE.height * LIFTER };
+  const fine = large ? LARGE : LIFTER;
+  const size = { width: FIGURE.width * fine, height: FIGURE.height * fine };
   const frame = { box: FIGURE, on: { x: 0, y: 0, ...FIGURE }, size };
-  const shared = { ...tint, size: [size.width, size.height], soft: SOFT };
-  const clip = exerciseClip(print.name)?.id;
-  if (clip && (side as Side)[`lifter-${clip}`]) return { ...frame, effect: posed, uniforms: shared, sides: [{ side, names: [`lifter-${clip}`] }] };
+  const shared = { ...tint, size: [size.width, size.height], edges: large ? STAGED : ROUND };
+  const lifter = `${large ? 'large' : 'lifter'}-${exerciseClip(print.name)?.id}`;
+  if ((side as Side)[lifter]) return { ...frame, effect: posed, uniforms: shared, sides: [{ side, names: [lifter] }] };
   const figure = lookOf(print, false) as Figure;
+  // The large one is cut here from One at a Time's own.
+  const [bodies, where] = large ? [sideOf(dark), masks] : [side, lifters.mask];
   return {
     ...frame,
     effect: lit,
-    uniforms: { ...shared, ...glowParts(exerciseGlow(print)) },
+    uniforms: { ...shared, ...glowParts(exerciseGlow(print)), ...(large && figure.startsWith('legs') && { edges: LEGS }) },
     sides: [
-      { side, names: [`${figure}-0`, `${figure}-1`] },
-      { side: lifters.mask, names: maskNames(figure) },
+      { side: bodies, names: [`${figure}-0`, `${figure}-1`] },
+      { side: where, names: maskNames(figure) },
     ],
+    area: large ? standingLarge(figure) : undefined,
   };
 }
 
 /** Draws a plan. It's done without the graphics chip, so it asks nothing of what's on the screen meanwhile. */
-function drawn({ effect, uniforms, size }: Plan, pictures: Picture[]): SkImage {
+function drawn({ effect, uniforms, size, area }: Plan, pictures: Picture[]): SkImage {
   const surface = Skia.Surface.Make(size.width, size.height);
   if (!surface) throw new Error('No room for a picture');
   const paint = Skia.Paint();
+  const { x, y, width, height } = area ?? pictures[0].to;
+  const [across, down] = [size.width / width, size.height / height];
+  const past = area ? TileMode.Decal : TileMode.Clamp;
   paint.setShader(
     effect.makeShaderWithChildren(
       processUniforms(effect, uniforms),
-      pictures.map(({ image }) =>
+      pictures.map(({ image, to }) =>
         image.makeShaderOptions(
-          TileMode.Clamp,
-          TileMode.Clamp,
+          past,
+          past,
           FilterMode.Linear,
           MipmapMode.None,
-          Skia.Matrix().scale(size.width / image.width(), size.height / image.height()),
+          Skia.Matrix()
+            .translate((to.x - x) * across, (to.y - y) * down)
+            .scale((to.width * across) / image.width(), (to.height * down) / image.height()),
         ),
       ),
     ),
@@ -174,13 +178,13 @@ function short(key: string): string {
 
 export const printKey = (print: Print, look: PrintLook): string =>
   JSON.stringify([
-    print.of === 'line' ? [print.pose, !!print.far && look.dark, !!print.small, lightOf(print)] : [print.name, print.muscle],
+    print.of === 'line' ? [print.pose, lightOf(print.glow)] : [print.name, print.muscle, ...(print.large ? ['large'] : [])],
     look.dark,
     look.accent,
   ]);
 
 /** Something to be made, and who it's for. */
-type Wish = { make: () => Promise<unknown>; told: Set<(made: never) => void> };
+type Wish = { make: () => Promise<Still>; told: Set<(made: Still) => void> };
 /** In the order they were wished for. */
 const wishes = new Map<string, Wish>();
 let making = false;
@@ -201,13 +205,13 @@ async function grant() {
     const made = await mine.make().catch(() => null);
     // It may have been taken back meanwhile, and wished for again: that one's still to come.
     if (wishes.get(key) === mine) wishes.delete(key);
-    if (made !== null) for (const tell of mine.told) tell(made as never);
+    if (made) for (const tell of mine.told) tell(made);
   }
   making = false;
 }
 
 /** Tells once it's made; what this returns takes the wish back, and what no one's waiting for any more isn't made. */
-function wish<T>(key: string, make: () => Promise<T>, tell: (made: T) => void): () => void {
+function wish(key: string, make: Wish['make'], tell: (made: Still) => void): () => void {
   const mine = wishes.get(key) ?? { make, told: new Set() };
   wishes.set(key, mine);
   mine.told.add(tell);
@@ -256,7 +260,7 @@ export function forgetStill(print: Print, look: PrintLook) {
 export function wantStill(print: Print, look: PrintLook, tell: (still: Still) => void): () => void {
   const key = printKey(print, look);
   return wish(
-    `still ${key}`,
+    key,
     async () => {
       const had = stills.get(key);
       if (had) return had;
@@ -267,69 +271,6 @@ export function wantStill(print: Print, look: PrintLook, tell: (still: Still) =>
       const still = { box, on, uri };
       stills.set(key, still);
       return still;
-    },
-    tell,
-  );
-}
-
-/** How far out of focus someone just passed is, in points of their box; and how many of those a pixel takes. */
-const BLUR = 3.5;
-const COARSE = 2;
-
-/** One out of focus. There's nothing fine left in it, so it's small. */
-function blurred({ box, on, image }: Raster): Raster {
-  const around = { x: on.x - 3 * BLUR, y: on.y - 3 * BLUR, width: on.width + 6 * BLUR, height: on.height + 6 * BLUR };
-  const [width, height] = [Math.ceil(around.width / COARSE), Math.ceil(around.height / COARSE)];
-  const surface = Skia.Surface.Make(width, height);
-  if (!surface) throw new Error('No room for a picture');
-  const paint = Skia.Paint();
-  paint.setImageFilter(Skia.ImageFilter.MakeBlur(BLUR / COARSE, BLUR / COARSE, TileMode.Decal, null));
-  surface
-    .getCanvas()
-    .drawImageRectOptions(
-      image,
-      { x: 0, y: 0, width: image.width(), height: image.height() },
-      { x: (3 * BLUR) / COARSE, y: (3 * BLUR) / COARSE, width: on.width / COARSE, height: on.height / COARSE },
-      FilterMode.Linear,
-      MipmapMode.Linear,
-      paint,
-    );
-  surface.flush();
-  return { box, on: around, image: surface.makeImageSnapshot() };
-}
-
-/** Someone in the line, unpacked, for a canvas to draw without a wait: up front, by night further off, and out of focus. */
-export type Stood = { near: Raster; far: Raster | null; soft: Raster };
-/** Each takes up to two megabytes: so many are held, the ones used last. */
-const HELD = 14;
-const stood = new Map<string, Stood>();
-
-const stoodKey = (pose: Pose, glow: Glow, look: PrintLook) => printKey({ of: 'line', pose, glow }, look);
-
-export const stoodNow = (pose: Pose, glow: Glow, look: PrintLook) => stood.get(stoodKey(pose, glow, look)) ?? null;
-
-/** Tells of someone once they're ready to stand in the line. What it returns takes the wish back. */
-export function wantStood(pose: Pose, glow: Glow, look: PrintLook, tell: (stood: Stood) => void): () => void {
-  const key = stoodKey(pose, glow, look);
-  const raster = async (far: boolean): Promise<Raster> => {
-    const plan = planOf({ of: 'line', pose, glow, far }, look);
-    return { box: plan.box, on: plan.on, image: drawn(plan, await read(plan)) };
-  };
-  return wish(
-    `stood ${key}`,
-    async () => {
-      let made = stood.get(key);
-      if (!made) {
-        const near = await raster(false);
-        await pause();
-        const far = look.dark ? await raster(true) : null;
-        await pause();
-        made = { near, far, soft: blurred(far ?? near) };
-      }
-      stood.delete(key);
-      stood.set(key, made);
-      if (stood.size > HELD) stood.delete(stood.keys().next().value!);
-      return made;
     },
     tell,
   );

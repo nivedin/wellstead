@@ -48,6 +48,12 @@ export const STANDING: Record<Figure, Frame> = {
   legsback: { x: 195, y: 458, scale: 0.222 },
 };
 export const standing = (figure: Figure): Area => areaOf(STANDING[figure]);
+/** The same in the large picture beside Profile's lifts: there legs are seen up close, from the waist down. */
+const CLOSER: Partial<Record<Figure, Frame>> = {
+  legs: { x: 197, y: 535, scale: 0.44 },
+  legsback: { x: 196, y: 523, scale: 0.44 },
+};
+export const standingLarge = (figure: Figure): Area => areaOf(CLOSER[figure] ?? STANDING[figure]);
 
 function frame({ lit, all, head }: Seen): Frame {
   // Between the muscles at work and the lifter's middle: the muscles are what's looked for, the rest says what it is.

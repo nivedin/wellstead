@@ -2,31 +2,53 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { threadOf } from './thread';
+import { nearest, startsOver, threadOf } from './thread';
 
 const points = (...values: number[]) => values.map((value, i) => ({ at: i * 10, value }));
+const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 0.01, `${a} isn't ${b}`);
 
 describe('threadOf', () => {
-  it('places points in time, high ones high, inside its box', () => {
-    const { path, end } = threadOf(points(90, 95, 92), 0, 20, 165, 34);
-    assert.ok(path.startsWith('M 1 29 C '));
+  it('places points by their days, high ones high, inside its box', () => {
+    const { path, at } = threadOf(points(90, 100, 95), 350, 104, 0.055);
     assert.equal(path.split('C').length, 3);
-    assert.equal(end.x, 157);
-    assert.ok(end.y > 5 && end.y < 29);
+    assert.deepEqual(at.map(({ x }) => x), [5, 172, 339]);
+    assert.deepEqual(at.map(({ y }) => y), [90, 26, 58]);
   });
 
-  it('ends where the last one was, not at the end of its time', () => {
-    assert.equal(threadOf(points(1, 2), 0, 20, 165, 34).end.x, 79);
+  it('draws a small change as a small one', () => {
+    const { at } = threadOf(points(100, 101), 350, 104, 0.055);
+    // One of the five and a half the box is tall for, about its middle.
+    near(at[0].y - at[1].y, 64 / 5.5275);
+    near((at[0].y + at[1].y) / 2, 58);
   });
 
   it('runs along the middle when nothing changed', () => {
-    const { path, end } = threadOf(points(60, 60), 0, 10, 165, 34);
-    assert.equal(end.y, 17);
+    const { path, at } = threadOf(points(60, 60, 60), 350, 104, 0.055);
+    at.forEach(({ y }) => near(y, 58));
     assert.ok(!path.includes('NaN'));
+    assert.ok(!threadOf(points(0, 0), 350, 104, 0.055).path.includes('NaN'));
   });
 
-  it('is a point alone for a single one, and stays in its box for one from before', () => {
-    assert.deepEqual(threadOf([{ at: 5, value: 1 }], 5, 5, 165, 34), { path: 'M 1 17', end: { x: 1, y: 17 } });
-    assert.equal(threadOf([{ at: -50, value: 1 }, { at: 10, value: 2 }], 0, 10, 165, 34).path.split(' ')[1], '1');
+  it('is a point at its end for a single day', () => {
+    const [only, ...more] = threadOf([{ at: 5, value: 80 }], 350, 104, 0.055).at;
+    assert.equal(more.length, 0);
+    assert.equal(only.x, 339);
+    near(only.y, 58);
+  });
+});
+
+describe('a finger on it', () => {
+  const { at } = threadOf(points(90, 100, 95), 350, 104, 0.055);
+  it('reads the closest day', () => {
+    assert.deepEqual([-20, 80, 100, 255, 256, 999].map((x) => nearest(at, x)), [0, 0, 1, 1, 2, 2]);
+  });
+});
+
+describe('what it started at', () => {
+  it('is over the line', () => {
+    assert.equal(startsOver(threadOf(points(90, 100, 95), 350, 104, 0.055).at), 84);
+    // It goes straight up from there.
+    const steep = [{ at: 0, value: 90 }, { at: 1, value: 100 }, { at: 100, value: 95 }];
+    assert.equal(startsOver(threadOf(steep, 350, 104, 0.055).at), 20);
   });
 });

@@ -6,7 +6,6 @@ import {
   facingOf,
   facingWorked,
   muscleProgress,
-  rangePlace,
   roundSets,
   workedMuscles,
 } from './muscle-progress';
@@ -64,15 +63,6 @@ describe('muscleProgress', () => {
   it('leaves out cardio and full-body work', () => {
     const log = [logged('Run', 'cardio', 5, 5), logged('Burpee', 'full_body', 5, 5)];
     assert.ok(muscleProgress(log, 'muscle', now).every((p) => p.sets === 0));
-  });
-});
-
-describe('rangePlace', () => {
-  it('places sets under, in or over the range, its ends in it', () => {
-    assert.deepEqual(
-      [9.5, 10, 14, 14.5].map((sets) => rangePlace(sets, [10, 14])),
-      ['under', 'in', 'in', 'over'],
-    );
   });
 });
 

@@ -3,7 +3,25 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { bodyMuscles } from '../muscle-progress';
-import { FOURS, LIT, muscleAt, NUMBERS, PART, readTurntable, rowsAt, STAGE, TURNED, WAVES, writeTurntable, type Model } from './turntable';
+import { standOf } from './stand';
+import {
+  awayIn,
+  FOURS,
+  LIT,
+  muscleAt,
+  NUMBERS,
+  PART,
+  readTurntable,
+  rowsAt,
+  STAGE,
+  TURNED,
+  WAVES,
+  withoutDisc,
+  WORKOUT,
+  writeTurntable,
+  type Framing,
+  type Model,
+} from './turntable';
 
 const file = readFileSync(new URL('../../../assets/body/turntable.bin', import.meta.url));
 const body = readTurntable(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
@@ -66,4 +84,46 @@ test('a tap just off a muscle still means it', () => {
   const first = across.findIndex((muscle) => muscle !== null);
   assert.ok(first > 10);
   assert.deepEqual(new Set(across.slice(first, first + 12)), new Set(['shoulders']));
+});
+
+test('the disc comes last, so it can be left out', () => {
+  const end = withoutDisc(body);
+  assert.equal(end % 3, 0);
+  assert.ok(end > 0 && end < body.index.length);
+  assert.ok(body.index.every((point, i) => body.normal[point * 4 + 3] >= PART.disc === i >= end));
+  assert.equal(withoutDisc({ index: body.index.slice(0, end), normal: body.normal }), end);
+});
+
+/** How far from the middle the body reaches in Workout's view, and its top, all the way round. */
+function reaches({ up, closer }: Framing) {
+  const { eye, look, metre, middle, height } = WORKOUT;
+  const away = awayIn(WORKOUT);
+  const [ahead, down] = [(look[1] - eye[1]) / away, (look[2] - eye[2]) / away];
+  const k = body.scale / 32767;
+  let [side, top] = [0, Infinity];
+  for (let turn = 0; turn < Math.PI * 2; turn += Math.PI / 12) {
+    const [c, s] = [Math.cos(turn), Math.sin(turn)];
+    for (let i = 0; i < body.points; i++) {
+      if (body.normal[i * 4 + 3] >= PART.disc) continue;
+      const [px, py] = [body.position[i * 4] * k, body.position[i * 4 + 1] * k];
+      const [y, z] = [px * s + py * c - eye[1], body.position[i * 4 + 2] * k - eye[2] - up];
+      const size = (metre * away * closer) / (y * ahead + z * down);
+      const at = middle - (z * ahead - y * down) * size;
+      top = Math.min(top, at);
+      if (at > 0 && at < height) side = Math.max(side, Math.abs(px * c - py * s) * size);
+    }
+  }
+  return { side, top };
+}
+
+test('the body fits in the view Workout sees it through, however it stands', () => {
+  const bench = { name: 'Bench Press (Barbell)', muscle: 'chest' as const, sets: 3 };
+  const squat = { name: 'Squat (Barbell)', muscle: 'quads' as const, sets: 3 };
+  for (const exercises of [[bench], [squat], [bench, squat], []]) {
+    const { framing } = standOf(exercises);
+    const { side, top } = reaches(framing);
+    assert.ok(side < WORKOUT.width / 2 - 4, `${side}`);
+    // The whole head, unless it's seen from the hips down.
+    assert.ok(framing.hips ? top < 0 : top > 50 && top < 70, `${top}`);
+  }
 });

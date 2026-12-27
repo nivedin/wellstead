@@ -1,6 +1,6 @@
 /**
- * Draws the lifters beside the names in the workout's table, in a browser, with the studio the app draws its own with.
- * `table.mjs` runs it, and says how.
+ * Draws the lifters beside the names in the workout's table, and the large ones of Profile's lifts, in a browser, with the
+ * studio the app draws its own with. `table.mjs` runs it, and says how.
  */
 import { Vector3 } from 'three';
 
@@ -21,6 +21,8 @@ import { FIGURE, framed, platesOn, REP_FRAMES, standing, STANDING, type Seen } f
 
 const PASSES = 256;
 const SHARP = 3;
+/** The large ones', in pixels to a point of the small ones: they're drawn nearly twice as wide. */
+const LARGE = 5.5;
 
 function open(model: ArrayBuffer): Studio {
   const canvas = document.createElement('canvas');
@@ -125,8 +127,11 @@ async function draw() {
     const seen = new Set<string>();
     for (const name of clipNames) {
       const { id } = exerciseClip(name)!;
-      const [still, rep] = ['lifter', 'rep'].map((kind) => `${side}/${kind}-${id}`);
-      if (seen.has(id) || !(WANT.test(still) || WANT.test(rep))) continue;
+      const [still, rep, large] = ['lifter', 'rep', 'large'].map((kind) => `${side}/${kind}-${id}`);
+      const besideName = WANT.test(still) || WANT.test(rep);
+      // Only a lift with weights has an estimated 1RM to follow.
+      const lifts = WANT.test(large) && clipNames.some((one) => exerciseClip(one)!.id === id && named(one).kind === 'weight_reps');
+      if (seen.has(id) || !(besideName || lifts)) continue;
       seen.add(id);
       const exercise = named(name);
       const shoot = shootOf(exercise)!;
@@ -134,6 +139,8 @@ async function draw() {
       shoot.pose(shoot.rest);
       const shown = take(studio, shoot, dark);
       const area = framed(id, seenIn(shown, exercise, shoot));
+      if (lifts) await send(large, small([shown], area, { sharp: LARGE }));
+      if (!besideName) continue;
       await send(still, small([shown], area));
       // The rep it does when a set is logged, from just off that picture to its other end.
       const moments = Array.from({ length: REP_FRAMES }, (_, i) => {

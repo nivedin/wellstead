@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { router, useIsFocused } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedReaction, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -19,7 +19,7 @@ import { TodayMeasures } from '@/components/tabs/today-measures';
 import { useTemplateSheet } from '@/components/template-sheet';
 import { useWaterLog } from '@/components/water-log';
 import { useWeightLog } from '@/components/weight-log';
-import { hideWorkoutBar } from '@/components/workout-bar';
+import { useWorkoutShown } from '@/components/workout-bar';
 import { useColors } from '@/constants/theme';
 import { listBodyWeight } from '@/db/body-weight';
 import { lastProtein, logProtein, proteinOn } from '@/db/protein';
@@ -106,11 +106,7 @@ export default function TodayTab() {
 
   // The first screen already shows the workout in progress, so the floating bar waits until it scrolls away.
   const inView = focused && offset < 2;
-  const showsWorkout = inView && hero?.state === 'progress';
-  useEffect(() => {
-    hideWorkoutBar(showsWorkout);
-    return () => hideWorkoutBar(false);
-  }, [showsWorkout]);
+  useWorkoutShown(inView && hero?.state === 'progress');
 
   // The page stands as soon as there's a name and a unit; each part fills in when its own data comes.
   if (!settings) return null;

@@ -1,129 +1,97 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useRef, type ComponentRef } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { Icon } from '@/components/icon';
 import { GoButton } from '@/components/one/controls';
 import { usePaper } from '@/components/one/paper';
-import type { TemplateFolder } from '@/db/types';
+import type { TemplateFolder, Workout } from '@/db/types';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
 import { fadeIn } from '@/lib/motion';
-import { BARE, type LineFit } from '@/lib/tabs/fit';
-import { wallGrows } from '@/lib/tabs/line';
+import { heavyWidth } from '@/lib/system-font';
+import { BARE, BUTTON, NAME, UNDER_NAMES, type StandFit } from '@/lib/tabs/fit';
 import { firstNames } from '@/lib/today';
-import type { Person } from '@/lib/use-line-up';
+import { formatDuration } from '@/lib/units';
+import type { Offer } from '@/lib/use-offers';
+import { useNow } from '@/lib/use-now';
 
-import { fadeThrough, LineUp, WALL } from './line-up';
 import type { From } from './menu';
 import { EDGE, RoundButton, useRoom, words } from './parts';
 import { HeadButton, TabHead } from './tab-head';
+import { WorkoutPicker } from './workout-picker';
 
-/** From the status bar's foot: the folders, then where a finger can move the line from. */
-const FOLDERS = 39;
-const FOLDER = 40;
+/** From the status bar's foot: the folders, then where a finger can move the names from. */
+const FOLDERS = 51;
+const FOLDER = 44;
+/** The room the button's words have beside the round one, and between its own sides. */
+const BESIDE = BUTTON + 12;
+const PADDED = 40;
 
 type Props = {
-  /** Undefined until it's known: the page stands without them meanwhile. */
-  people: Person[] | undefined;
+  /** Undefined until they're known: the page stands without them meanwhile. */
+  offers: Offer[] | undefined;
+  /** Another folder's come in where they are. */
+  of: string;
+  front: number;
+  onFront: (i: number) => void;
+  /** Every one by name. Null with too few to need it. */
+  onNames: (() => void) | null;
   folders: TemplateFolder[];
-  /** The one whose templates are in line, or null for all of them. */
+  /** The one whose templates these are, or null for all of them. */
   folder: string | null;
   onFolder: (id: string | null) => void;
   /** The one that's chosen, tapped again. */
   onFolderMenu: (folder: TemplateFolder, from: From) => void;
-  fit: LineFit;
+  fit: StandFit;
   width: number;
   /** The status bar's height. */
   top: number;
-  /** A workout is in progress: it's the one thing that can be started. */
-  running: boolean;
+  /** The tab has been opened, so the body's worth making. */
+  opened: boolean;
+  /** The workout in progress: it's gone on with, and none can be started. */
+  running: Workout | null;
+  /** It's in view, so that one's clock counts. */
+  inView: boolean;
   onAdd: (from: From) => void;
   onSchedule: () => void;
   onSettings: () => void;
-  onStart: (person: Person) => void;
-  onOpen: (person: Person) => void;
+  /** Starts the chosen one, makes a new one, or goes on with the one in progress. */
+  onStart: () => void;
+  onOpen: () => void;
   onEmpty: () => void;
-  /** They fall into line again, which is at the top of the page. */
-  onLined: () => void;
 };
 
-/** Workout's first screen: a lifter for each template, one behind the other, and Start for the one in front. */
-export function WorkoutTop(props: Props) {
-  const { people, folders, folder, onFolder, onFolderMenu, fit, width, top, running, onStart, onOpen, onEmpty, onLined } = props;
+/** Workout's first screen: one body, what each workout trains lit on it, their names under it, and Start for the chosen one. */
+export function WorkoutTop({ offers, of, front, onFront, onNames, fit, width, top, opened, running, inView, ...props }: Props) {
+  const { folders, folder, onFolder, onFolderMenu, onStart, onOpen, onEmpty } = props;
   const paper = usePaper();
   const add = useRef<ComponentRef<typeof View>>(null);
-  const of = folder ?? 'all';
-
-  // Who's in front, kept there while others come and go; a new template comes to the front once it's made.
-  const ids = people?.map(({ template }) => template?.id ?? null) ?? [];
-  const known = ids.join();
-  const [held, setHeld] = useState({ of, known, ids, front: 0 });
-  if (held.of !== of || held.known !== known) {
-    const was = held.ids[held.front];
-    const made = was === null && held.ids.length > 1 && ids.length > held.ids.length ? ids.findLast((id) => id !== null && !held.ids.includes(id)) : was;
-    const same = held.of !== of || made === undefined ? 0 : ids.indexOf(made);
-    setHeld({ of, known, ids, front: same >= 0 ? same : Math.max(0, Math.min(held.front, ids.length - 1)) });
-  }
-  const front = Math.min(held.front, Math.max(0, ids.length - 1));
-  const setFront = (i: number) => setHeld((now) => ({ ...now, front: i }));
-
-  // All of them at once, or one behind the other. The page stays as tall as that takes till they're in line again.
-  const [wall, setWall] = useState(false);
-  const [tiled, setTiled] = useState(false);
-  const still = useReducedMotion();
-  const open = useSharedValue(0);
-  const light = useSharedValue(1);
-  const show = (all: boolean) => {
-    setWall(all);
-    if (all) setTiled(true);
-    else onLined();
-    const to = all ? 1 : 0;
-    if (!still) open.set(withTiming(to, WALL));
-    else
-      fadeThrough(light, () => {
-        'worklet';
-        open.set(to);
-      });
-  };
-  useEffect(() => {
-    if (wall || !tiled) return;
-    const timer = setTimeout(() => setTiled(false), WALL.duration + 40);
-    return () => clearTimeout(timer);
-  }, [wall, tiled]);
-  const grows = people ? wallGrows(people.length) * fit.fit.k : 0;
-  const down = useAnimatedStyle(() => ({ transform: [{ translateY: grows * open.get() }] }));
-
-  const person = people?.[front];
   const chars = useRoom(width - 2 * EDGE, 17);
-  const many = people !== undefined && people.length > 1;
-  const surface = top + FOLDERS + FOLDER;
+  const fits = useFits();
+  const pool = POOL[paper.dark ? 'dark' : 'light'];
+  const offer = offers?.[front];
+  const start = `Start ${offer?.name}`;
 
   return (
-    <View style={{ height: fit.height + (tiled ? grows : 0) }}>
+    <View style={{ height: fit.height }}>
       <View
+        pointerEvents="none"
         style={[
           styles.pool,
-          { height: fit.height + 90, experimental_backgroundImage: `radial-gradient(58% 34% at 34% 33%, ${pool[paper.dark ? 'dark' : 'light']}, ${pool[paper.dark ? 'dark' : 'light']}00)` },
+          { height: fit.height + 90, experimental_backgroundImage: `radial-gradient(60% 34% at 50% 33%, ${pool}, ${pool}00)` },
         ]}
       />
-      {people && person && (
-        <LineUp
-          people={people}
+      {offers && offer && (
+        <WorkoutPicker
+          offers={offers}
           of={of}
           front={front}
-          onFront={setFront}
-          onOpen={() => onOpen(person)}
-          wall={wall}
-          tiled={tiled}
-          open={open}
-          light={light}
-          onChoose={(i) => {
-            setFront(i);
-            show(false);
-          }}
+          onFront={onFront}
+          onOpen={onOpen}
           fit={fit}
           width={width}
-          top={surface}
+          top={top + FOLDERS + FOLDER}
+          opened={opened}
         />
       )}
 
@@ -133,15 +101,14 @@ export function WorkoutTop(props: Props) {
         <HeadButton icon={{ ios: 'gearshape', android: 'settings' }} label="Settings" onPress={props.onSettings} />
       </TabHead>
 
-      {many && (
-        <View style={[styles.folders, { top: top + FOLDERS }]}>
+      <View pointerEvents="box-none" style={[styles.folders, { top: top + FOLDERS }]}>
+        {folders.length > 0 && (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
-            style={styles.names}
             contentContainerStyle={styles.row}>
-            {folders.length > 0 && <Folder name="All" chosen={folder === null} onPress={() => onFolder(null)} />}
+            <Folder name="All" chosen={folder === null} onPress={() => onFolder(null)} />
             {folders.map((f) => (
               <Folder
                 key={f.id}
@@ -152,55 +119,65 @@ export function WorkoutTop(props: Props) {
               />
             ))}
           </ScrollView>
+        )}
+        {onNames && (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={wall ? 'One at a Time' : 'See All'}
-            onPress={() => show(!wall)}
-            style={({ pressed }) => [styles.see, pressed && styles.pressed]}>
-            {wall ? <InLine color={paper.ink} /> : <Icon ios="square.grid.2x2" android="grid_view" size={21} color={paper.ink} />}
+            accessibilityLabel="All Workouts"
+            onPress={onNames}
+            style={({ pressed }) => [styles.names, pressed && styles.pressed]}>
+            {[20, 20, 13].map((wide, i) => (
+              <View key={i} style={[styles.line, { width: wide, backgroundColor: paper.ink }]} />
+            ))}
           </Pressable>
-        </View>
-      )}
+        )}
+      </View>
 
-      {people && person && (
-        <Animated.View entering={fadeIn(320)} pointerEvents="box-none" style={[styles.under, { top: 0, height: fit.height }, down]}>
-          <View pointerEvents="none" style={[styles.said, { bottom: fit.height - fit.foot }]}>
-            <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} numberOfLines={1} style={[words.text, { color: paper.ink }]}>
-              {firstNames(person.holds, 3, chars) || ' '}
+      {offer && (
+        <Animated.View entering={fadeIn(320)} pointerEvents="box-none" style={[styles.under, { top: fit.names + NAME + UNDER_NAMES }]}>
+          <Pressable
+            disabled={!offer.template}
+            accessibilityRole="button"
+            accessibilityElementsHidden={!offer.template}
+            importantForAccessibility={offer.template ? 'yes' : 'no-hide-descendants'}
+            onPress={onOpen}
+            style={({ pressed }) => [{ marginBottom: fit.over }, pressed && styles.pressed]}>
+            <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} numberOfLines={1} style={[words.text, styles.middle, { color: paper.ink }]}>
+              {firstNames(offer.holds, 3, chars) || ' '}
             </Text>
-            <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} numberOfLines={1} style={[words.text, { color: paper.dim }]}>
-              {[person.size, person.last].filter(Boolean).join(' · ') || ' '}
+            <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} numberOfLines={1} style={[words.text, styles.middle, { color: paper.dim }]}>
+              {[offer.size, offer.last].filter(Boolean).join(' · ') || ' '}
             </Text>
-          </View>
-          <View style={[styles.act, { top: fit.buttons }]}>
+          </Pressable>
+          <View style={styles.act}>
             <View style={styles.go}>
-              <GoButton
-                kind={person.template ? 'start' : 'create'}
-                title={person.template ? 'Start' : 'Create'}
-                disabled={running && person.template !== null}
-                onPress={() => onStart(person)}
-              />
+              {running ? (
+                <Resume workout={running} counts={inView} onPress={onStart} />
+              ) : (
+                <GoButton
+                  kind={offer.template ? 'start' : 'create'}
+                  title={!offer.template ? offer.name : fits(start, BESIDE) ? start : 'Start'}
+                  onPress={onStart}
+                />
+              )}
             </View>
-            {person.template && (
+            {offer.template && !running && (
               <RoundButton
                 icon={{ ios: 'list.bullet', android: 'format_list_bulleted' }}
                 label="Exercises, Edit and Duplicate"
-                onPress={() => onOpen(person)}
+                onPress={onOpen}
               />
             )}
           </View>
-          {/* A running workout floats where this would be. */}
           {!running && (
-            <Animated.View entering={fadeIn(200)} style={[styles.empty, { top: fit.empty }]}>
-              <Pressable
-                accessibilityRole="button"
-                onPress={onEmpty}
-                style={({ pressed }) => [styles.bare, pressed && styles.pressed]}>
-                <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[words.text, words.strong, { color: paper.ink }]}>
-                  Start Empty Workout
-                </Text>
-              </Pressable>
-            </Animated.View>
+            <Pressable
+              accessibilityRole="button"
+              onPress={onEmpty}
+              style={({ pressed }) => [styles.bare, { marginTop: fit.under }, pressed && styles.pressed]}>
+              <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[words.text, words.strong, { color: paper.ink }]}>
+                Start Empty Workout
+              </Text>
+            </Pressable>
           )}
         </Animated.View>
       )}
@@ -208,8 +185,27 @@ export function WorkoutTop(props: Props) {
   );
 }
 
-/** The light that falls on the page behind who's in front. */
-const pool = { dark: '#1D1618', light: '#FFFFFF' };
+/** Whether the button has room for these words, with `beside` of its row taken. */
+function useFits() {
+  const { width, fontScale } = useWindowDimensions();
+  const scale = Math.min(MAX_TEXT_SCALE, fontScale);
+  const row = Math.min(width, WIDEST) - 2 * EDGE - PADDED;
+  return (title: string, beside: number) => heavyWidth(title, 21) * scale <= row - beside;
+}
+
+/** The one main button while a workout runs: back to it, and how long it's been. */
+function Resume({ workout, counts, onPress }: { workout: Workout; counts: boolean; onPress: () => void }) {
+  const now = useNow(counts);
+  const fits = useFits();
+  const clock = formatDuration((now - workout.started_at) / 1000);
+  const title = `Resume ${workout.name}`;
+  return <GoButton kind="resume" title={fits(`${title}  ${clock}`, 0) ? title : 'Resume'} detail={clock} onPress={onPress} />;
+}
+
+/** The light that falls on the page behind the body. */
+const POOL = { dark: '#1D1618', light: '#FFFFFF' };
+/** On a wide screen the buttons stay together. */
+const WIDEST = 520;
 
 type FolderProps = {
   name: string;
@@ -228,7 +224,7 @@ function Folder({ name, chosen, more = false, onPress }: FolderProps) {
       accessibilityRole="button"
       accessibilityState={{ selected: chosen }}
       accessibilityHint={chosen && more ? 'Rename or delete' : undefined}
-      hitSlop={{ top: 4, bottom: 4, left: 8, right: 8 }}
+      hitSlop={{ left: 11, right: 11 }}
       onPress={() => onPress(own)}
       style={({ pressed }) => [styles.folder, pressed && styles.pressed]}>
       <Text
@@ -241,29 +237,18 @@ function Folder({ name, chosen, more = false, onPress }: FolderProps) {
   );
 }
 
-/** Four of them one behind the other, each further off. */
-const InLine = ({ color }: { color: string }) => (
-  <View style={styles.inLine}>
-    {[15, 10, 6.5, 3.5].map((height) => (
-      <View key={height} style={{ width: 2, height, borderRadius: 1, backgroundColor: color }} />
-    ))}
-  </View>
-);
-
 const styles = StyleSheet.create({
   // It runs on under what comes after the first screen.
   pool: { position: 'absolute', top: 0, left: 0, right: 0 },
   folders: { position: 'absolute', left: 0, right: 8, height: FOLDER, flexDirection: 'row', alignItems: 'center' },
-  names: { flex: 1 },
-  row: { alignItems: 'center', gap: 20, paddingLeft: EDGE, paddingRight: 12 },
+  row: { alignItems: 'center', gap: 22, paddingLeft: EDGE, paddingRight: 12 },
   folder: { height: FOLDER, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  see: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: 0.82 },
+  names: { marginLeft: 'auto', width: 44, height: 44, paddingLeft: 12, justifyContent: 'center', gap: 4, opacity: 0.82 },
+  line: { height: 2, borderRadius: 1 },
   pressed: { opacity: 0.55 },
-  inLine: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  under: { position: 'absolute', left: 0, right: 0 },
-  said: { position: 'absolute', left: EDGE, right: EDGE },
-  act: { position: 'absolute', left: EDGE, right: EDGE, flexDirection: 'row', gap: 12 },
+  under: { position: 'absolute', alignSelf: 'center', width: '100%', maxWidth: WIDEST, paddingHorizontal: EDGE },
+  middle: { textAlign: 'center' },
+  act: { flexDirection: 'row', gap: 12 },
   go: { flex: 1 },
-  empty: { position: 'absolute', left: EDGE, right: EDGE },
   bare: { height: BARE, alignItems: 'center', justifyContent: 'center' },
 });
