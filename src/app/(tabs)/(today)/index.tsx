@@ -1,32 +1,34 @@
-import * as Haptics from 'expo-haptics';
 import { router, useIsFocused } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { WeekDays } from '@/components/bar/week-days';
 import { ChooseWorkout } from '@/components/choose-workout';
 import { StatusBarCover, useTabPagePadding } from '@/components/gradient-header';
 import { Icon } from '@/components/icon';
+import { StreakRow } from '@/components/streak-row';
 import { useTemplateSheet } from '@/components/template-sheet';
 import { TodayHero } from '@/components/today-hero';
 import { TodayRow } from '@/components/today-row';
 import { TodaySections } from '@/components/today-sections';
 import { useWaterLog } from '@/components/water-log';
-import { WeekPath } from '@/components/week-path';
 import { hideWorkoutBar } from '@/components/workout-bar';
 import { useWeightLog } from '@/components/weight-log';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { listBodyWeight } from '@/db/body-weight';
-import { getReviewCard } from '@/db/review';
+import { getReviewCard, reviewedWeek } from '@/db/review';
+import { getStreak, streakTables } from '@/db/streak';
 import { useQuery, useSettings } from '@/db/use-query';
 import { waterByDay } from '@/db/water';
-import { startPlannedWorkout, startWorkout } from '@/db/workouts';
+import { startWorkout } from '@/db/workouts';
 import { startOfDay, weekdayName } from '@/lib/days';
 import { muscleLabel } from '@/lib/labels';
 import { fadeIn } from '@/lib/motion';
+import { parseReminderTime } from '@/lib/reminder-times';
 import { formatWaterShort, formatWeight, glassMl } from '@/lib/units';
+import { startPick, useBegin } from '@/lib/use-begin';
 import { useNow } from '@/lib/use-now';
 import { useSteps } from '@/lib/use-steps';
 import { useToday } from '@/lib/use-today';
@@ -38,7 +40,6 @@ function greeting(hour: number): string {
 }
 
 export default function TodayTab() {
-  const db = useSQLiteContext();
   const c = useColors();
   const insets = useSafeAreaInsets();
   // Once a minute is enough for the greeting and to roll over at midnight.
@@ -47,9 +48,11 @@ export default function TodayTab() {
   const focused = useIsFocused();
   const settings = useSettings();
   const { hero, pick, week, more } = useToday(now, today, !focused);
+  const streak = useQuery((db) => getStreak(db, Date.now()), [today], { tables: streakTables, keep: true });
   const water = useQuery((db) => waterByDay(db, today, 1), [today], { tables: ['water'] });
   const weights = useQuery(listBodyWeight, [], { tables: ['body_weight'] });
-  const review = useQuery((db) => getReviewCard(db, today), [today], {
+  const reviewWeek = reviewedWeek(now, parseReminderTime(settings?.review_reminder ?? ''));
+  const review = useQuery((db) => getReviewCard(db, reviewWeek), [reviewWeek], {
     tables: ['weekly_review', 'workout', 'schedule', 'template', 'template_exercise', 'template_set'],
   });
   const steps = useSteps(today, 1);
@@ -63,7 +66,7 @@ export default function TodayTab() {
   const [choosing, setChoosing] = useState(false);
   const [openTemplate, templateSheet] = useTemplateSheet();
   const heroBottom = useRef(Infinity);
-  const starting = useRef(false);
+  const begin = useBegin();
 
   // The card already shows the workout in progress, so the floating bar waits until it scrolls away.
   const showsWorkout = focused && hero?.state === 'progress' && !heroGone;
@@ -90,26 +93,12 @@ export default function TodayTab() {
           }
         : { value: 'Connect', onPress: steps.connect };
 
-  const begin = async (startIt: () => Promise<unknown>) => {
-    if (starting.current) return;
-    starting.current = true;
-    try {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      await startIt();
-      router.push('/workout');
-    } finally {
-      starting.current = false;
-    }
-  };
-  const start = () =>
-    begin(() => (pick?.plan ? startPlannedWorkout(db, pick.plan) : startWorkout(db, pick?.template?.id ?? null)));
-
   const onButton = () => {
     if (!hero) return;
     if (hero.state === 'progress') router.push('/workout');
     else if (hero.state === 'done' && hero.workoutId)
       router.push({ pathname: '/history/[id]', params: { id: hero.workoutId } });
-    else start();
+    else begin(startPick(pick ?? null));
   };
 
   return (
@@ -150,12 +139,11 @@ export default function TodayTab() {
         </View>
 
         <View style={styles.below}>
-          <WeekPath
-            today={today}
-            days={week?.days}
-            count={week?.count}
-            progress={hero?.state === 'progress' ? hero.progress : undefined}
-          />
+          <View style={styles.days}>
+            <WeekDays today={today} week={week} opens />
+          </View>
+
+          <StreakRow streak={streak} />
 
           <TodayRow
             water={
@@ -207,7 +195,7 @@ export default function TodayTab() {
 
           {more && more.sections.length > 0 && (
             <Animated.View key={hero?.state} entering={fadeIn(200)} style={styles.more}>
-              <TodaySections more={more} onTemplate={openTemplate} onEmpty={() => begin(() => startWorkout(db, null))} />
+              <TodaySections more={more} onTemplate={openTemplate} onEmpty={() => begin((db) => startWorkout(db, null))} />
             </Animated.View>
           )}
         </View>
@@ -225,6 +213,7 @@ const styles = StyleSheet.create({
   header: { paddingHorizontal: 20, paddingTop: spacing.xs, paddingBottom: 12 },
   greeting: { fontSize: 32, lineHeight: 40, fontWeight: '700', letterSpacing: -0.32 },
   date: { fontSize: 15, lineHeight: 20, marginTop: 2 },
+  days: { paddingHorizontal: 6 },
   below: { paddingHorizontal: spacing.md, paddingTop: 20, gap: 20 },
   // Sections stand further apart than the rows above them.
   more: { marginTop: spacing.xs },

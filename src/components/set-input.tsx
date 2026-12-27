@@ -20,6 +20,8 @@ type Props = {
   note?: (text: string) => string | null;
   onChange: (text: string) => void;
   done?: boolean;
+  /** The set to do next, whose figures are larger. */
+  next?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -34,6 +36,7 @@ export function SetInput({
   note,
   onChange,
   done,
+  next,
   style,
 }: Props) {
   const c = useColors();
@@ -73,6 +76,7 @@ export function SetInput({
         numberOfLines={1}
         style={[
           styles.text,
+          next && styles.next,
           { color: shown ? c.text : c.textSecondary },
           selected && { backgroundColor: c.accentTint },
         ]}>
@@ -100,4 +104,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
     overflow: 'hidden',
   },
+  next: { fontSize: 20 },
 });

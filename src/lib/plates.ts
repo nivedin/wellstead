@@ -12,7 +12,7 @@ const PLATES: Record<Unit, number[]> = {
 type Lift = Pick<Exercise, 'name' | 'equipment'>;
 
 /** A straight Olympic bar: the only one whose own weight is known. */
-const olympic = ({ name, equipment }: Lift) => equipment === 'barbell' && !ownBar(name);
+export const isOlympic = ({ name, equipment }: Lift) => equipment === 'barbell' && !ownBar(name);
 
 /**
  * The plates on each side of the bar for `weight`, which is in `unit` as it's typed, largest
@@ -20,7 +20,7 @@ const olympic = ({ name, equipment }: Lift) => equipment === 'barbell' && !ownBa
  * whose own weight isn't known.
  */
 export function platesPerSide(exercise: Lift, weight: number | null, unit: Unit): number[] | null {
-  if (weight == null || !olympic(exercise)) return null;
+  if (weight == null || !isOlympic(exercise)) return null;
   let left = (weight - OLYMPIC_BAR[unit]) / 2;
   if (left <= 0) return null;
   const plates: number[] = [];
@@ -58,7 +58,7 @@ const WARMUPS = [
 export function warmupSets(exercise: Lift, workingKg: number, unit: Unit): { weight_kg: number; reps: number }[] {
   const working = toDisplayWeight(workingKg, unit);
   const step = usualJump(exercise.equipment, unit);
-  const least = olympic(exercise) ? OLYMPIC_BAR[unit] : step;
+  const least = isOlympic(exercise) ? OLYMPIC_BAR[unit] : step;
   const sets: { weight_kg: number; reps: number }[] = [];
   let last = 0;
   for (const { share, reps } of WARMUPS) {

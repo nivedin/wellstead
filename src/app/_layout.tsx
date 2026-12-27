@@ -4,6 +4,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type ErrorBoundaryProps 
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { SQLiteProvider } from 'expo-sqlite';
+import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -187,6 +188,11 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
   const c = hex[scheme];
   const { accent } = useColors();
 
+  useEffect(() => {
+    // Android's window keeps the splash's colour, which would show through as one screen fades into another.
+    if (onboarded && process.env.EXPO_OS === 'android') SystemUI.setBackgroundColorAsync(c.background).catch(() => {});
+  }, [onboarded, c.background]);
+
   return (
     <ThemeProvider
       value={{
@@ -245,6 +251,7 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
             name="exercise-sessions/[id]"
             options={({ route }) => (opensAsSheet(route) ? { presentation: 'modal' } : page)}
           />
+          <Stack.Screen name="streak" options={page} />
           <Stack.Screen name="interval" options={{ title: 'Interval Timer' }} />
           <Stack.Screen
             name="workout-finish"
@@ -254,6 +261,11 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
               animation: 'fade',
               gestureEnabled: false,
             }}
+          />
+          {/* Follows it, over it, when the workout finished the week. */}
+          <Stack.Screen
+            name="week-complete"
+            options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false }}
           />
           <Stack.Screen
             name="workout-body"
@@ -288,21 +300,25 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
             />
           </Stack.Protected>
           <Stack.Screen name="program" />
-          <Stack.Screen name="review" />
+          {/* Its own bar: the pages it has, and a way out. */}
+          <Stack.Screen
+            name="review"
+            options={{ headerShown: false, presentation: 'fullScreenModal', gestureEnabled: false }}
+          />
           <Stack.Screen name="schedule" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="start" options={{ headerShown: false, animation: 'none' }} />
           <Stack.Screen name="template/[id]" />
           <Stack.Screen name="template-reorder" options={{ title: 'Reorder Templates' }} />
-          {/* Its header comes with its data; until then the default back arrow would flash. */}
+          {/* The one in progress has the whole screen, a finished one a sheet. Either has a header of its own. */}
           <Stack.Screen
             name="workout"
-            options={{
-              title: '',
-              headerBackVisible: false,
+            options={({ route }) => ({
+              headerShown: false,
               // Minimizing tucks the page down into the bar it opened from.
               animation: process.env.EXPO_OS === 'android' ? 'slide_from_bottom' : 'default',
-            }}
+              ...(!(route.params as { id?: string } | undefined)?.id && { presentation: 'fullScreenModal' }),
+            })}
           />
         </Stack.Protected>
       </Stack>

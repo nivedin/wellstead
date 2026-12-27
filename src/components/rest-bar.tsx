@@ -19,6 +19,7 @@ import { spacing, useColors } from '@/constants/theme';
 import type { Workout } from '@/db/types';
 import { useActiveWorkout } from '@/db/use-query';
 import { adjustRest, endRest } from '@/db/workouts';
+import { MAX_TEXT_SCALE } from '@/lib/keypad';
 import { fadeIn, fadeOut } from '@/lib/motion';
 import { cancelRestAlert, scheduleRestAlert } from '@/lib/rest-alert';
 import { ringRestOver } from '@/lib/sounds';
@@ -46,7 +47,7 @@ export function RestEnd() {
   return null;
 }
 
-/** Sits on the bottom edge of the workout page, or on the tab bar when given its height, where tapping the time opens the workout. */
+/** Sits on the bottom edge of a page over the workout, or on the tab bar when given its height, where tapping the time opens the workout. */
 export function RestBar({ workout, tabBarHeight }: { workout: Workout; tabBarHeight?: number }) {
   const db = useSQLiteContext();
   const c = useColors();
@@ -101,7 +102,14 @@ export function RestBar({ workout, tabBarHeight }: { workout: Workout; tabBarHei
         <Animated.View style={[styles.progress, { backgroundColor: c.accentFill }, line]} />
       </View>
       <View style={styles.controls}>
-        <Button title="−15" variant="tinted" size="small" style={styles.control} onPress={() => adjust(-15)} />
+        <Button
+          title="−15"
+          variant="tinted"
+          size="small"
+          maxFontSizeMultiplier={MAX_TEXT_SCALE}
+          style={styles.control}
+          onPress={() => adjust(-15)}
+        />
         <Pressable
           accessibilityRole={tabBarHeight == null ? undefined : 'button'}
           accessibilityLabel={tabBarHeight == null ? undefined : `Resume ${workout.name}`}
@@ -112,12 +120,22 @@ export function RestBar({ workout, tabBarHeight }: { workout: Workout; tabBarHei
             router.push('/workout');
           }}
           style={styles.timeArea}>
-          <Text style={[styles.time, { color: c.text }]}>{formatDuration(remaining)}</Text>
+          <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.time, { color: c.text }]}>
+            {formatDuration(remaining)}
+          </Text>
         </Pressable>
-        <Button title="+15" variant="tinted" size="small" style={styles.control} onPress={() => adjust(15)} />
+        <Button
+          title="+15"
+          variant="tinted"
+          size="small"
+          maxFontSizeMultiplier={MAX_TEXT_SCALE}
+          style={styles.control}
+          onPress={() => adjust(15)}
+        />
         <Button
           title="Skip"
           size="small"
+          maxFontSizeMultiplier={MAX_TEXT_SCALE}
           style={styles.control}
           onPress={() => {
             cancelRestAlert();
@@ -131,8 +149,6 @@ export function RestBar({ workout, tabBarHeight }: { workout: Workout; tabBarHei
 
 const TRACK = 3;
 const CONTROL = 44;
-/** How tall the bar stands above the bottom inset, for what floats over it. */
-export const REST_BAR_HEIGHT = TRACK + CONTROL + spacing.md * 2;
 
 const styles = StyleSheet.create({
   bar: { position: 'absolute', left: 0, right: 0 },

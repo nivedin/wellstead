@@ -2,7 +2,7 @@
 
 Positions are Blender's (Z up, the body facing -Y), in the muscle model's own space. Each bone's roll puts
 its local Z where the file's `z` says, as the app's solver has it, so a pose means the same in both.
-`build-body-model.mjs` weighs the app's mesh by the same bones and rules.
+`export.py` weighs the app's mesh by them.
 """
 import json
 import os

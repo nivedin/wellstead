@@ -1,5 +1,5 @@
 {
- "note": "The body's skeleton in Blender's space (metres, Z up, facing -Y). `z` is where each bone's local Z points at rest: the way its joint bends, or the palm. Read by src/lib/motion, scripts/build-body-model.mjs and scripts/body-rig.",
+ "note": "The body's skeleton in Blender's space (metres, Z up, facing -Y). `z` is where each bone's local Z points at rest: the way its joint bends, or the palm. Read by src/lib/motion and scripts/body-rig.",
  "bones": [
   {"name": "pelvis", "head": [0, 0.02, -0.03], "tail": [0, 0.02, 0.12], "parent": null, "connect": false, "z": [0, -1, 0]},
   {"name": "spine", "head": [0, 0.02, 0.12], "tail": [0, 0.03, 0.32], "parent": "pelvis", "connect": true, "z": [0, -1, 0]},

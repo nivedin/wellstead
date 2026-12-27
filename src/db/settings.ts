@@ -4,6 +4,10 @@ import { nearestWaterGoal } from '../lib/units';
 import { exclusive, transaction } from './transaction';
 import { trainingGoals, type Db, type TrainingGoal, type Unit } from './types';
 
+/** How a workout in progress is shown: every exercise with its sets, or the set to do now and nothing else. */
+export const workoutViews = ['table', 'one'] as const;
+export type WorkoutView = (typeof workoutViews)[number];
+
 export type Settings = {
   unit: Unit;
   default_rest_seconds: number;
@@ -12,6 +16,10 @@ export type Settings = {
   water_reminders: boolean;
   /** When planned days remind, as "18:30". Empty while the reminder is off. */
   workout_reminder: string;
+  /** When the evening before a planned day names its workout, as `workout_reminder`. */
+  evening_reminder: string;
+  /** When Sunday says the week's review is ready, as `workout_reminder`. */
+  review_reminder: string;
   interval_work: number;
   interval_rest: number;
   interval_rounds: number;
@@ -37,6 +45,8 @@ export type Settings = {
   today_choice: string;
   /** The share card last saved or sent, which the share screen opens on next; empty before any. */
   share_card: string;
+  /** Chosen in Settings or in a workout's own menu, and kept for every workout after. */
+  workout_view: WorkoutView;
 };
 
 export async function getSettings(db: Db): Promise<Settings> {
@@ -49,6 +59,8 @@ export async function getSettings(db: Db): Promise<Settings> {
     step_goal: Number(map.step_goal ?? 10000),
     water_reminders: map.water_reminders !== 'false',
     workout_reminder: map.workout_reminder ?? '',
+    evening_reminder: map.evening_reminder ?? '21:00',
+    review_reminder: map.review_reminder ?? '20:00',
     interval_work: Number(map.interval_work ?? 40),
     interval_rest: Number(map.interval_rest ?? 20),
     interval_rounds: Number(map.interval_rounds ?? 8),
@@ -65,6 +77,7 @@ export async function getSettings(db: Db): Promise<Settings> {
     voice_logging: map.voice_logging === 'true',
     today_choice: map.today_choice ?? '',
     share_card: map.share_card ?? '',
+    workout_view: workoutViews.find((view) => view === map.workout_view) ?? 'table',
   };
 }
 

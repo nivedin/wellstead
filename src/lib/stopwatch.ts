@@ -8,7 +8,7 @@ import { ringRestOver } from './sounds';
 import { formatDuration } from './units';
 
 /** The one timed set being counted. It's kept as when it started, so it reads right after time away from the page. */
-type Running = { setId: string; startedAt: number };
+export type Running = { setId: string; startedAt: number };
 
 const REACHED = 'stopwatch-reached';
 const AWAKE = 'stopwatch';
@@ -44,18 +44,19 @@ function set(next: Running | null, alert?: { at: number; title: string; body: st
 /**
  * Starts counting a timed set up from zero, in place of any other. Reaching `target`, the time the
  * set had, is felt and heard, and the count carries on. `title` names it in the background alert.
+ * Given when it started, a count goes on from there with a new target.
  */
-export function startStopwatch(setId: string, target: number | null, title: string): void {
-  const startedAt = Date.now();
+export function startStopwatch(setId: string, target: number | null, title: string, startedAt = Date.now()): void {
   const at = startedAt + (target ?? 0) * 1000;
-  set({ setId, startedAt }, target ? { at, title, body: formatDuration(target) } : undefined);
-  if (!target) return;
+  const ahead = target != null && at > Date.now();
+  set({ setId, startedAt }, ahead ? { at, title, body: formatDuration(target) } : undefined);
+  if (!ahead) return;
   reach = setTimeout(() => {
     // A timer held up in the background fires late, long after the notification rang.
     if (Date.now() - at > 1000) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     if (AppState.currentState === 'active') ringRestOver();
-  }, target * 1000);
+  }, at - Date.now());
 }
 
 /**
@@ -69,14 +70,18 @@ export function stopStopwatch(setId?: string): number | null {
   return seconds >= 1 ? seconds : null;
 }
 
-/** When this set's count started, or null while it isn't the one counting. */
-export function useStopwatch(setId: string): number | null {
-  const current = useSyncExternalStore(
+/** The set being timed and when its count started, or null with none. */
+export const useRunning = (): Running | null =>
+  useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
     () => running,
   );
+
+/** When this set's count started, or null while it isn't the one counting. */
+export function useStopwatch(setId: string): number | null {
+  const current = useRunning();
   return current?.setId === setId ? current.startedAt : null;
 }

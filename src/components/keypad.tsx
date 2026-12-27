@@ -66,6 +66,8 @@ type Keypad = {
   touchEnded: (moved: boolean) => void;
   scrollView: (view: ComponentRef<typeof ScrollView> | null) => void;
   scrolled: (offset: number) => void;
+  /** Scrolls the page as little as shows this whole, with `room` under it for what floats at the foot. */
+  reveal: (view: ComponentRef<typeof View> | null | undefined, room: number) => void;
 };
 
 const KeypadContext = createContext<Keypad | null>(null);
@@ -83,6 +85,8 @@ export function useKeypadOpen() {
 
 // Room left under an edited field for the rest bar, which floats above the keypad.
 const REVEAL_MARGIN = 104;
+/** How long after the page opens it's still taking its place, and goes there at once. */
+const OPENING = 600;
 
 /**
  * Hosts the keypad for the set fields inside it. `order` lists field ids in the order Next walks
@@ -103,25 +107,32 @@ export function KeypadArea({ order, children }: { order: string[]; children: Rea
   const fieldTouched = useRef(false);
   const scroll = useRef<{ view: ComponentRef<typeof ScrollView> | null; offset: number }>({ view: null, offset: 0 });
 
+  const opening = useRef(true);
+  useEffect(() => {
+    const timer = setTimeout(() => (opening.current = false), OPENING);
+    return () => clearTimeout(timer);
+  }, []);
+  const reveal = useCallback<Keypad['reveal']>((target, room) => {
+    const list = scroll.current.view;
+    if (!target || !list) return;
+    const animated = !opening.current;
+    target.measureInWindow((_x, y, _w, h) => {
+      list.measureInWindow((_lx, listY, _lw, listHeight) => {
+        const below = y + h - (listY + listHeight - room);
+        const above = listY + spacing.md - y;
+        if (below > 0) list.scrollTo({ y: scroll.current.offset + below, animated });
+        else if (above > 0) list.scrollTo({ y: Math.max(0, scroll.current.offset - above), animated });
+      });
+    });
+  }, []);
+
   // Keep the edited field in view, above the keypad and the rest bar. Runs after the keypad lays out.
   const activeId = active?.id;
   useEffect(() => {
     if (!activeId) return;
-    const timer = setTimeout(() => {
-      const target = fields.current.get(activeId)?.view.current;
-      const list = scroll.current.view;
-      if (!target || !list) return;
-      target.measureInWindow((_x, y, _w, h) => {
-        list.measureInWindow((_lx, listY, _lw, listHeight) => {
-          const below = y + h - (listY + listHeight - REVEAL_MARGIN);
-          const above = listY + spacing.md - y;
-          if (below > 0) list.scrollTo({ y: scroll.current.offset + below });
-          else if (above > 0) list.scrollTo({ y: Math.max(0, scroll.current.offset - above) });
-        });
-      });
-    }, 60);
+    const timer = setTimeout(() => reveal(fields.current.get(activeId)?.view.current, REVEAL_MARGIN), 60);
     return () => clearTimeout(timer);
-  }, [activeId]);
+  }, [activeId, reveal]);
 
   // Android back closes the keypad first; the next press leaves the page.
   const open = active != null;
@@ -187,7 +198,7 @@ export function KeypadArea({ order, children }: { order: string[]; children: Rea
 
   return (
     <KeypadContext
-      value={{ active, entry, register, unregister, activate, close, touchField, touchEnded, scrollView, scrolled }}>
+      value={{ active, entry, register, unregister, activate, close, touchField, touchEnded, scrollView, scrolled, reveal }}>
       <View style={styles.area}>
         <View style={styles.area}>{children}</View>
         {active && (

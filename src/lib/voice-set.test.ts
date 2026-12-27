@@ -40,6 +40,15 @@ describe('voiceSet', () => {
     assert.equal(target(workout(a([set('a1', 1), set('a2')]), b([set('b1', 2), set('b2')]))), 'curl:a2');
     assert.equal(target(workout(a([set('a1', 1)]), b([set('b1', 2)]))), 'curl:new');
   });
+
+  it('starts a superset over from the exercise moved to, the one just done too', () => {
+    const w = (b1: number | null) =>
+      workout(exercise('curl', [set('a1', 1), set('a2')], 's'), exercise('pushdown', [set('b1', b1), set('b2')], 's'));
+    assert.equal(target(w(null), { entryId: 'curl', at: 2 }), 'curl:a2');
+    assert.equal(target(w(2), { entryId: 'pushdown', at: 3 }), 'pushdown:b2');
+    // A set checked since then, and it goes round again.
+    assert.equal(target(w(5), { entryId: 'pushdown', at: 3 }), 'curl:a2');
+  });
 });
 
 describe('nextEntry', () => {

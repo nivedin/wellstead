@@ -15,6 +15,7 @@ import { LegalRows } from '@/components/legal';
 import { Menu } from '@/components/menu';
 import { PlusCard } from '@/components/plus-card';
 import { RestDial, restTitle } from '@/components/rest-dial';
+import { WorkoutViewPicker } from '@/components/workout-view-picker';
 import { spacing, useColors } from '@/constants/theme';
 import { setUnit, updateSetting } from '@/db/settings';
 import { exportCsv } from '@/db/transfer';
@@ -151,6 +152,14 @@ export default function SettingsScreen() {
         {alarmsAllowed === false && (
           <FormSwitch label="Alarms & Reminders" value={false} separator onChange={askForExactAlarms} />
         )}
+      </FormGroup>
+
+      <FormGroup>
+        <FormRow label="Workout View" />
+        <WorkoutViewPicker
+          value={settings.workout_view}
+          onChange={(view) => updateSetting(db, 'workout_view', view)}
+        />
       </FormGroup>
 
       <FormGroup>

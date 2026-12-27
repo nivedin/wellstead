@@ -25,17 +25,14 @@ import { cancelRestAlert, scheduleRestAlert } from './rest-alert';
 import { formatSetWithUnit } from './set-format';
 import { formatDuration, toDisplayWeight } from './units';
 import type { SpokenSet, VoiceCommand } from './voice-command';
-import { type Focus, lastChecked, nextEntry, spokenValues, voiceEntry, voiceSet } from './voice-set';
+import { lastChecked, nextEntry, spokenValues, voiceEntry, voiceSet } from './voice-set';
+import { focusOn, workoutFocus } from './workout-focus';
 
 /** What a command did, as the Undo pill shows it and as it's said aloud, and how to take it back. */
 export type Done = { label: string; speech: string; undo: () => Promise<void> };
 
 type Context = { settings: Settings };
 type Entry = WorkoutDetail['exercises'][number];
-
-/** The exercise "Next exercise" or "Add" moved to, in the workout it was said in. */
-let focus: (Focus & { workoutId: string }) | null = null;
-const focusIn = (workoutId: string) => (focus?.workoutId === workoutId ? focus : null);
 
 /** Does what a command heard in a running workout says, as a hand would; null when there's nothing it can do. */
 export async function runVoiceCommand(
@@ -71,7 +68,7 @@ async function run(
 
   switch (command.type) {
     case 'log': {
-      const found = voiceSet(workout, focusIn(workout.id));
+      const found = voiceSet(workout, workoutFocus(workout.id));
       if (!found) return null;
       const values = command.set ? spokenValues(command.set, found.entry.exercise, unitOf(found.entry)) : {};
       if (!values) return null;
@@ -112,7 +109,7 @@ async function run(
     }
 
     case 'add-set': {
-      const found = voiceSet(workout, focusIn(workout.id));
+      const found = voiceSet(workout, workoutFocus(workout.id));
       if (!found) return null;
       const values = command.set ? spokenValues(command.set, found.entry.exercise, unitOf(found.entry)) : {};
       if (!values) return null;
@@ -132,13 +129,12 @@ async function run(
       await addExercisesToWorkout(db, workout.id, [exercise.id]);
       const added = (await getWorkoutDetail(db, workout.id))?.exercises.at(-1);
       if (!added) return null;
-      const before = focus;
-      focus = { workoutId: workout.id, entryId: added.id, at: Date.now() };
+      const moveBack = focusOn(workout.id, added.id);
       return {
         label: `Added ${exercise.name}`,
         speech: `Added ${spokenName(exercise.name)}`,
         undo: async () => {
-          focus = before;
+          moveBack();
           await removeWorkoutExercise(db, added.id);
         },
       };
@@ -164,22 +160,19 @@ async function run(
     }
 
     case 'next-exercise': {
-      const current = voiceEntry(workout, focusIn(workout.id));
+      const current = voiceEntry(workout, workoutFocus(workout.id));
       const next = current && nextEntry(workout, current);
       if (!next) return null;
-      const before = focus;
-      focus = { workoutId: workout.id, entryId: next.id, at: Date.now() };
+      const moveBack = focusOn(workout.id, next.id);
       return {
         label: next.exercise.name,
         speech: spokenName(next.exercise.name),
-        undo: async () => {
-          focus = before;
-        },
+        undo: async () => moveBack(),
       };
     }
 
     case 'remove-set': {
-      const set = voiceEntry(workout, focusIn(workout.id))?.sets.at(-1);
+      const set = voiceEntry(workout, workoutFocus(workout.id))?.sets.at(-1);
       if (!set) return null;
       await deleteSet(db, set.id);
       return { label: 'Removed Set', speech: 'Removed set', undo: () => restoreSet(db, set.id) };

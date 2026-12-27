@@ -1,5 +1,5 @@
 import { SymbolView, type SymbolViewProps, type SymbolWeight } from 'expo-symbols';
-import type { ColorValue } from 'react-native';
+import { useWindowDimensions, type ColorValue } from 'react-native';
 
 import { iconFill } from './icon-fill';
 
@@ -32,10 +32,14 @@ export function Icon({
   accessibilityLabel?: string;
 }) {
   const hidden = accessibilityLabel === undefined;
+  const { fontScale } = useWindowDimensions();
+  // Android draws it as text, which grows with the phone's text size and would be cut off by its own box.
+  const text = process.env.EXPO_OS === 'android' && fontScale !== 1;
   return (
     <SymbolView
       name={{ ios, android }}
-      size={size}
+      size={text ? size / fontScale : size}
+      style={text && { width: size, height: size, alignItems: 'center', justifyContent: 'center' }}
       weight={filled && iconFill ? { ios: weight ?? 'unspecified', android: iconFill } : weight}
       tintColor={color}
       accessible={!hidden}

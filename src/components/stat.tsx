@@ -18,6 +18,7 @@ export function Stat({
   trophy,
   color,
   rises,
+  maxFontSizeMultiplier,
   style,
 }: {
   label: string;
@@ -25,18 +26,21 @@ export function Stat({
   trophy?: boolean;
   color?: ColorValue;
   rises?: boolean;
+  /** How far it follows the text size. */
+  maxFontSizeMultiplier?: number;
   style?: StyleProp<ViewStyle>;
 }) {
   const c = useColors();
   const still = useReducedMotion();
   return (
     <View style={[styles.stat, style]}>
-      <Text style={[styles.label, { color: c.textSecondary }]}>{label}</Text>
+      <Text maxFontSizeMultiplier={maxFontSizeMultiplier} style={[styles.label, { color: c.textSecondary }]}>{label}</Text>
       <View style={styles.valueRow}>
         {trophy && <Icon ios="trophy.fill" android="emoji_events" size={18} color={GOLD} />}
         <Animated.Text
           key={rises ? value : undefined}
           entering={rises ? riseIn(6, still).duration(200) : undefined}
+          maxFontSizeMultiplier={maxFontSizeMultiplier}
           style={[styles.value, { color: color ?? c.text }]}>
           {value}
         </Animated.Text>

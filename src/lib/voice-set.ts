@@ -7,7 +7,7 @@ import type { SpokenSet } from './voice-command';
 
 type Entry = WorkoutDetail['exercises'][number];
 
-/** The exercise "Next exercise" moved to, and when: it's the one worked on until a set is checked after that. */
+/** The exercise moved to, by voice or on the page, and when: it's the one worked on until a set is checked after that. */
 export type Focus = { entryId: string; at: number };
 
 /** The set checked last in the workout, and its exercise; null before any is. */
@@ -21,15 +21,20 @@ export function lastChecked(workout: WorkoutDetail): { entry: Entry; set: Workou
   return last;
 }
 
+/** The exercise moved to since a set was last checked, if any was. */
+function movedTo(workout: WorkoutDetail, focus: Focus | null): Entry | undefined {
+  const last = lastChecked(workout);
+  if (!focus || (last && focus.at < last.set.completed_at!)) return undefined;
+  return workout.exercises.find((e) => e.id === focus.entryId);
+}
+
 /**
- * The exercise voice works on: the one "Next exercise" moved to, until a set is checked after; else the one a set
- * was checked in last; before any, the first with a set to do.
+ * The exercise voice works on: the one moved to, until a set is checked after; else the one a set was checked in
+ * last; before any, the first with a set to do.
  */
 export function voiceEntry(workout: WorkoutDetail, focus: Focus | null): Entry | null {
-  const last = lastChecked(workout);
-  const focused = focus ? workout.exercises.find((e) => e.id === focus.entryId) : undefined;
-  if (focused && (!last || focus!.at >= last.set.completed_at!)) return focused;
-  if (last) return last.entry;
+  const entry = movedTo(workout, focus) ?? lastChecked(workout)?.entry;
+  if (entry) return entry;
   return workout.exercises.find((e) => e.sets.some(open)) ?? workout.exercises[0] ?? null;
 }
 
@@ -44,9 +49,9 @@ export function voiceSet(workout: WorkoutDetail, focus: Focus | null): { entry: 
   const entry = voiceEntry(workout, focus);
   if (!entry) return null;
   const group = entry.superset_id ? workout.exercises.filter((e) => e.superset_id === entry.superset_id) : [entry];
-  const last = lastChecked(workout);
-  // Moved to by voice, or nothing checked in it yet: the round starts with it.
-  const from = last?.entry.id === entry.id && group.length > 1 ? 1 : 0;
+  // Moved to, or nothing checked in it yet: the round starts with it.
+  const done = lastChecked(workout)?.entry.id === entry.id && !movedTo(workout, focus);
+  const from = done && group.length > 1 ? 1 : 0;
   const at = group.findIndex((e) => e.id === entry.id);
   const round = group.map((_, i) => group[(at + from + i) % group.length]);
   for (const e of round) {
