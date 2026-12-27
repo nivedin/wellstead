@@ -4,10 +4,11 @@ import type { WorkoutDetail } from '@/db/workouts';
 import { usualJump, type Suggestion } from './progression';
 
 /**
- * The shape of the documents below, which is `VERSION` in the watch's `Model.kt`. The two apps are
- * installed apart, so either can be the older one: add a key as optional and neither minds. Raise
- * this only for a change the older app can't read. It then leaves the document alone, and the
- * watch says to update. A document without a version is from before they were numbered.
+ * The shape of the documents below, which is `VERSION` in the watch apps' `Model.kt` and
+ * `Model.swift`. The apps are installed apart, so either can be the older one: add a key as
+ * optional and neither minds. Raise this only for a change the older app can't read. It then
+ * leaves the document alone, and the watch says to update. A document without a version is from
+ * before they were numbered.
  */
 export const WATCH_VERSION = 1;
 
@@ -51,6 +52,11 @@ export type WatchWorkout = {
   started_at: number;
   ended_at: number | null;
   discarded?: boolean;
+  /**
+   * Only an Apple Watch sends it, true on a workout it finished and is saving to Apple Health itself,
+   * with its heart rate: the phone then never writes that workout there, so it isn't there twice.
+   */
+  health_saved?: boolean;
   rest_ends_at: number | null;
   rest_seconds: number | null;
   updated_at: number;

@@ -116,7 +116,7 @@ function Accented() {
       <AccountSync />
       <Reminders />
       {process.env.EXPO_OS !== 'web' && <HealthSync />}
-      {process.env.EXPO_OS === 'android' && <WatchSync />}
+      {process.env.EXPO_OS !== 'web' && <WatchSync />}
       {process.env.EXPO_OS === 'ios' && <PlusPurchases />}
     </AccentProvider>
   );

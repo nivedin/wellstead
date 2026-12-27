@@ -81,7 +81,8 @@ export async function getHealthChanges(db: Db): Promise<HealthChanges | null> {
     const rows = await db.getAllAsync<Omit<HealthWorkout, 'heart'> & { heart: string | null }>(
       `SELECT w.id, w.name, w.started_at, w.ended_at, w.updated_at, w.deleted_at, h.samples AS heart
        FROM workout w LEFT JOIN workout_heart h ON h.workout_id = w.id
-       WHERE w.ended_at IS NOT NULL AND w.started_at >= ? AND w.id IN (${waiting('workout')})`,
+       WHERE w.ended_at IS NOT NULL AND w.started_at >= ? AND w.id IN (${waiting('workout')})
+         AND w.id NOT IN (SELECT workout_id FROM health_by_watch)`,
       since,
       last,
     );

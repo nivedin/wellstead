@@ -49,3 +49,8 @@ keystore.properties
 
 # Blender's Python cache, from previewing clips with scripts/body-rig
 __pycache__/
+
+# the watch app: SwiftPM output, and the icon set apple-targets generates at prebuild
+targets/.build/
+targets/.swiftpm/
+targets/watch/Assets.xcassets/AppIcon.appiconset/

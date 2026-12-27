@@ -2,7 +2,9 @@ import { requireNativeModule, type EventSubscription } from 'expo-modules-core';
 
 import { readWatchHeart, readWatchWorkout, type WatchHeart, type WatchPlan, type WatchWorkout } from './watch-sync';
 
+// The Data Layer on Android (`modules/watch-link/android`), WatchConnectivity on iPhone (`…/ios`).
 const WatchLink = requireNativeModule<{
+  watchReady(): boolean;
   publishPlan(json: string): void;
   publishWorkout(json: string | null): void;
   pendingWorkouts(): Promise<string[]>;
@@ -11,8 +13,24 @@ const WatchLink = requireNativeModule<{
   pendingHearts(): Promise<string[]>;
   forgetHeart(id: string): void;
   addListener(event: 'onWatchWorkout' | 'onWatchSync', listener: () => void): EventSubscription;
+  addListener(event: 'onWatchState', listener: (event: { ready: boolean }) => void): EventSubscription;
   addListener(event: 'onWatchHeart', listener: (event: { json: string; node: string }) => void): EventSubscription;
 }>('WatchLink');
+
+const ios = process.env.EXPO_OS === 'ios';
+
+/**
+ * Whether there's a watch with the app on it to send to. On iPhone, a paired Apple Watch with
+ * Wellstead installed. Android puts the items out either way, and a Wear watch takes them when it can.
+ */
+export function watchReady() {
+  return !ios || WatchLink.watchReady();
+}
+
+export function onWatchState(listener: (ready: boolean) => void) {
+  if (!ios) return { remove() {} };
+  return WatchLink.addListener('onWatchState', ({ ready }) => listener(ready));
+}
 
 export function publishWatchPlan(plan: WatchPlan) {
   WatchLink.publishPlan(JSON.stringify(plan));
@@ -59,3 +77,19 @@ export async function pendingWatchHearts(): Promise<WatchHeart[]> {
 export function forgetWatchHeart(workoutId: string) {
   WatchLink.forgetHeart(workoutId);
 }
+
+// The same calls as the stubs that web and tsc see.
+({
+  watchReady,
+  onWatchState,
+  publishWatchPlan,
+  publishWatchWorkout,
+  pendingWatchWorkouts,
+  forgetWatchWorkout,
+  onWatchWorkout,
+  onWatchSync,
+  listenWatchHeart,
+  onWatchHeart,
+  pendingWatchHearts,
+  forgetWatchHeart,
+}) satisfies typeof import('./watch-link');

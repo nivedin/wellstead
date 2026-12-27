@@ -243,6 +243,18 @@ describe('migrations', () => {
     await db.runAsync("INSERT INTO weekly_review (week_start, data) VALUES (2, '{}')");
   });
 
+  it('gives a phone that has protein the tables that came after, and leaves the watch’s that a test build made', async () => {
+    const db = await openTestDb();
+    await db.runAsync("INSERT INTO protein (id, grams, logged_at, created_at, updated_at) VALUES ('p', 30, 1, 1, 1)");
+    await db.runAsync("INSERT INTO health_by_watch (workout_id) VALUES ('w')");
+    await db.execAsync('DROP TRIGGER workout_soft_delete_review; DROP TABLE workout_review; PRAGMA user_version = 17;');
+    await migrate(db);
+    assert.equal((await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version'))!.user_version, 19);
+    await db.runAsync("INSERT INTO workout_review (workout_id, data, created_at) VALUES ('w', '{}', 1)");
+    assert.equal((await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM protein'))!.n, 1);
+    assert.equal((await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM health_by_watch'))!.n, 1);
+  });
+
   it('gives every library exercise a unique id', () => {
     assert.equal(new Set(exerciseLibrary.map((e) => e.id)).size, exerciseLibrary.length);
   });

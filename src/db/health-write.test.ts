@@ -4,6 +4,7 @@ import { describe, it } from 'node:test';
 
 import { addDays, startOfDay } from '../lib/days';
 import type { Profile } from '../lib/sync-protocol';
+import type { WatchWorkout } from '../lib/watch-sync';
 import { deleteBodyWeight, logBodyWeight } from './body-weight';
 import { applyWatchHeart } from './heart';
 import {
@@ -17,6 +18,7 @@ import { getSettings, updateSetting } from './settings';
 import { countUnsent, fetchAll, replaceWithAccount, startAccount, sync, type Send } from './sync';
 import { openTestDb } from './test-db';
 import type { Db } from './types';
+import { applyWatchWorkout } from './watch';
 import { deleteWorkout, finishWorkout, startRest, startWorkout, updateWorkout } from './workouts';
 
 const profile: Profile = { email: 'sam@example.com', name: 'Sam Lee', given_name: 'Sam', photo: null };
@@ -162,6 +164,36 @@ describe('saving to Health Connect', () => {
     await sync(a, send);
     assert.equal((await getSettings(a)).workout_reminder, '18:30');
     assert.equal((await getSettings(a)).health_write, false);
+  });
+
+  it('never writes a workout an Apple Watch saved itself, nor its edits', async () => {
+    const db = await openTestDb();
+    await startHealthWrite(db, now);
+    const doc = (id: string, over: Partial<WatchWorkout> = {}): WatchWorkout => ({
+      id,
+      template_id: null,
+      name: 'Legs',
+      started_at: now - 3_600_000,
+      ended_at: now - 60_000,
+      rest_ends_at: null,
+      rest_seconds: null,
+      updated_at: now - 60_000,
+      exercises: [],
+      ...over,
+    });
+    // Finished on the watch before the phone heard of it, and while the phone had it running.
+    assert.equal(await applyWatchWorkout(db, doc('saved', { health_saved: true })), true);
+    await applyWatchWorkout(db, doc('running', { ended_at: null, updated_at: now - 120_000 }));
+    assert.equal(await applyWatchWorkout(db, doc('running', { health_saved: true })), true);
+    // One the watch didn't save, as when Health refused it, the phone writes as ever.
+    await applyWatchWorkout(db, doc('unsaved'));
+    assert.deepEqual(await taken(db), { workouts: ['unsaved'], weights: [] });
+
+    await updateWorkout(db, 'saved', { name: 'Leg Day' });
+    await deleteWorkout(db, 'running');
+    // Lined up by the triggers, and passed over.
+    assert.deepEqual(await taken(db), { workouts: [], weights: [] });
+    assert.equal(await countHealthChanges(db), 0);
   });
 
   it('carries each workout’s heart rate, and lines it up again when saving is turned on again', async () => {

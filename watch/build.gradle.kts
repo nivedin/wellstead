@@ -54,6 +54,13 @@ android {
     compose = true
   }
 
+  // What the phone, this app and the Apple Watch app are each tested against: see ../fixtures/watch-sync.
+  sourceSets {
+    getByName("test") {
+      resources.directories.add("../fixtures/watch-sync")
+    }
+  }
+
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17

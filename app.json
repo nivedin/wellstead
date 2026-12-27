@@ -11,6 +11,7 @@
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.nivedin.dailygoals",
       "buildNumber": "7",
+      "appleTeamId": "8G53AM9AZG",
       "deploymentTarget": "17.0",
       "usesAppleSignIn": true,
       "config": {
@@ -222,7 +223,8 @@
           "speechRecognitionPermission": "Wellstead hears the sets you log by voice during a workout.",
           "androidSpeechServicePackages": ["com.google.android.as"]
         }
-      ]
+      ],
+      "@bacons/apple-targets"
     ],
     "experiments": {
       "typedRoutes": true,

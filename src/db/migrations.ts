@@ -486,6 +486,13 @@ export const migrations: ((db: Db) => Promise<void>)[] = [
       END;
     `);
   },
+  // Workouts an Apple Watch saved to Apple Health itself, which this phone never writes there: each
+  // app can only replace or delete what it saved, so a second copy would stay beside the first. This
+  // phone's own bookkeeping, like health_change: it never syncs. A phone that ran a test build of the
+  // watch app has it already.
+  async (db) => {
+    await db.execAsync('CREATE TABLE IF NOT EXISTS health_by_watch (workout_id TEXT PRIMARY KEY NOT NULL)');
+  },
 ];
 
 export async function migrate(db: Db): Promise<void> {

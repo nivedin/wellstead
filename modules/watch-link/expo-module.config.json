@@ -1,5 +1,9 @@
 {
-  "platforms": ["android"],
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["WatchLinkModule"],
+    "appDelegateSubscribers": ["WatchLinkAppDelegate"]
+  },
   "android": {
     "modules": ["expo.modules.watchlink.WatchLinkModule"]
   }
