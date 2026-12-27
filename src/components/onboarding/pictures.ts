@@ -4,7 +4,9 @@ import { unpack, type Art, type Picture, type Side } from '@/components/one/pict
 
 import * as art from './art';
 
-export const sideOf = (dark: boolean): Side => (dark ? art.dark : art.light);
+/** By night and by day, with where the muscles are in either. */
+const sides: { dark: Side; light: Side } = { dark: { ...art.dark, ...art.mask }, light: { ...art.light, ...art.mask } };
+export const sideOf = (dark: boolean): Side => (dark ? sides.dark : sides.light);
 
 /** Unpacked, so that no frame has to wait for it, and only while one of the scenes near the one shown needs it. */
 const kept = new Map<number, Promise<Picture>>();

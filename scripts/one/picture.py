@@ -102,11 +102,11 @@ def bounds(im, by_day):
     return xs[0], ys[0], xs[-1] + 1, ys[-1] + 1
 
 
-def around(boxes, wide=WIDE):
+def around(boxes, wide=WIDE, tall=TALL):
     """One frame round them all, on whole points and even at half size."""
     x0, y0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
     x1, y1 = max(b[2] for b in boxes), max(b[3] for b in boxes)
-    return x0 // 4 * 4, y0 // 4 * 4, min(wide, (x1 + 3) // 4 * 4), min(TALL, (y1 + 3) // 4 * 4)
+    return x0 // 4 * 4, y0 // 4 * 4, min(wide, (x1 + 3) // 4 * 4), min(tall, (y1 + 3) // 4 * 4)
 
 
 def place(box, beyond=0):

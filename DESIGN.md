@@ -42,6 +42,8 @@ The first screen says what the app is before it shows anything off: the logo, th
 
 A question is answered by its picture. A name stands on the bar, plates go on with the years, the light comes up someone as their protein is worked out. The answers are lines of type with no boxes, and the main button is quiet, **Skip**, until there's one.
 
+A picture that only counts isn't an answer. The days someone trains were first a number over a plate cut in as many parts, and the owner couldn't tell what it was, or which days were rest. Now each day is a row that says its workout or Rest, beside one body with the muscles of a single day lit, which turns round when they're behind it. Where an answer makes something, like a plan, show what it makes, in words anyone can read.
+
 A number that's turned stands behind someone on a plinth whose edge is its dial: a weight, a height, grams, a time at night. The protein page is the same picture, so what was learned once is known there.
 
 ## The pages that open

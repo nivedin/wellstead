@@ -522,7 +522,7 @@ Shown once, before anything else (`src/app/onboarding.tsx`): the first screen, t
 - **What are you training for?** Build Muscle, Get Stronger, Lose Fat or Stay Fit: someone on a plinth does it.
 - **How long have you lifted?** New, A Year or Two, Longer: the weight on their bar.
 - **What do you train with?** Full Gym, Dumbbells, No Equipment: what's in their hands, or nothing.
-- **Which days?** The week's plates, on the days that go with how long they've lifted until they're changed, and the streak's plate in as many parts.
+- **Which days do you train?** The week, a row a day, each with its workout or Rest, on the days that go with how long they've lifted until they're changed. A tap turns a workout into rest or back, and the plan is made again with it. Beside the rows stands someone with the muscles of one day lit: the first they'll train, or the last they touched. They turn round for a day whose muscles are behind them, and on a rest day none are lit.
 - **What do you weigh?** and **How tall are you?** on a plinth whose edge is a dial: it's turned, or stepped with − and +, and a touch on the weight types it. In kg and cm, or lb and ft.
 - **Your daily protein**, worked out from those (see Protein): the light comes up them as the grams count up. "1.8 g for each kg" opens the sum.
 - **One question at night**: when to ask if the day's protein was reached. **Ask Me** asks for notifications; **Not Now** leaves it off.

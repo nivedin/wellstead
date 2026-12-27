@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { fitStep, footOf, GO, OVER, pageOf, type Pictured } from './fit';
+import { fitStep, fitWeek, footOf, GO, OVER, pageOf, SIDE } from './fit';
 
 const drawn = { width: 390, height: 844, insets: { top: 47, bottom: 34 } };
 const page = pageOf(drawn.width, drawn.height, drawn.insets);
@@ -10,13 +10,12 @@ const page = pageOf(drawn.width, drawn.height, drawn.insets);
 describe('a question on the screen it was drawn for', () => {
   it('has its parts where the page has them', () => {
     assert.deepEqual([page.back, page.bars, page.ask, page.go], [50, 72, 102, 740]);
-    assert.equal(page.go - OVER.days, 602);
     assert.equal(page.go - OVER.steps, 622);
     assert.equal(page.go - OVER.note, 699);
   });
 
   it('has every picture at its own size, each as far down as it was put', () => {
-    const at = (step: Pictured, rows = 0) => fitStep(step, page, footOf(step, page, rows, 48));
+    const at = (step: Parameters<typeof fitStep>[0], rows = 0) => fitStep(step, page, footOf(step, page, rows, 48));
     assert.deepEqual(at('weight'), { k: 1, x: 0, y: 0 });
     assert.deepEqual(at('goal', 4), { k: 1, x: 0, y: 0 });
     assert.deepEqual(at('years', 3), { k: 1, x: 0, y: 22 });
@@ -47,7 +46,6 @@ describe('on any other', () => {
         ['name', 0, 428],
         ['goal', 4, 528],
         ['years', 3, 576],
-        ['days', 0, 740],
         ['weight', 0, 740],
         ['save', 0, 664],
         ['back', 0, 548],
@@ -60,6 +58,25 @@ describe('on any other', () => {
         assert.ok(y + (136 - down) * k >= on.under - 1e-6, `${width} ${step}: ${y + 136 * k} ${on.under}`);
         assert.ok(Math.abs(x + 195 * k - width / 2) < 1e-6);
         assert.ok(k > 0.35, `${width} ${step}: ${k}`);
+      }
+    }
+  });
+
+  it('the week has a row a day under its line, and whoever trains it beside them', () => {
+    for (const { width, height, insets } of [drawn, ...screens]) {
+      for (const scale of [1, 1.2]) {
+        const on = pageOf(width, height, insets);
+        const { top, row, name, end, body } = fitWeek(on, scale);
+        const said = `${width} at ${scale}`;
+        assert.ok(row >= 44 && Number.isInteger(row), said);
+        assert.ok(top >= on.under + 30 && top + 7 * row <= on.go - 8, `${said}: ${top} ${row}`);
+        assert.ok(name >= 20 && name <= row / 2, `${said}: ${name}`);
+        // From head to foot, between the question and the button, and clear of the names and the side.
+        const [head, foot] = [body.y + 200 * body.k, body.y + 724 * body.k];
+        assert.ok(head >= on.under + 41 && foot <= on.go - 17, `${said}: ${head} ${foot}`);
+        const [left, right] = [body.x + (195 - 86) * body.k, body.x + (195 + 86) * body.k];
+        assert.ok(left >= end + 11 && right <= width - 11 && end > SIDE, `${said}: ${left} ${right}`);
+        assert.ok(foot - head > (on.go - on.under) * 0.55, `${said}: ${foot - head}`);
       }
     }
   });
