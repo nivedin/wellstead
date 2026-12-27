@@ -90,7 +90,7 @@ export function FoundWeek({ program, workouts, days, schedule, onSchedule, onOpe
 }
 
 const styles = StyleSheet.create({
-  list: { marginTop: 14, paddingHorizontal: EDGE },
+  list: { marginTop: 18, paddingHorizontal: EDGE, gap: 14 },
   row: { minHeight: 104, flexDirection: 'row', alignItems: 'center', gap: 12 },
   picture: { width: 108, height: 104, marginLeft: -12, overflow: 'hidden' },
   lifter: { position: 'absolute', left: (108 - FIGURE.width) / 2, top: (104 - FIGURE.height) / 2 },

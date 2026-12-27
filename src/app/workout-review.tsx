@@ -235,7 +235,7 @@ function Review({ workout, facts, work, kept, settings, signedIn, allowed }: Pro
     reading === null || reading <= count
       ? `Reading your ${request.sets} ${request.sets === 1 ? 'set' : 'sets'}`
       : past > 0
-        ? `Comparing with your last ${past === 1 ? '' : `${past} `}${name}`
+        ? `Comparing with your last ${past === 1 ? name : past}`
         : 'Writing your review';
 
   let button: 'save' | 'done' | 'signIn' | 'start' | null = null;

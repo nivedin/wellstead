@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
@@ -38,6 +38,7 @@ import { missingIn, place, settle, settled, type Choices, type Found, type Found
 import type { Box, PhotoProblem } from '@/lib/photo-protocol';
 import { noneLeft, offerPlus } from '@/lib/plus';
 import { useBack } from '@/lib/use-back';
+import { startedPage } from '@/lib/use-begin';
 
 /** How long every line read takes to light, together, and how long they then stay. */
 const LIGHTING = 1200;
@@ -276,15 +277,15 @@ function Result({ photo, found, settings }: { photo: Photo; found: Found; settin
     });
 
   const saving = useRef(false);
-  /** Runs once, then leaves for where it's to be seen. */
-  const leave = async (keep: () => Promise<unknown>, on: () => void) => {
+  /** Runs once, then leaves for where it's to be seen: the Workout tab, and over it the page `keep` gives back. */
+  const leave = async (keep: () => Promise<Href | null>) => {
     if (saving.current) return;
     saving.current = true;
     try {
-      await keep();
+      const over = await keep();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.dismissTo('/train');
-      on();
+      if (over) router.push(over);
     } finally {
       saving.current = false;
     }
@@ -292,20 +293,20 @@ function Result({ photo, found, settings }: { photo: Photo; found: Found; settin
   const chosen = (exercises: FoundExercise[]) => exercises.map((e) => e.exercise as Exercise);
   const saved = settled(program, workouts);
   const start = () =>
-    leave(
-      () => startCopied(db, saved.workouts[0], chosen(workouts[0])),
-      () => router.push('/workout'),
-    );
+    leave(async () => {
+      await startCopied(db, saved.workouts[0], chosen(workouts[0]));
+      return startedPage(db);
+    });
   const save = () =>
-    leave(
-      () => saveCopied(db, saved.workouts[0], chosen(workouts[0])),
-      () => {},
-    );
+    leave(async () => {
+      await saveCopied(db, saved.workouts[0], chosen(workouts[0]));
+      return null;
+    });
   const saveAll = () =>
-    leave(
-      () => applyPasted(db, saved, workouts.map(chosen), schedule ? days : null),
-      () => {},
-    );
+    leave(async () => {
+      await applyPasted(db, saved, workouts.map(chosen), schedule ? days : null);
+      return null;
+    });
 
   const missing = workouts.map(missingIn);
   const left = missing.reduce((sum, n) => sum + n, 0);

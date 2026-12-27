@@ -1,5 +1,6 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { useRef, useState, type ReactElement } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import { Question } from '@/components/confirm';
 import { FormSwitch } from '@/components/form';
@@ -56,10 +57,16 @@ export function useAiConsent(): [
       onClose={() => setOpen(false)}
       onClosed={() => asked?.resolve(answer.current)}
       heading={asked && <Question title={asked.title} message={aiReads} />}>
-      {asked?.heart && <FormSwitch label="Heart Rate" detail={heartReads} value={heart} onChange={setHeart} />}
+      {asked?.heart && (
+        <View style={styles.heart}>
+          <FormSwitch label="Heart Rate" detail={heartReads} value={heart} onChange={setHeart} />
+        </View>
+      )}
       <SheetButton title="Always Allow" tone="accent" onPress={() => allow(true)} />
       <SheetButton title="Allow Once" tone="quiet" onPress={() => allow(false)} />
     </Sheet>
   );
   return [ask, sheet];
 }
+
+const styles = StyleSheet.create({ heart: { marginBottom: 12 } });

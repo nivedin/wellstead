@@ -8,6 +8,8 @@ import type { Box } from '@/lib/photo-protocol';
 
 /** Room around a line of writing, as a share of the photo. */
 const ROOM = 0.006;
+/** How far from the screen's shape a photo may be and still fill it, a little cut off, rather than leave a sliver of black. */
+const NEARLY = 1.08;
 
 type Props = {
   photo: Photo;
@@ -21,7 +23,9 @@ type Props = {
 export function LitPhoto({ photo, dim, lit = [] }: Props) {
   const { width, height } = useWindowDimensions();
   const fits = [width / photo.width, height / photo.height];
-  const scale = photo.taken ? Math.max(...fits) : Math.min(...fits);
+  const whole = Math.min(...fits);
+  const filled = Math.max(...fits);
+  const scale = photo.taken || filled < whole * NEARLY ? filled : whole;
   const size = { width: photo.width * scale, height: photo.height * scale };
   const at = { left: (width - size.width) / 2, top: (height - size.height) / 2 };
   return (

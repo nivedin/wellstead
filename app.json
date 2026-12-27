@@ -82,7 +82,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Wellstead puts a photo you choose behind a workout card.",
+          "photosPermission": "Wellstead reads the workout in a photo you choose, or puts the photo behind a workout card.",
           "cameraPermission": "Wellstead reads the workout in a photo you take, or puts the photo behind a workout card.",
           "microphonePermission": "Wellstead hears the sets you log by voice during a workout."
         }
@@ -99,7 +99,7 @@
       [
         "expo-media-library",
         {
-          "photosPermission": "Wellstead puts a photo you choose behind a workout card.",
+          "photosPermission": "Wellstead reads the workout in a photo you choose, or puts the photo behind a workout card.",
           "savePhotosPermission": "Wellstead saves the workout cards you choose to Photos.",
           "granularPermissions": []
         }

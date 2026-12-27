@@ -1,5 +1,5 @@
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
-import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -90,10 +90,13 @@ export default function WorkoutTab() {
     router.setParams({ show: undefined });
   }, [show, hasHistory, insets.top]);
 
-  const newTemplate = () => {
+  /** Opens a page a template's made on, which is in front once it's there. */
+  const make = (page: Href) => {
     setHeld((was) => was && { ...was, making: true });
-    router.push({ pathname: '/template/[id]', params: { id: 'new', ...(folder && { folder: folder.id }) } });
+    router.push(page);
   };
+  const newTemplate = () =>
+    make({ pathname: '/template/[id]', params: { id: 'new', ...(folder && { folder: folder.id }) } });
   const start = (templateId: string | null) => {
     if (active) router.push('/workout');
     else begin((db) => startWorkout(db, templateId));
@@ -114,17 +117,17 @@ export default function WorkoutTab() {
         {
           title: 'Build My Program',
           icon: { ios: 'sparkles', android: 'auto_awesome' },
-          onPress: () => router.push('/program'),
+          onPress: () => make('/program'),
         },
         {
           title: 'From a Photo',
           icon: { ios: 'camera', android: 'photo_camera' },
-          onPress: () => router.push('/photo'),
+          onPress: () => make('/photo'),
         },
         {
           title: 'Paste a Program',
           icon: { ios: 'doc.on.clipboard', android: 'content_paste' },
-          onPress: () => router.push('/paste'),
+          onPress: () => make('/paste'),
         },
         {
           title: 'New Folder',

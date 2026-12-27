@@ -132,16 +132,6 @@ function Row({ read, exercise, unit, last, rest, joins, onPress }: RowProps) {
       accessibilityHint={exercise ? 'Changes the exercise' : undefined}
       onPress={onPress}
       style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}>
-      {joined && (
-        <View
-          style={[
-            styles.joint,
-            { borderColor: paper.dim },
-            joins.above ? styles.joinsAbove : styles.jointTop,
-            joins.below ? styles.joinsBelow : styles.jointBottom,
-          ]}
-        />
-      )}
       <View style={styles.picture}>
         {exercise && (
           <Lifter exercise={exercise} dark={paper.dark} accent={accent} ready={false} reps={0} style={styles.lifter} />
@@ -155,6 +145,17 @@ function Row({ read, exercise, unit, last, rest, joins, onPress }: RowProps) {
           ]}
         />
       </View>
+      {/* Over the picture, whose edges fade. */}
+      {joined && (
+        <View
+          style={[
+            styles.joint,
+            { borderColor: paper.dim },
+            joins.above ? styles.joinsAbove : styles.jointTop,
+            joins.below ? styles.joinsBelow : styles.jointBottom,
+          ]}
+        />
+      )}
       <View style={styles.words}>
         <Text numberOfLines={2} style={[words.text, words.strong, { color: exercise ? paper.ink : c.accent }]}>
           {exercise ? withoutEquipment(exercise.name) : 'Choose Exercise'}
@@ -191,10 +192,12 @@ function useLastWeights(exercises: FoundExercise[]) {
 }
 
 const PICTURE = { width: 96, height: 80 };
+/** Between the exercises. */
+const GAP = 10;
 
 const styles = StyleSheet.create({
   rests: { marginTop: 4 },
-  list: { marginTop: 14, paddingHorizontal: EDGE },
+  list: { marginTop: 18, paddingHorizontal: EDGE, gap: GAP },
   row: { minHeight: 80, flexDirection: 'row', alignItems: 'center', gap: 12 },
   picture: { ...PICTURE, marginLeft: -12, overflow: 'hidden' },
   lifter: { position: 'absolute', left: (PICTURE.width - FIGURE.width) / 2, top: (PICTURE.height - FIGURE.height) / 2 },
@@ -203,9 +206,9 @@ const styles = StyleSheet.create({
   /** A line down the page's edge beside the exercises of a superset. */
   joint: { position: 'absolute', left: -10, width: 8, borderLeftWidth: 2 },
   jointTop: { top: 16, borderTopWidth: 2, borderTopLeftRadius: 6 },
-  joinsAbove: { top: 0 },
+  joinsAbove: { top: -GAP / 2 },
   jointBottom: { bottom: 16, borderBottomWidth: 2, borderBottomLeftRadius: 6 },
-  joinsBelow: { bottom: 0 },
-  doubt: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4, marginBottom: 14 },
+  joinsBelow: { bottom: -GAP / 2 },
+  doubt: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6, marginBottom: 10 },
   either: { flexGrow: 1, flexBasis: 92 },
 });

@@ -311,7 +311,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: '#1C1C1E',
   },
-  shade: { experimental_backgroundImage: 'linear-gradient(rgba(0,0,0,0) 34%, rgba(0,0,0,0.84) 84%)' },
+  /** The writing's gone where the title begins. */
+  shade: { experimental_backgroundImage: 'linear-gradient(rgba(0,0,0,0) 26%, rgba(0,0,0,0.95) 72%)' },
   photoWords: {
     position: 'absolute',
     left: 20,

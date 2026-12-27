@@ -62,13 +62,15 @@ export function Detail({ facts: { request, exercises }, startedAt, endedAt, hear
           style={[styles.title, { color: paper.ink }]}>
           {withoutEquipment(chosen.name)}
         </Text>
-        {rest !== null && <Text style={[words.text, { color: paper.dim }]}>{formatDuration(rest)} rests</Text>}
-        {mine && (
-          <View style={styles.pulse} accessible accessibilityLabel={`${mine.average} beats per minute`}>
-            <HeartGlyph size={15} colors={[c.heartHot, c.heart, c.heartDeep]} color={c.heart} />
-            <Text style={[words.text, words.strong, { color: c.heartText }]}>{mine.average}</Text>
-          </View>
-        )}
+        <View style={styles.facts}>
+          {rest !== null && <Text style={[words.text, { color: paper.dim }]}>{formatDuration(rest)} rests</Text>}
+          {mine && (
+            <View style={styles.pulse} accessible accessibilityLabel={`${mine.average} beats per minute`}>
+              <HeartGlyph size={15} colors={[c.heartHot, c.heart, c.heartDeep]} color={c.heart} />
+              <Text style={[words.text, words.strong, { color: c.heartText }]}>{mine.average}</Text>
+            </View>
+          )}
+        </View>
       </View>
 
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -153,8 +155,10 @@ export function Detail({ facts: { request, exercises }, startedAt, endedAt, hear
 const pulseY = (bpm: number, { lo, hi }: { lo: number; hi: number }) => 4 + (HEART - 8) * (1 - (bpm - lo) / (hi - lo));
 
 const styles = StyleSheet.create({
-  head: { flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 24 },
-  title: { flex: 1, fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.7 },
+  head: { marginBottom: 24 },
+  title: { fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.7 },
+  /** As tall with nothing in it, so the bars stay where they are from one exercise to the next. */
+  facts: { minHeight: 24, flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 2 },
   pulse: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   bar: { position: 'absolute', bottom: 0, width: BAR, borderRadius: 3 },
   list: { marginTop: 12, marginHorizontal: -14 },
