@@ -7,6 +7,7 @@ import {
   isReportRequest,
   isReviewRequest,
 } from '../../src/lib/ai-protocol';
+import { isPhotoRequest, PHOTO_BYTES, type PhotoProblem } from '../../src/lib/photo-protocol';
 import { isAppleClaim, isGoogleClaim, type StoreName } from '../../src/lib/plus-protocol';
 import {
   isAppleProof,
@@ -18,7 +19,8 @@ import {
   type Provider,
   type SignInResponse,
 } from '../../src/lib/sync-protocol';
-import { buildProgram, claude, readPasted, reviewTraining, type Refusal } from './ai';
+import { isWorkoutReviewRequest } from '../../src/lib/workout-review-protocol';
+import { buildProgram, claude, readPasted, readPhoto, reviewTraining, reviewWorkout, type Refusal } from './ai';
 import { accountView, appleIdentity, deleteAccount, link, signInWith, unlink, useNonce, type Store } from './accounts';
 import { appleConfig, codeForDeletion, revokeAtDeletion, storeAppleToken, type AppleSecrets } from './apple';
 import { appleBilling, appStoreConfig, fromApple, notifiedTransaction, type AppStoreSecrets } from './app-store';
@@ -59,6 +61,9 @@ type Account = { id: string; email: string; name: string; given_name: string; ph
  * - POST /ai/review with a `ReviewRequest`: changes for the week from Claude, counted the same way.
  * - POST /ai/paste with a `PasteRequest`: a pasted program in the app's form, counted the same way unless the
  *   text wasn't a program.
+ * - POST /ai/photo with a `PhotoRequest`: the workouts in a photo, counted the same way unless there are none or it
+ *   can't be read. The photo goes to Claude and is kept nowhere.
+ * - POST /ai/workout with a `WorkoutReviewRequest`: a review of one workout, counted on its own.
  * - POST /ai/report with a `ReportRequest`: keeps an answer someone reported, for a person to read.
  * - GET /plus: the account's Wellstead Plus (`PlusStatus`).
  * - POST /plus/apple with an `AppleClaim`, or POST /plus/google with a `GoogleClaim`: gives the account the
@@ -146,6 +151,10 @@ export default {
           return await review(request, env, ctx, accountId);
         case 'POST /ai/paste':
           return await paste(request, env, ctx, accountId);
+        case 'POST /ai/photo':
+          return await photo(request, env, ctx, accountId);
+        case 'POST /ai/workout':
+          return await workoutReview(request, env, ctx, accountId);
         case 'POST /ai/report':
           return await report(request, env, accountId);
         case 'GET /plus': {
@@ -390,6 +399,10 @@ async function closeAccount(request: Request, env: Env, ctx: ExecutionContext, a
 
 type AiSecrets = { ANTHROPIC_API_KEY?: string };
 
+/** Whether Claude was asked and gave nothing to use, as against the account having no request to make. */
+const noAnswer = (reason: Refusal | 'no_answer' | PhotoProblem): reason is 'no_answer' | PhotoProblem =>
+  reason === 'no_answer' || reason === 'not_program' || reason === 'unreadable';
+
 async function program(request: Request, env: Env, ctx: ExecutionContext, accountId: string): Promise<Response> {
   const body = await readJson(request, AI_BYTES);
   if (!isProgramRequest(body)) return error(400, 'Malformed request');
@@ -399,9 +412,7 @@ async function program(request: Request, env: Env, ctx: ExecutionContext, accoun
   await bringUpToDate(env.DB, stores(env, ctx), accountId, now);
   const result = await buildProgram(env.DB, claude(key, 'program'), accountId, body, now);
   if (result.ok) return Response.json(result.value);
-  return result.reason === 'no_answer' || result.reason === 'not_program'
-    ? error(502, 'No program came back')
-    : refused(result.reason);
+  return noAnswer(result.reason) ? error(502, 'No program came back') : refused(result.reason);
 }
 
 async function review(request: Request, env: Env, ctx: ExecutionContext, accountId: string): Promise<Response> {
@@ -413,9 +424,7 @@ async function review(request: Request, env: Env, ctx: ExecutionContext, account
   await bringUpToDate(env.DB, stores(env, ctx), accountId, now);
   const result = await reviewTraining(env.DB, claude(key, 'review'), accountId, body, now);
   if (result.ok) return Response.json(result.value);
-  return result.reason === 'no_answer' || result.reason === 'not_program'
-    ? error(502, 'No review came back')
-    : refused(result.reason);
+  return noAnswer(result.reason) ? error(502, 'No review came back') : refused(result.reason);
 }
 
 async function paste(request: Request, env: Env, ctx: ExecutionContext, accountId: string): Promise<Response> {
@@ -428,7 +437,33 @@ async function paste(request: Request, env: Env, ctx: ExecutionContext, accountI
   const result = await readPasted(env.DB, claude(key, 'paste'), accountId, body, now);
   if (result.ok) return Response.json(result.value);
   if (result.reason === 'not_program') return error(422, 'Not a program', 'not_program');
-  return result.reason === 'no_answer' ? error(502, 'No program came back') : refused(result.reason);
+  return noAnswer(result.reason) ? error(502, 'No program came back') : refused(result.reason);
+}
+
+async function photo(request: Request, env: Env, ctx: ExecutionContext, accountId: string): Promise<Response> {
+  const body = await readJson(request, PHOTO_BYTES);
+  if (!isPhotoRequest(body)) return error(400, 'Malformed request');
+  const key = (env as Env & AiSecrets).ANTHROPIC_API_KEY;
+  if (!key) return error(503, 'Not available');
+  const now = Date.now();
+  await bringUpToDate(env.DB, stores(env, ctx), accountId, now);
+  const result = await readPhoto(env.DB, claude(key, 'photo'), accountId, body, now);
+  if (result.ok) return Response.json(result.value);
+  if (result.reason === 'not_program') return error(422, 'No workout in the photo', result.reason);
+  if (result.reason === 'unreadable') return error(422, 'Can’t be read', result.reason);
+  return noAnswer(result.reason) ? error(502, 'No workout came back') : refused(result.reason);
+}
+
+async function workoutReview(request: Request, env: Env, ctx: ExecutionContext, accountId: string): Promise<Response> {
+  const body = await readJson(request, AI_BYTES);
+  if (!isWorkoutReviewRequest(body)) return error(400, 'Malformed request');
+  const key = (env as Env & AiSecrets).ANTHROPIC_API_KEY;
+  if (!key) return error(503, 'Not available');
+  const now = Date.now();
+  await bringUpToDate(env.DB, stores(env, ctx), accountId, now);
+  const result = await reviewWorkout(env.DB, claude(key, 'workout'), accountId, body, now);
+  if (result.ok) return Response.json(result.value);
+  return noAnswer(result.reason) ? error(502, 'No review came back') : refused(result.reason);
 }
 
 /**

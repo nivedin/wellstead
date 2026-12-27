@@ -37,8 +37,13 @@ export type Settings = {
   /** Empty until it's given. */
   name: string;
   onboarded: boolean;
-  /** Whether sending training data to Claude for Wellstead Plus was agreed to. */
-  ai_consent: boolean;
+  /**
+   * Whether Claude may read workouts, exercises, and what it's given to read, without asking each time. An older
+   * answer, `ai_consent`, was given before photos could be sent, and isn't read.
+   */
+  ai_allow: boolean;
+  /** Whether AI Review is told a workout's heart rate: its own switch, off until it's turned on. */
+  ai_heart: boolean;
   /** Whether "Log 80 kilos for 8" is heard during a workout. This phone's own: its microphone was allowed here. */
   voice_logging: boolean;
   /** The workout chosen for today with Choose Another, as `choiceSetting` writes it; empty without one. This phone's own. */
@@ -73,7 +78,8 @@ export async function getSettings(db: Db): Promise<Settings> {
     health_heart: map.health_heart === 'true',
     name: map.name ?? '',
     onboarded: map.onboarded === 'true',
-    ai_consent: map.ai_consent === 'true',
+    ai_allow: map.ai_allow === 'true',
+    ai_heart: map.ai_heart === 'true',
     voice_logging: map.voice_logging === 'true',
     today_choice: map.today_choice ?? '',
     share_card: map.share_card ?? '',

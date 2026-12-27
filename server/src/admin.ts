@@ -120,7 +120,7 @@ export async function adminAccountDetail(db: Db, accountId: string, now: number)
   ]);
   if (account.results.length === 0) return null;
   const kinds = ai.results;
-  const order: AiKind[] = ['review', 'program', 'paste'];
+  const order: AiKind[] = ['review', 'program', 'paste', 'photo', 'workout'];
   return {
     sessions: sessions.results.map((r) => ({ createdAt: r.created_at, usedAt: r.used_at })),
     identities: identities.results.map((r) => ({ provider: r.provider, email: r.email, createdAt: r.created_at })),

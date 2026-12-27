@@ -11,13 +11,15 @@ import {
   type Review,
   type ReviewRequest,
 } from './ai-protocol';
+import { checkPhoto, type PhotoProblem, type PhotoProgram, type PhotoRequest } from './photo-protocol';
+import { checkWorkoutReview, type WorkoutReview, type WorkoutReviewRequest } from './workout-review-protocol';
 
 /** Claude can take a minute to write a program. */
 const AI_TIMEOUT = 150_000;
 
-/** What the consent sheet says before the first request of any kind. */
-export const aiConsent =
-  'Your goal, workouts, exercises and what you paste go to Anthropic’s Claude. Never your name, email or heart rate.';
+/** What's asked before Claude first reads anything, and what Settings says of it. One answer stands for every feature. */
+export const aiReads =
+  'Claude, by Anthropic, reads your workouts, your exercises, and any text or photo you give it. Never your name or email.';
 
 /** A program from the server; throws as `callAsAccount` does, and when what came back isn't one. */
 export async function requestProgram(request: ProgramRequest): Promise<Program> {
@@ -38,6 +40,25 @@ export async function requestPasted(request: PasteRequest): Promise<PastedProgra
   const pasted = checkPasted(await callAsAccount<unknown>('/ai/paste', request, AI_TIMEOUT), request);
   if (!pasted?.workouts.length) throw new Error('Not a program');
   return pasted;
+}
+
+/** The workouts in a photo, checked again here, or why there are none; throws as `requestProgram` does. */
+export async function requestPhoto(request: PhotoRequest): Promise<PhotoProgram | PhotoProblem> {
+  try {
+    const read = checkPhoto(await callAsAccount<unknown>('/ai/photo', request, AI_TIMEOUT), request);
+    if (!read) throw new Error('Not a workout');
+    return read;
+  } catch (error) {
+    if (error instanceof ApiError && (error.code === 'unreadable' || error.code === 'not_program')) return error.code;
+    throw error;
+  }
+}
+
+/** A review of one workout, checked again here; throws as `requestProgram` does. */
+export async function requestWorkoutReview(request: WorkoutReviewRequest): Promise<WorkoutReview> {
+  const review = checkWorkoutReview(await callAsAccount<unknown>('/ai/workout', request, AI_TIMEOUT), request);
+  if (!review) throw new Error('Not a review');
+  return review;
 }
 
 /** Sends an answer someone reported, as the app showed it; throws as `callAsAccount` does. */

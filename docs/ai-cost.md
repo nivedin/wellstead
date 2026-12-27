@@ -95,3 +95,19 @@ The cheaper configurations mostly miscounted sets across the week, over or under
 **Faults all models share, for a later prompt pass:**
 - Nordic curls for beginners;
 - three curl variations on one pull day in advanced 6-day plans.
+
+## From a Photo and AI Review of a workout (2026-12-26)
+
+Both are Sonnet 5.5 at `medium`, retried at `high` when the answer can't be used. Neither uses a cache: a system prompt this short isn't cached, and the photo is new each time.
+
+| | In | Out | Cost | Time |
+|---|---|---|---|---|
+| From a Photo, one workout of six lines | 9,800 tokens (about 2,000 of them the photo, most of the rest the library's names) | 790 | 2.8¢ | 6 s |
+| From a Photo, a week of four workouts | 9,800 | 1,300–1,500 | 3.3¢ | 7 s |
+| From a Photo, no workout in it (uses no allowance) | 8,200 | 30 | 1.7¢ | 1.5 s |
+| AI Review of a workout of 2–5 exercises | 2,400–3,300 | 230–290 | 0.9¢ | 2–3 s |
+
+- **Most a Plus month can cost:** 20 shared requests at about 3¢ and 30 AI Reviews at about 1¢, so about 90¢.
+- **A free account:** one try of each, about 4¢ more than before.
+- **Checked on:** three drawn boards and a photo of no board (`server/eval/photo-try.ts`), every line read right and placed right, the blurred one with two doubts told; and six made-up workouts (`server/eval/workout-review-try.ts`). Real photos of real gyms are still to try.
+- **AI Review never says a number the workout doesn't hold:** `checkWorkoutReview` refuses it and it's asked for again. That also caught advice to keep to the plan, which is now allowed.

@@ -8,7 +8,7 @@ import type { AccentId } from '@/constants/accents';
 import { radius, spacing, useAccentId, useColors, useNightAccent } from '@/constants/theme';
 import { fadeIn } from '@/lib/motion';
 import type { PlusContext } from '@/lib/plus';
-import { LIFETIME, PLUS_MONTHLY, type AiKind, type PlusProduct } from '@/lib/plus-protocol';
+import { LIFETIME, PLUS_MONTHLY, REVIEWS_MONTHLY, type AiKind, type PlusProduct } from '@/lib/plus-protocol';
 import { stepsSource } from '@/lib/steps';
 import { storeName, type StoreProduct } from '@/lib/store';
 
@@ -32,9 +32,11 @@ export function Eyebrow({ children }: { children: string }) {
   return <Text style={[styles.eyebrow, { color: c.gradient.low }]}>{children.toUpperCase()}</Text>;
 }
 
-/** Plus's three features, in the order Plus always lists them. */
+/** Plus's features, in the order Plus always lists them. */
 export const plusFeatures: { kind: AiKind; name: string }[] = [
   { kind: 'program', name: 'Build My Program' },
+  { kind: 'workout', name: 'AI Review' },
+  { kind: 'photo', name: 'From a Photo' },
   { kind: 'review', name: 'Weekly Review' },
   { kind: 'paste', name: 'Paste a Program' },
 ];
@@ -67,6 +69,10 @@ export function plusHeadline(context: PlusContext): { text: string; accent: stri
       return { text: 'Fix what held your week', accent: 'back.' };
     case 'paste':
       return { text: 'Your program, ready to', accent: 'train.' };
+    case 'photo':
+      return { text: 'From the gym’s board to', accent: 'your phone.' };
+    case 'workout':
+      return { text: `Every ${context.name},`, accent: 'explained.' };
     case 'settings':
       return { text: 'Your programming,', accent: 'handled.' };
   }
@@ -297,6 +303,28 @@ export function PlusStory({ skip }: { skip?: AiKind }) {
           </Lift>
         </Section>
       )}
+      {skip !== 'workout' && (
+        <Section title="AI Review" line="How it went, and what to do next time.">
+          <Text style={styles.brief}>
+            <Text style={styles.white}>Bench went up to 80 kg</Text> and{' '}
+            <Text style={styles.white}>all four sets held.</Text> Next time,{' '}
+            <Text style={{ color: accent.text }}>rest two minutes</Text> on Incline.
+          </Text>
+        </Section>
+      )}
+      {skip !== 'photo' && (
+        <Section title="From a Photo" line="Point at the gym’s board. Start the workout.">
+          <Lift name="Bench Press" raw="1. Bench 5x5" first>
+            <Text style={styles.sets}>5 × 5</Text>
+          </Lift>
+          <Lift name="Bent-Over Row" raw="2. BB Row 4x8">
+            <Text style={styles.sets}>4 × 8</Text>
+          </Lift>
+          <Lift name="Overhead Press" raw="3. OHP 3x8">
+            <Text style={styles.sets}>3 × 8</Text>
+          </Lift>
+        </Section>
+      )}
       {skip !== 'review' && (
         <Section title="Weekly Review" line="Up to three changes a week. You apply the ones you want.">
           <View style={styles.bars}>
@@ -346,9 +374,12 @@ const freeRows: { name: string; free: 'yes' | 'try' | 'no'; plus?: string }[] = 
   { name: `Sync and ${stepsSource}`, free: 'yes' },
   { name: 'Next weight and Up Next', free: 'yes' },
   { name: 'Build My Program', free: 'try' },
+  { name: 'AI Review', free: 'try' },
+  { name: 'From a Photo', free: 'try' },
   { name: 'Weekly Review fixes', free: 'try' },
   { name: 'Paste a Program', free: 'try' },
-  { name: 'Programs or reviews a month', free: 'no', plus: String(PLUS_MONTHLY) },
+  { name: 'AI Reviews a month', free: 'no', plus: String(REVIEWS_MONTHLY) },
+  { name: 'Everything else a month', free: 'no', plus: String(PLUS_MONTHLY) },
 ];
 
 /** What's free and what Plus adds, side by side. */
@@ -395,7 +426,7 @@ function FreeTable() {
 const questions = [
   {
     q: 'Is there a limit?',
-    a: `${PLUS_MONTHLY} programs or reviews a month on every plan, Lifetime too. A review every week uses 4 or 5.`,
+    a: `${REVIEWS_MONTHLY} AI Reviews a month, and ${PLUS_MONTHLY} programs, photos or weekly reviews, on every plan, Lifetime too.`,
   },
   {
     q: 'Can I cancel anytime?',
@@ -404,7 +435,7 @@ const questions = [
   { q: 'What happens to my programs if I stop?', a: 'They stay. Everything Plus made is yours, as ordinary templates.' },
   {
     q: 'What does the AI see?',
-    a: 'Only your training: goal, exercises, sets and dates, and what you paste. Never your name, email or heart rate.',
+    a: 'Only your training: goal, exercises, sets and dates, and any text or photo you give it. Heart rate only if you turn it on. Never your name or email.',
   },
 ];
 
@@ -443,6 +474,7 @@ function Questions() {
 const styles = StyleSheet.create({
   eyebrow: { fontSize: 13, fontWeight: '700', letterSpacing: 1.4 },
   white: { color: ink.white },
+  brief: { color: ink.faint, fontSize: 22, lineHeight: 28, fontWeight: '700', letterSpacing: -0.4, padding: 18 },
   headline: { color: ink.white, fontWeight: '700' },
   plans: { gap: 8, paddingHorizontal: spacing.md },
   plan: {

@@ -12,6 +12,7 @@ import { headerIcon } from '@/components/tap-target';
 import { hour12 } from '@/components/time-sheet';
 import { useWorkoutBarPadding } from '@/components/workout-bar';
 import { WorkoutMenu } from '@/components/workout-menu';
+import { AiReviewEntry } from '@/components/workout-review/entry';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { useActiveWorkout, useQuery, useSettings } from '@/db/use-query';
 import { getFinishSummary, getWorkoutDetail } from '@/db/workouts';
@@ -107,6 +108,8 @@ export default function WorkoutDetailScreen() {
           <Stat style={styles.stat} label="Records" value={String(summary.record_count)} trophy />
         )}
       </View>
+
+      {workout.ended_at != null && <AiReviewEntry workoutId={workout.id} heart={heart !== null} />}
 
       {heart && workout.ended_at != null && (
         // Read after the rest, and on iPhone again as an Apple Watch's readings arrive: it fades in.

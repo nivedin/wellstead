@@ -37,6 +37,7 @@ import { newTemplateDraft, saveTemplate } from './templates';
 import { openTestDb } from './test-db';
 import { settled, transaction, writing } from './transaction';
 import { listWater, logWater } from './water';
+import { keepWorkoutReview } from './workout-review';
 import {
   addExercisesToWorkout,
   completeSet,
@@ -862,5 +863,52 @@ describe('heart rate, which stays on the phone', () => {
     await startAccount(b, profile, { sendAll: true });
     await sync(b, server.send);
     assert.deepEqual(await hearts(b), [ids[0]]);
+  });
+});
+
+describe('AI Reviews on the phone', () => {
+  const review = { review: { sentences: [], changes: [] }, exercises: [], from: [], saved: [], heart: true };
+  const reviewed = async (db: Awaited<ReturnType<typeof openTestDb>>) =>
+    (await db.getAllAsync<{ workout_id: string }>('SELECT workout_id FROM workout_review ORDER BY workout_id')).map(
+      (r) => r.workout_id,
+    );
+
+  it('go with the workout when it’s taken for the account’s copy, and never to the server', async () => {
+    const server = testServer();
+    const [a, b] = [await openTestDb(), await openTestDb()];
+    const ids: string[] = [];
+    for (const db of [a, b]) {
+      const { id } = await workoutWithSet(db);
+      await finishWorkout(db, id);
+      await db.runAsync("UPDATE workout SET name = 'Push A', started_at = 60000, ended_at = 120000 WHERE id = ?", id);
+      ids.push(id);
+    }
+    await keepWorkoutReview(b, ids[1], review);
+    await startAccount(a, profile, { sendAll: true });
+    await sync(a, server.send);
+
+    await dropCopies(b, (await fetchAll(server.send)).rows);
+    assert.deepEqual(await reviewed(b), [ids[0]]);
+    await startAccount(b, profile, { sendAll: true });
+    await sync(b, server.send);
+    assert.deepEqual(await reviewed(b), [ids[0]]);
+    const { rows } = await fetchAll(server.send);
+    assert.ok(rows.every((row) => (row.tbl as string) !== 'workout_review'));
+  });
+
+  it('go on signing out without keeping data, and what Claude may read is asked again either way', async () => {
+    for (const keepData of [true, false]) {
+      const db = await openTestDb();
+      const { id } = await workoutWithSet(db);
+      await finishWorkout(db, id);
+      await keepWorkoutReview(db, id, review);
+      await updateSetting(db, 'ai_allow', true);
+      await updateSetting(db, 'ai_heart', true);
+      await startAccount(db, profile, { sendAll: true });
+      await endAccount(db, { keepData });
+      assert.deepEqual(await reviewed(db), keepData ? [id] : []);
+      const { ai_allow, ai_heart } = await getSettings(db);
+      assert.deepEqual([ai_allow, ai_heart], [false, false]);
+    }
   });
 });

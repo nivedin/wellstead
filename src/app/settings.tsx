@@ -182,6 +182,15 @@ export default function SettingsScreen() {
         <AccentPicker value={settings.accent} onChange={(id) => updateSetting(db, 'accent', id)} />
       </FormGroup>
 
+      <FormGroup>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push('/ai-settings')}
+          style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+          <FormRow label="AI" value={settings.ai_allow ? 'Always Allowed' : 'Asks First'} />
+        </Pressable>
+      </FormGroup>
+
       {/* Hidden only where there are no steps to connect. Until the system has said, it shows what was chosen here. */}
       {steps.access !== null && (
         <FormGroup>

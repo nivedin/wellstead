@@ -19,6 +19,7 @@ import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AiButton, AiCard, AiCycle, AiEyebrow, AiNote, AiRule, AiSentence } from '@/components/ai-card';
+import { useAiConsent } from '@/components/ai-consent';
 import { AiReport } from '@/components/ai-report';
 import { Button } from '@/components/button';
 import { useConfirm } from '@/components/confirm';
@@ -27,20 +28,19 @@ import { Icon } from '@/components/icon';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { getExercise } from '@/db/exercises';
 import { applyPasted, listLibrary, spreadWeek, toAiExercises } from '@/db/program';
-import { getSettings, updateSetting } from '@/db/settings';
 import { getAccount } from '@/db/sync';
-import type { Exercise, Unit } from '@/db/types';
+import type { Exercise } from '@/db/types';
 import { accountTables, useQuery, useSettings } from '@/db/use-query';
 import { ApiError } from '@/lib/account';
-import { aiBlocked, aiConsent, aiOff, requestPasted } from '@/lib/ai';
-import { MAX_PASTE, type PastedExercise, type PastedProgram, type PastedSet } from '@/lib/ai-protocol';
+import { aiBlocked, aiOff, requestPasted } from '@/lib/ai';
+import { MAX_PASTE, type PastedProgram } from '@/lib/ai-protocol';
 import { weekdayNames } from '@/lib/days';
 import { pickExercises } from '@/lib/exercise-pick';
 import { supersetLabels } from '@/lib/set-format';
+import { checkNote, detail, dose, shownCopied, writtenName } from '@/lib/copied-text';
 import { fadeIn } from '@/lib/motion';
 import { pastedLines, pastedNames } from '@/lib/paste-text';
 import { noneLeft, offerPlus } from '@/lib/plus';
-import { formatWeight } from '@/lib/units';
 
 /** Weekdays as `Date.getDay` numbers them, Monday first. */
 const week = [1, 2, 3, 4, 5, 6, 0];
@@ -58,6 +58,7 @@ export default function PasteScreen() {
   const settings = useSettings();
   const signedIn = useQuery(async (db) => (await getAccount(db)) !== null, [], { tables: accountTables });
   const [confirm, confirmSheet] = useConfirm();
+  const [ask, consentSheet] = useAiConsent();
 
   const [text, setText] = useState('');
   const [editing, setEditing] = useState(false);
@@ -71,13 +72,10 @@ export default function PasteScreen() {
 
   const paste = (pasted: string) => setText(pasted.slice(0, MAX_PASTE));
 
-  const read = async (): Promise<void> => {
-    // As stored: carrying on after the paywall runs this again from the render it began in.
-    if (!(await getSettings(db)).ai_consent) {
-      const agreed = await confirm({ title: aiConsent, action: 'Continue', destructive: false });
-      if (!agreed) return;
-      await updateSetting(db, 'ai_consent', true);
-    }
+  const read = async () => {
+    if (await ask('Paste a Program')) await send();
+  };
+  const send = async (): Promise<void> => {
     setFailed(null);
     const library = await listLibrary(db);
     setReading(library.length);
@@ -94,7 +92,7 @@ export default function PasteScreen() {
       if (noneLeft(error)) {
         const say = (title: string, message?: string) =>
           confirm({ title, message, action: 'OK', destructive: false, cancel: false });
-        if (await offerPlus(error, { from: 'paste' }, say, 'You’ve used your free import.')) await read();
+        if (await offerPlus(error, { from: 'paste' }, say, 'You’ve used your free import.')) await send();
       } else if (error instanceof ApiError && error.code === 'not_program') {
         setFailed('not_program');
       } else if (aiBlocked(error)) {
@@ -178,6 +176,7 @@ export default function PasteScreen() {
           </AiCard>
         </Animated.View>
         {confirmSheet}
+        {consentSheet}
       </View>
     );
   }
@@ -199,7 +198,7 @@ export default function PasteScreen() {
             p && { ...p, chosen: p.chosen.map((list, a) => list.map((e, b) => (a === w && b === i ? exercise : e))) },
           );
         },
-        { search: line },
+        { search: writtenName(line) },
       );
     const apply = async () => {
       if (missing > 0) return;
@@ -291,7 +290,7 @@ export default function PasteScreen() {
               </View>
             </View>
           ))}
-          <AiReport kind="paste" title="Report This Program" answer={shownPasted(program, chosen)} />
+          <AiReport kind="paste" title="Report This Program" answer={shownCopied(program, chosen)} />
         </ScrollView>
         <View style={[styles.footer, footerPadding]}>
           <FormGroup>
@@ -367,6 +366,7 @@ export default function PasteScreen() {
         )}
       </View>
       {confirmSheet}
+      {consentSheet}
     </KeyboardAvoidingView>
   );
 }
@@ -396,59 +396,7 @@ function PasteButton({ onPaste }: { onPaste: (text: string) => void }) {
   return <Button title="Paste" onPress={async () => onPaste(await Clipboard.getStringAsync())} />;
 }
 
-/** What to check on a matched exercise: a load given as a percentage, or what Claude guessed. */
-function checkNote(e: PastedExercise): string | null {
-  const percent = e.sets.find((set) => set.percent != null && set.weight_kg == null)?.percent;
-  const parts = [percent != null ? `${percent}% · no weight` : null, e.doubt].filter(Boolean);
-  return parts.length ? parts.join(' · ') : null;
-}
-
-/** What else was copied: warm-ups, its place in a superset, and its note. */
-function detail(e: PastedExercise, label: string | undefined): string | null {
-  const warmups = e.sets.filter((set) => set.tag === 'warmup').length;
-  const parts = [
-    warmups > 0 ? `${warmups} warm-up${warmups > 1 ? 's' : ''}` : null,
-    label ? `Superset ${label}` : null,
-    e.note,
-  ].filter(Boolean);
-  return parts.length ? parts.join(' · ') : null;
-}
-
-/** The working sets: "4 × 6–8", "3 × 30 s", "5 × 5 · 100 kg", or each set's reps when they differ: "12, 10, 8". */
-function dose(e: PastedExercise, exercise: Exercise | null, unit: Unit): string {
-  const sets = e.sets.filter((set) => set.tag !== 'warmup');
-  if (sets.length === 0) return `${e.sets.length} sets`;
-  const timed = exercise ? exercise.kind === 'duration' : sets.every((set) => set.seconds != null && set.reps == null);
-  const amount = (set: PastedSet) =>
-    timed
-      ? set.seconds != null
-        ? `${set.seconds} s`
-        : null
-      : set.reps != null
-        ? `${set.reps}${set.reps_high != null ? `–${set.reps_high}` : ''}`
-        : null;
-  const weighed = !exercise || exercise.kind === 'weight_reps';
-  const weight = (set: PastedSet) => (weighed && set.weight_kg != null ? formatWeight(set.weight_kg, unit) : null);
-  const first = sets[0];
-  const alike = sets.every((set) => amount(set) === amount(first) && weight(set) === weight(first));
-  if (!alike) return sets.map((set) => amount(set) ?? '–').join(', ');
-  const each = amount(first);
-  const base = each ? `${sets.length} × ${each}` : `${sets.length} sets`;
-  return weight(first) ? `${base} · ${weight(first)}` : base;
-}
-
 const separator = (color: ColorValue) => ({ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color });
-
-/** The pasted program as the screen shows it, each exercise by the name it's matched to: what a report sends. */
-function shownPasted(program: PastedProgram, chosen: (Exercise | null)[][]) {
-  return {
-    ...program,
-    workouts: program.workouts.map((w, i) => ({
-      ...w,
-      exercises: w.exercises.map((e, j) => ({ ...e, exercise: chosen[i][j]?.name ?? null })),
-    })),
-  };
-}
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },

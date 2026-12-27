@@ -1,4 +1,5 @@
 import * as Haptics from 'expo-haptics';
+import { Image } from 'expo-image';
 import { router, Stack } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState, type ReactNode } from 'react';
@@ -7,19 +8,22 @@ import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AiButton, AiCard, AiCycle, AiEyebrow, AiNote, AiRule, AiSentence } from '@/components/ai-card';
+import { useAiConsent } from '@/components/ai-consent';
 import { AiReport } from '@/components/ai-report';
+import { HeadButton } from '@/components/bare-head';
 import { Button } from '@/components/button';
-import { Chip } from '@/components/chip';
 import { useConfirm } from '@/components/confirm';
-import { Segmented } from '@/components/segmented';
+import { Icon } from '@/components/icon';
+import { GoButton } from '@/components/one/controls';
+import { Pill, pillRow, Pills } from '@/components/pills';
+import { PressScale } from '@/components/press-scale';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { applyProgram, listProgramExercises, toAiExercises } from '@/db/program';
-import { getSettings, updateSetting } from '@/db/settings';
 import { getAccount } from '@/db/sync';
 import { equipments, trainingGoals, type Equipment, type Exercise, type TrainingGoal } from '@/db/types';
 import { accountTables, useQuery, useSettings } from '@/db/use-query';
 import { ApiError } from '@/lib/account';
-import { aiBlocked, aiConsent, aiOff, requestProgram } from '@/lib/ai';
+import { aiBlocked, aiOff, requestProgram } from '@/lib/ai';
 import { experiences, MAX_DAYS, MIN_DAYS, type Experience, type Program } from '@/lib/ai-protocol';
 import { programSentence } from '@/lib/ai-sentences';
 import { weekdayNames } from '@/lib/days';
@@ -46,6 +50,7 @@ export default function ProgramScreen() {
   const settings = useSettings();
   const signedIn = useQuery(async (db) => (await getAccount(db)) !== null, [], { tables: accountTables });
   const [confirm, confirmSheet] = useConfirm();
+  const [ask, consentSheet] = useAiConsent();
 
   const [goal, setGoal] = useState<TrainingGoal | null>(null);
   const [days, setDays] = useState('3');
@@ -63,17 +68,10 @@ export default function ProgramScreen() {
   const toggle = (e: Equipment) =>
     setEquipment((chosen) => (chosen.includes(e) ? chosen.filter((x) => x !== e) : [...chosen, e]));
 
-  const build = async (): Promise<void> => {
-    // As stored: carrying on after the paywall runs this again from the render it began in.
-    if (!(await getSettings(db)).ai_consent) {
-      const agreed = await confirm({
-        title: aiConsent,
-        action: 'Continue',
-        destructive: false,
-      });
-      if (!agreed) return;
-      await updateSetting(db, 'ai_consent', true);
-    }
+  const build = async () => {
+    if (await ask('Build My Program')) await send();
+  };
+  const send = async (): Promise<void> => {
     setFailed(null);
     const exercises = await listProgramExercises(db, equipment);
     setBuilding(shuffled(exercises));
@@ -93,7 +91,7 @@ export default function ProgramScreen() {
         const context: PlusContext = { from: 'program', days: Number(days), goal: chosenGoal };
         const say = (title: string, message?: string) =>
           confirm({ title, message, action: 'OK', destructive: false, cancel: false });
-        if (await offerPlus(error, context, say, 'You’ve used your free program.')) await build();
+        if (await offerPlus(error, context, say, 'You’ve used your free program.')) await send();
       } else if (aiBlocked(error)) {
         await confirm({ title: aiOff, action: 'OK', destructive: false, cancel: false });
       } else {
@@ -115,9 +113,9 @@ export default function ProgramScreen() {
     <Stack.Screen
       options={{
         title: 'Build My Program',
-        headerRight:
+        headerLeft:
           Platform.OS === 'ios'
-            ? () => <Button title="Cancel" size="small" variant="plain" header onPress={() => router.back()} />
+            ? () => <HeadButton native icon={{ ios: 'xmark', android: 'close' }} label="Close" onPress={() => router.back()} />
             : undefined,
       }}
     />
@@ -168,6 +166,7 @@ export default function ProgramScreen() {
           </AiCard>
         </Animated.View>
         {confirmSheet}
+        {consentSheet}
       </View>
     );
   }
@@ -242,39 +241,48 @@ export default function ProgramScreen() {
     <View style={styles.fill}>
       {header}
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+        <PhotoCard />
         <Section title="Goal">
-          <Segmented
+          <Pills
             options={trainingGoals.map((value) => ({ value, title: trainingGoalLabel[value] }))}
             value={chosenGoal}
             onChange={setGoal}
           />
         </Section>
         <Section title="Days a Week">
-          <Segmented options={dayCounts.map((value) => ({ value, title: value }))} value={days} onChange={setDays} />
+          <Pills round options={dayCounts.map((value) => ({ value, title: value }))} value={days} onChange={setDays} />
         </Section>
         <Section title="Experience">
-          <Segmented
+          <Pills
             options={experiences.map((value) => ({ value, title: experienceLabel[value] }))}
             value={experience}
             onChange={setExperience}
           />
         </Section>
         <Section title="Equipment">
-          <View style={styles.chips}>
+          <View style={pillRow}>
             {equipments.map((e) => (
-              <Chip key={e} title={equipmentLabel[e]} selected={equipment.includes(e)} onPress={() => toggle(e)} />
+              <Pill key={e} many title={equipmentLabel[e]} selected={equipment.includes(e)} onPress={() => toggle(e)} />
             ))}
           </View>
         </Section>
       </ScrollView>
       <View style={[styles.footer, footerPadding]}>
         {signedIn ? (
-          <Button title="Build" disabled={equipment.length === 0} onPress={build} />
+          <GoButton
+            kind="build"
+            title="Build"
+            hushed={equipment.length === 0}
+            onPress={() => {
+              if (equipment.length > 0) build();
+            }}
+          />
         ) : (
-          <Button title="Sign In to Build" onPress={() => router.push('/settings')} />
+          <GoButton kind="sign-in" title="Sign In to Build" onPress={() => router.push('/settings')} />
         )}
       </View>
       {confirmSheet}
+      {consentSheet}
     </View>
   );
 }
@@ -289,11 +297,32 @@ function shuffled<T>(items: T[]): T[] {
   return out;
 }
 
+/** From a Photo, by the look of what it reads: a gym's board. */
+function PhotoCard() {
+  return (
+    <PressScale
+      scale={0.98}
+      accessibilityLabel="From a Photo"
+      onPress={() => {
+        Haptics.selectionAsync();
+        router.push('/photo');
+      }}
+      style={styles.photo}>
+      <Image source={require('../../assets/photo/board.webp')} contentFit="cover" contentPosition="top" style={StyleSheet.absoluteFill} />
+      <View style={[StyleSheet.absoluteFill, styles.shade]} />
+      <View style={styles.photoWords}>
+        <Text style={styles.photoTitle}>From a Photo</Text>
+        <Icon ios="camera" android="photo_camera" size={22} weight="medium" color="#FFFFFF" />
+      </View>
+    </PressScale>
+  );
+}
+
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const c = useColors();
   return (
     <View style={styles.section}>
-      <Text style={[styles.sectionTitle, { color: c.textSecondary }]}>{title}</Text>
+      <Text accessibilityRole="header" style={[styles.sectionTitle, { color: c.text }]}>{title}</Text>
       {children}
     </View>
   );
@@ -313,9 +342,20 @@ function shownProgram(program: Program, exercises: Exercise[]) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   content: { padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.lg },
-  section: { gap: spacing.sm },
-  sectionTitle: { fontSize: 13, fontWeight: '600', textTransform: 'uppercase', marginLeft: spacing.md },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  photo: { height: 190, borderRadius: 28, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: '#1C1C1E' },
+  shade: { experimental_backgroundImage: 'linear-gradient(rgba(0,0,0,0) 34%, rgba(0,0,0,0.84) 84%)' },
+  photoWords: {
+    position: 'absolute',
+    left: 20,
+    right: 20,
+    bottom: 15,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  photoTitle: { color: '#FFFFFF', fontSize: 22, lineHeight: 28, fontWeight: '700', letterSpacing: -0.3 },
+  section: { gap: 10 },
+  sectionTitle: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
   footer: { paddingHorizontal: spacing.md, paddingTop: spacing.sm, gap: spacing.sm },
   card: { flex: 1, marginHorizontal: spacing.md, marginTop: spacing.sm },
   cardBody: { flex: 1, justifyContent: 'space-between' },

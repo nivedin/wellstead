@@ -8,6 +8,7 @@ import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AiButton, AiCard, AiEyebrow, AiSentence } from '@/components/ai-card';
+import { useAiConsent } from '@/components/ai-consent';
 import { AiReport } from '@/components/ai-report';
 import { LitBody } from '@/components/body/lit-body-view';
 import { Button } from '@/components/button';
@@ -26,11 +27,11 @@ import {
   type StoredReview,
 } from '@/db/review';
 import { getPlannedNames } from '@/db/schedule';
-import { getSettings, updateSetting, type Settings } from '@/db/settings';
+import type { Settings } from '@/db/settings';
 import { getAccount } from '@/db/sync';
 import { accountTables, useQuery, useSettings } from '@/db/use-query';
 import { ApiError } from '@/lib/account';
-import { aiBlocked, aiConsent, aiOff, requestReview } from '@/lib/ai';
+import { aiBlocked, aiOff, requestReview } from '@/lib/ai';
 import { setRange, type ReviewChange, type ReviewRequest } from '@/lib/ai-protocol';
 import { weekSentences } from '@/lib/ai-sentences';
 import { addDays, daysAgo, startOfDay, weekdayName } from '@/lib/days';
@@ -135,6 +136,7 @@ function Review({ settings }: { settings: Settings }) {
   );
   const [today] = useState(() => startOfDay(Date.now()));
   const [confirm, confirmSheet] = useConfirm();
+  const [allow, consentSheet] = useAiConsent();
   const [page, setPage] = useState<Page>('week');
   const [asking, setAsking] = useState(false);
   /** Why asking failed: the server said so, and nothing was used, or it didn't answer. */
@@ -170,13 +172,10 @@ function Review({ settings }: { settings: Settings }) {
   const say = (title: string, message?: string) =>
     confirm({ title, message, action: 'OK', destructive: false, cancel: false });
 
-  const ask = async (): Promise<void> => {
-    // As stored: carrying on after the paywall runs this again from the render it began in.
-    if (!(await getSettings(db)).ai_consent) {
-      const agreed = await confirm({ title: aiConsent, action: 'Continue', destructive: false });
-      if (!agreed) return;
-      await updateSetting(db, 'ai_consent', true);
-    }
+  const ask = async () => {
+    if (await allow('Weekly Review')) await send();
+  };
+  const send = async (): Promise<void> => {
     setFailed(null);
     setAsking(true);
     try {
@@ -186,7 +185,7 @@ function Review({ settings }: { settings: Settings }) {
     } catch (error) {
       setAsking(false);
       if (noneLeft(error)) {
-        if (await offerPlus(error, { from: 'review' }, say, 'You’ve used your free review.')) await ask();
+        if (await offerPlus(error, { from: 'review' }, say, 'You’ve used your free review.')) await send();
       } else if (aiBlocked(error)) {
         await confirm({ title: aiOff, action: 'OK', destructive: false, cancel: false });
       } else {
@@ -317,6 +316,7 @@ function Review({ settings }: { settings: Settings }) {
         </>
       )}
       {confirmSheet}
+      {consentSheet}
     </View>
   );
 }

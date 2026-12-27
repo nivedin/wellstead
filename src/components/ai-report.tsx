@@ -1,11 +1,11 @@
 import * as Haptics from 'expo-haptics';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactElement } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { useConfirm } from '@/components/confirm';
 import { Icon } from '@/components/icon';
-import { Menu } from '@/components/menu';
+import { Menu, type MenuAction } from '@/components/menu';
 import { spacing, useColors } from '@/constants/theme';
 import { reportAnswer } from '@/lib/ai';
 import type { ReportReason } from '@/lib/ai-protocol';
@@ -19,12 +19,11 @@ const reasons: { reason: ReportReason; title: string }[] = [
 ];
 
 /**
- * Report, under what Claude wrote: choosing why sends `answer`, the answer as the screen shows it, and it then says
- * it's reported. Both stores ask that an AI's answers can be reported without leaving the app.
+ * Reporting what Claude wrote: why, as menu actions, each sending `answer`, the answer as the screen shows it. Both
+ * stores ask that an AI's answers can be reported without leaving the app. Render the returned element in the screen.
  */
-export function AiReport({ kind, answer, title }: { kind: AiKind; answer: object; title: string }) {
-  const c = useColors();
-  const [confirm, confirmSheet] = useConfirm();
+export function useAiReport(kind: AiKind, answer: object): { sent: boolean; actions: MenuAction[]; sheet: ReactElement } {
+  const [confirm, sheet] = useConfirm();
   const [sent, setSent] = useState(false);
   const sending = useRef(false);
 
@@ -42,6 +41,13 @@ export function AiReport({ kind, answer, title }: { kind: AiKind; answer: object
     }
   };
 
+  return { sent, actions: reasons.map((r) => ({ title: r.title, onPress: () => send(r.reason) })), sheet };
+}
+
+/** Report, under what Claude wrote: choosing why sends it, and it then says it's reported. */
+export function AiReport({ kind, answer, title }: { kind: AiKind; answer: object; title: string }) {
+  const c = useColors();
+  const { sent, actions, sheet } = useAiReport(kind, answer);
   return (
     <View style={styles.place}>
       {sent ? (
@@ -54,7 +60,7 @@ export function AiReport({ kind, answer, title }: { kind: AiKind; answer: object
           <Menu
             title={title}
             label={title}
-            actions={reasons.map((r) => ({ title: r.title, onPress: () => send(r.reason) }))}>
+            actions={actions}>
             <View style={styles.row}>
               <Icon ios="flag" android="flag" size={15} color={c.textSecondary} />
               <Text style={[styles.label, { color: c.textSecondary }]}>Report</Text>
@@ -62,7 +68,7 @@ export function AiReport({ kind, answer, title }: { kind: AiKind; answer: object
           </Menu>
         </Animated.View>
       )}
-      {confirmSheet}
+      {sheet}
     </View>
   );
 }

@@ -97,6 +97,8 @@ test("an account's details: phones, sign-ins, every subscription, AI by kind and
       { kind: 'review', thisMonth: 1, allTime: 1 },
       { kind: 'program', thisMonth: 0, allTime: 1 },
       { kind: 'paste', thisMonth: 1, allTime: 1 },
+      { kind: 'photo', thisMonth: 0, allTime: 0 },
+      { kind: 'workout', thisMonth: 0, allTime: 0 },
     ],
     lastAiAt: NOW - 1000,
     reports: [{ kind: 'review', reason: 'other', answer: 'An answer', createdAt: NOW - 500 }],
@@ -119,5 +121,5 @@ test('no details for an account that does not exist', async () => {
 test('an account with nothing but itself has empty details', async () => {
   const detail = await adminAccountDetail(twoAccounts(), 'b', NOW);
   assert.deepEqual([detail?.sessions, detail?.reports, detail?.lastAiAt], [[], [], null]);
-  assert.deepEqual(detail?.ai.map((k) => k.allTime), [0, 0, 0]);
+  assert.deepEqual(detail?.ai.map((k) => k.allTime), [0, 0, 0, 0, 0]);
 });

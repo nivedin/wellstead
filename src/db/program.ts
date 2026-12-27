@@ -1,10 +1,11 @@
-import type { AiExercise, PastedExercise, PastedProgram, Program } from '../lib/ai-protocol';
+import type { AiExercise, PastedExercise, PastedProgram, PastedWorkout, Program } from '../lib/ai-protocol';
 
 import { newId } from './id';
 import { writeScheduleDay } from './schedule';
-import { writeTemplate, type TemplateDraft } from './templates';
+import { saveTemplate, writeTemplate, type TemplateDraft } from './templates';
 import { transaction } from './transaction';
 import type { Db, Equipment, Exercise } from './types';
+import { startWritten } from './workouts';
 
 /** Exercises a program may use: those for the equipment chosen, without cardio, by name. */
 export async function listProgramExercises(db: Db, equipment: readonly Equipment[]): Promise<Exercise[]> {
@@ -130,6 +131,23 @@ export async function applyPasted(
   });
   return folderId;
 }
+
+/** Writes one copied workout as a template, in no folder. Answers with its id. */
+export async function saveCopied(db: Db, workout: PastedWorkout, chosen: Exercise[]): Promise<string> {
+  const id = newId();
+  await saveTemplate(db, {
+    id,
+    folder_id: null,
+    name: workout.name,
+    notes: '',
+    exercises: templateExercises(workout.exercises, chosen),
+  });
+  return id;
+}
+
+/** Starts one copied workout now, without a template. */
+export const startCopied = (db: Db, workout: PastedWorkout, chosen: Exercise[]): Promise<string> =>
+  startWritten(db, workout.name, templateExercises(workout.exercises, chosen));
 
 /** A pasted workout's exercises as a template holds them; each superset group gets one id its exercises share. */
 function templateExercises(pasted: PastedExercise[], chosen: Exercise[]): TemplateDraft['exercises'] {

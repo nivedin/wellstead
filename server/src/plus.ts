@@ -1,9 +1,12 @@
 import {
+  aiKinds,
   isPlusProduct,
   LIFETIME,
   monthStart,
   nextMonth,
   PLUS_MONTHLY,
+  REVIEWS_MONTHLY,
+  type AiKind,
   type PlusProduct,
   type PlusStatus,
   type StoreName,
@@ -214,9 +217,12 @@ export async function plusStatus(db: Db, accountId: string, now: number): Promis
         )[0]
       : undefined;
   const used = await db
-    .prepare('SELECT COUNT(*) AS n FROM ai_request WHERE account_id = ? AND plus = 1 AND created_at >= ?')
+    .prepare(
+      `SELECT COUNT(*) FILTER (WHERE kind != 'workout') AS n, COUNT(*) FILTER (WHERE kind = 'workout') AS reviews
+       FROM ai_request WHERE account_id = ? AND plus = 1 AND created_at >= ?`,
+    )
     .bind(accountId, monthStart(now))
-    .first<{ n: number }>();
+    .first<{ n: number; reviews: number }>();
   const { results } = await db
     .prepare('SELECT DISTINCT kind FROM ai_request WHERE account_id = ?')
     .bind(accountId)
@@ -227,7 +233,8 @@ export async function plusStatus(db: Db, accountId: string, now: number): Promis
     plus: plus ?? null,
     ...(renewing && { renewing }),
     left: Math.max(0, PLUS_MONTHLY - (used?.n ?? 0)),
+    reviews_left: Math.max(0, REVIEWS_MONTHLY - (used?.reviews ?? 0)),
     resets_at: nextMonth(now),
-    free: { program: !tried.has('program'), review: !tried.has('review'), paste: !tried.has('paste') },
+    free: Object.fromEntries(aiKinds.map((kind) => [kind, !tried.has(kind)])) as Record<AiKind, boolean>,
   };
 }

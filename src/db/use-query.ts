@@ -86,7 +86,7 @@ export function useQuery<T>(
 
   useEffect(() => {
     let cancelled = false;
-    const run = () => {
+    const run = (again = true) => {
       stale.current = true;
       query(db).then(
         (value) => {
@@ -99,7 +99,10 @@ export function useQuery<T>(
         },
         (error) => {
           // After unmount the database may already be closed; that error is expected.
-          if (!cancelled) console.error(error);
+          if (cancelled) return;
+          // With many statements at once on the one connection, SQLite now and then cuts a read short. It's whole the next time.
+          if (again && String(error).includes('abort due to ROLLBACK')) run(false);
+          else console.error(error);
         },
       );
     };

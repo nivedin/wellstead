@@ -14,6 +14,8 @@ const KINDS: Record<AiKind, string> = {
   review: 'Weekly Review',
   program: 'Build My Program',
   paste: 'Paste a Program',
+  photo: 'From a Photo',
+  workout: 'AI Review',
 };
 const REASONS = { offensive: 'Offensive', unsafe: 'Unsafe', other: 'Other' } as const;
 /** What each synced table holds, as a person would say it. */

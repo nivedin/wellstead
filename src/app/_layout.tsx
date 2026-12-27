@@ -272,6 +272,10 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
             options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }}
           />
           <Stack.Screen
+            name="workout-review"
+            options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }}
+          />
+          <Stack.Screen
             name="workout-share"
             options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }}
           />
@@ -305,6 +309,8 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
             name="review"
             options={{ headerShown: false, presentation: 'fullScreenModal', gestureEnabled: false }}
           />
+          <Stack.Screen name="ai-settings" />
+          <Stack.Screen name="photo" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
           <Stack.Screen name="schedule" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="start" options={{ headerShown: false, animation: 'none' }} />

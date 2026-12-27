@@ -27,7 +27,7 @@ export type AdminAccount = {
   stats: AdminStats | null;
 };
 
-export type AiKind = 'program' | 'review' | 'paste';
+export type AiKind = 'program' | 'review' | 'paste' | 'photo' | 'workout';
 
 /** More about one account, for its page: how it runs, still never what it logged. */
 export type AdminAccountDetail = {

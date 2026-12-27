@@ -49,7 +49,13 @@ async function loadPlans(offered: PlusProduct[]): Promise<StoreProducts | null> 
 }
 
 /** What each feature's button says, to carry on with it once Plus is bought. */
-const carryOn = { program: 'Build', review: 'Suggest Changes', paste: 'Read Program' } as const;
+const carryOn = {
+  program: 'Build',
+  review: 'Suggest Changes',
+  paste: 'Read Program',
+  photo: 'Read Photo',
+  workout: 'AI Review',
+} as const;
 
 /** Restore, Terms and Privacy, the line above them, the button and the space around it. */
 const DOCK = 20 + 56 + 11 + 17 + 44;

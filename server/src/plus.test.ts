@@ -205,8 +205,9 @@ describe('plusStatus', () => {
         token: undefined,
         plus: null,
         left: 20,
+        reviews_left: 30,
         resets_at: Date.UTC(2027, 0, 1),
-        free: { program: true, review: false, paste: true },
+        free: { program: true, review: false, paste: true, photo: true, workout: true },
       },
     );
   });
@@ -218,6 +219,7 @@ describe('plusStatus', () => {
     await reserve(db, 'a', 'program', NOW - 20 * DAY); // last month
     await reserve(db, 'a', 'program', NOW - HOUR);
     await reserve(db, 'a', 'review', NOW);
+    await reserve(db, 'a', 'workout', NOW);
     const status = await plusStatus(db, 'a', NOW);
     assert.deepEqual(status.plus, {
       product: 'dailygoals.plus.yearly',
@@ -226,7 +228,8 @@ describe('plusStatus', () => {
       store: 'apple',
     });
     assert.equal(status.left, 18);
-    assert.deepEqual(status.free, { program: false, review: false, paste: false });
+    assert.equal(status.reviews_left, 29);
+    assert.deepEqual(status.free, { program: false, review: false, paste: false, photo: true, workout: false });
   });
 });
 

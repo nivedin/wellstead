@@ -14,6 +14,7 @@ import { StatusBarCover } from '@/components/gradient-header';
 import { HeartRateCard } from '@/components/heart-rate-card';
 import { Icon } from '@/components/icon';
 import { PressScale } from '@/components/press-scale';
+import { AiReviewEntry } from '@/components/workout-review/entry';
 import { radius, spacing, useColors } from '@/constants/theme';
 import type { WorkoutRecap } from '@/db/recap';
 import type { Unit } from '@/db/types';
@@ -213,6 +214,10 @@ function Done({ id, data, settings }: DoneProps) {
             )}
           </Animated.View>
         )}
+
+        <Animated.View entering={enter()}>
+          <AiReviewEntry workoutId={id} heart={heart !== null} style={styles.review} />
+        </Animated.View>
 
         <Animated.View entering={enter()} style={[styles.inset, week ? styles.section : styles.week]}>
           {week ? (
@@ -442,6 +447,7 @@ const styles = StyleSheet.create({
   figures: { flexDirection: 'row', gap: 32, marginTop: 28 },
   news: { marginTop: spacing.lg },
   newsText: { fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.4 },
+  review: { marginTop: spacing.lg, marginHorizontal: 20 },
   week: { marginTop: spacing.md },
   load: { minHeight: ROW_BAR.height, justifyContent: 'center' },
   days: { marginTop: 20 },
