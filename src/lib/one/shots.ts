@@ -57,6 +57,7 @@ export const shots: Record<string, Shot> = {
   overhead_press: { p: 0 },
   push_press: { p: 0 },
   lateral_raise: { p: 0.9, band: { top: 0.3, bottom: 0.23, side: 0 } },
+  band_pull_apart: { p: 0.9, dir: [1.5, -1.4, 0.34], band: { top: 0.3, bottom: 0.3, side: 0 } },
   cable_curl: { dir: [1.95, -1.15, 0.34] },
   // Hanging
   hanging_leg_raise: { p: 0.85, band: LOW },

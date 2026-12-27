@@ -10,7 +10,7 @@ import { exerciseClip } from '@/lib/exercise-clips';
 
 import { repSeconds } from '../motion/clips';
 import { bandShift, directionOf } from '../motion/framing';
-import { BAND, createPace, FOV, LEVELS, liveReach, orbitsOf, stepAt } from './live';
+import { BAND, createPace, FOV, LEVELS, liveReach, orbitFrom, orbitsOf, stepAt } from './live';
 
 /** One exercise for each clip. */
 const lifts = [
@@ -31,7 +31,7 @@ describe('orbitsOf', () => {
     for (const aspect of SHAPES)
       for (const { name, shoot } of lifts) {
         const { clip, poser, place } = shoot;
-        const reach = liveReach(clip, poser, place, 12);
+        const reach = liveReach(clip, poser, place, { samples: 12 });
         // Framed by fewer moments of the rep than are looked at here.
         for (const [id, { yaw, framing }] of orbitsOf(clip, liveReach(clip, poser, place), aspect))
           for (let step = 0; step < 16; step++) {
@@ -51,6 +51,27 @@ describe('orbitsOf', () => {
             }
           }
       }
+  });
+});
+
+describe('orbitFrom', () => {
+  it('comes nearer for the upper body alone, with their head still in the picture', () => {
+    for (const { name, shoot } of lifts) {
+      const { clip, poser, place } = shoot;
+      const [all, upper] = [false, true].map((upper) => {
+        const reach = liveReach(clip, poser, place, { upper });
+        const framed = { target: new Vector3(), distance: 0 };
+        const { yaw, framing } = orbitFrom([1, -1.6, 0.3], reach, 300 / 344, { top: 0.03, bottom: 0.06, side: 0.03 });
+        framing.at(yaw, framed);
+        return { far: framed.distance, top: Math.max(...reach.map(({ at }) => at.y)) };
+      });
+      assert.ok(upper.far <= all.far + 1e-6, `${name}: ${upper.far} from ${all.far}`);
+      // Hanging from a bar or lying down, their legs may be the highest of them.
+      if (name === 'Bicep Curl (Dumbbell)' || name === 'Pull-Up') {
+        assert.ok(upper.far < 0.85 * all.far, `${name}: ${upper.far} from ${all.far}`);
+        assert.equal(upper.top, all.top, name);
+      }
+    }
   });
 });
 

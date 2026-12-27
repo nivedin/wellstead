@@ -2,7 +2,7 @@ import { Vector3, type Matrix4 } from 'three';
 
 import rigFile from '../../../assets/body/rig.json';
 
-import { phase, poseAt, repSeconds, type Clip } from '../motion/clips';
+import { phase, poseAt, repSeconds, type Clip, type Vec3 } from '../motion/clips';
 import { orbitFraming, anglesOf, type Ball, type Band } from '../motion/framing';
 import { rigBones, type Poser } from '../motion/solver';
 
@@ -18,37 +18,48 @@ export const toZ = (v: Vector3, out: Vector3) => out.set(v.x, -v.z, v.y);
 
 const radii = rigFile.radius as Record<string, number>;
 
-/** Everything the lifter reaches in a rep, `place` being where in the room that is. What they lift may leave the picture at its sides. */
-export function liveReach(clip: Clip, poser: Poser, place: Matrix4, samples = 6): Ball[] {
+/** The part of the lifter that's off the picture's foot when only their upper body is wanted. */
+const BELOW = ['shin', 'foot', 'toe'];
+
+/**
+ * Everything the lifter reaches in a rep, `place` being where in the room that is; or, `upper`, all but their legs. What
+ * they lift may leave the picture at its sides.
+ */
+export function liveReach(clip: Clip, poser: Poser, place: Matrix4, { samples = 6, upper = false } = {}): Ball[] {
   const balls: Ball[] = [];
   const still = clip.poses.length === 1;
   for (let n = 0; n <= (still ? 0 : samples); n++) {
     poser.solve(clip, poseAt(clip, n / samples));
     rigBones.forEach((bone, i) => {
-      const r = radii[bone.name.split('.')[0]] ?? 0.05;
-      for (const along of [0, poser.lengths[i]]) {
+      const part = bone.name.split('.')[0];
+      if (upper && BELOW.includes(part)) return;
+      const r = radii[part] ?? 0.05;
+      for (const along of upper && part === 'thigh' ? [0] : [0, poser.lengths[i]]) {
         balls.push({ at: toY(new Vector3(0, along, 0).applyMatrix4(poser.posed[i]).applyMatrix4(place)), r });
       }
     });
     if (!clip.held) continue;
-    for (const held of poser.held) {
+    // A bar is the first of the two, and the other's on the floor: that's only out of the way when all of them is wanted.
+    for (const held of upper && clip.held === 'barbell' ? poser.held.slice(0, 1) : poser.held) {
       const at = new Vector3().setFromMatrixPosition(held).applyMatrix4(place);
       if (clip.held === 'dumbbells') balls.push({ at: toY(at), r: 0.12 });
-      else for (const x of [-0.52, 0.52]) balls.push({ at: toY(at.clone().setX(at.x + x)), r: 0.12 });
+      else
+        for (const x of upper ? [-0.3, 0.3] : [-0.52, 0.52])
+          balls.push({ at: toY(at.clone().setX(at.x + x)), r: 0.12 });
     }
   }
   return balls;
 }
 
 export type Orbit = { yaw: number; framing: ReturnType<typeof orbitFraming> };
-/** Each of a clip's views as a turn, and what a camera going round at that height sees. */
-export const orbitsOf = (clip: Clip, reach: Ball[], aspect: number): Map<string, Orbit> =>
-  new Map(
-    clip.views.map(({ id, dir }) => {
-      const { yaw, pitch } = anglesOf(toY(new Vector3(...dir)));
-      return [id, { yaw, framing: orbitFraming(reach, yaw, pitch, FOV, aspect, BAND) }];
-    }),
-  );
+/** A camera's place, `dir` being from the lifter towards it, as a turn, and what one going round at that height sees. */
+export function orbitFrom(dir: Vec3, reach: Ball[], aspect: number, band = BAND): Orbit {
+  const { yaw, pitch } = anglesOf(toY(new Vector3(...dir)));
+  return { yaw, framing: orbitFraming(reach, yaw, pitch, FOV, aspect, band) };
+}
+/** The same for each of a clip's views. */
+export const orbitsOf = (clip: Clip, reach: Ball[], aspect: number, band = BAND): Map<string, Orbit> =>
+  new Map(clip.views.map(({ id, dir }) => [id, orbitFrom(dir, reach, aspect, band)]));
 
 /** This near a rep's start, as a share of the way, they're getting ready for it. */
 const READY = 0.05;
@@ -62,6 +73,7 @@ const FAR: Record<string, [number, number]> = {
   hip_thrust: [READY, 0.8],
   glute_bridge: [READY, 0.8],
   upright_row: [READY, 0.8],
+  kettlebell_swing: [READY, 0.8],
   // It starts with a dip, and what follows is quick.
   push_press: [0.4, 0.98],
 };

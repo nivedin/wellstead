@@ -1,4 +1,3 @@
-import * as Haptics from 'expo-haptics';
 import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
@@ -104,25 +103,6 @@ export function FormRow({
       onPress={onPress}
       style={({ pressed }) => [styles.row, wide && styles.wide, pressed && styles.pressed]}>
       {row}
-    </Pressable>
-  );
-}
-
-/** One of several things to have or not. */
-export function FormCheck({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
-  const paper = usePaper();
-  return (
-    <Pressable
-      accessibilityRole="checkbox"
-      accessibilityState={{ checked: on }}
-      accessibilityLabel={label}
-      onPress={() => {
-        Haptics.selectionAsync();
-        onPress();
-      }}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-      <Text style={[words.text, styles.label, { color: on ? paper.ink : paper.dim }]}>{label}</Text>
-      {on && <Icon ios="checkmark" android="check" size={20} weight="semibold" color={paper.ink} />}
     </Pressable>
   );
 }

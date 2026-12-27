@@ -177,6 +177,28 @@ function dumbbell(): PropPart[] {
   return [cylinder(0.016, 0.134, [0, 0, 0], 'steel', 16), head(1), head(-1)];
 }
 
+/** Where a kettlebell's ball is under the middle of its handle, and its radius. */
+const BELL = 0.172;
+const BALL = 0.096;
+/** A kettlebell by the handle, both hands on it: the handle along X, its horns down to a ball with a flat foot. */
+function kettlebell(): PropPart[] {
+  // Round the upright, which a lathe turns about X: the ball from its top to the foot it stands on.
+  const ball = Array.from({ length: 19 }, (_, i) => {
+    const a = (i / 18) * Math.PI * 0.86;
+    return [Math.cos(a) * BALL, Math.sin(a) * BALL] as const;
+  });
+  const [last] = ball[ball.length - 1];
+  return [
+    cylinder(0.0165, 0.1, [0, 0, 0], 'steel', 20),
+    ...both((k) => [
+      rod([0.05 * k, 0, 0], [0.068 * k, 0, -0.018], 0.0165, 'steel', 20),
+      rod([0.068 * k, 0, -0.018], [0.071 * k, 0, -0.05], 0.0165, 'steel', 20),
+      rod([0.071 * k, 0, -0.05], [0.05 * k, 0, -0.106], 0.0175, 'iron', 20),
+    ]),
+    { ...lathe([...ball, [last, 0]], [0, 0, -BELL], 'iron', 36), turn: [0, -90, 0] },
+  ];
+}
+
 /**
  * A flat bench, its pad along Y with its top 0.45 up: a spine under the pad on an upright at each end,
  * each on a floor bar with rubber feet.
@@ -511,6 +533,7 @@ const smithBar = (): PropPart[] => [
 export const props = {
   barbell: barbell(),
   dumbbell: dumbbell(),
+  kettlebell: kettlebell(),
   bench: bench(),
   benchIncline: adjustableBench(40),
   benchUpright: adjustableBench(82),

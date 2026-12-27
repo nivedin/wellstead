@@ -10,34 +10,27 @@ import { useAiConsent } from '@/components/ai-consent';
 import { AiReport } from '@/components/ai-report';
 import { Stopped, Working } from '@/components/ai-work';
 import { useConfirm } from '@/components/confirm';
-import { FormCheck, FormDay, FormFact, FormGroup, FormRow } from '@/components/form';
+import { FormDay, FormFact, FormGroup } from '@/components/form';
 import { Icon } from '@/components/icon';
-import { Menu } from '@/components/menu';
 import { GoButton } from '@/components/one/controls';
 import { usePaper } from '@/components/one/paper';
 import { Page, PageHeading, PageScroll } from '@/components/page/page';
 import { PressScale } from '@/components/press-scale';
+import { ProgramForm, type Wanted } from '@/components/program/form';
 import { EDGE, HEADING_SCALE, words } from '@/components/tabs/parts';
 import { applyProgram, listProgramExercises, toAiExercises } from '@/db/program';
+import { getPlannedNames } from '@/db/schedule';
 import { getAccount } from '@/db/sync';
-import { equipments, trainingGoals, type Equipment, type Exercise, type TrainingGoal } from '@/db/types';
+import { equipments, type Exercise } from '@/db/types';
 import { accountTables, useQuery, useSettings } from '@/db/use-query';
 import { ApiError } from '@/lib/account';
-import { aiBlocked, aiOff, requestProgram } from '@/lib/ai';
-import { experiences, MAX_DAYS, MIN_DAYS, type Experience, type Program } from '@/lib/ai-protocol';
+import { aiBlocked, aiFailed, aiOff, requestProgram } from '@/lib/ai';
+import { MAX_DAYS, MIN_DAYS, type Program } from '@/lib/ai-protocol';
 import { programSentence } from '@/lib/ai-sentences';
 import { weekdayNames } from '@/lib/days';
 import { fadeIn } from '@/lib/motion';
-import { equipmentLabel, trainingGoalLabel } from '@/lib/labels';
+import { trainingGoalLabel } from '@/lib/labels';
 import { noneLeft, offerPlus, type PlusContext } from '@/lib/plus';
-
-const experienceLabel: Record<Experience, string> = {
-  beginner: 'Beginner',
-  intermediate: 'Intermediate',
-  advanced: 'Advanced',
-};
-
-const dayCounts = Array.from({ length: MAX_DAYS - MIN_DAYS + 1 }, (_, i) => MIN_DAYS + i);
 
 /** Weekdays as `Date.getDay` numbers them, Monday first. */
 const week = [1, 2, 3, 4, 5, 6, 0];
@@ -48,24 +41,23 @@ export default function ProgramScreen() {
   const paper = usePaper();
   const settings = useSettings();
   const signedIn = useQuery(async (db) => (await getAccount(db)) !== null, [], { tables: accountTables });
+  /** How many days of their week have a workout. */
+  const planned = useQuery(async (db) => (await getPlannedNames(db)).size, [], { tables: ['schedule', 'template'] });
   const [confirm, confirmSheet] = useConfirm();
   const [ask, consentSheet] = useAiConsent();
 
-  const [goal, setGoal] = useState<TrainingGoal | null>(null);
-  const [days, setDays] = useState(3);
-  const [experience, setExperience] = useState<Experience>('intermediate');
-  const [equipment, setEquipment] = useState<Equipment[]>(equipments.filter((e) => e !== 'other'));
+  const [wanted, setWanted] = useState<Omit<Wanted, 'goal' | 'days'> & Partial<Wanted>>({
+    experience: 'intermediate',
+    equipment: equipments.filter((e) => e !== 'other'),
+  });
   /** While Claude builds: the exercises it chooses from, shuffled, for their names to show. */
   const [building, setBuilding] = useState<Exercise[] | null>(null);
   /** Why the last build failed: the server said so, and nothing was used, or it didn't answer. */
   const [failed, setFailed] = useState<'answered' | 'silent' | null>(null);
   const [proposal, setProposal] = useState<{ program: Program; exercises: Exercise[] } | null>(null);
 
-  if (!settings || signedIn === undefined) return <Shell />;
-  const chosenGoal = goal ?? settings.training_goal;
-
-  const toggle = (e: Equipment) =>
-    setEquipment((chosen) => (chosen.includes(e) ? chosen.filter((x) => x !== e) : [...chosen, e]));
+  if (!settings || signedIn === undefined || planned === undefined) return <Shell />;
+  const { goal = settings.training_goal, days = usualDays(planned), experience, equipment } = wanted;
 
   const build = async () => {
     if (await ask('Build My Program')) await send();
@@ -76,7 +68,7 @@ export default function ProgramScreen() {
     setBuilding(shuffled(exercises));
     try {
       const program = await requestProgram({
-        goal: chosenGoal,
+        goal,
         days,
         experience,
         exercises: toAiExercises(exercises),
@@ -87,7 +79,7 @@ export default function ProgramScreen() {
       // Back to the form first: its sheet is where the refusal is said.
       setBuilding(null);
       if (noneLeft(error)) {
-        const context: PlusContext = { from: 'program', days, goal: chosenGoal };
+        const context: PlusContext = { from: 'program', days, goal };
         const say = (title: string, message?: string) =>
           confirm({ title, message, action: 'OK', destructive: false, cancel: false });
         if (await offerPlus(error, context, say, 'You’ve used your free program.')) await send();
@@ -113,7 +105,7 @@ export default function ProgramScreen() {
       <Shell>
         <Working
           label="Building your program"
-          lines={[programSentence(chosenGoal, days, experience, equipment)]}
+          lines={[programSentence(goal, days, experience, equipment)]}
           from={`From ${building.length} exercises`}
           names={building.slice(0, 12).map((e) => e.name)}
         />
@@ -124,13 +116,7 @@ export default function ProgramScreen() {
   if (failed) {
     return (
       <Shell foot={<GoButton kind="again" title="Try Again" onPress={build} />}>
-        <Stopped
-          note={failed === 'answered' ? 'Nothing was used' : undefined}
-          parts={[
-            { text: 'Couldn’t build your program. ', strong: true },
-            { text: failed === 'answered' ? 'Claude didn’t give one back.' : 'Claude didn’t answer in time.' },
-          ]}
-        />
+        <Stopped parts={[{ text: 'Couldn’t build your program. ', strong: true }, { text: aiFailed[failed] }]} />
         {confirmSheet}
         {consentSheet}
       </Shell>
@@ -146,7 +132,7 @@ export default function ProgramScreen() {
           <PageScroll>
             <PageHeading title={program.name}>
               <Text style={[words.text, styles.under, { color: paper.dim }]}>
-                {trainingGoalLabel[chosenGoal]} · {program.week.length} days a week
+                {trainingGoalLabel[goal]} · {program.week.length} days a week
               </Text>
             </PageHeading>
             <FormGroup style={styles.first}>
@@ -191,31 +177,15 @@ export default function ProgramScreen() {
       <PageScroll>
         <PageHeading title={TITLE} />
         <PhotoCard />
-        <FormGroup style={styles.choices}>
-          <Choice
-            label="Goal"
-            options={trainingGoals.map((value) => ({ value, title: trainingGoalLabel[value] }))}
-            value={chosenGoal}
-            onChange={setGoal}
-          />
-          <Choice
-            label="Days a Week"
-            options={dayCounts.map((value) => ({ value, title: String(value) }))}
-            value={days}
-            onChange={setDays}
-          />
-          <Choice
-            label="Experience"
-            options={experiences.map((value) => ({ value, title: experienceLabel[value] }))}
-            value={experience}
-            onChange={setExperience}
-          />
-        </FormGroup>
-        <FormGroup title="Equipment">
-          {equipments.map((e) => (
-            <FormCheck key={e} label={equipmentLabel[e]} on={equipment.includes(e)} onPress={() => toggle(e)} />
-          ))}
-        </FormGroup>
+        <ProgramForm
+          goal={goal}
+          days={days}
+          experience={experience}
+          equipment={equipment}
+          unit={settings.unit}
+          under={PHOTO.top + PHOTO.height}
+          onChange={(next) => setWanted((was) => ({ ...was, ...next }))}
+        />
       </PageScroll>
       {confirmSheet}
       {consentSheet}
@@ -225,6 +195,9 @@ export default function ProgramScreen() {
 
 const TITLE = 'Build My Program';
 
+/** As many days as they already plan, or three. */
+const usualDays = (planned: number) => (planned === 0 ? 3 : Math.min(MAX_DAYS, Math.max(MIN_DAYS, planned)));
+
 /** The page itself, whatever it's at. */
 function Shell({ title = TITLE, foot, children }: { title?: string; foot?: ReactNode; children?: ReactNode }) {
   return (
@@ -233,6 +206,9 @@ function Shell({ title = TITLE, foot, children }: { title?: string; foot?: React
     </Page>
   );
 }
+
+/** How high From a Photo is, and how far under the heading. */
+const PHOTO = { top: 20, height: 190 };
 
 /** From a Photo, by the look of what it reads: a gym's board. */
 function PhotoCard() {
@@ -254,26 +230,6 @@ function PhotoCard() {
         <Icon ios="camera" android="photo_camera" size={24} weight="medium" color="#FFFFFF" />
       </View>
     </PressScale>
-  );
-}
-
-type ChoiceProps<T> = { label: string; options: { value: T; title: string }[]; value: T; onChange: (value: T) => void };
-
-/** Something to choose one of. */
-function Choice<T extends string | number>({ label, options, value, onChange }: ChoiceProps<T>) {
-  const chosen = options.find((option) => option.value === value);
-  return (
-    <Menu
-      fill
-      title={label}
-      label={`${label}, ${chosen?.title}`}
-      actions={options.map((option) => ({
-        title: option.title,
-        selected: option === chosen,
-        onPress: () => onChange(option.value),
-      }))}>
-      <FormRow wide label={label} value={chosen?.title} />
-    </Menu>
   );
 }
 
@@ -303,8 +259,8 @@ const styles = StyleSheet.create({
   under: { marginTop: 4 },
   first: { marginTop: 14 },
   photo: {
-    height: 190,
-    marginTop: 20,
+    height: PHOTO.height,
+    marginTop: PHOTO.top,
     marginHorizontal: EDGE,
     borderRadius: 28,
     borderCurve: 'continuous',
@@ -323,6 +279,5 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   photoTitle: { color: '#FFFFFF', fontSize: 22, lineHeight: 28, fontWeight: '700', letterSpacing: -0.6 },
-  choices: { marginTop: 24 },
   report: { marginTop: 32, marginLeft: EDGE },
 });

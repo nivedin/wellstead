@@ -15,6 +15,10 @@ const papers = {
     /** A round button on the page, and what it lights up to under a finger. */
     quiet: 'rgba(255, 255, 255, 0.11)',
     press: 'rgba(255, 255, 255, 0.2)',
+    /** What there's a few things along to choose from, and what's under the one chosen, or each of those chosen. */
+    track: 'rgba(255, 255, 255, 0.07)',
+    chosen: 'rgba(255, 255, 255, 0.17)',
+    chosenShadow: '0 0 0 rgba(0, 0, 0, 0)',
     line: 'rgba(255, 255, 255, 0.1)',
     sheet: '#151517',
     menu: '#29292D',
@@ -37,6 +41,9 @@ const papers = {
     pool: 'rgba(255, 255, 255, 0.95)',
     quiet: 'rgba(118, 118, 128, 0.15)',
     press: 'rgba(118, 118, 128, 0.3)',
+    track: 'rgba(118, 118, 128, 0.13)',
+    chosen: '#FFFFFF',
+    chosenShadow: '0 1px 4px rgba(20, 20, 40, 0.09)',
     line: 'rgba(60, 60, 67, 0.16)',
     sheet: '#FFFFFF',
     menu: '#FBFBFD',

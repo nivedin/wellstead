@@ -124,7 +124,7 @@ function rows({ elements: e }: Matrix4, out: Float32Array, at: number) {
 }
 
 /** Where each bone takes the body from how it's stored. */
-export function boneRows({ bones }: Shoot, { middle: [x, y, z], scale }: Body, out: Float32Array) {
+export function boneRows({ bones }: Pick<Shoot, 'bones'>, { middle: [x, y, z], scale }: Body, out: Float32Array) {
   for (let i = 0; i < BONE_COUNT; i++) {
     rows(bones[i], out, i * 12);
     // From how the model is stored to its own size and place.
@@ -141,7 +141,7 @@ export function placeRows(places: Matrix4[], out: Float32Array) {
 type Packed = { count: number; position: Float32Array; normal: Int16Array; print: Uint16Array; index: Uint32Array };
 const packs = new WeakMap<BufferGeometry, Packed>();
 /** A shape as it's sent to be drawn, made once. */
-function packed(geometry: BufferGeometry): Packed {
+export function packed(geometry: BufferGeometry): Packed {
   let pack = packs.get(geometry);
   if (pack) return pack;
   const [position, normal, uv] = ['position', 'normal', 'uv'].map((name) => geometry.getAttribute(name));

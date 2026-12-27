@@ -96,6 +96,8 @@ export type Clip = {
   cables?: readonly Vec3[];
   /** Each hand holds a rope's end; one cable runs to where the ends meet. */
   rope?: boolean;
+  /** Each hand holds the end of a band, which is stretched between them. */
+  band?: boolean;
   /** Where the left hand holds a barbell, from its middle, and which way its thumb points along the handle. */
   grip?: { width?: number; thumb: 1 | -1 };
   /** Degrees the fingers, their tips and the thumb close round a handle. */

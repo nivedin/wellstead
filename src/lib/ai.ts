@@ -19,9 +19,13 @@ import { checkWorkoutReview, type WorkoutReview, type WorkoutReviewRequest } fro
 /** Claude can take a minute to write a program. */
 const AI_TIMEOUT = 150_000;
 
-/** What's asked before Claude first reads anything, and what Settings says of it. One answer stands for every feature. */
+/**
+ * What's asked before Claude first reads anything, and what Settings says of it. One answer stands for every feature. It
+ * names Anthropic, as the App Store asks of an app whose data another company's AI reads (guideline 5.1.2). Nowhere
+ * else does the app say whose AI it is.
+ */
 export const aiReads =
-  'Claude, by Anthropic, reads your workouts, your exercises, and any text or photo you give it. Never your name or email.';
+  'Anthropic’s AI reads your workouts, your exercises, and any text or photo you give it. Never your name or email.';
 
 /**
  * As the server's told it. Until its next deploy it refuses the goal of losing fat, which it knows from then on: this
@@ -76,7 +80,13 @@ export async function reportAnswer(report: ReportRequest): Promise<void> {
 }
 
 /** What the app says when Claude is turned off for this account. */
-export const aiOff = 'Claude is turned off for this account.';
+export const aiOff = 'AI is turned off for this account.';
+
+/** What it says when no answer came: the server said it has none, which isn't counted, or nothing came back at all. */
+export const aiFailed = {
+  answered: 'The AI had a problem. This try didn’t count.',
+  silent: 'No answer came back. Check your internet.',
+};
 
 /** Whether the server refused because Claude is turned off for this account. */
 export const aiBlocked = (error: unknown): boolean => error instanceof ApiError && error.code === 'blocked';

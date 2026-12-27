@@ -35,7 +35,7 @@ import type { Settings } from '@/db/settings';
 import { getAccount } from '@/db/sync';
 import { accountTables, useQuery, useSettings } from '@/db/use-query';
 import { ApiError } from '@/lib/account';
-import { aiBlocked, aiOff, requestReview } from '@/lib/ai';
+import { aiBlocked, aiFailed, aiOff, requestReview } from '@/lib/ai';
 import { setRange, type ReviewChange, type ReviewRequest } from '@/lib/ai-protocol';
 import { weekSentences } from '@/lib/ai-sentences';
 import { addDays, daysAgo, startOfDay, weekdayName } from '@/lib/days';
@@ -239,13 +239,7 @@ function Review({ settings }: { settings: Settings }) {
   if (failed) {
     return (
       <Shell over={false} leave="close" title="" along={along} foot={<GoButton kind="again" title="Try Again" onPress={ask} />}>
-        <Stopped
-          note={failed === 'answered' ? 'Nothing was used' : undefined}
-          parts={[
-            { text: 'Couldn’t review your week. ', strong: true },
-            { text: failed === 'answered' ? 'Claude didn’t give an answer back.' : 'Claude didn’t answer in time.' },
-          ]}
-        />
+        <Stopped parts={[{ text: 'Couldn’t review your week. ', strong: true }, { text: aiFailed[failed] }]} />
         {confirmSheet}
         {consentSheet}
       </Shell>

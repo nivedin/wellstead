@@ -42,6 +42,8 @@ const SIDES = [
 ] as const;
 /** A rope's ends meet this far from the handles, towards the pulley. */
 const ROPE_REACH = 0.14;
+/** A D-handle's ring is this far from its grip. */
+const HANDLE_RING = 0.105;
 
 /** A bone's frame at rest: at its head, Y along it, Z where the rig file's `z` points, X = Y × Z. */
 export function restFrame(b: RigBone, out = new Matrix4()) {
@@ -358,14 +360,19 @@ export function createPoser() {
     }
 
     cables.count = 0;
+    const add = (a: Vector3, b: Vector3, r: number) => {
+      const c = cables[cables.count++];
+      c.from.copy(a);
+      c.to.copy(b);
+      c.r = r;
+    };
+    // Between the rings of its two handles, thinner the further it's pulled.
+    if (clip.band) {
+      [knot, joint].forEach((ring, i) => ring.set(0, 0, HANDLE_RING).applyMatrix4(held[i]));
+      add(knot, joint, 0.0075 * Math.min(1, Math.max(0.6, Math.sqrt(0.5 / Math.max(knot.distanceTo(joint), 0.01)))));
+    }
     const pulleys = clip.cables;
     if (pulleys?.length) {
-      const add = (a: Vector3, b: Vector3, r: number) => {
-        const c = cables[cables.count++];
-        c.from.copy(a);
-        c.to.copy(b);
-        c.r = r;
-      };
       const pulley = (n: number) => {
         const p = pulleys[Math.min(n, pulleys.length - 1)];
         return point.set(n === 1 ? -p[0] : p[0], p[1], p[2]);

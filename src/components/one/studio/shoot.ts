@@ -7,7 +7,7 @@ import { poseAt, type Clip, type Vec3 } from '@/lib/motion/clips';
 import { bandShift, frameView, type Ball } from '@/lib/motion/framing';
 import { createMechanism, movingMatrix } from '@/lib/motion/mechanism';
 import type { PropName } from '@/lib/motion/props';
-import { BONE_COUNT, createPoser, heldProps, rigBones, type Poser } from '@/lib/motion/solver';
+import { BONE_COUNT, createPoser, heldProps, restFrame, rigBones, type Poser } from '@/lib/motion/solver';
 import { exerciseMuscles, facingWorked } from '@/lib/muscle-progress';
 import { camera as cameraOf, HELD, spot, STAGE, type Spot } from '@/lib/one/camera';
 import { endsOf, type Ends } from '@/lib/one/hot-bar';
@@ -33,7 +33,8 @@ export type Shoot = {
   sheet: readonly [number, number, number, number];
   floor: { x: number; y: number; r: number };
   lights: { night: Light[]; day: Light[] };
-  /** Where each of the body's bones takes it from how the model is stored. */
+  /** Where each of the body's bones is in the room, and takes the body from how the model is stored: a `STORED` for each. */
+  frames: Matrix4[];
   bones: Matrix4[];
   things: Thing[];
   glow: Glow;
@@ -60,11 +61,13 @@ export type Camera = { eye: Vec3; look: Vec3; fov: number; shift: readonly [numb
 /** A soft box: how strong, where, how large, what it points at, how wide it spreads in degrees, and its colour. */
 export type Light = { power: number; at: Vec3; size: readonly [number, number]; aim: Vec3; spread: number; colour?: string };
 export type Finish = 'frame' | 'pad' | 'steel' | 'knurl' | 'iron' | 'plate' | 'ink' | 'darkInk' | 'floor';
-/** One shape of one finish. `solid` under 1 is a plate still coming or going; `label` is what's printed on it. */
-export type Thing = { geometry: BufferGeometry; finish: Finish; place: Matrix4; solid: number; label?: string };
+/** One shape of one finish. `solid` under 1 is a plate still coming or going; `label` is what's printed on it; `held` is a dumbbell's, or the like. */
+export type Thing = { geometry: BufferGeometry; finish: Finish; place: Matrix4; solid: number; label?: string; held?: boolean };
 
 /** The model's space, Y up, to the clips'. */
 const FROM_MODEL = new Matrix4().set(1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1);
+/** From how the model is stored to each bone's own space. */
+export const STORED = rigBones.map((bone) => restFrame(bone).invert().multiply(FROM_MODEL));
 const UP = new Vector3(0, 0, 1);
 const FOV = 42;
 /** The lifter's middle is this far in front of the number. */
@@ -140,8 +143,11 @@ const printed = (name: string, { w, dish, at, size }: PlateShape) =>
 
 const radii = rigFile.radius as Record<string, number>;
 
-/** The shoot of an exercise with a clip, its bar still empty. Null for one without. */
-export function shootOf(exercise: Pick<Exercise, 'name' | 'muscle'>): Shoot | null {
+/**
+ * The shoot of an exercise with a clip, its bar still empty. Null for one without. Without `posts` what a cable and a
+ * pull-up bar hang from is left out: words can stand beside the lifter then.
+ */
+export function shootOf(exercise: Pick<Exercise, 'name' | 'muscle'>, { posts = true } = {}): Shoot | null {
   const clip = exerciseClip(exercise.name);
   if (!clip) return null;
   const shot = shots[clip.id] ?? {};
@@ -247,10 +253,15 @@ export function shootOf(exercise: Pick<Exercise, 'name' | 'muscle'>): Shoot | nu
     }
   } else {
     for (const { prop, at } of heldProps(clip))
-      for (const { material, geometry } of piecesOf(prop)) put(geometry, material, (m) => m.copy(poser.held[at]));
+      for (const { material, geometry } of piecesOf(prop)) {
+        if (!posts && prop === 'pullupBar' && material !== 'steel') continue;
+        put(geometry, material, (m) => m.copy(poser.held[at]));
+        things[things.length - 1].held = true;
+      }
   }
   if (clip.feetProp) for (const { material, geometry } of piecesOf(clip.feetProp.prop)) put(geometry, material, (m) => m.copy(poser.feet));
   mechanism.fixed.forEach((fixed, n) => {
+    if (!posts && fixed.prop === 'cableTower') return;
     // The arm turns about the clip's pivot, which is in the world: in the piece's own space here.
     const pivot = new Vector3(...(clip.arc ?? [0, 0, 0])).applyMatrix4(fixed.matrix.clone().invert());
     for (const { material, moves, geometry } of piecesOf(fixed.prop)) {
@@ -263,9 +274,9 @@ export function shootOf(exercise: Pick<Exercise, 'name' | 'muscle'>): Shoot | nu
     }
   });
   const [across, along, over] = [new Vector3(), new Vector3(), new Vector3()];
-  for (let i = 0; i < (clip.cables ? 3 : 0); i++) {
+  for (let i = 0; i < (clip.cables ? 3 : clip.band ? 1 : 0); i++) {
     const line = shape('line', () => new CylinderGeometry(1, 1, 1, 10));
-    put(line, i > 0 && clip.rope ? 'pad' : 'steel', (m) => {
+    put(line, clip.band ? 'knurl' : i > 0 && clip.rope ? 'pad' : 'steel', (m) => {
       const cable = poser.cables[i];
       const length = along.subVectors(cable.to, cable.from).length();
       if (i >= poser.cables.count || length < 1e-4) return m.makeScale(0, 0, 0);
@@ -299,8 +310,7 @@ export function shootOf(exercise: Pick<Exercise, 'name' | 'muscle'>): Shoot | nu
     });
   }
 
-  const bones = Array.from({ length: BONE_COUNT }, () => new Matrix4());
-  const stored = poser.restInverse.map((inverse) => inverse.clone().multiply(FROM_MODEL));
+  const [frames, bones] = [0, 1].map(() => Array.from({ length: BONE_COUNT }, () => new Matrix4()));
   const middle = new Vector3();
   const chest = rigBones.findIndex((b) => b.name === 'chest');
   const away = rest >= 0.5 ? 0 : 1;
@@ -309,7 +319,7 @@ export function shootOf(exercise: Pick<Exercise, 'name' | 'muscle'>): Shoot | nu
     time = t;
     poser.solve(clip!, poseAt(clip!, p));
     mechanism.update();
-    for (let i = 0; i < BONE_COUNT; i++) bones[i].multiplyMatrices(place, poser.posed[i]).multiply(stored[i]);
+    for (let i = 0; i < BONE_COUNT; i++) bones[i].multiplyMatrices(frames[i].multiplyMatrices(place, poser.posed[i]), STORED[i]);
     things.forEach((thing, i) => {
       follows[i](thing.place);
       thing.place.premultiply(place);
@@ -378,6 +388,7 @@ export function shootOf(exercise: Pick<Exercise, 'name' | 'muscle'>): Shoot | nu
     sheet: [ahead.x, ahead.y, 0, deep],
     floor,
     lights: { night, day: own?.day ?? round(DAY) },
+    frames,
     bones,
     things,
     glow: exerciseGlow(exercise),
