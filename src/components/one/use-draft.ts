@@ -1,8 +1,8 @@
-import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import type { SetValues, WorkoutSet } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { changeSet } from '@/db/workouts';
 import { dropDraft, holdDraft } from '@/lib/one/drafts';
 
@@ -20,7 +20,7 @@ const IDLE = 900;
  * A touch can come before what the last one did is drawn: what it does goes on from `newest()`, never from `patch`.
  */
 export function useDraft(set: Pick<WorkoutSet, 'id' | 'completed_at' | keyof SetValues> | null) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const [held, setHeld] = useState<Held | null>(null);
   const pending = useRef<Held | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);

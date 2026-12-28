@@ -1,5 +1,4 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type Animated from 'react-native-reanimated';
@@ -9,6 +8,7 @@ import { Page, PageHeading, PageScroll, usePage } from '@/components/page/page';
 import { Grip, REORDER_ROW, ReorderArea, ReorderHandle, ReorderName } from '@/components/reorder';
 import { EDGE } from '@/components/tabs/parts';
 import { listTemplates, reorderTemplates, type TemplateSummary } from '@/db/templates';
+import { useDb } from '@/db/use-db';
 import { useQuery } from '@/db/use-query';
 
 const TITLE = 'Reorder';
@@ -25,7 +25,7 @@ export default function TemplateReorderScreen() {
 }
 
 function Names({ templates }: { templates: TemplateSummary[] }) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const { bar, footed, scroll } = usePage();
   const scroller = useRef<Animated.ScrollView>(null);
   // The order as last dropped, shown at once and not when the database has answered.

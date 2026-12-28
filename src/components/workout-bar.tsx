@@ -1,5 +1,6 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useSyncExternalStore } from 'react';
+import { useIsFocused } from 'expo-router';
+import { createContext, use, useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,6 +10,7 @@ import { PressScale } from '@/components/press-scale';
 import { FootLine, RestControls } from '@/components/rest-bar';
 import { spacing } from '@/constants/theme';
 import type { Workout } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { useActiveWorkout, useQuery } from '@/db/use-query';
 import { getShareDone } from '@/db/workouts';
 import { fadeIn, fadeOut, riseIn } from '@/lib/motion';
@@ -23,8 +25,10 @@ const HEIGHT = 58;
 const SIDE = 20;
 const OVER = 10;
 
-// The pages in view that show the workout themselves, Today's and Workout's first screens: the bar steps aside for them.
-const showing = new Set<symbol>();
+// Why the bar isn't there: a page in view shows the workout itself, as Today's and Workout's first screens do, or the tab
+// is one it's never over.
+type Why = 'shown' | 'barless';
+const pages = new Map<symbol, Why>();
 const listeners = new Set<() => void>();
 const tell = () => listeners.forEach((listener) => listener());
 const subscribe = (listener: () => void) => {
@@ -33,25 +37,40 @@ const subscribe = (listener: () => void) => {
     listeners.delete(listener);
   };
 };
+const useIs = (why: Why) => useSyncExternalStore(subscribe, () => [...pages.values()].includes(why));
 
-/** Hides the bar, not the rest controls, while the page calling this already shows the workout. */
-export function useWorkoutShown(shown: boolean) {
+function useAway(why: Why, is: boolean) {
   useEffect(() => {
-    if (!shown) return;
+    if (!is) return;
     const page = Symbol();
-    showing.add(page);
+    pages.set(page, why);
     tell();
     return () => {
-      showing.delete(page);
+      pages.delete(page);
       tell();
     };
-  }, [shown]);
+  }, [why, is]);
 }
 
-/** The extra room a page needs at its end, so the bar never covers its last row. */
-export function useWorkoutBarPadding() {
-  const active = useActiveWorkout();
-  return active ? OVER + HEIGHT + spacing.lg : 0;
+/** Hides the bar, not the rest controls, while the page calling this already shows the workout. */
+export const useWorkoutShown = (shown: boolean) => useAway('shown', shown);
+
+const Barless = createContext(false);
+
+/** A tab that neither is ever over. In a trainer's clients their own workout, or its rest, would look like a client's. */
+export function WithoutBar({ children }: { children: ReactNode }) {
+  useAway('barless', useIsFocused());
+  return <Barless value={true}>{children}</Barless>;
+}
+
+/**
+ * The extra room a page needs at its end, so the bar never covers its last row. Over the tabs it's the phone's own
+ * workout that floats, and on a page of a client's opened over those it's theirs.
+ */
+export function useWorkoutBarPadding({ tabbed = true }: { tabbed?: boolean } = {}) {
+  const active = useActiveWorkout({ own: tabbed });
+  const barless = use(Barless);
+  return active && !barless ? OVER + HEIGHT + spacing.lg : 0;
 }
 
 /**
@@ -60,8 +79,10 @@ export function useWorkoutBarPadding() {
  * at the foot of a page opened over the workout too, which gives no `tabBarHeight`.
  */
 export function WorkoutBar({ tabBarHeight }: { tabBarHeight?: number }) {
+  const db = useDb();
   const active = useActiveWorkout();
-  const stepAside = useSyncExternalStore(subscribe, () => showing.size > 0);
+  const shown = useIs('shown');
+  const barless = useIs('barless');
   const insets = useSafeAreaInsets();
   const paper = usePaper();
   const still = useReducedMotion();
@@ -71,17 +92,18 @@ export function WorkoutBar({ tabBarHeight }: { tabBarHeight?: number }) {
   if (!active) return null;
   const resting = active.rest_ends_at != null;
   // The workout page has its own clock, and its own way out.
-  if (!resting && (tabBarHeight == null || stepAside)) return null;
+  if (!resting && (tabBarHeight == null || shown)) return null;
 
   const open = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    openWorkout();
+    openWorkout(db);
   };
   return (
     <Animated.View
       entering={riseIn(12, still).duration(240)}
       exiting={fadeOut(150)}
-      style={[styles.bar, { bottom: OVER + (tabBarHeight ?? insets.bottom) }]}>
+      // A tab it's never over is there at once, so it goes at once, not over that tab as it fades.
+      style={[styles.bar, { bottom: OVER + (tabBarHeight ?? insets.bottom) }, tabBarHeight != null && barless && styles.away]}>
       <Animated.View style={[styles.surface, { backgroundColor: paper.menu, boxShadow: paper.menuShadow }, sink]}>
         {resting ? (
           <Animated.View key="rest" entering={fadeIn(160)} exiting={fadeOut(100)} style={styles.inside}>
@@ -126,6 +148,7 @@ function Running({ workout, pressed, onOpen }: { workout: Workout; pressed: Shar
 
 const styles = StyleSheet.create({
   bar: { position: 'absolute', left: SIDE, right: SIDE, height: HEIGHT },
+  away: { display: 'none' },
   surface: { flex: 1, borderRadius: HEIGHT / 2 },
   // The line at its foot is cut to its corners.
   inside: { ...StyleSheet.absoluteFill, borderRadius: HEIGHT / 2, overflow: 'hidden' },

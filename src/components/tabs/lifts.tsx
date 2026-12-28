@@ -9,9 +9,11 @@ import { usePaper } from '@/components/one/paper';
 import { useColors } from '@/constants/theme';
 import type { Lift } from '@/db/lifts';
 import type { Unit } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { formatDay } from '@/lib/days';
 import { withoutEquipment } from '@/lib/labels';
 import { fadeIn, fadeOut } from '@/lib/motion';
+import { ofClient } from '@/lib/of-client';
 import { formatSetWithUnit } from '@/lib/set-format';
 import { toDisplayWeight } from '@/lib/units';
 
@@ -35,6 +37,7 @@ type Props = { lifts: Lift[]; unit: Unit; today: number; width: number };
 
 /** Every lift by name beside one lifter, who does the chosen one, over the days it took. The chosen one, tapped again, opens its exercise. */
 export function Lifts({ lifts, unit: own, today, width }: Props) {
+  const db = useDb();
   const c = useColors();
   const paper = usePaper();
   const look = usePrintLook();
@@ -64,7 +67,7 @@ export function Lifts({ lifts, unit: own, today, width }: Props) {
   const k = Math.min(1.25, (width + 40) / 390);
 
   const choose = (one: Lift) => {
-    if (one === lift) return router.push({ pathname: '/exercise/[id]', params: { id: one.exercise_id } });
+    if (one === lift) return router.push({ pathname: '/exercise/[id]', params: { id: one.exercise_id, ...ofClient(db) } });
     Haptics.selectionAsync();
     setRead(null);
     setChosen(one.exercise_id);

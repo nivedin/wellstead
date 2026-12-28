@@ -1,5 +1,4 @@
 import * as Haptics from 'expo-haptics';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { LayoutAnimationConfig, LinearTransition, useReducedMotion } from 'react-native-reanimated';
@@ -20,6 +19,7 @@ import { updateExercise } from '@/db/exercises';
 import type { TemplateDraft } from '@/db/templates';
 import type { Exercise, SetTag, TemplateFolder } from '@/db/types';
 import type { Settings } from '@/db/settings';
+import { useDb } from '@/db/use-db';
 import { pickExercises } from '@/lib/exercise-pick';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
 import { supersetLabels, setFields, tagTitles } from '@/lib/set-format';
@@ -72,7 +72,7 @@ export function EditList({
   confirm,
   onDelete,
 }: Props) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const c = useColors();
   const paper = usePaper();
   const still = useReducedMotion();
@@ -190,7 +190,7 @@ export function EditList({
         title: 'Replace Exercise',
         icon: { ios: 'arrow.left.arrow.right', android: 'swap_horiz' },
         onPress: () =>
-          pickExercises(([exerciseId]) => exerciseId && change((d) => withReplaced(d, id, exerciseId)), {
+          pickExercises(db, ([exerciseId]) => exerciseId && change((d) => withReplaced(d, id, exerciseId)), {
             single: true,
             replacing: entry.exercise_id,
             around: draft.exercises.map((e) => e.exercise_id),

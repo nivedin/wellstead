@@ -1,6 +1,5 @@
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -24,6 +23,7 @@ import { getWorkoutWork } from '@/db/recommend';
 import type { Settings } from '@/db/settings';
 import { getAccount } from '@/db/sync';
 import type { TemplateDraft } from '@/db/templates';
+import { useDb } from '@/db/use-db';
 import { accountTables, useQuery, useSettings } from '@/db/use-query';
 import {
   getWorkoutFacts,
@@ -93,7 +93,7 @@ type Props = {
 };
 
 function Review({ workout, facts, work, kept, settings, signedIn, allowed }: Props) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const paper = usePaper();
   const { width, height } = useWindowDimensions();
   const heart = useWorkoutHeart(workout, settings);

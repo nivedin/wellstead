@@ -3,10 +3,16 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
+import { clientOf } from '@/db/owner';
+import type { Db } from '@/db/types';
+
 import { ringRestOver } from './sounds';
 
-/** The one timed set being counted. It's kept as when it started, so it reads right after time away from the page. */
-export type Running = { setId: string; startedAt: number };
+/**
+ * The one timed set being counted, and the client whose it is, where it isn't the phone's own. It's kept as when it
+ * started, so it reads right after time away from the page.
+ */
+export type Running = { setId: string; client: string | null; startedAt: number };
 
 const AWAKE = 'stopwatch';
 
@@ -27,9 +33,9 @@ function set(next: Running | null) {
  * heard, and the count carries on; outside the app the workout's card tells of it. Given when it started, a count goes on
  * from there with a new target.
  */
-export function startStopwatch(setId: string, target: number | null, startedAt = Date.now()): void {
+export function startStopwatch(db: Db, setId: string, target: number | null, startedAt = Date.now()): void {
   const at = startedAt + (target ?? 0) * 1000;
-  set({ setId, startedAt });
+  set({ setId, client: clientOf(db), startedAt });
   if (target == null || at <= Date.now()) return;
   reach = setTimeout(() => {
     // A timer held up in the background fires late, long after the notification rang.

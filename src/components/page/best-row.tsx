@@ -10,29 +10,38 @@ type Props = {
   under?: string;
   record?: boolean;
   figure: string;
+  /** There's nothing of it yet. */
+  waits?: boolean;
   /** Said under its figure. */
   children?: ReactNode;
 };
 
 /** What was done of an exercise, as the one set that says it. */
-export function BestRow({ name, under, record = false, figure, children }: Props) {
+export function BestRow({ name, under, record = false, figure, waits = false, children }: Props) {
   const paper = usePaper();
+  const ink = { color: waits ? paper.faint : paper.ink };
   const quiet = [words.small, { color: paper.dim }];
   return (
     <View accessible style={styles.row}>
       <View style={styles.pair}>
-        <Text maxFontSizeMultiplier={HEADING_SCALE} style={[styles.figure, styles.name, { color: paper.ink }]}>
+        <Text maxFontSizeMultiplier={HEADING_SCALE} style={[styles.figure, styles.name, ink]}>
           {name}
         </Text>
         {record && <PR />}
-        <Text maxFontSizeMultiplier={HEADING_SCALE} style={[styles.figure, { color: paper.ink }]}>
+        <Text maxFontSizeMultiplier={HEADING_SCALE} style={[styles.figure, ink]}>
           {figure}
         </Text>
       </View>
       {(under || children) && (
         <View style={styles.pair}>
-          <Text style={[quiet, styles.name]}>{under}</Text>
-          {children && <Text style={[quiet, styles.said]}>{children}</Text>}
+          <Text maxFontSizeMultiplier={HEADING_SCALE} style={[quiet, styles.name]}>
+            {under}
+          </Text>
+          {children && (
+            <Text maxFontSizeMultiplier={HEADING_SCALE} style={[quiet, styles.said]}>
+              {children}
+            </Text>
+          )}
         </View>
       )}
     </View>

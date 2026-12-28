@@ -1,5 +1,4 @@
 import { router, useLocalSearchParams, usePreventRemove } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 
 import { useConfirm } from '@/components/confirm';
@@ -12,6 +11,7 @@ import { exercisesById } from '@/db/exercises';
 import type { Settings } from '@/db/settings';
 import { deleteTemplate, listFolders, saveTemplate, type TemplateDraft } from '@/db/templates';
 import type { Exercise, TemplateFolder } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { useQuery, useSettings } from '@/db/use-query';
 import { pickExercises } from '@/lib/exercise-pick';
 import { withAdded } from '@/lib/template-draft';
@@ -52,7 +52,7 @@ type Props = {
 };
 
 function Editor({ isNew, draft, dirty, latest, change, exercises, folders, settings }: Props) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const [confirm, confirmSheet] = useConfirm();
   const typing = useTyping({ draft, latest, change, exercises, unit: settings.unit });
   const [added, setAdded] = useState<string | null>(null);
@@ -72,6 +72,7 @@ function Editor({ isNew, draft, dirty, latest, change, exercises, folders, setti
   const add = () => {
     typing.does.finish();
     pickExercises(
+      db,
       (ids) => {
         if (ids.length === 0) return;
         change((d) => withAdded(d, ids));

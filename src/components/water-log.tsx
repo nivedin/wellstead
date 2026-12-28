@@ -1,10 +1,10 @@
 import * as Haptics from 'expo-haptics';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
 import type { AccessibilityActionEvent } from 'react-native';
 
 import { Sheet, SheetGroup, SheetRow } from '@/components/sheet';
 import type { Db, Unit } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { hasLoggedWater, logWater } from '@/db/water';
 import { sameTimeOn } from '@/lib/days';
 import { fromDisplayWater, waterUnit } from '@/lib/units';
@@ -27,7 +27,7 @@ export async function logDrink(db: Db, ml: number, day?: number): Promise<string
  * `otherAmounts` on the button that long-presses for it.
  */
 export function useWaterLog(unit: Unit) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const [open, setOpen] = useState(false);
   const water = waterUnit(unit);
 

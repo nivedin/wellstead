@@ -1,7 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { useKeepAwake } from 'expo-keep-awake';
 import { router, Stack, usePreventRemove } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
@@ -13,6 +12,7 @@ import { DialSheet, RestDial, restTitle } from '@/components/rest-dial';
 import { EDGE, RoundButton, words } from '@/components/tabs/parts';
 import { useColors } from '@/constants/theme';
 import { updateSetting } from '@/db/settings';
+import { useDb } from '@/db/use-db';
 import { useSettings } from '@/db/use-query';
 import { intervalAt, intervalLength, type IntervalPlan } from '@/lib/interval';
 import { cancelIntervalAlerts, scheduleIntervalAlerts } from '@/lib/interval-alerts';
@@ -34,7 +34,7 @@ type Part = 'work' | 'rest' | 'rounds';
 
 /** Work and rest in rounds, chosen here and then run on one screen. */
 export default function IntervalScreen() {
-  const db = useSQLiteContext();
+  const db = useDb();
   const settings = useSettings();
   const [startedAt, setStartedAt] = useState<number | null>(null);
   // Which is being set. It keeps it while its sheet closes.

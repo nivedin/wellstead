@@ -1,8 +1,11 @@
-import { addDatabaseChangeListener, useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
+import type { SQLiteDatabase } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
 
+import { onChange } from './changes';
+import { ownerOf } from './owner';
 import { getSettings } from './settings';
-import { settled, writing } from './transaction';
+import { settled } from './transaction';
+import { useDb, useOwnDb } from './use-db';
 import { getActiveWorkout } from './workouts';
 
 type Options = {
@@ -18,6 +21,8 @@ type Options = {
   keep?: boolean;
   /** False for a result that can't change while it's on screen: the query runs for its `deps` only. */
   live?: boolean;
+  /** On a client's page too, it's read from the phone's own. */
+  own?: boolean;
 };
 
 /** Everything a finished or running workout is made of. */
@@ -27,59 +32,26 @@ export const accountTables = ['account', 'sync_change'] as const;
 
 const bookkeeping: readonly string[] = accountTables;
 
-type Listener = (tables: ReadonlySet<string>) => void;
-const listeners = new Set<Listener>();
-let subscription: { remove: () => void } | undefined;
-let changed = new Set<string>();
-let timer: ReturnType<typeof setTimeout>;
-
-/** Tells the queries once the burst is over. */
-function tell() {
-  clearTimeout(timer);
-  timer = setTimeout(() => {
-    // A transaction still open has more to write. Read now, a query would see it half done, and
-    // hold its next write up: a long restore then waits on every query between each of its writes.
-    if (writing()) return void settled().then(tell);
-    const tables = changed;
-    changed = new Set();
-    listeners.forEach((each) => each(tables));
-  }, 30);
-}
-
-/** One listener for every query: a transaction fires an event per row, and each is heard once, not once per query. */
-function onChange(listener: Listener): () => void {
-  listeners.add(listener);
-  subscription ??= addDatabaseChangeListener(({ tableName }) => {
-    changed.add(tableName);
-    tell();
-  });
-  return () => {
-    listeners.delete(listener);
-    if (listeners.size > 0) return;
-    subscription?.remove();
-    subscription = undefined;
-    clearTimeout(timer);
-  };
-}
-
 /** Results as text, to tell whether a re-run found anything new. Maps and sets don't survive JSON on their own. */
 const print = (value: unknown) =>
   JSON.stringify(value, (_, v) => (v instanceof Map || v instanceof Set ? [...v] : v)) ?? 'undefined';
 
 /**
  * Runs `query` and re-runs it when the database changes. Returns undefined until the first result
- * for the current `deps` arrives. A re-run that finds the same as before changes nothing, so
- * nothing re-renders.
+ * for the current `deps` arrives, and for another client's database never what this one's held.
+ * A re-run that finds the same as before changes nothing, so nothing re-renders.
  */
 export function useQuery<T>(
   query: (db: SQLiteDatabase) => Promise<T>,
   deps: readonly unknown[],
-  { tables, paused = false, keep = false, live = true }: Options = {},
+  { tables, paused = false, keep = false, live = true, own = false }: Options = {},
 ): T | undefined {
-  const db = useSQLiteContext();
+  const theirs = useDb();
+  const phones = useOwnDb();
+  const db = own ? phones : theirs;
   const key = JSON.stringify(deps);
-  const [result, setResult] = useState<{ key: string; value: T }>();
-  const seen = useRef<{ key?: string; text?: string }>({});
+  const [result, setResult] = useState<{ db: SQLiteDatabase; key: string; value: T }>();
+  const seen = useRef<{ db?: SQLiteDatabase; key?: string; text?: string }>({});
   // Set while the database has moved on from what's shown: by a change while paused, or a run cut short.
   const stale = useRef(false);
   const watched = tables?.join(',');
@@ -93,9 +65,9 @@ export function useQuery<T>(
           if (cancelled) return;
           stale.current = false;
           const text = print(value);
-          if (seen.current.key === key && seen.current.text === text) return;
-          seen.current = { key, text };
-          setResult({ key, value });
+          if (seen.current.db === db && seen.current.key === key && seen.current.text === text) return;
+          seen.current = { db, key, text };
+          setResult({ db, key, value });
         },
         (error) => {
           // After unmount the database may already be closed; that error is expected.
@@ -108,29 +80,29 @@ export function useQuery<T>(
       );
     };
     // New `deps` always run; a pause only holds back the re-runs.
-    if (seen.current.key !== key || (stale.current && !paused)) run();
+    if (seen.current.db !== db || seen.current.key !== key || (stale.current && !paused)) run();
 
     const names = watched?.split(',');
-    const mine = (table: string) => (names ? names.includes(table) : !bookkeeping.includes(table));
-    const stop = live
-      ? onChange((changes) => {
-          if (![...changes].some(mine)) return;
-          if (paused) stale.current = true;
-          else run();
-        })
-      : undefined;
+    const heard = (mine: (table: string) => boolean) => (changes: ReadonlySet<string>) => {
+      if (![...changes].some(mine)) return;
+      if (paused) stale.current = true;
+      else run();
+    };
+    const stops = live ? [onChange(db, heard((table) => (names ? names.includes(table) : !bookkeeping.includes(table))))] : [];
+    // A client's page goes by the phone's settings too, which are with the trainer's own.
+    const owner = ownerOf(db) as SQLiteDatabase;
+    if (live && owner !== db && names?.includes('setting')) stops.push(onChange(owner, heard((table) => table === 'setting')));
     return () => {
       cancelled = true;
-      stop?.();
+      stops.forEach((stop) => stop());
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [db, key, paused, live, watched]);
 
-  if (result?.key === key) return result.value;
-  return keep ? result?.value : undefined;
+  return result?.db === db && (keep || result.key === key) ? result.value : undefined;
 }
 
 export const useSettings = () => useQuery(getSettings, [], { tables: ['setting'] });
 
-/** The workout in progress: undefined until known, null when there's none. */
-export const useActiveWorkout = () => useQuery(getActiveWorkout, [], { tables: ['workout'] });
+/** The workout in progress: undefined until known, null when there's none. `own` is the phone's, on a client's page too. */
+export const useActiveWorkout = ({ own }: Pick<Options, 'own'> = {}) => useQuery(getActiveWorkout, [], { tables: ['workout'], own });

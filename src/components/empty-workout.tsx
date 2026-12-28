@@ -1,5 +1,4 @@
 import * as Haptics from 'expo-haptics';
-import { useSQLiteContext } from 'expo-sqlite';
 import { StyleSheet, Text, View, type ColorValue } from 'react-native';
 import Animated from 'react-native-reanimated';
 
@@ -7,6 +6,7 @@ import { Icon } from '@/components/icon';
 import { PressScale } from '@/components/press-scale';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { getRecommendedExercises } from '@/db/recommend';
+import { useDb } from '@/db/use-db';
 import { useQuery } from '@/db/use-query';
 import { addExercisesToWorkout } from '@/db/workouts';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
@@ -17,7 +17,7 @@ const SHOWN = 3;
 
 /** What the picker would recommend first for an empty workout, each added in one tap. */
 export function Picks({ workoutId, surface, text }: { workoutId: string; surface: ColorValue; text: ColorValue }) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const c = useColors();
   // Only the library changes what's recommended while the workout is empty.
   const recommended = useQuery((db) => getRecommendedExercises(db, [], null, Date.now()), [], {

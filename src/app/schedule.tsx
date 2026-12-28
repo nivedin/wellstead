@@ -1,4 +1,3 @@
-import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
 import { StyleSheet } from 'react-native';
 
@@ -8,6 +7,7 @@ import { Page, PageHeading, PageScroll } from '@/components/page/page';
 import { hour12, TimeSheet } from '@/components/time-sheet';
 import { getSchedule, setScheduleDay } from '@/db/schedule';
 import { listTemplates } from '@/db/templates';
+import { useDb } from '@/db/use-db';
 import { useQuery, useSettings } from '@/db/use-query';
 import { formatReminderTime, parseReminderTime, type ReminderTime } from '@/lib/reminder-times';
 import { useRemindersAllowed } from '@/lib/water-reminders';
@@ -28,7 +28,7 @@ const reminders: { setting: TrainingReminder; label: string; day?: string; first
 
 /** Which template each day of the week is for, and when the reminders come. */
 export default function ScheduleScreen() {
-  const db = useSQLiteContext();
+  const db = useDb();
   const schedule = useQuery(getSchedule, []);
   const templates = useQuery(listTemplates, []);
   const settings = useSettings();

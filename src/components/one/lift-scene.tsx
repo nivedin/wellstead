@@ -1,5 +1,5 @@
 import { createPicture, Group, Picture as Drawing, type SkImage } from '@shopify/react-native-skia';
-import { useEffect, useRef } from 'react';
+import { use, useEffect, useRef } from 'react';
 import { StyleSheet } from 'react-native';
 import Animated, {
   Easing,
@@ -13,6 +13,7 @@ import Animated, {
 
 import { accents, type AccentId } from '@/constants/accents';
 import type { Unit } from '@/db/types';
+import { Behind } from '@/lib/behind';
 import { SHOULDER, loaded, reload, slideTime } from '@/lib/one/iron';
 import { REP } from '@/lib/one/handover';
 import { lifts, numberDrop, withBar } from '@/lib/one/lifts';
@@ -131,9 +132,10 @@ export function LiftScene({
   // The number is there at once, and the rest as soon as its pictures are read.
   const ready = body != null && near != null;
   const read = useSharedValue(0);
+  const behind = use(Behind);
   useEffect(() => {
-    if (ready) read.set(fadeTo(1, { wait: 0, ms: into ? 0 : 180 }));
-  }, [ready, into, read]);
+    if (ready) read.set(fadeTo(1, { wait: 0, ms: into || behind ? 0 : 180 }));
+  }, [ready, into, behind, read]);
 
   const ink = inkOf(dark);
   const mark = accents[accent][dark ? 'dark' : 'light'];

@@ -1,6 +1,5 @@
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -11,9 +10,11 @@ import { PrintView } from '@/components/tabs/print';
 import { TabSheet } from '@/components/tabs/tab-sheet';
 import { useColors } from '@/constants/theme';
 import { duplicateTemplate, getTemplatePreview, type TemplateSummary } from '@/db/templates';
+import { useDb } from '@/db/use-db';
 import { useActiveWorkout, useQuery, useSettings } from '@/db/use-query';
 import { startWorkout } from '@/db/workouts';
 import { howOf, withoutEquipment } from '@/lib/labels';
+import { ofClient } from '@/lib/of-client';
 import { openWorkout } from '@/lib/open-workout';
 import { formatToDo, hasValues, supersetLabels } from '@/lib/set-format';
 import { workoutSize } from '@/lib/today';
@@ -38,7 +39,7 @@ type Props = {
  * never overlaps it.
  */
 export function useTemplateSheet(): [open: (template: TemplateSummary) => void, sheet: ReactNode] {
-  const db = useSQLiteContext();
+  const db = useDb();
   const active = useActiveWorkout();
   const [opened, setOpened] = useState<TemplateSummary | null>(null);
   const [visible, setVisible] = useState(false);
@@ -49,13 +50,13 @@ export function useTemplateSheet(): [open: (template: TemplateSummary) => void, 
     setVisible(false);
   };
   const start = async (id: string) => {
-    if (active) return openWorkout();
+    if (active) return openWorkout(db);
     await startWorkout(db, id);
     router.push(await startedPage(db));
   };
   const duplicate = async (id: string) => {
     const copy = await duplicateTemplate(db, id);
-    if (copy) router.push({ pathname: '/template/[id]', params: { id: copy } });
+    if (copy) router.push({ pathname: '/template/[id]', params: { id: copy, ...ofClient(db) } });
   };
 
   const sheet = (
@@ -70,7 +71,7 @@ export function useTemplateSheet(): [open: (template: TemplateSummary) => void, 
         then?.();
       }}
       onStart={() => close(() => opened && start(opened.id))}
-      onEdit={() => close(() => opened && router.push({ pathname: '/template/[id]', params: { id: opened.id } }))}
+      onEdit={() => close(() => opened && router.push({ pathname: '/template/[id]', params: { id: opened.id, ...ofClient(db) } }))}
       onDuplicate={() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         close(() => opened && duplicate(opened.id));

@@ -2,12 +2,11 @@ import { useSyncExternalStore } from 'react';
 
 import type { Focus } from './voice-set';
 
-type Held = Focus & { workoutId: string };
-
-let held: Held | null = null;
+/** By workout, as a trainer's clients train at once and each is at a place of their own. */
+const held = new Map<string, Focus>();
 const listeners = new Set<() => void>();
 
-const of = (workoutId: string): Focus | null => (held?.workoutId === workoutId ? held : null);
+const of = (workoutId: string): Focus | null => held.get(workoutId) ?? null;
 
 /**
  * The exercise last moved to in a workout, by voice or on One at a Time, or null: what voice logs into and what One
@@ -17,13 +16,14 @@ export const workoutFocus = of;
 
 /** Moves to an exercise. Returns what puts the one before back, for an undo. */
 export function focusOn(workoutId: string, entryId: string): () => void {
-  const before = held;
-  set({ workoutId, entryId, at: Date.now() });
-  return () => set(before);
+  const before = of(workoutId);
+  set(workoutId, { entryId, at: Date.now() });
+  return () => set(workoutId, before);
 }
 
-function set(next: Held | null) {
-  held = next;
+function set(workoutId: string, next: Focus | null) {
+  if (next) held.set(workoutId, next);
+  else held.delete(workoutId);
   listeners.forEach((listener) => listener());
 }
 

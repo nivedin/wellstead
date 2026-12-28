@@ -5,15 +5,20 @@ import { Icon } from '@/components/icon';
 import { usePaper } from '@/components/one/paper';
 import { useColors } from '@/constants/theme';
 import type { TemplateSummary } from '@/db/templates';
+import { useDb } from '@/db/use-db';
 import { addDays, weekdayName } from '@/lib/days';
 import { muscleLabel, withoutEquipment } from '@/lib/labels';
+import { ofClient } from '@/lib/of-client';
 import { unlit } from '@/lib/tabs/stance';
 import type { TodayMore } from '@/lib/use-today';
 
 import { EDGE, Meter, PR, Row, Section, useLines, words } from './parts';
 import { PrintView } from './print';
 
-const openExercise = (id: string) => router.push({ pathname: '/exercise/[id]', params: { id } });
+function useOpenExercise() {
+  const db = useDb();
+  return (id: string) => router.push({ pathname: '/exercise/[id]', params: { id, ...ofClient(db) } });
+}
 
 type Props = {
   more: TodayMore;
@@ -47,6 +52,7 @@ export function TodayLists({ more, today, onTemplate, onEmpty }: Props) {
 const LIFTER = 132;
 
 function Plan({ plan }: { plan: NonNullable<TodayMore['plan']> }) {
+  const openExercise = useOpenExercise();
   const c = useColors();
   const paper = usePaper();
   const lines = useLines();
@@ -94,6 +100,7 @@ function Plan({ plan }: { plan: NonNullable<TodayMore['plan']> }) {
 }
 
 function Since({ since }: { since: NonNullable<TodayMore['since']> }) {
+  const openExercise = useOpenExercise();
   const c = useColors();
   const paper = usePaper();
   const lines = useLines();
@@ -176,6 +183,7 @@ function Recovery({ recovery }: { recovery: NonNullable<TodayMore['recovery']> }
 }
 
 function Bests({ bests }: { bests: NonNullable<TodayMore['bests']> }) {
+  const openExercise = useOpenExercise();
   const paper = usePaper();
   const lines = useLines();
   return (

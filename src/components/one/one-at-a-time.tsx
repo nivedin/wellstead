@@ -1,6 +1,5 @@
 import * as Haptics from 'expo-haptics';
 import { router, Stack, useIsFocused } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, withTiming } from 'react-native-reanimated';
@@ -14,6 +13,7 @@ import { useColors } from '@/constants/theme';
 import { fillSets } from '@/db/recommend';
 import { updateSetting, type Settings } from '@/db/settings';
 import type { SetValues, WorkoutSet } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { useQuery } from '@/db/use-query';
 import {
   addExercisesToWorkout,
@@ -80,6 +80,8 @@ import { useDraft } from './use-draft';
 import { useTouched } from './use-touched';
 
 type Props = {
+  /** How large it is, where that's known before it's laid out. */
+  size?: { width: number; height: number };
   workout: WorkoutDetail;
   settings: Settings;
   /** Last time's sets, the best set before and what to try, for each exercise. */
@@ -111,15 +113,25 @@ const LINK = 44;
 const ease = Easing.bezier(0.32, 0.72, 0, 1);
 
 /** The workout one thing at a time: the set to do, then its rest, then the next one, till there's nothing left. */
-export function OneAtATime({ workout, settings, previous, earlierBest, targets, confirm, onFinish, voicePause }: Props) {
-  const db = useSQLiteContext();
+export function OneAtATime({
+  size: known,
+  workout,
+  settings,
+  previous,
+  earlierBest,
+  targets,
+  confirm,
+  onFinish,
+  voicePause,
+}: Props) {
+  const db = useDb();
   const c = useColors();
   const paper = usePaper();
   const still = useReducedMotion();
   const insets = useSafeAreaInsets();
   const { height: tall } = useWindowDimensions();
   const focused = useIsFocused();
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  const [size, setSize] = useState(known ?? null);
 
   const focus = useWorkoutFocus(workout.id);
   const clock = useRunning();
@@ -314,7 +326,7 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
     setBy(direction);
     edit(next);
     // The bell moves with the time to hold for.
-    if (field === 'time' && startedAt !== null) startStopwatch(set.id, next.seconds!, startedAt);
+    if (field === 'time' && startedAt !== null) startStopwatch(db, set.id, next.seconds!, startedAt);
   };
 
   const change = (direction?: 1 | -1) => {
@@ -364,7 +376,7 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
     if (mode === 'ready') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       save();
-      startStopwatch(now!.set.id, goal);
+      startStopwatch(db, now!.set.id, goal);
       return;
     }
     if (mode === 'hold') {
@@ -380,7 +392,7 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
   };
 
   const add = () =>
-    pickExercises((ids) => addExercisesToWorkout(db, workout.id, ids), {
+    pickExercises(db, (ids) => addExercisesToWorkout(db, workout.id, ids), {
       around: workout.exercises.map((e) => e.exercise_id),
     });
 
@@ -434,7 +446,7 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
   const choices: Choice[][] = [
     about
       ? [
-          { title: 'How To', icon: { ios: 'play.circle', android: 'play_circle' }, onPress: () => openHowTo(about.exercise_id) },
+          { title: 'How To', icon: { ios: 'play.circle', android: 'play_circle' }, onPress: () => openHowTo(db, about.exercise_id) },
           { title: 'Sets', icon: { ios: 'list.bullet', android: 'format_list_bulleted' }, onPress: openAbout },
         ]
       : [],

@@ -1,7 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -20,6 +19,7 @@ import { getExercise } from '@/db/exercises';
 import { applyPasted, listLibrary, spreadWeek, toAiExercises } from '@/db/program';
 import { getAccount } from '@/db/sync';
 import type { Exercise, Unit } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { accountTables, useQuery, useSettings } from '@/db/use-query';
 import { ApiError } from '@/lib/account';
 import { aiBlocked, aiFailed, aiFailure, aiOff, requestPasted, type AiFailure } from '@/lib/ai';
@@ -43,7 +43,7 @@ type Proposal = { program: PastedProgram; chosen: (Exercise | null)[][] };
  * the library. What it couldn't match or had to guess is marked to check; nothing changes until Apply.
  */
 export default function PasteScreen() {
-  const db = useSQLiteContext();
+  const db = useDb();
   const paper = usePaper();
   const settings = useSettings();
   const signedIn = useQuery(async (db) => (await getAccount(db)) !== null, [], { tables: accountTables });
@@ -160,6 +160,7 @@ export default function PasteScreen() {
     );
     const choose = (w: number, i: number, line: string) =>
       pickExercises(
+        db,
         async ([id]) => {
           const exercise = id ? await getExercise(db, id) : null;
           if (!exercise) return;

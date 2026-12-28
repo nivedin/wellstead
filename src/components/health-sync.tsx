@@ -1,8 +1,8 @@
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
 import { countHealthChanges } from '@/db/health-write';
+import { useDb } from '@/db/use-db';
 import { useQuery, useSettings } from '@/db/use-query';
 import { writeHealth } from '@/lib/health-write';
 
@@ -11,7 +11,7 @@ import { writeHealth } from '@/lib/health-write';
  * on: whatever is waiting when it opens or comes back, and each change as it's made.
  */
 export function HealthSync() {
-  const db = useSQLiteContext();
+  const db = useDb();
   const on = useSettings()?.health_write;
   // The tables its triggers watch too, in case a change one of them makes isn't told of on its own.
   const waiting = useQuery(countHealthChanges, [], { tables: ['health_change', 'workout', 'body_weight'] });

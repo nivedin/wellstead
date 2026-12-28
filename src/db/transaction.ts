@@ -3,7 +3,7 @@ import type { Db } from './types';
 const queues = new WeakMap<Db, Promise<unknown>>();
 
 /**
- * Runs `task` once everything queued before it on this database has finished. The app has one
+ * Runs `task` once everything queued before it on this database has finished. A database has one
  * connection, so anything that must not interleave with a transaction waits its turn here.
  * Not re-entrant: a task that queues another and awaits it never finishes.
  */

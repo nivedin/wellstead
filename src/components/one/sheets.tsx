@@ -1,5 +1,4 @@
 import * as Haptics from 'expo-haptics';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
@@ -9,6 +8,7 @@ import { PressScale } from '@/components/press-scale';
 import { Sheet } from '@/components/sheet';
 import { UndoAt } from '@/components/undo';
 import type { SetValues, Unit, WorkoutSet } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { addSet, deleteSet, restoreSet, uncompleteSet, type WorkoutDetail } from '@/db/workouts';
 import { MAX_TEXT_SCALE, type FieldKind } from '@/lib/keypad';
 import { fadeIn, fadeOut } from '@/lib/motion';
@@ -77,7 +77,7 @@ type SetsProps = Base & {
 
 /** An exercise's sets, to put right: one at a time opens to be changed or taken away. */
 export function SetsSheet({ entry, unit, matches, first, ...sheet }: SetsProps) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const [open, setOpen] = useState(first);
   // Opened again on another set.
   const [shown, setShown] = useState({ first, visible: sheet.visible });
@@ -145,7 +145,7 @@ function SetRow({
   onPress: () => void;
   onRemove?: () => void;
 }) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const paper = usePaper();
   const { patch, newest, edit } = useDraft(set);
   const done = set.completed_at != null;

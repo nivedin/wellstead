@@ -6,41 +6,45 @@ import { StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { WeekDays } from '@/components/bar/week-days';
-import { Icon } from '@/components/icon';
+import { ClientFinish } from '@/components/clients/finish';
+import { BestSets, cameTo, Top } from '@/components/finish';
 import { GoButton } from '@/components/one/controls';
 import { usePaper } from '@/components/one/paper';
-import { BestRow } from '@/components/page/best-row';
-import type { Reading } from '@/components/page/mass';
-import { Page, PageScroll, usePage } from '@/components/page/page';
-import { CameTo, tookFact, type Fact } from '@/components/past/came-to';
+import { Page, PageScroll } from '@/components/page/page';
+import { CameTo } from '@/components/past/came-to';
 import { HeartRate } from '@/components/past/pulse';
 import { EDGE, HEADING_SCALE, RoundButton, Section, words } from '@/components/tabs/parts';
 import { AiReviewEntry } from '@/components/workout-review/entry';
 import { useColors } from '@/constants/theme';
+import { clientOf } from '@/db/owner';
 import type { WorkoutRecap } from '@/db/recap';
 import type { Unit } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { useQuery, useSettings } from '@/db/use-query';
-import type { FinishExercise, FinishRecord } from '@/db/workouts';
 import { toToday } from '@/lib/after-workout';
 import { startOfDay } from '@/lib/days';
 import { getFinishPage, readFinishPage, type FinishPage } from '@/lib/finish-page';
-import { MAX_TEXT_SCALE } from '@/lib/keypad';
-import { inBrackets, muscleLabel, withoutEquipment } from '@/lib/labels';
+import { muscleLabel } from '@/lib/labels';
 import { fadeIn } from '@/lib/motion';
 import { workedMuscles } from '@/lib/muscle-progress';
 import { nextLine } from '@/lib/next-template';
-import { setChange, workChange, workText } from '@/lib/set-change';
-import { formatSetWithUnit } from '@/lib/set-format';
+import { ofClient } from '@/lib/of-client';
+import { workText } from '@/lib/set-change';
 import { weekDone } from '@/lib/streak';
 import { past, standOf } from '@/lib/tabs/stand';
-import { toDisplayWeight } from '@/lib/units';
 import { useBack } from '@/lib/use-back';
 import { useNow } from '@/lib/use-now';
 import { useUpNext } from '@/lib/use-up-next';
 import { useWorkoutHeart } from '@/lib/use-workout-heart';
 
-/** How the workout went, shown once after Finish. Done, or Android back, goes on to the week it finished, or Today. */
+/** How the workout went, shown once after Finish. */
 export default function WorkoutFinish() {
+  const client = clientOf(useDb());
+  return client === null ? <Finish /> : <ClientFinish client={client} />;
+}
+
+/** Done, or Android back, goes on to the week it finished, or Today. */
+function Finish() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const read = readFinishPage(id);
   const settings = useSettings() ?? read?.settings;
@@ -81,6 +85,7 @@ const NAMED = 3;
 type FinishedProps = { id: string; data: FinishPage; settings: NonNullable<ReturnType<typeof useSettings>> };
 
 function Finished({ id, data, settings }: FinishedProps) {
+  const db = useDb();
   const { summary, recap, work, streak, day, days } = data;
   const { unit } = settings;
   const paper = usePaper();
@@ -94,22 +99,7 @@ function Finished({ id, data, settings }: FinishedProps) {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   }, []);
 
-  // ---- What it came to: the weight lifted, or without any the reps, or the time
-  const { measure, trend } = recap;
-  const value = trend.at(-1)?.value ?? 0;
-  const took = tookFact(Math.max(60, summary.seconds));
-  const timed = value === 0 || measure === 'seconds';
-  const said = (n: number) => Math.round(n).toLocaleString();
-  const to = measure === 'volume' ? toDisplayWeight(value, unit) : value;
-  const its = measure === 'volume' ? unit : value === 1 ? 'rep' : 'reps';
-  const total: Reading = timed ? { figure: took.figure, unit: took.what } : { figure: said(to), unit: its };
-  const change = !timed && trend.length > 1 ? workChange(value, trend[trend.length - 2].value, measure, unit) : null;
-  const records = summary.record_count;
-  const facts: Fact[] = [
-    ...(timed ? [] : [took]),
-    { figure: String(summary.set_count), what: summary.set_count === 1 ? 'set' : 'sets' },
-    ...(records > 0 ? [{ figure: String(records), what: records === 1 ? 'new record' : 'new records', lit: true }] : []),
-  ];
+  const { total, counted, gain, facts } = cameTo(data, unit);
 
   return (
     <>
@@ -124,9 +114,8 @@ function Finished({ id, data, settings }: FinishedProps) {
         }
         shown={total}
         readings={[total]}
-        counted={timed ? undefined : { to, say: said }}
-        // Its unit is over it.
-        gain={change && { text: change.better === null ? 'Same' : change.text.replace(/\s\D+$/, ''), better: change.better === true }}
+        counted={counted}
+        gain={gain}
         facts={facts}
         stand={stand}
         facing={facing}
@@ -134,7 +123,7 @@ function Finished({ id, data, settings }: FinishedProps) {
         trained="Sets per Muscle"
         onBody={() => {
           Haptics.selectionAsync();
-          router.push({ pathname: '/workout-body', params: { id } });
+          router.push({ pathname: '/workout-body', params: { id, ...ofClient(db) } });
         }}>
         {summary.strongest && (
           <Text maxFontSizeMultiplier={HEADING_SCALE} style={[words.text, words.strong, styles.strongest, { color: paper.ink }]}>
@@ -149,24 +138,10 @@ function Finished({ id, data, settings }: FinishedProps) {
         <WeekDays today={day} week={days} />
       </Section>
 
-      {summary.exercises.length > 0 && (
-        <Section wide title="Exercises" detail="Best Set">
-          <View style={styles.rows}>
-            {summary.exercises.map((exercise) => (
-              <ExerciseRow
-                key={exercise.id}
-                exercise={exercise}
-                before={recap.before[exercise.exercise_id]}
-                record={exercise.record ? summary.records.find((r) => r.exercise_id === exercise.exercise_id) : undefined}
-                unit={unit}
-              />
-            ))}
-          </View>
-        </Section>
-      )}
+      <BestSets summary={summary} recap={recap} unit={unit} />
 
-      {trend.length > 1 && (
-        <Section wide title={`Last ${trend.length} ${summary.name}`}>
+      {recap.trend.length > 1 && (
+        <Section wide title={`Last ${recap.trend.length} ${summary.name}`}>
           <Trend recap={recap} unit={unit} />
         </Section>
       )}
@@ -176,25 +151,8 @@ function Finished({ id, data, settings }: FinishedProps) {
   );
 }
 
-/** Which one it was, and its day, where another page has its bar. */
-function Top({ number, at }: { number: number; at: number }) {
-  const c = useColors();
-  const paper = usePaper();
-  const { top } = usePage();
-  return (
-    <View style={[styles.top, { top }]}>
-      <Icon ios="checkmark" android="check" size={18} weight="bold" color={c.accent} />
-      <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[words.text, words.strong, { color: paper.ink }]}>
-        Workout {number.toLocaleString()}
-      </Text>
-      <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[words.text, styles.far, { color: paper.dim }]}>
-        {new Date(at).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}
-      </Text>
-    </View>
-  );
-}
-
 function Foot({ id, onDone }: { id: string; onDone: () => void }) {
+  const db = useDb();
   return (
     <>
       <NextUp />
@@ -204,7 +162,7 @@ function Foot({ id, onDone }: { id: string; onDone: () => void }) {
           label="Share"
           onPress={() => {
             Haptics.selectionAsync();
-            router.push({ pathname: '/workout-share', params: { id } });
+            router.push({ pathname: '/workout-share', params: { id, ...ofClient(db) } });
           }}
         />
         <View style={styles.done}>
@@ -235,38 +193,6 @@ function NextUp() {
         </Animated.Text>
       )}
     </View>
-  );
-}
-
-type RowProps = {
-  exercise: FinishExercise;
-  before: WorkoutRecap['before'][string] | undefined;
-  record: FinishRecord | undefined;
-  unit: Unit;
-};
-
-/** An exercise's best set and sets, and what it did against the time before, or for a record, the best it beat. */
-function ExerciseRow({ exercise, before, record, unit }: RowProps) {
-  const c = useColors();
-  const shownIn = exercise.unit ?? unit;
-  const last = record?.before ?? before ?? null;
-  const change = exercise.best && setChange(exercise.best, last, exercise.kind, shownIn);
-  // The same again goes without saying.
-  const news = change && (change.better !== null || !last) ? change : null;
-  const sets = `${exercise.set_count} ${exercise.set_count === 1 ? 'set' : 'sets'}`;
-  return (
-    <BestRow
-      name={withoutEquipment(exercise.name)}
-      under={[inBrackets(exercise.name), sets].filter(Boolean).join(' · ')}
-      record={!!exercise.record}
-      figure={exercise.best ? formatSetWithUnit(exercise.best, exercise.kind, shownIn) : '–'}>
-      {news && (
-        <>
-          <Text style={news.better && [words.strong, { color: c.accent }]}>{news.text}</Text>
-          {record && ` · was ${formatSetWithUnit(record.before, record.kind, shownIn)}`}
-        </>
-      )}
-    </BestRow>
   );
 }
 
@@ -307,12 +233,9 @@ function Trend({ recap: { trend, measure }, unit }: { recap: WorkoutRecap; unit:
 const BARS = 124;
 
 const styles = StyleSheet.create({
-  top: { position: 'absolute', left: EDGE, right: EDGE, height: 48, flexDirection: 'row', alignItems: 'center', gap: 7 },
-  far: { marginLeft: 'auto' },
   strongest: { marginTop: 18, paddingHorizontal: EDGE },
   review: { marginTop: 36, marginHorizontal: EDGE },
   week: { marginTop: 46 },
-  rows: { marginTop: -7 },
   bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 12, height: BARS },
   bar: { flex: 1, borderRadius: 5, borderCurve: 'continuous' },
   ends: { marginTop: 10, flexDirection: 'row', justifyContent: 'space-between', gap: 12 },

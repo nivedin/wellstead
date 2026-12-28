@@ -9,6 +9,7 @@ import type { Db } from '@/db/types';
 import { getFinishSummary, type FinishSummary } from '@/db/workouts';
 
 import { startOfDay, startOfWeek } from './days';
+import { ofClient } from './of-client';
 import type { ExerciseWork } from './recommend';
 import type { Streak } from './streak';
 
@@ -56,7 +57,7 @@ export async function openFinishPage(db: Db, id: string) {
     // The page reads it again.
     console.error(error);
   }
-  router.push({ pathname: '/workout-finish', params: { id } });
+  router.push({ pathname: '/workout-finish', params: { id, ...ofClient(db) } });
 }
 
 /** What was read before the page opened, to show until its own queries answer. */

@@ -1,8 +1,8 @@
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 
 import type { Db } from '@/db/types';
+import { useDb } from '@/db/use-db';
 
 /**
  * Writes down what's been tapped outside the app, where none of its JavaScript runs: as it starts, each time it comes to
@@ -14,7 +14,7 @@ export function useTaps<T extends { id: string }>(
   write: (db: Db, tap: T) => Promise<unknown>,
   hear?: (listener: () => void) => { remove: () => void },
 ): string[] | null {
-  const db = useSQLiteContext();
+  const db = useDb();
   const [written, setWritten] = useState<string[] | null>(null);
 
   useEffect(() => {

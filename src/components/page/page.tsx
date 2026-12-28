@@ -43,6 +43,7 @@ import { useWorkoutBarPadding, WorkoutBar } from '@/components/workout-bar';
 import { useColors } from '@/constants/theme';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
 import { useSheetParams } from '@/lib/sheet-route';
+import { useKeysUp } from '@/lib/use-keys-up';
 import { tabBar, useWindowInsets } from '@/lib/window-insets';
 
 const IOS = process.env.EXPO_OS === 'ios';
@@ -57,6 +58,8 @@ const SHEET_GAP = 10;
 /** The room at a page's end: over the button at its foot, and with nothing there. */
 const OVER_FOOT = 42;
 const END = 56;
+/** What's at the foot of a tab's page stands so far over the tab bar. */
+const OVER_TABS = 16;
 /** What's at the foot of a page that's typed on stands so far over the keyboard. */
 const OVER_KEYS = 14;
 /** The page's colour has come up behind the bar once it's been scrolled so far, sooner where something's under that. */
@@ -152,12 +155,13 @@ export function Page({
   const sheeted = over && IOS;
   const top = sheeted ? SHEET_TOP : insets.top;
   const tall = height - (sheeted ? insets.top + SHEET_GAP : 0);
-  const running = useWorkoutBarPadding();
+  const running = useWorkoutBarPadding({ tabbed });
   // On Android a tab's page ends where the tab bar starts.
   const bottom = !tabbed ? insets.bottom : IOS ? tabBar(insets.bottom) : 0;
   const [footed, setFooted] = useState(0);
   const end = foot ? footed + OVER_FOOT : bottom + END + running;
-  const rests = Math.max(bottom + 6, EDGE);
+  // In a tab the bar of the workout in progress floats under what's at the foot.
+  const rests = Math.max(bottom + (tabbed ? OVER_TABS : 6), EDGE) + (tabbed ? running : 0);
   const kept = under ? UNDER + UNDER_GAP : 0;
   const types = typed !== undefined;
   useEffect(() => {
@@ -450,9 +454,12 @@ export function PageName({ label, onChange, ...input }: NameProps) {
   const c = useColors();
   const paper = usePaper();
   const { heading, headed } = usePage();
+  const field = useRef<ComponentRef<typeof TextInput>>(null);
+  useKeysUp(field, input.autoFocus ?? false);
   return (
     <TextInput
       {...input}
+      ref={field}
       accessibilityLabel={label}
       onChangeText={(text) => onChange(text.replace(/\s*\n\s*/g, ' '))}
       multiline

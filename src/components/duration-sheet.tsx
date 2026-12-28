@@ -1,5 +1,4 @@
 import * as Haptics from 'expo-haptics';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -8,6 +7,7 @@ import { usePaper } from '@/components/one/paper';
 import { Sheet } from '@/components/sheet';
 import { Wheel, WHEEL_HEIGHT, WHEEL_ROW } from '@/components/wheel';
 import type { Workout } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { updateWorkout } from '@/db/workouts';
 
 const hours = Array.from({ length: 24 }, (_, i) => String(i));
@@ -30,7 +30,7 @@ export function useDurationSheet(workout: Timed) {
 }
 
 function Duration({ workout, onSaved }: { workout: Timed; onSaved: () => void }) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const paper = usePaper();
   const longest = hours.length * minutes.length - 1;
   const [start] = useState(() =>

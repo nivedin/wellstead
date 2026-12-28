@@ -1,6 +1,5 @@
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { router, useIsFocused, useLocalSearchParams, type Href } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
@@ -16,6 +15,7 @@ import { useWorkoutShown } from '@/components/workout-bar';
 import { workoutActions } from '@/components/workout-menu';
 import { deleteFolder } from '@/db/templates';
 import type { TemplateFolder } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { useActiveWorkout, useQuery, useSettings, workoutTables } from '@/db/use-query';
 import { listHistory, startWorkout } from '@/db/workouts';
 import { startOfDay } from '@/lib/days';
@@ -32,7 +32,7 @@ import { useTabRoom, useWindowInsets } from '@/lib/window-insets';
 const keyOf = (item: HistoryItem) => (item.type === 'workout' ? item.workout.id : item.type === 'month' ? item.key : item.type);
 
 export default function WorkoutTab() {
-  const db = useSQLiteContext();
+  const db = useDb();
   const paper = usePaper();
   const insets = useWindowInsets();
   const { width, fontScale } = useWindowDimensions();
@@ -99,7 +99,7 @@ export default function WorkoutTab() {
   const newTemplate = () =>
     make({ pathname: '/template/[id]', params: { id: 'new', ...(folder && { folder: folder.id }) } });
   const start = (templateId: string | null) => {
-    if (active) openWorkout();
+    if (active) openWorkout(db);
     else begin((db) => startWorkout(db, templateId));
   };
   const template = offers?.[at]?.template;

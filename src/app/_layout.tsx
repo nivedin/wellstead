@@ -12,8 +12,10 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { aboutClient } from '@/components/about-client';
 import { AccountSync } from '@/components/account-sync';
 import { CardSync } from '@/components/card-sync';
+import { ClientsTraining } from '@/components/clients/training';
 import { Density } from '@/components/density';
 import { HealthSync } from '@/components/health-sync';
 import { HoldEnd } from '@/components/hold-end';
@@ -32,6 +34,7 @@ import { opensAsSheet } from '@/lib/sheet-route';
 import { setUpSounds } from '@/lib/sounds';
 import { liftSplash, splashUp } from '@/lib/splash';
 import { canBuy } from '@/lib/store';
+import { Trainer } from '@/lib/trainer';
 
 SplashScreen.preventAutoHideAsync();
 // iOS cuts from the splash screen without it; Android's already fades.
@@ -107,7 +110,10 @@ function Accented() {
     <AccentProvider value={settings.accent}>
       {/* The app's own default, under any screen's that comes later: onboarding's, the finish screen's. */}
       <StatusBar style={settings.onboarded ? 'auto' : 'light'} />
-      <Home onboarded={settings.onboarded} />
+      <Trainer value={settings.trainer}>
+        <Home onboarded={settings.onboarded} />
+        <ClientsTraining />
+      </Trainer>
       <VoiceHeard />
       <RestEnd />
       <HoldEnd />
@@ -216,6 +222,7 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
         },
       }}>
       <Stack
+        screenLayout={aboutClient}
         screenOptions={{
           presentation: 'modal',
           // iOS has its native sheet, whose animation can't be changed.
@@ -289,16 +296,8 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
             name="workout-share"
             options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }}
           />
-          <Stack.Screen
-            name="folder"
-            options={{
-              // Said here, not by the page: a sheet that loses its header once it's up is mounted afresh, or keeps it.
-              headerShown: false,
-              presentation: 'formSheet',
-              sheetAllowedDetents: 'fitToContents',
-              sheetCornerRadius: 36,
-            }}
-          />
+          <Stack.Screen name="folder" options={named} />
+          <Stack.Screen name="client" options={named} />
           {/* Over whatever's open: the question at night can be answered from anywhere, and Settings opens it too. */}
           <Stack.Screen name="protein" options={counted} />
           <Stack.Screen name="water" options={counted} />
@@ -354,6 +353,15 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
 
 /** A page pushed over the tabs. */
 const page = { headerShown: false, presentation: 'card', animation: 'ios_from_right' } as const;
+
+/** Something's name, in a sheet as high as that takes. */
+const named = {
+  // Said here, not by the page: a sheet that loses its header once it's up is mounted afresh, or keeps it.
+  headerShown: false,
+  presentation: 'formSheet',
+  sheetAllowedDetents: 'fitToContents',
+  sheetCornerRadius: 36,
+} as const;
 
 /** What's counted each day, over whatever was open and all of the screen. */
 const counted = {

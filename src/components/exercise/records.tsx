@@ -6,9 +6,11 @@ import { Big, Fact, Quiet } from '@/components/page/parts';
 import { HEADING_SCALE, Meter, PR, Section, words } from '@/components/tabs/parts';
 import { useColors } from '@/constants/theme';
 import type { ExerciseKind, Unit } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { otherYear } from '@/lib/days';
 import { bestTitles, bestUnits, type Best, type BodyWeightRatio, type RepRecord } from '@/lib/exercise-stats';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
+import { ofClient } from '@/lib/of-client';
 import { repsWord } from '@/lib/set-format';
 import { useSheetParams } from '@/lib/sheet-route';
 import { formatDuration, toDisplayWeight } from '@/lib/units';
@@ -41,6 +43,7 @@ function readBest(best: Best, kind: ExerciseKind, unit: Unit): { number: string;
 
 /** The bests of all time, two to a row. Each opens the workout it was in. */
 export function Bests({ bests, kind, unit }: { bests: Best[]; kind: ExerciseKind; unit: Unit }) {
+  const db = useDb();
   const paper = usePaper();
   const sheet = useSheetParams();
   if (bests.length === 0) return null;
@@ -61,7 +64,7 @@ export function Bests({ bests, kind, unit }: { bests: Best[]; kind: ExerciseKind
               ]
                 .filter(Boolean)
                 .join(', ')}
-              onPress={() => router.push({ pathname: '/history/[id]', params: { id: best.workout_id, ...sheet } })}
+              onPress={() => router.push({ pathname: '/history/[id]', params: { id: best.workout_id, ...sheet, ...ofClient(db) } })}
               style={({ pressed }) => [styles.best, pressed && styles.pressed]}>
               <Fact>
                 {number}
@@ -142,6 +145,7 @@ export function Ratio({ ratio, unit, width }: { ratio: BodyWeightRatio; unit: Un
 
 /** The heaviest weight for each count of reps, against the heaviest of all. Each opens the workout it was in. */
 export function RepRecords({ records, unit }: { records: RepRecord[]; unit: Unit }) {
+  const db = useDb();
   const paper = usePaper();
   const sheet = useSheetParams();
   if (records.length < 2) return null;
@@ -154,7 +158,7 @@ export function RepRecords({ records, unit }: { records: RepRecord[]; unit: Unit
             key={r.reps}
             accessibilityRole="button"
             accessibilityLabel={`${r.reps} ${r.reps === 1 ? 'rep' : 'reps'}, ${weight(r.weight_kg, unit)} ${unit}, ${shortDay(r.at)}${r.isNew ? ', New' : ''}`}
-            onPress={() => router.push({ pathname: '/history/[id]', params: { id: r.workout_id, ...sheet } })}
+            onPress={() => router.push({ pathname: '/history/[id]', params: { id: r.workout_id, ...sheet, ...ofClient(db) } })}
             style={({ pressed }) => [styles.rep, pressed && styles.pressed]}>
             <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[words.text, styles.count, { color: paper.dim }]}>
               ×{r.reps}

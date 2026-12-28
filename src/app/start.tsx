@@ -1,9 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect } from 'react';
 
 import { getUpNext } from '@/db/recommend';
 import { getTemplateDraft } from '@/db/templates';
+import { useDb } from '@/db/use-db';
 import { getActiveWorkout, startPlannedWorkout, startWorkout } from '@/db/workouts';
 import { widgetStartKey } from '@/lib/home-widgets';
 import { openWorkoutInstead } from '@/lib/open-workout';
@@ -15,7 +15,7 @@ import { startedPage } from '@/lib/use-begin';
  * Every other, and a workout that can no longer be started, leaves the app as it was.
  */
 export default function Start() {
-  const db = useSQLiteContext();
+  const db = useDb();
   const { template, planned, key } = useLocalSearchParams<{ template?: string; planned?: string; key?: string }>();
 
   useEffect(() => {
@@ -23,7 +23,7 @@ export default function Start() {
     const start = async () => {
       if (!key || key !== widgetStartKey()) return leave();
       // A second tap finds the first one's.
-      if (await getActiveWorkout(db)) return openWorkoutInstead();
+      if (await getActiveWorkout(db)) return openWorkoutInstead(db);
       if (planned) {
         const plan = (await getUpNext(db, Date.now()))?.plan;
         if (!plan) return leave();

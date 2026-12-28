@@ -1,5 +1,4 @@
 import * as Haptics from 'expo-haptics';
-import { useSQLiteContext } from 'expo-sqlite';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
@@ -8,6 +7,7 @@ import { useLines, words } from '@/components/tabs/parts';
 import { PrintView } from '@/components/tabs/print';
 import { TabSheet } from '@/components/tabs/tab-sheet';
 import { updateSetting } from '@/db/settings';
+import { useDb } from '@/db/use-db';
 import { choiceSetting } from '@/lib/today';
 import { useChoices, type ChoiceRow } from '@/lib/use-up-next';
 
@@ -24,7 +24,7 @@ export function ChooseWorkout({ visible, onClose, now, today }: Props) {
 
 /** Mounted only while the sheet is, so nothing is read for it until it opens. */
 function Choices({ now, today, onChosen }: { now: number; today: number; onChosen: () => void }) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const choices = useChoices(now, today);
   if (!choices) return null;
 

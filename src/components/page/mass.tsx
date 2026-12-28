@@ -70,6 +70,9 @@ export function Mass({ shown, readings = [shown], counted, gain, style }: Props)
             lineHeight: high,
             marginTop: -Math.round(size * 0.185),
             letterSpacing: -TIGHT * size,
+            // iPhone takes the last digit's own room off as well, and cuts what's then outside.
+            paddingRight: TIGHT * size,
+            marginRight: -TIGHT * size,
             color: paper.ink,
           },
         ]}>

@@ -1,7 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { useNetworkState } from 'expo-network';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -15,7 +14,9 @@ import { usePaper } from '@/components/one/paper';
 import { Sheet, SheetButton, SheetGroup, SheetRow } from '@/components/sheet';
 import { EDGE, words } from '@/components/tabs/parts';
 import { useColors } from '@/constants/theme';
+import { listClients } from '@/db/clients';
 import { countUnsent, getAccount, localSummary, type Account } from '@/db/sync';
+import { useDb } from '@/db/use-db';
 import { accountTables, useQuery } from '@/db/use-query';
 import {
   abandonSignIn,
@@ -64,7 +65,7 @@ const identityTitles: Record<Provider, string> = {
  * then the ways into the account and the buttons to add another.
  */
 export function AccountRows() {
-  const db = useSQLiteContext();
+  const db = useDb();
   const c = useColors();
   const paper = usePaper();
   const account = useQuery(getAccount, [], { tables: accountTables });
@@ -159,7 +160,13 @@ export function AccountRows() {
       async () => {
         await requestSync(db);
         const unsent = await countUnsent(db);
-        const title = unsent === 0 ? 'Sign out?' : `Lose ${unsent} unsynced ${unsent === 1 ? 'change' : 'changes'}?`;
+        // A trainer's clients are on this phone only.
+        const clients = (await listClients(db)).length;
+        const lost = [
+          unsent > 0 && `${unsent} unsynced ${unsent === 1 ? 'change' : 'changes'}`,
+          clients > 0 && `${clients} ${clients === 1 ? 'client’s' : 'clients’'} workouts`,
+        ].filter(Boolean);
+        const title = lost.length > 0 ? `Lose ${lost.join(' and ')}?` : 'Sign out?';
         const where = await askWhere(title);
         if (where) await signOut(db, { discard: true, everywhere: where === 'everywhere' });
       },
@@ -293,7 +300,7 @@ function IdentityRows({
   disabled: boolean;
   onInUse: (provider: Provider) => void;
 }) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const c = useColors();
   const paper = usePaper();
   const [changing, setChanging] = useState<{ provider: Provider; removing: boolean }>();
@@ -488,7 +495,7 @@ function SyncRow({ account }: { account: Account }) {
 
 /** Settings' last group, kept away from the everyday rows. */
 export function DeleteAccountRow() {
-  const db = useSQLiteContext();
+  const db = useDb();
   const account = useQuery(getAccount, [], { tables: accountTables });
   const [deleting, setDeleting] = useState(false);
   const [failed, setFailed] = useState<string>();

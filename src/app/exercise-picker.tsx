@@ -15,6 +15,7 @@ import { EDGE, HEADING_SCALE, words } from '@/components/tabs/parts';
 import { findExerciseByName, listExercises, listRecentExercises } from '@/db/exercises';
 import { getRecommendedExercises } from '@/db/recommend';
 import { equipments, muscles, type Equipment, type Exercise, type Muscle } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { useQuery } from '@/db/use-query';
 import { newExercise, resolvePick } from '@/lib/exercise-pick';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
@@ -35,6 +36,7 @@ const without = (error: unknown): Exercise[] => {
 
 /** Exercises to add, or one to put in another's place, to merge into, or to be what a name stands for. */
 export default function ExercisePicker() {
+  const db = useDb();
   const {
     single,
     around = '',
@@ -111,7 +113,7 @@ export default function ExercisePicker() {
 
   /** Saving a new exercise finishes the pick with it, leaving New Exercise and the picker together. */
   const startNew = (name: string) =>
-    newExercise({ name, muscle: muscle ?? undefined, equipment: equipment ?? undefined }, (id) => {
+    newExercise(db, { name, muscle: muscle ?? undefined, equipment: equipment ?? undefined }, (id) => {
       router.dismiss(2);
       resolvePick([...chosen, id]);
     });

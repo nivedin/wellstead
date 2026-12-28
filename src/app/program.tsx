@@ -1,7 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -22,6 +21,7 @@ import { applyProgram, listProgramExercises, toAiExercises } from '@/db/program'
 import { getPlannedNames } from '@/db/schedule';
 import { getAccount } from '@/db/sync';
 import { equipments, type Exercise } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { accountTables, useQuery, useSettings } from '@/db/use-query';
 import { aiBlocked, aiFailed, aiFailure, aiOff, requestProgram, type AiFailure } from '@/lib/ai';
 import { MAX_DAYS, MIN_DAYS, type Program } from '@/lib/ai-protocol';
@@ -37,7 +37,7 @@ const week = [1, 2, 3, 4, 5, 6, 0];
 
 /** Wellstead Plus: Claude writes templates and a weekly schedule from a few choices; nothing changes until Apply. */
 export default function ProgramScreen() {
-  const db = useSQLiteContext();
+  const db = useDb();
   const paper = usePaper();
   const settings = useSettings();
   const signedIn = useQuery(async (db) => (await getAccount(db)) !== null, [], { tables: accountTables });

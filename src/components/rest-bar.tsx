@@ -1,5 +1,4 @@
 import * as Haptics from 'expo-haptics';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, type ComponentProps } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
@@ -15,6 +14,7 @@ import { usePaper } from '@/components/one/paper';
 import { PressScale } from '@/components/press-scale';
 import { useColors } from '@/constants/theme';
 import type { Workout } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { useActiveWorkout } from '@/db/use-query';
 import { adjustRest, endRest, restOver } from '@/db/workouts';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
@@ -24,7 +24,7 @@ import { useNow } from '@/lib/use-now';
 
 /** Ends the rest when its time is up, whichever screen is showing. */
 export function RestEnd() {
-  const db = useSQLiteContext();
+  const db = useDb();
   const active = useActiveWorkout();
   const id = active?.id;
   const endsAt = active?.rest_ends_at;
@@ -63,7 +63,7 @@ export function FootLine({ style }: { style: ComponentProps<typeof Animated.View
 
 /** What's left of a rest, a little less of it or more, and none; the time itself does `onOpen`, where there is one. */
 export function RestControls({ workout, onOpen }: { workout: Workout; onOpen?: () => void }) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const paper = usePaper();
   const endsAt = workout.rest_ends_at;
   const now = useNow(endsAt != null, 250);

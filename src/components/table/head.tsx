@@ -1,6 +1,5 @@
 import { Canvas, Group, LinearGradient, Rect, vec } from '@shopify/react-native-skia';
 import { useIsFocused } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
@@ -20,6 +19,7 @@ import { SavedInput } from '@/components/saved-input';
 import { VoiceButton } from '@/components/voice-button';
 import { useColors } from '@/constants/theme';
 import type { Settings } from '@/db/settings';
+import { useDb } from '@/db/use-db';
 import { updateWorkout, type WorkoutDetail } from '@/db/workouts';
 import { heartScale, LIVE_GAP, type HeartSample } from '@/lib/heart';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
@@ -118,7 +118,7 @@ function Finish({ title, onPress }: { title: string; onPress: () => void }) {
 
 /** The workout's name on one line, and the whole of it to edit once tapped. */
 function Name({ workout }: { workout: WorkoutDetail }) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const c = useColors();
   const paper = usePaper();
   const [editing, setEditing] = useState(false);

@@ -5,6 +5,7 @@ import type { MenuProps } from '@/components/menu';
 import { saveWorkoutAsTemplate } from '@/db/templates';
 import type { Db } from '@/db/types';
 import { copyWorkout, deleteWorkout } from '@/db/workouts';
+import { ofClient } from '@/lib/of-client';
 import { startedPage } from '@/lib/use-begin';
 
 type About = {
@@ -20,14 +21,14 @@ export const workoutActions = ({ db, workoutId, canCopy, confirm }: About): Menu
   {
     title: 'Share Workout',
     icon: { ios: 'square.and.arrow.up', android: 'share' },
-    onPress: () => router.push({ pathname: '/workout-share', params: { id: workoutId } }),
+    onPress: () => router.push({ pathname: '/workout-share', params: { id: workoutId, ...ofClient(db) } }),
   },
   {
     title: 'Save as Template',
     icon: { ios: 'doc.badge.plus', android: 'note_add' },
     onPress: async () => {
       const templateId = await saveWorkoutAsTemplate(db, workoutId);
-      if (templateId) router.push({ pathname: '/template/[id]', params: { id: templateId } });
+      if (templateId) router.push({ pathname: '/template/[id]', params: { id: templateId, ...ofClient(db) } });
     },
   },
   canCopy && {
@@ -40,7 +41,7 @@ export const workoutActions = ({ db, workoutId, canCopy, confirm }: About): Menu
   {
     title: 'Edit Workout',
     icon: { ios: 'pencil', android: 'edit' },
-    onPress: () => router.push({ pathname: '/workout', params: { id: workoutId } }),
+    onPress: () => router.push({ pathname: '/workout', params: { id: workoutId, ...ofClient(db) } }),
   },
   {
     title: 'Delete Workout',

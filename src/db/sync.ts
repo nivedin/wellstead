@@ -46,6 +46,7 @@ const localSettings = [
   'health_heart',
   'voice_logging',
   'today_choice',
+  'trainer',
 ];
 const notLocal = `key NOT IN (${localSettings.map((k) => `'${k}'`).join(', ')})`;
 
@@ -300,7 +301,9 @@ export async function endAccount(db: Db, { keepData }: { keepData: boolean }): P
     await db.runAsync('DELETE FROM workout_review WHERE workout_id IS NOT NULL');
     // `health_by_watch` stays, ids and nothing else: signing in again brings the same workouts back, and Apple Health has
     // the watch's already.
-    await db.runAsync("DELETE FROM setting WHERE key = 'onboarded'");
+    // Their databases go once nothing on screen has them: see `client-db.ts`.
+    await db.runAsync('DELETE FROM client WHERE id IS NOT NULL');
+    await db.runAsync("DELETE FROM setting WHERE key IN ('onboarded', 'trainer')");
     await addLibraryExercises(db);
   });
 }

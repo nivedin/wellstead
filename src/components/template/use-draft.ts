@@ -1,12 +1,12 @@
 import { router } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
 
 import { getTemplateDraft, newTemplateDraft, type TemplateDraft } from '@/db/templates';
+import { useDb } from '@/db/use-db';
 
 /** The template to edit, or a new one in `folder`, as it is so far. Null till it's been read. */
 export function useDraft(id: string, folder: string | undefined) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const isNew = id === 'new';
   const [draft, setDraft] = useState<TemplateDraft | null>(() => (isNew ? newTemplateDraft(folder ?? null) : null));
   const [dirty, setDirty] = useState(false);

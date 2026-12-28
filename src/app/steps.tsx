@@ -1,4 +1,3 @@
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 import { RefreshControl } from 'react-native';
 import { useDerivedValue } from 'react-native-reanimated';
@@ -15,6 +14,7 @@ import { unpackAll } from '@/components/stage/pictures';
 import { Stairs, stairsPicture } from '@/components/stage/stairs';
 import { useAccent } from '@/constants/theme';
 import type { Settings } from '@/db/settings';
+import { useDb } from '@/db/use-db';
 import { useSettings } from '@/db/use-query';
 import { startOfDay } from '@/lib/days';
 import { grouped, groupingOf } from '@/lib/stage/grouped';
@@ -54,7 +54,7 @@ const FOOT = 636;
 type Props = { settings: Settings; steps: ReturnType<typeof useSteps>; connect: boolean };
 
 function Walked({ settings, steps, connect }: Props) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const { dark, dim } = usePaper();
   const accent = useAccent();
   const { bar } = usePage();

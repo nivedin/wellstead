@@ -1,4 +1,3 @@
-import { useSQLiteContext } from 'expo-sqlite';
 import { useRef, useState, type ReactElement } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -6,6 +5,7 @@ import { Question } from '@/components/confirm';
 import { FormSwitch } from '@/components/form';
 import { Sheet, SheetButton } from '@/components/sheet';
 import { getSettings, updateSetting } from '@/db/settings';
+import { useDb } from '@/db/use-db';
 import { aiReads } from '@/lib/ai';
 
 /** What heart rate Claude is told of: said where it's turned on, and in Settings. */
@@ -24,7 +24,7 @@ export function useAiConsent(): [
   ask: (title: string, options?: { heart?: boolean }) => Promise<Allowed | null>,
   sheet: ReactElement,
 ] {
-  const db = useSQLiteContext();
+  const db = useDb();
   const [asked, setAsked] = useState<Asked | null>(null);
   const [open, setOpen] = useState(false);
   const [heart, setHeart] = useState(false);

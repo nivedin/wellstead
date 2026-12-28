@@ -1,6 +1,5 @@
 import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams, usePreventRemove } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { ImportColumns, type ColumnChoice } from '@/components/import-columns';
@@ -8,6 +7,7 @@ import { ImportReview } from '@/components/import-review';
 import { ImportCount, ImportProblem, ImportReading } from '@/components/import-status';
 import { importKey, narrowPlan, planImport, runImport, type ImportPlan } from '@/db/transfer';
 import type { Unit } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { useSettings } from '@/db/use-query';
 import { parseMapped, readWorkoutFile, type ReadResult } from '@/lib/csv-columns';
 import { pickedWorkoutFile, pickWorkoutFile } from '@/lib/pick-workout-file';
@@ -19,7 +19,7 @@ type Loaded = { read: ReadResult } | { failed: true };
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
 export default function ImportScreen() {
-  const db = useSQLiteContext();
+  const db = useDb();
   const params = useLocalSearchParams<{ name?: string }>();
   const settings = useSettings();
   // `pick` counts the files chosen, as each is copied to the same place.

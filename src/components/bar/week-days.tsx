@@ -4,7 +4,9 @@ import { StyleSheet, Text, useColorScheme, useWindowDimensions, View } from 'rea
 import { PressScale } from '@/components/press-scale';
 import { spacing, useColors } from '@/constants/theme';
 import type { DayWorkout } from '@/db/streak';
+import { useDb } from '@/db/use-db';
 import { addDays, startOfWeek } from '@/lib/days';
+import { ofClient } from '@/lib/of-client';
 import { weekDays, type WeekDay } from '@/lib/today';
 
 import { BarPicture } from './bar-picture';
@@ -42,6 +44,7 @@ type Props = {
 
 /** This week as seven plates, Monday first: a tick on each day trained, a moon on each for rest, and today's rim lit. */
 export function WeekDays({ today, week, opens }: Props) {
+  const db = useDb();
   const trained = week?.workouts.flatMap((workout, i) => (workout ? [i] : [])) ?? [];
   const days = week && weekDays(today, trained, week.planned);
   return (
@@ -57,7 +60,7 @@ export function WeekDays({ today, week, opens }: Props) {
           said: [workout?.name, day && said[day]].filter(Boolean).join(', '),
           onPress:
             opens && workout
-              ? () => router.push({ pathname: '/history/[id]', params: { id: workout.id } })
+              ? () => router.push({ pathname: '/history/[id]', params: { id: workout.id, ...ofClient(db) } })
               : undefined,
         };
       }}

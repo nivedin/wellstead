@@ -515,6 +515,40 @@ export const migrations: ((db: Db) => Promise<void>)[] = [
       );
     }
   },
+  // The people a trainer trains. What each has done is in a database of their own, made by these same migrations; here
+  // is since when they're training, if they are now, and till when they rest, so the list of them needn't open those.
+  // They're on this phone only, and so is being a trainer.
+  async (db) => {
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS client (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        training_since INTEGER,
+        rest_ends_at INTEGER,${timestamps}
+      );
+      DROP TRIGGER IF EXISTS setting_insert_sync;
+      DROP TRIGGER IF EXISTS setting_update_sync;
+    `);
+    const local = [
+      'onboarded',
+      'health_connected',
+      'background_steps_asked',
+      'health_write',
+      'health_write_since',
+      'health_heart',
+      'voice_logging',
+      'today_choice',
+      'trainer',
+    ];
+    await recordChanges(db, 'setting', 'key', `NEW.key NOT IN (${local.map((key) => `'${key}'`).join(', ')})`);
+  },
+  // The list of a trainer's clients says what each is doing, or did last.
+  async (db) => {
+    const has = (await db.getAllAsync<{ name: string }>('PRAGMA table_info(client)')).map((column) => column.name);
+    for (const column of ['workout TEXT', 'sets_done INTEGER', 'sets_total INTEGER', 'last_at INTEGER']) {
+      if (!has.includes(column.split(' ')[0])) await db.execAsync(`ALTER TABLE client ADD COLUMN ${column}`);
+    }
+  },
 ];
 
 export async function migrate(db: Db): Promise<void> {

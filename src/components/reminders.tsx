@@ -1,4 +1,3 @@
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
@@ -6,6 +5,7 @@ import { proteinOn } from '@/db/protein';
 import { getPlannedNames } from '@/db/schedule';
 import { useQuery, useSettings } from '@/db/use-query';
 import { getTemplateWork } from '@/db/recommend';
+import { useDb } from '@/db/use-db';
 import { lastWaterAt, waterByDay } from '@/db/water';
 import { countWorkouts } from '@/db/workouts';
 import { startOfDay } from '@/lib/days';
@@ -26,7 +26,7 @@ const SETTLE = 2000;
  * question's answer.
  */
 export function Reminders() {
-  const db = useSQLiteContext();
+  const db = useDb();
   const today = startOfDay(useNow(true, 60_000));
   const settings = useSettings();
   const times =

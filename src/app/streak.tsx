@@ -10,6 +10,7 @@ import { useColors } from '@/constants/theme';
 import { getSchedule } from '@/db/schedule';
 import { getStreak, getWeekWorkouts, streakTables } from '@/db/streak';
 import { listTemplates } from '@/db/templates';
+import { useDb } from '@/db/use-db';
 import { useActiveWorkout, useQuery } from '@/db/use-query';
 import { addDays, startOfDay, startOfWeek, weekdayName } from '@/lib/days';
 import { openWorkout } from '@/lib/open-workout';
@@ -30,6 +31,7 @@ export default function StreakScreen() {
   const active = useActiveWorkout();
   const pick = useUpNext(now, today);
   const begin = useBegin();
+  const db = useDb();
 
   if (!streak || !workouts || !schedule || !templates || active === undefined || pick === undefined)
     return <Page title="" />;
@@ -42,7 +44,7 @@ export default function StreakScreen() {
   // One a day is the plan; after it, Today has the rest.
   const trained = workouts.some((w) => startOfDay(w.at) === today);
   const next = active ? (
-    <GoButton kind="on" title="Continue Workout" onPress={openWorkout} />
+    <GoButton kind="on" title="Continue Workout" onPress={() => openWorkout(db)} />
   ) : trained ? undefined : (
     <GoButton
       kind="start"

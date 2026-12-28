@@ -1,8 +1,8 @@
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { updateSetting } from '@/db/settings';
+import { useDb } from '@/db/use-db';
 import { useSettings } from '@/db/use-query';
 import { connectSteps, getStepsAccess, hasStepsSource, readStepsByDay, type StepsAccess } from '@/lib/steps';
 
@@ -67,7 +67,7 @@ function read(today: number, days: number, wanted: boolean, again: boolean): Pro
  * source. `days` is undefined until they're read.
  */
 export function useSteps(today: number, days = 7) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const settings = useSettings();
   const wanted = settings?.health_connected;
   const known = useSyncExternalStore(

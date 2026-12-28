@@ -11,6 +11,10 @@ export function activeTemplates<T extends { id: string; created_at: number }>(
   return templates.filter((t) => Math.max(lastDone.get(t.id) ?? 0, t.created_at) > now - RECENT);
 }
 
+/** The one whose turn it is where they're done one after another: the longest undone, and before that any that never was. */
+export const nextInTurn = <T extends { id: string }>(templates: T[], lastDone: Map<string, number>): T | undefined =>
+  [...templates].sort((a, b) => (lastDone.get(a.id) ?? 0) - (lastDone.get(b.id) ?? 0))[0];
+
 /**
  * What the weekly schedule has next: today's template until it's done today, then the next planned
  * day's. `schedule` maps a weekday (0 is Sunday) to a template id. Null without a plan.

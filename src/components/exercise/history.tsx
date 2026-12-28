@@ -7,8 +7,10 @@ import { DayRow } from '@/components/page/day-row';
 import { Fact, Quiet } from '@/components/page/parts';
 import { EDGE, HEADING_SCALE, PR, Section, words } from '@/components/tabs/parts';
 import type { ExerciseKind, Unit } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { formatDay, otherYear } from '@/lib/days';
 import { setRuns, setsLine, type AllTime, type StatSession } from '@/lib/exercise-stats';
+import { ofClient } from '@/lib/of-client';
 import { useSheetParams } from '@/lib/sheet-route';
 import { formatHoursMinutes, toDisplayWeight } from '@/lib/units';
 
@@ -20,6 +22,7 @@ type RowProps = { session: StatSession; kind: ExerciseKind; unit: Unit; record: 
 
 /** What was done of it in a workout, by its day. It opens the workout. */
 export function SessionRow({ session, kind, unit, record }: RowProps) {
+  const db = useDb();
   const sheet = useSheetParams();
   const runs = setRuns(session.sets, kind, unit);
   return (
@@ -40,7 +43,7 @@ export function SessionRow({ session, kind, unit, record }: RowProps) {
         );
       })}
       detail={[session.workout_name, otherYear(session.at)].filter(Boolean).join(' · ')}
-      onPress={() => router.push({ pathname: '/history/[id]', params: { id: session.workout_id, ...sheet } })}>
+      onPress={() => router.push({ pathname: '/history/[id]', params: { id: session.workout_id, ...sheet, ...ofClient(db) } })}>
       {record && <PR />}
     </DayRow>
   );
@@ -58,6 +61,7 @@ type HistoryProps = {
 
 /** The last few workouts with it, then the way to every one. */
 export function History({ exerciseId, sessions, records, kind, unit }: HistoryProps) {
+  const db = useDb();
   const paper = usePaper();
   const sheet = useSheetParams();
   return (
@@ -71,7 +75,7 @@ export function History({ exerciseId, sessions, records, kind, unit }: HistoryPr
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`All Sessions, ${sessions.length}`}
-          onPress={() => router.push({ pathname: '/exercise-sessions/[id]', params: { id: exerciseId, ...sheet } })}
+          onPress={() => router.push({ pathname: '/exercise-sessions/[id]', params: { id: exerciseId, ...sheet, ...ofClient(db) } })}
           style={({ pressed }) => [styles.all, pressed && styles.pressed]}>
           <Text style={[words.text, words.strong, { color: paper.ink }]}>All Sessions</Text>
           <Text style={[words.text, styles.many, { color: paper.dim }]}>{sessions.length}</Text>

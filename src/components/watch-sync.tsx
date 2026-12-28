@@ -1,10 +1,10 @@
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useReducer, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { accents } from '@/constants/accents';
 import { templateTables, useActiveWorkout, useQuery, useSettings, workoutTables } from '@/db/use-query';
 import { applyWatchHeart } from '@/db/heart';
+import { useDb } from '@/db/use-db';
 import { applyWatchWorkout, getWatchPlan, getWatchWorkout } from '@/db/watch';
 import { restIsOnWatch } from '@/lib/card-link';
 import { startOfDay } from '@/lib/days';
@@ -35,7 +35,7 @@ function subscribeToWatch(changed: () => void) {
 
 /** Keeps the watch up to date, and takes in what it has done, while the app runs. */
 export function WatchSync() {
-  const db = useSQLiteContext();
+  const db = useDb();
   // Most iPhones have no watch: nothing is worked out for one until there is one.
   const ready = useWatchReady();
   // Each sync the watch asks for sends what it has again.

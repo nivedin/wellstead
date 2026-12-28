@@ -1,5 +1,4 @@
 import * as Haptics from 'expo-haptics';
-import { useSQLiteContext } from 'expo-sqlite';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { LinearTransition, useReducedMotion } from 'react-native-reanimated';
 
@@ -14,6 +13,7 @@ import { hour12 } from '@/components/time-sheet';
 import { deleteProtein, proteinByDay } from '@/db/protein';
 import type { Settings } from '@/db/settings';
 import type { Protein } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { useQuery } from '@/db/use-query';
 import { addDays, startOfWeek } from '@/lib/days';
 import { fadeOut } from '@/lib/motion';
@@ -34,7 +34,7 @@ type Props = {
 
 /** What was had on a day, the week so far, and where the goal and the question at night are set. */
 export function ProteinSheet({ visible, onClose, title, entries, today, settings, onGoal, onTime }: Props) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const paper = usePaper();
   const still = useReducedMotion();
   const goal = settings.protein_goal;

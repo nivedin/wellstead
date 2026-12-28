@@ -1,5 +1,5 @@
 import { createPicture, Group, Picture as Drawing } from '@shopify/react-native-skia';
-import { useEffect } from 'react';
+import { use, useEffect } from 'react';
 import { StyleSheet } from 'react-native';
 import Animated, {
   Easing,
@@ -13,6 +13,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { accents, type AccentId } from '@/constants/accents';
+import { Behind } from '@/lib/behind';
 import { clockFigures } from '@/lib/one/figures';
 import type { Figure, Fit, Glow } from '@/lib/one/scenes';
 import { stands } from '@/lib/one/shots';
@@ -79,9 +80,10 @@ export function FigureScene({
 
   const ready = pictures != null && where != null;
   const read = useSharedValue(0);
+  const behind = use(Behind);
   useEffect(() => {
-    if (ready) read.set(fadeTo(1, { wait: 0, ms: into ? 0 : 180 }));
-  }, [ready, into, read]);
+    if (ready) read.set(fadeTo(1, { wait: 0, ms: into || behind ? 0 : 180 }));
+  }, [ready, into, behind, read]);
 
   const { startedAt, goal } = typeof lighting === 'object' ? lighting : { startedAt: null, goal: 0 };
   const holds = typeof lighting === 'object';

@@ -194,7 +194,7 @@ function useFits() {
 }
 
 /** The one main button while a workout runs: back to it, and how long it's been. */
-function Resume({ workout, counts, onPress }: { workout: Workout; counts: boolean; onPress: () => void }) {
+export function Resume({ workout, counts, onPress }: { workout: Workout; counts: boolean; onPress: () => void }) {
   const now = useNow(counts);
   const fits = useFits();
   const clock = formatDuration((now - workout.started_at) / 1000);
