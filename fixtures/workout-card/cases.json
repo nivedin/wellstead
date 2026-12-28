@@ -1,0 +1,450 @@
+{
+  "about": "What the card on the Lock Screen does with `plan.json`: the iPhone's WidgetsCoreTests and Android's CardTest run every case. `rest` and `heldFrom` are put in the plan first. Each tap is what's tapped, for which set and when; what the card comes to, or null where the tap is for something it has moved on from; what the app is given to write down; and what the phone is to say at the end of it.",
+  "cases": [
+    {
+      "name": "a set, its rest, and the set after it",
+      "now": 1798390800000,
+      "opening": {
+        "phase": "set",
+        "at": 0,
+        "from": 0,
+        "to": 0,
+        "quiet": false
+      },
+      "taps": [
+        {
+          "kind": "log",
+          "set": "set-1",
+          "at": 1798390860000,
+          "state": {
+            "phase": "rest",
+            "at": 1,
+            "from": 1798390860000,
+            "to": 1798390950000,
+            "quiet": false
+          },
+          "tap": {
+            "to": 1798390950000
+          },
+          "alert": {
+            "id": "rest-over",
+            "title": "Rest over",
+            "body": "Bench Press · 80 kg × 5",
+            "at": 1798390950000
+          }
+        },
+        {
+          "kind": "log",
+          "set": "set-1",
+          "at": 1798390860300,
+          "state": null
+        },
+        {
+          "kind": "log",
+          "set": "set-2",
+          "at": 1798390865000,
+          "state": null
+        },
+        {
+          "kind": "log",
+          "set": "set-2",
+          "at": 1798390949999,
+          "state": null
+        },
+        {
+          "kind": "log",
+          "set": "set-2",
+          "at": 1798390955000,
+          "state": {
+            "phase": "rest",
+            "at": 2,
+            "from": 1798390955000,
+            "to": 1798391045000,
+            "quiet": false
+          },
+          "tap": {
+            "to": 1798391045000
+          },
+          "alert": {
+            "id": "rest-over",
+            "title": "Rest over",
+            "body": "Plank · 1:00",
+            "at": 1798391045000
+          }
+        }
+      ]
+    },
+    {
+      "name": "a longer rest, then none",
+      "now": 1798390800000,
+      "rest": {
+        "from": 1798390770000,
+        "to": 1798390860000,
+        "quiet": false
+      },
+      "opening": {
+        "phase": "rest",
+        "at": 0,
+        "from": 1798390770000,
+        "to": 1798390860000,
+        "quiet": false
+      },
+      "taps": [
+        {
+          "kind": "more",
+          "set": "set-1",
+          "at": 1798390801000,
+          "state": {
+            "phase": "rest",
+            "at": 0,
+            "from": 1798390770000,
+            "to": 1798390875000,
+            "quiet": false
+          },
+          "tap": {
+            "to": 1798390875000
+          },
+          "alert": {
+            "id": "rest-over",
+            "title": "Rest over",
+            "body": "Bench Press · 80 kg × 5",
+            "at": 1798390875000
+          }
+        },
+        {
+          "kind": "more",
+          "set": "set-1",
+          "at": 1798390801200,
+          "state": {
+            "phase": "rest",
+            "at": 0,
+            "from": 1798390770000,
+            "to": 1798390890000,
+            "quiet": false
+          },
+          "tap": {
+            "to": 1798390890000
+          },
+          "alert": {
+            "id": "rest-over",
+            "title": "Rest over",
+            "body": "Bench Press · 80 kg × 5",
+            "at": 1798390890000
+          }
+        },
+        {
+          "kind": "skip",
+          "set": "set-1",
+          "at": 1798390802000,
+          "state": {
+            "phase": "set",
+            "at": 0,
+            "from": 0,
+            "to": 0,
+            "quiet": false
+          },
+          "tap": {},
+          "alert": null
+        },
+        {
+          "kind": "skip",
+          "set": "set-1",
+          "at": 1798390802100,
+          "state": null
+        },
+        {
+          "kind": "more",
+          "set": "set-1",
+          "at": 1798390802200,
+          "state": null
+        }
+      ]
+    },
+    {
+      "name": "more time a moment after a rest has run out starts from then, and no later",
+      "now": 1798390800000,
+      "rest": {
+        "from": 1798390770000,
+        "to": 1798390860000,
+        "quiet": false
+      },
+      "opening": {
+        "phase": "rest",
+        "at": 0,
+        "from": 1798390770000,
+        "to": 1798390860000,
+        "quiet": false
+      },
+      "taps": [
+        {
+          "kind": "more",
+          "set": "set-1",
+          "at": 1798390875000,
+          "state": null
+        },
+        {
+          "kind": "more",
+          "set": "set-1",
+          "at": 1798390861000,
+          "state": {
+            "phase": "rest",
+            "at": 0,
+            "from": 1798390770000,
+            "to": 1798390876000,
+            "quiet": false
+          },
+          "tap": {
+            "to": 1798390876000
+          },
+          "alert": {
+            "id": "rest-over",
+            "title": "Rest over",
+            "body": "Bench Press · 80 kg × 5",
+            "at": 1798390876000
+          }
+        }
+      ]
+    },
+    {
+      "name": "a timed set begun once its rest has run out",
+      "now": 1798390800000,
+      "skip": 2,
+      "rest": {
+        "from": 1798390770000,
+        "to": 1798390860000,
+        "quiet": false
+      },
+      "opening": {
+        "phase": "rest",
+        "at": 0,
+        "from": 1798390770000,
+        "to": 1798390860000,
+        "quiet": false
+      },
+      "taps": [
+        {
+          "kind": "hold",
+          "set": "set-3",
+          "at": 1798390859000,
+          "state": null
+        },
+        {
+          "kind": "hold",
+          "set": "set-3",
+          "at": 1798390863000,
+          "state": {
+            "phase": "held",
+            "at": 0,
+            "from": 1798390863000,
+            "to": 1798390923000,
+            "quiet": false
+          },
+          "tap": {
+            "to": 1798390923000
+          },
+          "alert": {
+            "id": "stopwatch-reached",
+            "title": "Plank",
+            "body": "1:00",
+            "at": 1798390923000
+          }
+        }
+      ]
+    },
+    {
+      "name": "a rest the watch is timing isn't told, until it's changed here",
+      "now": 1798390800000,
+      "rest": {
+        "from": 1798390770000,
+        "to": 1798390860000,
+        "quiet": true
+      },
+      "opening": {
+        "phase": "rest",
+        "at": 0,
+        "from": 1798390770000,
+        "to": 1798390860000,
+        "quiet": true
+      },
+      "silent": true,
+      "taps": [
+        {
+          "kind": "more",
+          "set": "set-1",
+          "at": 1798390801000,
+          "state": {
+            "phase": "rest",
+            "at": 0,
+            "from": 1798390770000,
+            "to": 1798390875000,
+            "quiet": false
+          },
+          "tap": {
+            "to": 1798390875000
+          },
+          "alert": {
+            "id": "rest-over",
+            "title": "Rest over",
+            "body": "Bench Press · 80 kg × 5",
+            "at": 1798390875000
+          }
+        }
+      ]
+    },
+    {
+      "name": "a rest that ran out while the phone was off is none",
+      "now": 1798390800000,
+      "rest": {
+        "from": 1798390710000,
+        "to": 1798390800000,
+        "quiet": false
+      },
+      "opening": {
+        "phase": "set",
+        "at": 0,
+        "from": 0,
+        "to": 0,
+        "quiet": false
+      },
+      "taps": []
+    },
+    {
+      "name": "a timed set, stopped",
+      "now": 1798390800000,
+      "skip": 2,
+      "opening": {
+        "phase": "set",
+        "at": 0,
+        "from": 0,
+        "to": 0,
+        "quiet": false
+      },
+      "taps": [
+        {
+          "kind": "log",
+          "set": "set-3",
+          "at": 1798390800500,
+          "state": null
+        },
+        {
+          "kind": "hold",
+          "set": "set-3",
+          "at": 1798390801000,
+          "state": {
+            "phase": "held",
+            "at": 0,
+            "from": 1798390801000,
+            "to": 1798390861000,
+            "quiet": false
+          },
+          "tap": {
+            "to": 1798390861000
+          },
+          "alert": {
+            "id": "stopwatch-reached",
+            "title": "Plank",
+            "body": "1:00",
+            "at": 1798390861000
+          }
+        },
+        {
+          "kind": "stop",
+          "set": "set-3",
+          "at": 1798390801900,
+          "state": null
+        },
+        {
+          "kind": "stop",
+          "set": "set-3",
+          "at": 1798390866900,
+          "state": {
+            "phase": "rest",
+            "at": 1,
+            "from": 1798390866900,
+            "to": 1798390911900,
+            "quiet": false
+          },
+          "tap": {
+            "seconds": 65,
+            "to": 1798390911900
+          },
+          "alert": {
+            "id": "rest-over",
+            "title": "Rest over",
+            "body": "Push-Up",
+            "at": 1798390911900
+          }
+        },
+        {
+          "kind": "log",
+          "set": "set-4",
+          "at": 1798390920000,
+          "state": null
+        }
+      ]
+    },
+    {
+      "name": "a timed set begun in the app",
+      "now": 1798390800000,
+      "skip": 2,
+      "heldFrom": 1798390780000,
+      "opening": {
+        "phase": "held",
+        "at": 0,
+        "from": 1798390780000,
+        "to": 1798390840000,
+        "quiet": false
+      },
+      "taps": [
+        {
+          "kind": "stop",
+          "set": "set-3",
+          "at": 1798390810000,
+          "state": {
+            "phase": "rest",
+            "at": 1,
+            "from": 1798390810000,
+            "to": 1798390855000,
+            "quiet": false
+          },
+          "tap": {
+            "seconds": 30,
+            "to": 1798390855000
+          },
+          "alert": {
+            "id": "rest-over",
+            "title": "Rest over",
+            "body": "Push-Up",
+            "at": 1798390855000
+          }
+        }
+      ]
+    },
+    {
+      "name": "nothing to log once every set is done",
+      "now": 1798390800000,
+      "skip": 4,
+      "opening": {
+        "phase": "set",
+        "at": 0,
+        "from": 0,
+        "to": 0,
+        "quiet": false
+      },
+      "taps": [
+        {
+          "kind": "log",
+          "set": "last",
+          "at": 1798390801000,
+          "state": null
+        },
+        {
+          "kind": "skip",
+          "set": "last",
+          "at": 1798390801000,
+          "state": null
+        }
+      ]
+    }
+  ]
+}

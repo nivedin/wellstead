@@ -14,19 +14,19 @@ class HomeWidgetsModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("HomeWidgets")
 
-    // Off the JS thread: this comes at every set checked, and redraws both widgets.
-    AsyncFunction("update") { data: String ->
+    // Off the JS thread: it may draw every widget there is.
+    AsyncFunction("update") { data: String, written: List<String> ->
       val context = context
-      WidgetStore.save(context, data)
+      if (WidgetStore.take(context, data, written)) Widgets.refresh(context)
       // A widget placed before this version never gets onEnabled, and steps can be turned off since.
-      val read = WeekWidget.isPlaced(context) && WidgetStore.stepsOn(context)
+      val read = WeekWidget.isPlaced(context) && WidgetStore.steps(context) != null
       if (read != readingSteps) {
         if (read) StepsWorker.schedule(context) else StepsWorker.cancel(context)
         readingSteps = read
       }
-      UpNextWidget.refresh(context)
-      WeekWidget.refresh(context)
     }
+
+    AsyncFunction("taps") { -> WidgetStore.taps(context).map { it.toJson().toString() } }
 
     Function("isWeekWidgetPlaced") { WeekWidget.isPlaced(context) }
 

@@ -11,9 +11,14 @@ expoModule {
 }
 
 dependencies {
+  implementation "androidx.core:core-ktx:1.17.0"
   implementation "androidx.health.connect:connect-client:1.1.0"
   implementation "androidx.work:work-runtime-ktx:2.10.5"
+  // The app has it already, as the ready-made library in the package: this only has to be written against it.
+  compileOnly "host.exp.exponent:expo.modules.notifications:+"
   testImplementation "junit:junit:4.13.2"
+  // Android's own, which tests on the computer don't have.
+  testImplementation "org.json:json:20250517"
 }
 
 android {
@@ -22,5 +27,9 @@ android {
     consumerProguardFiles 'consumer-rules.pro'
     versionCode 1
     versionName '1.0.0'
+  }
+  sourceSets {
+    // The iPhone's bottles are drawn here too.
+    main.assets.srcDirs += file('../../../targets/widgets/Bottle')
   }
 }

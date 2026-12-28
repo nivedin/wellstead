@@ -3,13 +3,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { PixelRatio, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { stillsOf } from '@/components/body/stills';
+import { accents, type AccentId } from '@/constants/accents';
 import { useColors } from '@/constants/theme';
 
 import type { BarLoad, BarLook, DayPlate } from './bar-scene';
 
 type Pictured = BarLoad | { medal: number } | DayPlate;
 
-const barStill = stillsOf(async (gl) => {
+export const barStill = stillsOf(async (gl) => {
   const { createBarStills } = await import('./bar-scene');
   const bar = createBarStills(gl);
   return (what: Pictured, look: BarLook, width: number, height: number) =>
@@ -24,6 +25,13 @@ export function useBarLook(): BarLook {
     [accentFill, accentBright, gradient.left],
   );
 }
+
+/** The same for an accent, where nothing's on screen to take it from. */
+export const barLookOf = (accent: AccentId): BarLook => ({
+  paint: accents[accent].light,
+  bright: accents[accent].gradient.left,
+  behind: accents[accent].dark,
+});
 
 /** The bar beside a row's words. A short streak's plate fills the height, so a row is at least as tall. */
 export const ROW_BAR = { width: 148, height: 112 };

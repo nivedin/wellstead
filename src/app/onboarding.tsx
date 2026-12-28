@@ -80,7 +80,7 @@ import { reminderSetting } from '@/lib/reminder-times';
 import { hasData, type DataSummary, type Provider } from '@/lib/sync-protocol';
 import { fades } from '@/lib/tabs/under';
 import { fromDisplayWater, fromDisplayWeight, toDisplayWater, toDisplayWeight, waterGoals, waterUnit } from '@/lib/units';
-import { remindersAllowed, scheduleWaterReminders } from '@/lib/water-reminders';
+import { remindersAllowed } from '@/lib/water-reminders';
 
 /** Where they are: the first screen of all, a question, or back with an account that holds something. */
 type At = Step | 'back' | null;
@@ -300,7 +300,6 @@ function Onboarding({ settings, signedIn }: { settings: Settings; signedIn: bool
       setGoing(false);
       throw error;
     }
-    scheduleWaterReminders(db);
   };
   const finish = (last = answers) => goHome(first, () => saveAnswers(db, last));
 

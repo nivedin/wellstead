@@ -1,0 +1,193 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent">
+
+  <ImageView
+    android:id="@+id/home_widget_picture"
+    style="@style/HomeWidgetPicture"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_gravity="top|right" />
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:paddingHorizontal="18dp"
+    android:paddingVertical="16dp">
+
+    <TextView
+      android:id="@+id/home_widget_day"
+      style="@style/HomeWidgetText.Second"
+      android:layout_width="match_parent"
+      android:layout_height="17dp"
+      android:text="@string/home_widget_today"
+      android:visibility="gone" />
+    <LinearLayout
+      android:id="@+id/home_widget_done"
+      android:layout_width="match_parent"
+      android:layout_height="20dp"
+      android:layout_marginBottom="14dp"
+      android:gravity="center_vertical"
+      android:orientation="horizontal"
+      android:visibility="gone">
+
+      <ImageView
+        android:id="@+id/home_widget_tick"
+        style="@style/HomeWidgetPicture"
+        android:layout_width="13dp"
+        android:layout_height="13dp"
+        android:layout_marginRight="6dp"
+        android:src="@drawable/home_widget_tick" />
+
+      <TextView
+        android:id="@+id/home_widget_done_name"
+        style="@style/HomeWidgetText"
+        android:layout_width="wrap_content"
+        android:layout_height="20dp" />
+
+      <TextView
+        android:id="@+id/home_widget_done_took"
+        style="@style/HomeWidgetText.Second"
+        android:layout_width="wrap_content"
+        android:layout_height="20dp"
+        android:layout_marginLeft="6dp" />
+    </LinearLayout>
+
+    <TextView
+      android:id="@+id/home_widget_label"
+      style="@style/HomeWidgetText.Second"
+      android:layout_width="match_parent"
+      android:layout_height="17dp" />
+
+    <Chronometer
+      android:id="@+id/home_widget_since"
+      style="@style/HomeWidgetText.Second"
+      android:layout_width="match_parent"
+      android:layout_height="17dp"
+      android:visibility="gone" />
+
+    <TextView
+      android:id="@+id/home_widget_name"
+      style="@style/HomeWidgetText.Name"
+      android:layout_width="match_parent"
+      android:layout_height="45dp"
+      android:layout_marginTop="-3dp"
+      android:layout_marginRight="110dp"
+      android:layout_marginBottom="-3dp"
+      android:autoSizeMaxTextSize="34dp"
+      android:autoSizeMinTextSize="20dp"
+      android:letterSpacing="-0.025" />
+
+    <TextView
+      android:id="@+id/home_widget_line"
+      style="@style/HomeWidgetText.Second"
+      android:layout_width="match_parent"
+      android:layout_height="20dp"
+      android:layout_marginRight="110dp"
+      android:textSize="15dp" />
+
+    <TextView
+      android:id="@+id/home_widget_set"
+      style="@style/HomeWidgetText"
+      android:layout_width="match_parent"
+      android:layout_height="20dp"
+      android:layout_marginRight="110dp"
+      android:visibility="gone" />
+
+    <FrameLayout
+      android:layout_width="match_parent"
+      android:layout_height="0dp"
+      android:layout_weight="1" />
+
+    <LinearLayout
+      android:id="@+id/home_widget_next"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_gravity="center_vertical"
+      android:layout_marginBottom="8dp"
+      android:orientation="vertical">
+
+      <TextView
+        android:id="@+id/home_widget_next_label"
+        style="@style/HomeWidgetText.Second"
+        android:layout_width="match_parent"
+        android:layout_height="16dp"
+        android:textFontWeight="500"
+        android:textSize="12dp" />
+
+      <TextView
+        android:id="@+id/home_widget_next_name"
+        style="@style/HomeWidgetText"
+        android:layout_width="match_parent"
+        android:layout_height="20dp" />
+    </LinearLayout>
+
+    <LinearLayout
+      android:id="@+id/home_widget_lifts"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:orientation="vertical" />
+
+    <LinearLayout
+      android:id="@+id/home_widget_foot"
+      android:layout_width="match_parent"
+      android:layout_height="36dp"
+      android:layout_marginTop="12dp"
+      android:baselineAligned="false"
+      android:orientation="horizontal">
+
+      <LinearLayout
+        android:id="@+id/home_widget_button"
+        style="@style/HomeWidgetButton"
+        android:layout_width="wrap_content"
+        android:layout_height="36dp"
+        android:layout_marginRight="14dp"
+        android:paddingHorizontal="18dp">
+
+        <ImageView
+          android:id="@+id/home_widget_play"
+          style="@style/HomeWidgetPicture"
+          android:layout_width="12dp"
+          android:layout_height="12dp"
+          android:layout_marginRight="7dp"
+          android:src="@drawable/home_widget_play" />
+
+        <TextView
+          android:id="@+id/home_widget_action"
+          style="@style/HomeWidgetButton.Text"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content" />
+      </LinearLayout>
+
+      <LinearLayout
+        android:id="@+id/home_widget_then"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical"
+        android:orientation="vertical">
+
+        <TextView
+          android:id="@+id/home_widget_then_label"
+          style="@style/HomeWidgetText.Second"
+          android:layout_width="match_parent"
+          android:layout_height="16dp"
+          android:textFontWeight="500"
+          android:textSize="12dp" />
+
+        <TextView
+          android:id="@+id/home_widget_then_name"
+          style="@style/HomeWidgetText"
+          android:layout_width="match_parent"
+          android:layout_height="20dp" />
+      </LinearLayout>
+    </LinearLayout>
+  </LinearLayout>
+
+  <ImageView
+    android:id="@+id/home_widget_heat"
+    style="@style/HomeWidgetPicture"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_gravity="bottom" />
+</FrameLayout>

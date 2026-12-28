@@ -1,0 +1,50 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent"
+  android:layout_height="0dp"
+  android:layout_weight="1"
+  android:gravity="center_vertical"
+  android:orientation="horizontal">
+
+  <ImageView
+    android:id="@+id/home_widget_plate"
+    style="@style/HomeWidgetPicture"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_gravity="center_vertical" />
+
+  <TextView
+    android:id="@+id/home_widget_label"
+    style="@style/HomeWidgetText.Second"
+    android:layout_width="42dp"
+    android:layout_height="wrap_content"
+    android:layout_marginLeft="10dp" />
+
+  <TextView
+    android:id="@+id/home_widget_name"
+    style="@style/HomeWidgetText"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:letterSpacing="-0.015"
+    android:textSize="17dp" />
+
+  <TextView
+    android:id="@+id/home_widget_rest"
+    style="@style/HomeWidgetText.Second"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:fontFamily="sans-serif"
+    android:letterSpacing="-0.015"
+    android:textFontWeight="400"
+    android:textSize="17dp"
+    android:visibility="gone" />
+
+  <TextView
+    android:id="@+id/home_widget_next"
+    style="@style/HomeWidgetText.Name"
+    android:layout_width="match_parent"
+    android:layout_height="30dp"
+    android:autoSizeMaxTextSize="21dp"
+    android:autoSizeMinTextSize="14dp"
+    android:letterSpacing="-0.015"
+    android:visibility="gone" />
+</LinearLayout>

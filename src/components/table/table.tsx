@@ -38,7 +38,6 @@ import { exerciseTimes } from '@/lib/exercise-time';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
 import { fadeOut } from '@/lib/motion';
 import type { Suggestion } from '@/lib/progression';
-import { scheduleRestAlert } from '@/lib/rest-alert';
 import { REST_STEP } from '@/lib/rest-times';
 import { openHowTo } from '@/lib/set-log';
 import { supersetLabels } from '@/lib/set-format';
@@ -351,7 +350,7 @@ function Board({
         seconds={settings.default_rest_seconds || 90}
         min={REST_STEP}
         action="Start"
-        onDone={async (seconds) => scheduleRestAlert(await startRest(db, workout.id, seconds))}
+        onDone={(seconds) => startRest(db, workout.id, seconds)}
       />
       {dialEntry && (
         <OwnRestDial

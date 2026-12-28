@@ -10,7 +10,10 @@ let package = Package(
   name: "WellsteadWatchCore",
   // macOS 14 for Observation, which the store's `@Observable` needs.
   platforms: [.watchOS(.v10), .macOS(.v14)],
-  products: [.library(name: "WellsteadWatchCore", targets: ["WellsteadWatchCore"])],
+  products: [
+    .library(name: "WellsteadWatchCore", targets: ["WellsteadWatchCore"]),
+    .library(name: "WellsteadWidgetsCore", targets: ["WellsteadWidgetsCore"]),
+  ],
   targets: [
     .target(
       name: "WellsteadWatchCore",
@@ -24,5 +27,8 @@ let package = Package(
       sources: ["Core", "App/Store.swift", "App/Files.swift", "App/Time.swift"]
     ),
     .testTarget(name: "WatchCoreTests", dependencies: ["WellsteadWatchCore"], path: "WatchCoreTests"),
+    // The widgets' and the Lock Screen card's: what needs neither WidgetKit nor SwiftUI.
+    .target(name: "WellsteadWidgetsCore", path: "widgets/Core"),
+    .testTarget(name: "WidgetsCoreTests", dependencies: ["WellsteadWidgetsCore"], path: "WidgetsCoreTests"),
   ]
 )

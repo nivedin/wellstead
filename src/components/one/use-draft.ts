@@ -1,5 +1,6 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 
 import type { SetValues } from '@/db/types';
 import { changeSet } from '@/db/workouts';
@@ -13,7 +14,7 @@ const IDLE = 900;
 
 /**
  * A set's values as they're being changed: shown at once, and saved when the changing stops, when another set takes
- * its place or the page goes. `typed` changes wait for `save`, as a number half typed isn't one to carry down.
+ * its place, or the page or the app goes. `typed` changes wait for `save`, as a number half typed isn't one to carry down.
  * A touch can come before what the last one did is drawn: what it does goes on from `newest()`, never from `patch`.
  */
 export function useDraft(set: (SetValues & { id: string }) | null) {
@@ -36,6 +37,14 @@ export function useDraft(set: (SetValues & { id: string }) | null) {
   }, [db]);
 
   useEffect(() => () => void save(), [id, save]);
+
+  // The Lock Screen's card says the set, and logs it, as it's saved.
+  useEffect(() => {
+    const away = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') save();
+    });
+    return () => away.remove();
+  }, [save]);
 
   const newest = (): Partial<SetValues> => (pending.current?.id === id ? pending.current?.patch : own?.patch) ?? {};
 

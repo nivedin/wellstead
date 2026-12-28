@@ -461,8 +461,7 @@ export async function updateSet(
 }
 
 /** Marks a set done. Empty fields take the value from `fill` (usually the previous workout's set). */
-export async function completeSet(db: Db, id: string, fill: SetValues = empty): Promise<void> {
-  const now = Date.now();
+export async function completeSet(db: Db, id: string, fill: SetValues = empty, at = Date.now()): Promise<void> {
   await db.runAsync(
     `UPDATE workout_set SET
        weight_kg = COALESCE(weight_kg, ?), reps = COALESCE(reps, ?), seconds = COALESCE(seconds, ?),
@@ -471,8 +470,8 @@ export async function completeSet(db: Db, id: string, fill: SetValues = empty): 
     fill.weight_kg,
     fill.reps,
     fill.seconds,
-    now,
-    now,
+    at,
+    Date.now(),
     id,
   );
 }
@@ -558,17 +557,30 @@ export async function updateWorkout(
 }
 
 /** Starts the rest timer, and returns when it ends. */
-export async function startRest(db: Db, workoutId: string, seconds: number): Promise<number> {
-  const now = Date.now();
-  const endsAt = now + seconds * 1000;
+export async function startRest(db: Db, workoutId: string, seconds: number, at = Date.now()): Promise<number> {
+  const endsAt = at + seconds * 1000;
   await db.runAsync(
     'UPDATE workout SET rest_ends_at = ?, rest_seconds = ?, updated_at = ? WHERE id = ?',
     endsAt,
     seconds,
-    now,
+    Date.now(),
     workoutId,
   );
   return endsAt;
+}
+
+/** Moves the end of the rest timer to a later time, keeping its start: with none running, it starts now. */
+export async function moveRest(db: Db, workoutId: string, endsAt: number): Promise<void> {
+  const now = Date.now();
+  await db.runAsync(
+    `UPDATE workout SET
+       rest_seconds = MAX(1, (?1 - COALESCE(rest_ends_at - rest_seconds * 1000, ?2)) / 1000),
+       rest_ends_at = ?1, updated_at = ?2
+     WHERE id = ?3 AND ?1 > ?2 AND (rest_ends_at IS NULL OR rest_ends_at < ?1)`,
+    endsAt,
+    now,
+    workoutId,
+  );
 }
 
 /**
@@ -630,13 +642,15 @@ export type SpokenLog = {
  */
 export async function logSpokenSet(
   db: Db,
-  { workoutId, setId, values, fill, kind, restSeconds }: {
+  { workoutId, setId, values, fill, kind, restSeconds, at }: {
     workoutId: string;
     setId: string;
     values: Partial<SetValues>;
     fill: SetValues;
     kind: ExerciseKind;
     restSeconds: number;
+    /** When it was done, where that isn't now. */
+    at?: number;
   },
 ): Promise<SpokenLog> {
   let log!: SpokenLog;
@@ -660,8 +674,8 @@ export async function logSpokenSet(
     const checked = kind === 'duration' ? seconds != null : reps != null;
     let restEndsAt: number | null = null;
     if (checked) {
-      await completeSet(db, setId, fill);
-      if (restSeconds > 0) restEndsAt = await startRest(db, workoutId, restSeconds);
+      await completeSet(db, setId, fill, at);
+      if (restSeconds > 0) restEndsAt = await startRest(db, workoutId, restSeconds, at);
     }
     log = {
       workoutId,

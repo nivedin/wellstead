@@ -106,9 +106,11 @@ for pose in LINE:
 where = re.search(r"'seat-cold-0': at\(require\('[^']+'\), ([^)]+)\)", open(f'{APP}/src/components/one/art.ts').read())
 x, y, w, h = (float(v) for v in where[1].split(','))
 box = tuple(round(v * 2) for v in (x, y, x + w, y + h))
-for i in (0, 1):
-    weight += write(filled(read(f'dark/day-off-{i}'), (6, 6, 7)), f'dark/day-off-{i}', box, FINE)
-    table['dark'][f'day-off-{i}'] = place(box)
+for side in ('dark', 'light'):
+    for i in (0, 1):
+        im = read(f'{side}/day-off-{i}')
+        weight += write(let_run_out(filled(im)) if side == 'light' else filled(im, (6, 6, 7)), f'{side}/day-off-{i}', box, FINE)
+        table[side][f'day-off-{i}'] = place(box)
 
 lines = [
     '/**',

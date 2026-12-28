@@ -18,7 +18,7 @@ export async function logDrink(db: Db, ml: number, day?: number): Promise<string
   const first = !(await hasLoggedWater(db));
   const id = await logWater(db, ml, day === undefined ? Date.now() : sameTimeOn(day, Date.now()));
   // The first drink is when reminders ask for permission.
-  scheduleWaterReminders(db, { ask: first });
+  if (first) scheduleWaterReminders(db, { ask: true });
   return id;
 }
 

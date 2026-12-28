@@ -1,0 +1,14 @@
+diff --git a/node_modules/expo-notifications/ios/ExpoNotifications/Notifications/NotificationRecords.swift b/node_modules/expo-notifications/ios/ExpoNotifications/Notifications/NotificationRecords.swift
+index d03858b..2c9ec97 100644
+--- a/node_modules/expo-notifications/ios/ExpoNotifications/Notifications/NotificationRecords.swift
++++ b/node_modules/expo-notifications/ios/ExpoNotifications/Notifications/NotificationRecords.swift
+@@ -147,7 +147,8 @@ public struct NotificationAttachmentRecord: Record {
+     }
+ 
+     if let thumbnailClipArea = thumbnailClipArea {
+-      options[UNNotificationAttachmentOptionsThumbnailClippingRectKey] = thumbnailClipArea.toCGRect()
++      // Anything but this form of a rectangle is ignored.
++      options[UNNotificationAttachmentOptionsThumbnailClippingRectKey] = thumbnailClipArea.toCGRect().dictionaryRepresentation
+     }
+ 
+     if let thumbnailTime = thumbnailTime {

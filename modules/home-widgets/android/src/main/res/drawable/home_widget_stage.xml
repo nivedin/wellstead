@@ -1,0 +1,4 @@
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+  <corners android:radius="@dimen/home_widget_corner" />
+  <gradient android:angle="270" android:startColor="@color/home_widget_stage_top" android:endColor="@color/home_widget_stage_foot" />
+</shape>

@@ -1,4 +1,5 @@
 import { addDays, startOfDay, startOfWeek } from './days';
+import type { Note } from './shown';
 
 const GAP = 2 * 3_600_000;
 const FIRST_HOUR = 9;
@@ -125,10 +126,15 @@ export type NightReminder = {
   id: string;
   title: string;
   body?: string;
+  /** What it opens to. */
+  note?: Note;
   /** Repeats every week on this day, as `Date.getDay` numbers it; or `at`, once. */
   weekday?: number;
   at?: number;
 };
+
+/** A planned workout as a reminder tells of it: "Deadlift, Barbell Row +4 · 50 min". */
+export type ToldWorkout = { name: string; line?: string; note?: Note };
 
 const SUNDAY = 0;
 
@@ -142,15 +148,16 @@ export function nightReminders({
   evening,
   review,
   now,
-  trainedThisWeek,
+  week,
 }: {
-  /** Each planned weekday's workout, and its size. */
-  planned: ReadonlyMap<number, { name: string; size?: string }>;
+  /** Each planned weekday's workout. */
+  planned: ReadonlyMap<number, ToldWorkout>;
   /** When each reminds; null while it's off. */
   evening: ReminderTime | null;
   review: ReminderTime | null;
   now: number;
-  trainedThisWeek: boolean;
+  /** How many workouts this week has, and what its review opens to. */
+  week: { workouts: number; note?: Note };
 }): NightReminder[] {
   const reminders: NightReminder[] = [];
   const at = (day: number, { hour, minute }: ReminderTime) => {
@@ -158,12 +165,12 @@ export function nightReminders({
     return new Date(d.getFullYear(), d.getMonth(), d.getDate(), hour, minute).getTime();
   };
   const sunday = addDays(startOfWeek(startOfDay(now)), 6);
-  const reviewed = review !== null && trainedThisWeek;
+  const reviewed = review !== null && week.workouts > 0;
 
   if (evening) {
-    for (const [weekday, { name, size }] of [...planned].sort(([a], [b]) => a - b)) {
+    for (const [weekday, { name, line, note }] of [...planned].sort(([a], [b]) => a - b)) {
       const before = (weekday + 6) % 7;
-      const says = { title: `Tomorrow: ${name}`, body: size };
+      const says = { title: `Tomorrow: ${name}`, body: line, note };
       if (before !== SUNDAY || !reviewed) {
         reminders.push({ id: `evening-${weekday}`, ...says, weekday: before });
         continue;
@@ -179,7 +186,8 @@ export function nightReminders({
     reminders.push({
       id: 'review',
       title: 'Your Week Is Ready',
-      body: monday ? `Tomorrow: ${monday.name}` : undefined,
+      body: `${week.workouts} ${week.workouts === 1 ? 'workout' : 'workouts'}${monday ? ` · Tomorrow: ${monday.name}` : ''}`,
+      note: week.note,
       at: at(sunday, review),
     });
   }

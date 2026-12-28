@@ -1,6 +1,9 @@
 {
-  "platforms": ["android"],
+  "platforms": ["android", "apple"],
   "android": {
-    "modules": ["expo.modules.homewidgets.HomeWidgetsModule"]
+    "modules": ["expo.modules.homewidgets.HomeWidgetsModule", "expo.modules.homewidgets.WorkoutCardModule"]
+  },
+  "apple": {
+    "modules": ["HomeWidgetsModule", "WorkoutCardModule"]
   }
 }

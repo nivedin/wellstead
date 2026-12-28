@@ -184,7 +184,7 @@ Decided before phase 1b, to make 1a's UI best in class. Phase 1b waits until thi
 
 ### Look and controls
 
-- **Fully custom UI on both platforms.** Menus, pickers and confirmations are our own. `@expo/ui` and `Alert` go, except that the iPhone's Live Activity and home screen widgets are built from `@expo/ui`'s SwiftUI components, which the widget extension's runtime draws. System font (SF / Roboto).
+- **Fully custom UI on both platforms.** Menus, pickers and confirmations are our own. `@expo/ui` and `Alert` go. What the system draws for us, the widgets and the workout on the lock screen, is native: SwiftUI on iPhone, RemoteViews and a notification on Android. System font (SF / Roboto).
 - **One bottom sheet for every picker and confirmation**, built on Reanimated + Gesture Handler (no sheet library). A ••• opens its menu beside itself instead (`src/components/table/popover.tsx`).
   - Grabber at the top. A title only when it helps (an exercise's name, "Muscle").
   - Rows: icon, then label. Pickers have a check on the selected item.
@@ -376,7 +376,7 @@ Each figure on Today leads to its page, which comes up over the tabs, and the ch
 
 ### Water reminders
 
-On by default; the notification permission is asked the first time water is ever logged on the phone, and not again from logging. After every 2 hours without water, counting only 9:00 to 21:00, a notification shows the day's total against the goal. Logging reschedules them, and once the day's goal is met none fire until the next morning. They are scheduled through the end of tomorrow, so they stop if the app goes unopened for longer. Each reminder has a **+ Glass** button, which opens the app and logs a glass. Settings has an on/off switch; the gap and the hours are fixed. The switch reads off while notifications are refused, and turning it on asks, or opens the system's settings once Android has stopped asking.
+On by default; the notification permission is asked the first time water is ever logged on the phone, and not again from logging. After every 2 hours without water, counting only 9:00 to 21:00, a notification shows the day's total against the goal. Logging reschedules them, wherever it's done, and once the day's goal is met none fire until the next morning. They are scheduled through the end of tomorrow, so they stop if the app goes unopened for longer. Each reminder has a **+ Glass** button, which opens the app and logs a glass. Settings has an on/off switch; the gap and the hours are fixed. The switch reads off while notifications are refused, and turning it on asks, or opens the system's settings once Android has stopped asking.
 
 ### Protein
 
@@ -423,7 +423,7 @@ One template or rest for each day of the week, set from the calendar button on t
 
 With anything planned, Up Next follows the plan instead of the recommendation: today's template until it's done today, then the next planned day's, labelled **Today**, **Tomorrow** or the weekday. A plan is a suggestion: any template can still be started on any day, and a missed day doesn't carry over. Deleting a template makes its days rest days.
 
-**Choose Another**, the arrows beside Start on Today, opens **Today's Workout**: Today's own pick first, then every other template, best for today first (those in rotation before the rest, rested muscles before tired ones, then by score), each with what Today would say of it and how long it took last time, then **Empty Workout** on its own. A choice holds for the rest of the day until a workout begun after it is finished, and Today, the Up Next widget and the watch all show it. Choosing Today's own pick goes back to it. The plan never changes, and the choice is this phone's own (`today_choice`): it doesn't sync.
+**Choose Another**, the arrows beside Start on Today, opens **Today's Workout**: Today's own pick first, then every other template, best for today first (those in rotation before the rest, rested muscles before tired ones, then by score), each with what Today would say of it and how long it took last time, then **Empty Workout** on its own. A choice holds for the rest of the day until a workout begun after it is finished, and Today, its widget and the watch all show it. Choosing Today's own pick goes back to it. The plan never changes, and the choice is this phone's own (`today_choice`): it doesn't sync.
 
 **Reminders**, the three rows under the days, each with a time or Off. They come only once notifications are allowed; picking a time asks for that, as Water Reminders does.
 
@@ -432,6 +432,8 @@ With anything planned, Up Next follows the plan instead of the recommendation: t
 - **Weekly Review**, Sunday 20:00 unless changed: "Your Week Is Ready", once the week has a workout. It opens the review. On that Sunday it takes Evening Before's place and names Monday's workout itself, so an evening never brings two.
 
 They come without the app being opened. None is about a streak or losing one.
+
+**Their pictures.** Every reminder has one, small beside its words and whole once it's opened: the evening's and the day's list every lift with its weight beside the body it trains, the review's has the week's count by the loaded bar, protein's the day's grams by someone lit that far, and water's the day's amount by its bottle. The app draws them (`src/components/widgets/notes.ts`) as it schedules them. One that a tap on a widget has since made untrue, with the app shut, comes without its picture, or not at all where the goal's been reached or there was a drink in the last two hours.
 
 ### Streak
 
@@ -455,18 +457,21 @@ Targets land on weights the equipment allows: barbells and dumbbells move in 2.5
 
 Weekly sets and rep ranges for Build Muscle follow the research; the Get Stronger, Lose Fat and Stay Fit numbers and the recovery constants are defaults chosen for this app.
 
-### Home screen widgets
+### Widgets
 
-Two widgets on both platforms. On Android they're in the local module `modules/home-widgets`, which is plain Kotlin and RemoteViews: `expo-widgets` can't open the app from a tap on Android, so it doesn't fit there. On iPhone they come from `expo-widgets` (`src/widgets/up-next.tsx` and `this-week.tsx`, written by `src/lib/home-widgets.ios.ts`).
+Five, on both platforms, in the app's own look: its stage, dark or light with the phone, the lit body or iron on it, and one white button at most. They're native code (`targets/widgets` on iPhone, `modules/home-widgets` on Android) drawing what the app last wrote, so they're right with the app shut.
 
-- **Up Next** (4×2 on Android, medium on iPhone) shows what the Today tab shows, on the accent gradient. Tapping anywhere opens `/start`, which starts the template and lands on the workout. With a workout running it reads **In Progress**, shows the next exercise and set, like `Set 2 of 3 · 70 kg × 5`, and **Resume** opens it. A superset takes turns. Rest stays on the lock-screen notification, or the Live Activity on iPhone.
-- **This Week** (2×2 on Android, small on iPhone) shows the days trained this week against the plan ("2 of 4"), today's steps and a Monday-first row of days in the phone's language, with each day's steps as a bar above its letter. Tapping it opens Profile.
+- **Today** (small, medium and large) is the day's workout on the body it trains: how long it took last time, its first lifts, **Start**, and what tomorrow is. The large one lists the lifts with their weights, as many as fit under the body and then how many more there are, and so does the medium on Android, where cells are taller, by their names alone where it's narrow. Start opens `/start`, which starts the template and lands on the workout; anywhere else opens the app. With a workout under way it has the lift and set that are up, the time since it began, **Resume**, the sets done, and the bar heating along the foot. Once the day's workout is done, that stands at the top with a tick and the next one takes the stage. On a rest day someone's resting, with what's next beside them.
+- **This Week** (small and large) is the days trained against the plan ("2 of 4") over the week's plates, as on Today, with each day's steps above its plate once steps are connected. The large one says what each day is for. On Android one as wide but lower has what's next, with its body, over larger plates. It opens Profile.
+- **Streak** (small) is the weeks in a row on the loaded bar, and what the next one takes.
+- **Protein** and **Water** (small) are the day's amount of its goal, by someone lit from their feet up or a bottle filling. Their button logs the usual amount, or a glass, there and then.
+- **On the iPhone's Lock Screen:** Today as a rectangle or in the line by the date, and the other four as circles.
 
-Widgets can't read the database, so `WidgetSync` at the root writes `WidgetData` whenever it changes, and they draw from that with or without the app running. A new week clears the count and days but keeps the plan, so it reads "0 of 4". A new day drops the Up Next reason and any planned label, since those only held for the day they were written. A workout in progress keeps its next set. Today's steps read "–" until they've been read today, and a widget that can't read what was written falls back to a plain one rather than failing.
+Widgets can't read the database, so `WidgetSync` at the root writes `WidgetData` whenever it changes: today and the 13 days after it, each worked out as it would be then (`src/db/widget-days.ts`) and already in words. The phone only picks the day it is; past the last they're a plain way in. A workout under way isn't in it, as nothing of those days changes before it's finished: widgets read that from the lock-screen card's memory. A tap on a button is kept with its own time until the app next runs and writes it down, and the widget counts it meanwhile.
 
-On Android, `StepsWorker` also reads steps from Health Connect about every 30 minutes with the app closed, which needs the background read permission. It's asked for when steps are connected, or once if This Week is placed after that. Android redraws the widgets every three hours to apply the rules above.
+Their pictures are drawn once by the app in the person's accent, for the dark and for the light, and kept as files (`src/components/widgets/pictures.ts`). A widget without its picture yet shows the rest. An app put away as it draws them goes on once it's back in front.
 
-iOS draws a widget only at the times it's given, so on iPhone each write carries the next two weeks, one entry per midnight, with those rules already applied (`src/lib/widget-timeline.ts`). Steps are read only while the app runs. In tinted and clear modes the gradient goes and the content keeps to one tint. Both widgets' layouts and empty states are built into the app, so the widget gallery shows them before the app first opens.
+On Android, `StepsWorker` also reads steps from Health Connect about every 30 minutes with the app closed, which needs the background read permission. It's asked for when steps are connected, or once if This Week is placed after that. On iPhone steps are read only while the app runs. Android redraws the widgets at midnight (to the second with exact alarms allowed, within ten minutes otherwise) and every three hours; iOS is given an entry for each midnight.
 
 `/start` only starts a workout for the app's own widget, which adds a key no other app can read: on Android it's in the module's private storage, on iPhone in the Keychain, reaching the widget through the App Group that only this app and its extension share. Any other `dailygoals://start` link, or one for a template that has gone, just opens the app.
 
@@ -513,13 +518,20 @@ The watchOS twin of the Wear app, in `targets/watch/` (Swift and SwiftUI, watchO
 
 From the Workout tab's **+** menu. Work (40 seconds) and Rest (20 seconds, or Off) are set on the rest dial, Work at least 0:05, and Rounds (8) from a list; all three are remembered in `setting`. There's no rest after the last round. It stands alone: nothing is logged.
 
-While it runs, the screen shows the phase, a ring counting down, the time and the round, with Pause and End, and stays awake. Android's back asks "End timer?" first. Each change beeps and buzzes in the app; in the background, a scheduled notification sounds instead, on time where Android allows exact alarms (see Lock-screen timer). Those notifications clear when the timer ends. Timing comes from the start timestamp, so it survives the background, and pausing moves that timestamp on.
+While it runs, the screen shows the phase, a ring counting down, the time and the round, with Pause and End, and stays awake. Android's back asks "End timer?" first. Each change beeps and buzzes in the app; in the background, a scheduled notification sounds instead, on time where Android allows exact alarms (see Exact alarms). Those notifications clear when the timer ends. Timing comes from the start timestamp, so it survives the background, and pausing moves that timestamp on.
 
-### Lock-screen timer
+### The workout on the lock screen
 
-On Android, rest shows as a silent notification counting down, on the lock screen too (`modules/rest-countdown`, a local Expo module). It goes when rest ends or is skipped, and "Rest over" still sounds.
+From its start to its end a workout is on the lock screen: a Live Activity on iPhone, in the Dynamic Island too, and a notification on Android, from Android 16 a Live Update.
 
-On iPhone, rest is a Live Activity (`expo-widgets`; the layout is `src/widgets/rest-activity.tsx`, driven by `src/lib/rest-countdown.ios.ts`). The Lock Screen shows a dark card, as the Dynamic Island is, with a timer symbol, **Rest**, the time left large in the accent's dark shade and a thin bar running down; the Dynamic Island shows the symbol and the time, with the bar when expanded. iOS counts it down itself, so it runs on with the app suspended. ±15 moves its end and keeps its bar's start, a new rest starts it over, and Skip, finishing or discarding the workout end it. It has its own permission, which iOS asks for itself, so it shows even with notifications refused; Android's waits for them, as it's a notification. There's no push, so the app can't end it from the background: at its end it goes stale and reads **Rest over**, and it's gone when the app next comes to the front, or a few minutes later if the app was still running. One swiped away comes back with the next change to rest. One left from an earlier run is kept if its rest is still counting and ended if not. `expo-widgets` is linked on iOS only (`expo.autolinking.android.exclude` in `package.json`), and its config plugin adds the widget extension. The extension gets the layout through an App Group (`group.com.nivedin.dailygoals`), which needs the paid Apple Developer Program: a free team can't provision it, and signing for a device then fails for the whole app.
+- **A set:** the lift, its weight and reps, "Set 3 of 4", the body with what it trains lit, and **Log Set 3 of 4**. A timed set has **Start**, then its clock and **Stop**. One that needs something typed opens the app.
+- **A rest:** the time left, what's next, **+15** and **Skip**. On iPhone the bar cools under the clock as it runs down. From Android 17 the time is large there, in place of the bar and the picture, as it is for a timed set.
+- **At a rest's end** it's the set again, under **Rest over**, and the phone sounds once, unless the app is in front. The same goes for a timed set reaching its time. On Android it's the card itself that sounds, so there's never a second notification saying the same. A rest the watch is timing isn't told of here.
+- **Swiped away,** it stays away for that workout. A rest's end still sounds, by a notification of its own.
+
+Every button works with the app asleep or shut. On iPhone the number a tap is about pulses until the card has changed, as iOS may first have to start the app. An app the phone starts for a tap has none of its JavaScript, so the card is given the sets still to come (`CardPlan` in `src/lib/workout-card.ts`, by `CardSync`) and goes on by itself. Each tap is kept, with its own time, until the app writes it down (`applyCardTap` in `src/db/card.ts`), and until then nothing the app says puts the card back.
+
+On iPhone it has its own permission, which iOS asks for itself, and can only be put up while the app's in front. It needs the App Group `group.com.nivedin.dailygoals`, which a free Apple team can't provision: signing for a device then fails for the whole app. On Android it needs notifications allowed, asked at the first rest.
 
 **Exact alarms.** "Rest over", a stopwatch's time reached and the Interval Timer's changes are alarms set to the second, which needs Android's `SCHEDULE_EXACT_ALARM` (`USE_EXACT_ALARM` is kept by Google Play for alarm clocks and calendars). Android 12 and 13 allow it from the start; from Android 14 it starts off, behind the **Alarms & reminders** switch in system settings. The first time a rest or the Interval Timer asks to show notifications and is allowed, that switch's page opens next, that once (`src/lib/exact-alarms.ts`). While it's off, Settings has an **Alarms & Reminders** switch under Default Rest Timer that opens the same page, and the alerts are set as closely as the system allows, so they can come late. The watch app does the same: the page opens once, after notifications are allowed on first opening it, and a rest's end buzzes as closely as the system allows without it.
 
@@ -571,7 +583,7 @@ It's one mesh in `assets/body/body.bin`, built by `scripts/body-rig/export.py`, 
 
 ### Accent colour
 
-Settings has one row of swatches: Burgundy (the default), Ember, Amber, Forest, Teal, Ocean, Indigo and Plum, listed in `src/constants/accents.ts`. The choice is the `accent` setting and applies at once, to everything that was burgundy: buttons, tabs, charts, gradients, template cards, the rest notification and the iPhone's Live Activity. The splash screen and app icon stay burgundy, because they're fixed at build time.
+Settings has one row of swatches: Burgundy (the default), Ember, Amber, Forest, Teal, Ocean, Indigo and Plum, listed in `src/constants/accents.ts`. The choice is the `accent` setting and applies at once, to everything that was burgundy: buttons, tabs, charts, gradients, template cards, the widgets and the workout on the lock screen. The splash screen and app icon stay burgundy, because they're fixed at build time.
 
 ### Connecting health
 

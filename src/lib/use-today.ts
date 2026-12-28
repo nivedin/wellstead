@@ -51,7 +51,8 @@ import {
   workoutSize,
   type TodaySection,
 } from './today';
-import { upNext, useUpNextInputs } from './use-up-next';
+import { upNext } from './up-next';
+import { useUpNextInputs } from './use-up-next';
 
 /** What Today's first screen is about, and what it says of it. */
 export type Hero = {

@@ -26,14 +26,30 @@ export function setNow(workout: WorkoutDetail, focus: Focus | null): Now | null 
   return null;
 }
 
+/** Later than any set was checked, with room after it for every set a workout can have. */
+const LATER = Number.MAX_SAFE_INTEGER - 1_000_000;
+
+/** The workout as it is once this set's checked too. */
+const checked = (workout: WorkoutDetail, { entry, set }: Now, at: number): WorkoutDetail => ({
+  ...workout,
+  exercises: workout.exercises.map((e) =>
+    e.id !== entry.id ? e : { ...e, sets: e.sets.map((s) => (s.id === set.id ? { ...s, completed_at: at } : s)) },
+  ),
+});
+
 /** The set that comes up once this one is checked, or null after the last. */
-export function setAfter(workout: WorkoutDetail, { entry, set }: Now): Now | null {
-  const exercises = workout.exercises.map((e) =>
-    e.id !== entry.id
-      ? e
-      : { ...e, sets: e.sets.map((s) => (s.id === set.id ? { ...s, completed_at: Number.MAX_SAFE_INTEGER } : s)) },
-  );
-  return setNow({ ...workout, exercises }, null);
+export const setAfter = (workout: WorkoutDetail, now: Now): Now | null => setNow(checked(workout, now, LATER), null);
+
+/** Every set still to do, in the order they come up as each is checked. */
+export function setsAhead(workout: WorkoutDetail, focus: Focus | null): Now[] {
+  const ahead: Now[] = [];
+  let left = workout;
+  for (let now = setNow(left, focus); now; now = setNow(left, null)) {
+    const { entry, set } = now;
+    ahead.push({ entry: workout.exercises.find((e) => e.id === entry.id)!, set });
+    left = checked(left, now, LATER + ahead.length);
+  }
+  return ahead;
 }
 
 /** The exercises done in turn with this one, itself among them: one alone outside a superset. */

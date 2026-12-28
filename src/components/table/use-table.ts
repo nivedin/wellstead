@@ -26,7 +26,6 @@ import { filledFrom, typedText, typedValue } from '@/lib/one/values';
 import { setTitle, spokenTime, spokenValues } from '@/lib/one/words';
 import { isOlympic } from '@/lib/plates';
 import { OLYMPIC_BAR, setsToFill, type Suggestion } from '@/lib/progression';
-import { cancelRestAlert, scheduleRestAlert } from '@/lib/rest-alert';
 import { restAfter } from '@/lib/rest-after';
 import { formatSet, hasValues, setFields } from '@/lib/set-format';
 import { ticked } from '@/lib/set-log';
@@ -271,9 +270,7 @@ export function useTable({ workout, settings, previous, targets, live, onFinish,
 
   const rest = async (delta: number) => {
     Haptics.selectionAsync();
-    const endsAt = await adjustRest(db, workout.id, delta);
-    if (endsAt != null) scheduleRestAlert(endsAt);
-    else cancelRestAlert();
+    await adjustRest(db, workout.id, delta);
   };
 
   const log = async (at: Now, measured: Partial<SetValues> = {}, count: number | null = null) => {
@@ -299,18 +296,14 @@ export function useTable({ workout, settings, previous, targets, live, onFinish,
     say(`${setTitle(entry.sets, set)} logged.${restSeconds > 0 ? ` Rest ${spokenTime(restSeconds)}.` : ''}`);
     try {
       await save();
-      const { restEndsAt } = await logSpokenSet(db, { workoutId: workout.id, setId: set.id, values: measured, fill, kind, restSeconds });
-      if (restEndsAt != null) scheduleRestAlert(restEndsAt);
+      await logSpokenSet(db, { workoutId: workout.id, setId: set.id, values: measured, fill, kind, restSeconds });
     } catch (error) {
       setPutting(null);
       throw error;
     }
   };
 
-  const skip = () => {
-    cancelRestAlert();
-    endRest(db, workout.id);
-  };
+  const skip = () => endRest(db, workout.id);
 
   const start = (at: Now) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -318,7 +311,7 @@ export function useTable({ workout, settings, previous, targets, live, onFinish,
     finish();
     save();
     if (resting) skip();
-    startStopwatch(set.id, filledFrom(set, matchOf(at)).seconds, at.entry.exercise.name);
+    startStopwatch(set.id, filledFrom(set, matchOf(at)).seconds);
   };
 
   /** Stops the count and logs what it came to. Under a second is a slip, and it waits to be started again. */
@@ -356,7 +349,7 @@ export function useTable({ workout, settings, previous, targets, live, onFinish,
     finish();
     // Taken back, it's the one to do.
     focusOn(workout.id, at.entry.id);
-    if (await uncompleteSet(db, at.set.id)) cancelRestAlert();
+    await uncompleteSet(db, at.set.id);
   };
 
   /** The play beside a timed set, and the stop in its place while it's counted. */

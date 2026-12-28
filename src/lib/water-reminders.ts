@@ -1,6 +1,6 @@
 import * as Notifications from 'expo-notifications';
-import { useEffect, useSyncExternalStore } from 'react';
-import { AppState, Linking } from 'react-native';
+import { useSyncExternalStore } from 'react';
+import { Linking } from 'react-native';
 
 import { getSettings, updateSetting } from '@/db/settings';
 import type { Db } from '@/db/types';
@@ -8,6 +8,7 @@ import { lastWaterAt, listWater, logWater } from '@/db/water';
 import { addDays, startOfDay } from '@/lib/days';
 import { onAnswer } from '@/lib/notification-answers';
 import { waterReminderTimes } from '@/lib/reminder-times';
+import { replaceReminders, type Reminder } from '@/lib/replace-reminders';
 import { glassMl, toDisplayWater, waterUnit } from '@/lib/units';
 
 const PREFIX = 'water-';
@@ -30,16 +31,10 @@ function setAllowed(next: boolean) {
 }
 
 /**
- * Whether the system lets reminders show, as last checked; undefined before the first check. It's
- * checked again whenever the app comes back, as from its page in system settings.
+ * Whether the system lets reminders show, as last checked; undefined before the first check. `Reminders`
+ * has it checked again whenever the app comes back, as from its page in system settings.
  */
-export function useRemindersAllowed(db: Db): boolean | undefined {
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') scheduleWaterReminders(db);
-    });
-    return () => subscription.remove();
-  }, [db]);
+export function useRemindersAllowed(): boolean | undefined {
   return useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
@@ -103,12 +98,12 @@ export const answerWaterReminders = (db: Db) =>
 async function logGlass(db: Db): Promise<void> {
   const { unit } = await getSettings(db);
   await logWater(db, glassMl(unit));
-  scheduleWaterReminders(db);
 }
 
 /**
  * Replaces the scheduled water reminders with ones matching the latest drink, the goal and the
- * setting. Run after anything that changes them. `ask` requests notification permission if needed.
+ * setting. `Reminders` runs it after anything that changes them. `ask` requests notification
+ * permission if needed.
  */
 export function scheduleWaterReminders(db: Db, { ask = false } = {}): Promise<void> {
   queue = queue.then(() => reschedule(db, ask));
@@ -117,16 +112,9 @@ export function scheduleWaterReminders(db: Db, { ask = false } = {}): Promise<vo
 
 async function reschedule(db: Db, ask: boolean): Promise<void> {
   try {
-    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
-    await Promise.all(
-      scheduled
-        .filter((n) => n.identifier.startsWith(PREFIX))
-        .map((n) => Notifications.cancelScheduledNotificationAsync(n.identifier)),
-    );
-
     const settings = await getSettings(db);
     const granted = await remindersAllowed({ ask: ask && settings.water_reminders });
-    if (!settings.water_reminders || !granted) return;
+    if (!settings.water_reminders || !granted) return await replaceReminders(PREFIX, [], settings.accent);
     await setGlassButton();
 
     const now = Date.now();
@@ -137,20 +125,23 @@ async function reschedule(db: Db, ask: boolean): Promise<void> {
     const unit = waterUnit(settings.unit);
 
     const times = waterReminderTimes(await lastWaterAt(db), now, total >= goal);
-    await Promise.all(
-      times.map((at, i) =>
-        Notifications.scheduleNotificationAsync({
-          identifier: `${PREFIX}${i}`,
-          content: {
-            title: 'Water',
-            // Tomorrow's reminders start from nothing drunk.
-            body: `${show(at < addDays(today, 1) ? total : 0)} / ${show(goal)} ${unit}`,
-            categoryIdentifier: CATEGORY,
-          },
-          trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at },
-        }),
-      ),
-    );
+    const reminders = times.map((at, i): Reminder => {
+      // Tomorrow's reminders start from nothing drunk.
+      const ml = at < addDays(today, 1) ? total : 0;
+      return {
+        identifier: `${PREFIX}${i}`,
+        // With `at` an iPhone's widget can tell which of them it makes needless.
+        content: { title: 'Water', body: `${show(ml)} / ${show(goal)} ${unit}`, categoryIdentifier: CATEGORY, data: { at } },
+        note: {
+          of: 'number',
+          number: show(ml),
+          under: `of ${show(goal)} ${unit}`,
+          beside: { of: 'bottle', share: goal > 0 ? Math.min(1, ml / goal) : 0 },
+        },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at },
+      };
+    });
+    await replaceReminders(PREFIX, reminders, settings.accent);
   } catch {
     // Notifications are unavailable (for example in Expo Go); logging still works.
   }

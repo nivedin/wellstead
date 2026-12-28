@@ -29,7 +29,6 @@ import { grouped, groupingOf } from '@/lib/stage/grouped';
 import { clearUndo, offerUndo } from '@/lib/undo';
 import { fromDisplayWater, glassMl, toDisplayWater, waterUnit } from '@/lib/units';
 import { useNow } from '@/lib/use-now';
-import { scheduleWaterReminders } from '@/lib/water-reminders';
 
 /** What the dial turns by, and what − and + go on to the next of. */
 const by = { ml: { turn: 10, press: 50 }, 'fl oz': { turn: 1, press: 2 } };
@@ -131,14 +130,10 @@ function Day({ title, settings, drinks, month, last, day, today }: Props) {
   const take = async (id: string) => {
     if (note?.id === id) setNote(null);
     await deleteWater(db, id);
-    scheduleWaterReminders(db);
   };
   const remove = async (id: string) => {
     await take(id);
-    offerUndo(async () => {
-      await restoreWater(db, id);
-      scheduleWaterReminders(db);
-    });
+    offerUndo(() => restoreWater(db, id));
   };
   const undo = () => {
     if (!note) return;

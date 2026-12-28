@@ -1,0 +1,186 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent">
+
+  <ImageView
+    android:id="@+id/home_widget_picture"
+    style="@style/HomeWidgetPicture"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_gravity="top|right" />
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:paddingLeft="16dp"
+    android:paddingTop="15dp"
+    android:paddingRight="16dp"
+    android:paddingBottom="16dp">
+
+    <TextView
+      android:id="@+id/home_widget_day"
+      style="@style/HomeWidgetText.Second"
+      android:layout_width="match_parent"
+      android:layout_height="17dp"
+      android:layout_marginRight="106dp"
+      android:text="@string/home_widget_today"
+      android:visibility="gone" />
+    <LinearLayout
+      android:id="@+id/home_widget_done"
+      android:layout_width="match_parent"
+      android:layout_height="20dp"
+      android:layout_marginRight="106dp"
+      android:layout_marginBottom="0dp"
+      android:gravity="center_vertical"
+      android:orientation="horizontal"
+      android:visibility="gone">
+
+      <ImageView
+        android:id="@+id/home_widget_tick"
+        style="@style/HomeWidgetPicture"
+        android:layout_width="13dp"
+        android:layout_height="13dp"
+        android:layout_marginRight="6dp"
+        android:src="@drawable/home_widget_tick" />
+
+      <TextView
+        android:id="@+id/home_widget_done_name"
+        style="@style/HomeWidgetText"
+        android:layout_width="wrap_content"
+        android:layout_height="20dp" />
+
+      <TextView
+        android:id="@+id/home_widget_done_took"
+        style="@style/HomeWidgetText.Second"
+        android:layout_width="wrap_content"
+        android:layout_height="20dp"
+        android:layout_marginLeft="6dp" />
+    </LinearLayout>
+
+    <FrameLayout
+      android:id="@+id/home_widget_gap"
+      android:layout_width="match_parent"
+      android:layout_height="0dp"
+      android:layout_weight="1"
+      android:visibility="gone" />
+
+    <TextView
+      android:id="@+id/home_widget_label"
+      style="@style/HomeWidgetText.Second"
+      android:layout_width="match_parent"
+      android:layout_height="17dp"
+      android:layout_marginRight="106dp" />
+
+    <Chronometer
+      android:id="@+id/home_widget_since"
+      style="@style/HomeWidgetText.Second"
+      android:layout_width="match_parent"
+      android:layout_height="17dp"
+      android:layout_marginRight="106dp"
+      android:visibility="gone" />
+
+    <TextView
+      android:id="@+id/home_widget_name"
+      style="@style/HomeWidgetText.Name"
+      android:layout_width="match_parent"
+      android:layout_height="37dp"
+      android:layout_marginRight="106dp"
+      android:layout_marginTop="-2dp"
+      android:layout_marginBottom="-2dp"
+      android:autoSizeMaxTextSize="28dp"
+      android:autoSizeMinTextSize="14dp" />
+
+    <TextView
+      android:id="@+id/home_widget_line"
+      style="@style/HomeWidgetText.Second"
+      android:layout_width="match_parent"
+      android:layout_height="18dp"
+      android:layout_marginRight="106dp"
+      android:textFontWeight="500" />
+
+    <TextView
+      android:id="@+id/home_widget_set"
+      style="@style/HomeWidgetText"
+      android:layout_width="match_parent"
+      android:layout_height="20dp"
+      android:layout_marginRight="106dp"
+      android:visibility="gone" />
+
+    <LinearLayout
+      android:id="@+id/home_widget_lifts"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="6dp"
+      android:layout_marginRight="90dp"
+      android:orientation="vertical"
+      android:visibility="gone" />
+
+    <FrameLayout
+      android:id="@+id/home_widget_space"
+      android:layout_width="match_parent"
+      android:layout_height="0dp"
+      android:layout_weight="1" />
+
+    <LinearLayout
+      android:id="@+id/home_widget_foot"
+      android:layout_width="match_parent"
+      android:layout_height="36dp"
+      android:layout_marginTop="0dp"
+      android:baselineAligned="false"
+      android:orientation="horizontal">
+
+      <LinearLayout
+        android:id="@+id/home_widget_button"
+        style="@style/HomeWidgetButton"
+        android:layout_width="wrap_content"
+        android:layout_height="36dp"
+        android:layout_marginRight="14dp"
+        android:paddingHorizontal="18dp">
+
+        <ImageView
+          android:id="@+id/home_widget_play"
+          style="@style/HomeWidgetPicture"
+          android:layout_width="12dp"
+          android:layout_height="12dp"
+          android:layout_marginRight="7dp"
+          android:src="@drawable/home_widget_play" />
+
+        <TextView
+          android:id="@+id/home_widget_action"
+          style="@style/HomeWidgetButton.Text"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content" />
+      </LinearLayout>
+
+      <LinearLayout
+        android:id="@+id/home_widget_then"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical"
+        android:orientation="vertical">
+
+        <TextView
+          android:id="@+id/home_widget_then_label"
+          style="@style/HomeWidgetText.Second"
+          android:layout_width="match_parent"
+          android:layout_height="16dp"
+          android:textFontWeight="500"
+          android:textSize="12dp" />
+
+        <TextView
+          android:id="@+id/home_widget_then_name"
+          style="@style/HomeWidgetText"
+          android:layout_width="match_parent"
+          android:layout_height="20dp" />
+      </LinearLayout>
+    </LinearLayout>
+  </LinearLayout>
+
+  <ImageView
+    android:id="@+id/home_widget_heat"
+    style="@style/HomeWidgetPicture"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_gravity="bottom" />
+</FrameLayout>

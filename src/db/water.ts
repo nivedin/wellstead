@@ -6,11 +6,11 @@ import type { Db, Water } from './types';
 
 const live = 'deleted_at IS NULL';
 
-export async function logWater(db: Db, ml: number, at = Date.now()): Promise<string> {
-  const id = newId();
+/** Logs a drink. Given an `id` it's logged once, however often it's asked for. */
+export async function logWater(db: Db, ml: number, at = Date.now(), id = newId()): Promise<string> {
   const now = Date.now();
   await db.runAsync(
-    'INSERT INTO water (id, ml, logged_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+    'INSERT INTO water (id, ml, logged_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING',
     id,
     ml,
     at,

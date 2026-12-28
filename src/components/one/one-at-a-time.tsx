@@ -53,7 +53,6 @@ import {
 import { isOlympic } from '@/lib/plates';
 import { recordSetId } from '@/lib/progress';
 import { setsToFill, type Suggestion } from '@/lib/progression';
-import { cancelRestAlert, scheduleRestAlert } from '@/lib/rest-alert';
 import { restAfter } from '@/lib/rest-after';
 import { openHowTo, replaceExercise, ticked } from '@/lib/set-log';
 import { formatSet, formatSetWithUnit, hasValues, isAssisted, setFields } from '@/lib/set-format';
@@ -324,7 +323,7 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
     setBy(direction);
     edit(next);
     // The bell moves with the time to hold for.
-    if (field === 'time' && startedAt !== null) startStopwatch(set.id, next.seconds!, exercise.name, startedAt);
+    if (field === 'time' && startedAt !== null) startStopwatch(set.id, next.seconds!, startedAt);
   };
 
   const change = (direction?: 1 | -1) => {
@@ -336,9 +335,7 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
 
   const rest = async (delta: number) => {
     Haptics.selectionAsync();
-    const endsAt = await adjustRest(db, workout.id, delta);
-    if (endsAt != null) scheduleRestAlert(endsAt);
-    else cancelRestAlert();
+    await adjustRest(db, workout.id, delta);
   };
 
   const log = async (measured: Partial<SetValues> = {}) => {
@@ -356,7 +353,7 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
     const restSeconds = next ? restAfter(workout, now.entry, settings.default_rest_seconds) : 0;
     say(`${setTitle(now.entry.sets, now.set)} logged.${restSeconds > 0 ? ` Rest ${spokenTime(restSeconds)}.` : ''}`);
     await save();
-    const { restEndsAt } = await logSpokenSet(db, {
+    await logSpokenSet(db, {
       workoutId: workout.id,
       setId: now.set.id,
       values: measured,
@@ -364,7 +361,6 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
       kind: now.entry.exercise.kind,
       restSeconds,
     });
-    if (restEndsAt != null) scheduleRestAlert(restEndsAt);
   };
 
   const go = () => {
@@ -372,14 +368,13 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
     if (mode === 'end') return onFinish();
     if (mode === 'rest') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      cancelRestAlert();
       endRest(db, workout.id);
       return;
     }
     if (mode === 'ready') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       save();
-      startStopwatch(now!.set.id, goal, now!.entry.exercise.name);
+      startStopwatch(now!.set.id, goal);
       return;
     }
     if (mode === 'hold') {

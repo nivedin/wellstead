@@ -1,11 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
+  <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
   <application>
+    <!-- Called Up Next when it was the only one: the phone knows a placed widget by its class. -->
     <receiver
       android:name="expo.modules.homewidgets.UpNextWidget"
       android:exported="true"
-      android:label="@string/home_widget_up_next">
+      android:label="@string/home_widget_today">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
       </intent-filter>
@@ -19,6 +21,49 @@
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
       </intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/home_widget_week" />
+    </receiver>
+    <receiver
+      android:name="expo.modules.homewidgets.StreakWidget"
+      android:exported="true"
+      android:label="@string/home_widget_streak">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/home_widget_streak" />
+    </receiver>
+    <receiver
+      android:name="expo.modules.homewidgets.ProteinWidget"
+      android:exported="true"
+      android:label="@string/home_widget_protein">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/home_widget_protein" />
+    </receiver>
+    <receiver
+      android:name="expo.modules.homewidgets.WaterWidget"
+      android:exported="true"
+      android:label="@string/home_widget_water">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/home_widget_water" />
+    </receiver>
+
+    <!-- The phone tells of its clock being set by itself. -->
+    <receiver android:name="expo.modules.homewidgets.WidgetReceiver" android:exported="false">
+      <intent-filter>
+        <action android:name="android.intent.action.TIME_SET" />
+        <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+      </intent-filter>
+    </receiver>
+    <receiver android:name="expo.modules.homewidgets.CardReceiver" android:exported="false" />
+
+    <!-- expo-notifications hands everything to one receiver, the first by priority. Its own has -1. -->
+    <receiver android:name="expo.modules.homewidgets.RemindersReceiver" android:exported="false">
+      <intent-filter android:priority="1">
+        <action android:name="expo.modules.notifications.NOTIFICATION_EVENT" />
+      </intent-filter>
     </receiver>
   </application>
 </manifest>

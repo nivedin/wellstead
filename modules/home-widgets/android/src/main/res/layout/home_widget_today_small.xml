@@ -1,0 +1,61 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent">
+
+  <ImageView
+    android:id="@+id/home_widget_picture"
+    style="@style/HomeWidgetPicture"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_gravity="top|right" />
+
+  <ImageView
+    android:id="@+id/home_widget_button"
+    android:layout_width="34dp"
+    android:layout_height="34dp"
+    android:layout_margin="14dp"
+    android:background="@drawable/home_widget_pill"
+    android:paddingLeft="1dp"
+    android:scaleType="center"
+    android:src="@drawable/home_widget_play_large" />
+
+  <ImageView
+    android:id="@+id/home_widget_plate"
+    style="@style/HomeWidgetPicture"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_gravity="top|left"
+    android:layout_margin="14dp" />
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_gravity="bottom"
+    android:orientation="vertical"
+    android:paddingLeft="16dp"
+    android:paddingRight="12dp"
+    android:paddingBottom="12dp">
+
+    <TextView
+      android:id="@+id/home_widget_label"
+      style="@style/HomeWidgetText.Second"
+      android:layout_width="match_parent"
+      android:layout_height="17dp" />
+
+    <TextView
+      android:id="@+id/home_widget_name"
+      style="@style/HomeWidgetText.Name"
+      android:layout_width="match_parent"
+      android:layout_height="31dp"
+      android:layout_marginTop="-2dp"
+      android:autoSizeMaxTextSize="23dp"
+      android:autoSizeMinTextSize="13dp" />
+  </LinearLayout>
+
+  <ImageView
+    android:id="@+id/home_widget_heat"
+    style="@style/HomeWidgetPicture"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_gravity="bottom" />
+</FrameLayout>

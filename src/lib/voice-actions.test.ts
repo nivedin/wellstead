@@ -1,28 +1,13 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict';
-import { before, describe, it, mock } from 'node:test';
+import { describe, it } from 'node:test';
 
+import { getSettings as settingsOf } from '@/db/settings';
 import { openTestDb } from '@/db/test-db';
+import * as workouts from '@/db/workouts';
 
-// The rest alert is a phone notification.
-const alerts: (number | null)[] = [];
-mock.module('./rest-alert', {
-  exports: {
-    scheduleRestAlert: async (endsAt: number) => void alerts.push(endsAt),
-    cancelRestAlert: async () => void alerts.push(null),
-  },
-});
-
-let voice: typeof import('./voice-actions');
-let parse: typeof import('./voice-command').parseVoiceCommand;
-let workouts: typeof import('@/db/workouts');
-let settingsOf: typeof import('@/db/settings').getSettings;
-before(async () => {
-  voice = await import('./voice-actions');
-  parse = (await import('./voice-command')).parseVoiceCommand;
-  workouts = await import('@/db/workouts');
-  settingsOf = (await import('@/db/settings')).getSettings;
-});
+import * as voice from './voice-actions';
+import { parseVoiceCommand as parse } from './voice-command';
 
 async function benchAndRow() {
   const db = await openTestDb();

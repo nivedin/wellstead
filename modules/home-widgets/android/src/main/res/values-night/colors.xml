@@ -1,5 +1,11 @@
 <resources>
-  <color name="home_widget_surface">#1C1C1E</color>
-  <color name="home_widget_text">#F2F2F5</color>
-  <color name="home_widget_secondary">#A0A2AA</color>
+  <color name="home_widget_stage_top">#000000</color>
+  <color name="home_widget_stage_foot">#000000</color>
+  <color name="home_widget_edge">#24FFFFFF</color>
+  <color name="home_widget_text">#FFFFFF</color>
+  <color name="home_widget_second">#A3FFFFFF</color>
+  <color name="home_widget_button_top">#FFFFFF</color>
+  <color name="home_widget_button_foot">#F0ECEB</color>
+  <color name="home_widget_on_button">#0B0B0C</color>
+  <color name="home_widget_press">#30000000</color>
 </resources>

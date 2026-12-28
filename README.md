@@ -71,9 +71,9 @@ The workout log is the heart of the app, and it's built to be fast with chalk on
 - **A running workout stays at the bottom of every screen**, with its clock, and turns into the rest timer while you rest, so it's one tap away from anywhere in the app.
 - **Your session stays in view.** Time, volume and sets done are pinned at the top while you log.
 - **Every set shows what you did last time**, so you never have to scroll back through history.
-- **The rest timer starts itself** when you tick a set. Nudge it ±15 s or skip it, and get a notification when it ends if the phone is in your pocket. On Android it also counts down on the lock screen.
+- **The rest timer starts itself** when you tick a set. Nudge it ±15 s or skip it, and get a notification when it ends if the phone is in your pocket. The workout is on the lock screen the whole time, where you can log the set and time the rest without opening the app.
 - **Every exercise suggests your next target.** `Try 62.5 kg × 8 · Ease back` under the next set fills it with one tap. It's worked out on your phone from what you've lifted and your Training Goal, and only suggests weights you can really load.
-- **Home screen widgets** on Android: **Up Next** starts your next workout with one tap, and **This Week** shows your workouts, streak and steps, with a graph of each day's steps.
+- **Widgets** on iPhone and Android: **Today** starts your workout with one tap and says what tomorrow is, **This Week** shows your workouts and steps day by day, **Streak** your weeks in a row, and **Protein** and **Water** log more there and then.
 - **A Galaxy Watch app** logs a workout with no phone nearby. Turn the bezel to set the weight and reps, tick the set, and rest starts itself and buzzes when it ends. Nearby, the watch and phone share one workout; away from the phone, it syncs when you're back. Your last 20 workouts are on the watch too.
 - **A weekly schedule** plans a template or rest for each day, and Up Next follows it.
 - **Records show up live.** A set that beats every earlier workout gets a PR pill while you're still in the session.
@@ -180,7 +180,8 @@ src/
   constants/    theme and accent colours
   db/           the whole data layer: plain SQL, one file per area, plus migrations
   lib/          pure logic: days, units, reminders, Up Next, recommendations, steps, training stats
-modules/        rest-countdown: the Android lock-screen timer
+modules/        native code of our own: the widgets and the workout on the lock screen, the watch link, sounds, voice, the stores
+targets/        the iPhone's widgets and the Apple Watch app, in Swift
 plugins/        Expo config plugins
 server/         the Cloudflare Worker that signs in with Google and syncs
 watch/          the Wear OS app, in Kotlin
@@ -196,8 +197,7 @@ Every database function takes the database as its first argument, so the tests r
 | ✅ **Phase 1a** | Workout logging, templates, rest timer, history, progress, import and export |
 | ✅ **Phase 2** | Today, water and reminders, steps from Health Connect and Apple Health. |
 | ✅ **Phase 1b** | Body weight, weekly schedule, interval timer, Android lock-screen timer, Profile, onboarding, accent colours |
-| ✅ **Since** | Sign-in with Google and sync, home screen widgets, the Galaxy Watch app |
-| ◻️ **Later** | A lock-screen timer on iOS |
+| ✅ **Since** | Sign-in with Google and sync, widgets and the workout on the lock screen, the Galaxy Watch app |
 
 The full specification, decisions included, is in [SPEC.md](SPEC.md).
 

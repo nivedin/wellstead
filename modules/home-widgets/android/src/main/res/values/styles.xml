@@ -1,0 +1,56 @@
+<!--
+  The widgets' type. Its sizes are in dp, as a widget's own is: it can't grow with the phone's type. Each line is a little
+  higher than it looks, to fit any phone's typeface, and is moved closer by as much where that shows.
+-->
+<resources>
+  <style name="HomeWidgetText">
+    <item name="android:ellipsize">end</item>
+    <item name="android:fontFamily">sans-serif-medium</item>
+    <item name="android:gravity">center_vertical</item>
+    <item name="android:includeFontPadding">false</item>
+    <item name="android:letterSpacing">-0.01</item>
+    <item name="android:maxLines">1</item>
+    <item name="android:textColor">@color/home_widget_text</item>
+    <item name="android:textFontWeight">600</item>
+    <item name="android:textSize">15dp</item>
+  </style>
+
+  <style name="HomeWidgetText.Second">
+    <item name="android:textColor">@color/home_widget_second</item>
+    <item name="android:textSize">13dp</item>
+  </style>
+
+  <!-- A little smaller before it's cut short. Its largest is told where it's used. -->
+  <style name="HomeWidgetText.Fits">
+    <item name="android:autoSizeMinTextSize">11dp</item>
+    <item name="android:autoSizeStepGranularity">0.5dp</item>
+    <item name="android:autoSizeTextType">uniform</item>
+  </style>
+
+  <!-- A name, as large as there's room for. -->
+  <style name="HomeWidgetText.Name">
+    <item name="android:autoSizeTextType">uniform</item>
+    <item name="android:fontFamily">sans-serif</item>
+    <item name="android:letterSpacing">-0.02</item>
+    <item name="android:textFontWeight">700</item>
+    <item name="android:textStyle">bold</item>
+  </style>
+
+  <style name="HomeWidgetPicture">
+    <item name="android:importantForAccessibility">no</item>
+  </style>
+
+  <style name="HomeWidgetButton">
+    <item name="android:background">@drawable/home_widget_pill</item>
+    <item name="android:gravity">center_vertical</item>
+    <item name="android:orientation">horizontal</item>
+  </style>
+
+  <style name="HomeWidgetButton.Text" parent="HomeWidgetText">
+    <item name="android:fontFamily">sans-serif</item>
+    <item name="android:textColor">@color/home_widget_on_button</item>
+    <item name="android:textFontWeight">700</item>
+    <item name="android:textSize">16dp</item>
+    <item name="android:textStyle">bold</item>
+  </style>
+</resources>

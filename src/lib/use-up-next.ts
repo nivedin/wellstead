@@ -1,19 +1,17 @@
 import { getExercisesInOrder, getMuscleLog, getTemplateWork } from '@/db/recommend';
 import { getSchedule } from '@/db/schedule';
-import { lastDoneByTemplate, listTemplates, type TemplateSummary } from '@/db/templates';
+import { lastDoneByTemplate, listTemplates } from '@/db/templates';
 import { templateTables, useQuery, useSettings, workoutTables } from '@/db/use-query';
 import { getLastWorkout, lastSecondsByTemplate } from '@/db/workouts';
 
 import { addDays } from './days';
-import { pickUpNext, rankTemplates, templateReason, type UpNextPick } from './recommend';
+import { rankTemplates, templateReason } from './recommend';
 import { stanceOf, stancesOf, unlit, type Stance } from './tabs/stance';
-import { todayChoice } from './today';
 import { formatHoursMinutes } from './units';
-
-type Pick = UpNextPick<TemplateSummary>;
+import { picks, upNext, type UpNextInputs } from './up-next';
 
 /** What Up Next is worked out from: undefined until all of it is read. */
-export function useUpNextInputs(today: number, paused: boolean) {
+export function useUpNextInputs(today: number, paused: boolean): UpNextInputs | undefined {
   const settings = useSettings();
   const templates = useQuery(listTemplates, [], { tables: templateTables, paused });
   const lastDone = useQuery(lastDoneByTemplate, [], { tables: ['workout', 'template'], paused });
@@ -24,34 +22,6 @@ export function useUpNextInputs(today: number, paused: boolean) {
 
   if (!settings || !templates || !lastDone || !schedule || !log || !work || last === undefined) return undefined;
   return { goal: settings.training_goal, choice: settings.today_choice, templates, lastDone, schedule, log, work, last };
-}
-
-export type UpNextInputs = NonNullable<ReturnType<typeof useUpNextInputs>>;
-
-/**
- * The card's own pick, and what Choose Another chose instead for today: a template, null for an
- * empty workout, or undefined without a choice that holds.
- */
-function picks(
-  inputs: UpNextInputs,
-  now: number,
-  today: number,
-): { own: Pick | null; chosen: Pick | null | undefined } {
-  const { goal, templates, lastDone, schedule, log, work, last } = inputs;
-  const own = pickUpNext({ templates, schedule, lastDone, log, work, goal, now });
-  const choice = todayChoice(inputs.choice, today, last?.started_at ?? null);
-  if (!choice) return { own, chosen: undefined };
-  if (choice.template === null) return { own, chosen: null };
-  const template = templates.find((t) => t.id === choice.template);
-  // Deleted since, or what the card picks anyway, which keeps its own words.
-  if (!template || own?.template?.id === template.id) return { own, chosen: undefined };
-  return { own, chosen: { template, reason: templateReason(template.id, { log, work, goal, now }) } };
-}
-
-/** The workout to do next, or the one chosen for today instead: null for an empty workout, as with no templates. */
-export function upNext(inputs: UpNextInputs, now: number, today: number): Pick | null {
-  const { own, chosen } = picks(inputs, now, today);
-  return chosen === undefined ? own : chosen;
 }
 
 /**

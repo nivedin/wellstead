@@ -12,10 +12,12 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import org.json.JSONArray
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.Period
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import java.time.temporal.TemporalAdjusters
 import java.util.concurrent.TimeUnit
 
 private const val WORK = "home-widget-steps"
@@ -25,7 +27,7 @@ private const val MINUTES = 30L
 class StepsWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
   override suspend fun doWork(): Result {
     val context = applicationContext
-    if (!WidgetStore.stepsOn(context)) return Result.success()
+    if (WidgetStore.steps(context) == null) return Result.success()
     if (HealthConnectClient.getSdkStatus(context) != HealthConnectClient.SDK_AVAILABLE) return Result.success()
 
     return try {
@@ -36,11 +38,10 @@ class StepsWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
       )
       if (!client.permissionController.getGrantedPermissions().containsAll(needed)) return Result.success()
 
-      val today = startOfToday()
-      val monday = startOfWeek(today)
-      val days = readWeek(client, dayOfWeek(today))
-      WidgetStore.saveSteps(context, monday.timeInMillis, days, System.currentTimeMillis())
-      WeekWidget.refresh(context)
+      val today = LocalDate.now()
+      val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+      WidgetStore.walked(context, monday.millis(), readWeek(client, monday, today), today.millis())
+      Widgets.refresh(context, WeekWidget::class.java)
       Result.success()
     } catch (_: Exception) {
       // Health Connect can refuse reads for a while; the next run picks it up. Until one does, the
@@ -49,22 +50,23 @@ class StepsWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
     }
   }
 
+  private fun LocalDate.millis() = atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
   /** Each day's steps from Monday to today, in one read. A day with none, or still to come, is zero. */
-  private suspend fun readWeek(client: HealthConnectClient, today: Int): JSONArray {
-    val monday = LocalDate.now().minusDays(today.toLong())
+  private suspend fun readWeek(client: HealthConnectClient, monday: LocalDate, today: LocalDate): List<Int> {
     val groups = client.aggregateGroupByPeriod(
       AggregateGroupByPeriodRequest(
         setOf(StepsRecord.COUNT_TOTAL),
-        TimeRangeFilter.between(monday.atStartOfDay(), monday.plusDays(today + 1L).atStartOfDay()),
+        TimeRangeFilter.between(monday.atStartOfDay(), today.plusDays(1).atStartOfDay()),
         Period.ofDays(1),
       ),
     )
-    val days = LongArray(7)
+    val days = IntArray(7)
     for (group in groups) {
       val day = ChronoUnit.DAYS.between(monday, group.startTime.toLocalDate()).toInt()
-      if (day in days.indices) days[day] = group.result[StepsRecord.COUNT_TOTAL] ?: 0
+      if (day in days.indices) days[day] = (group.result[StepsRecord.COUNT_TOTAL] ?: 0).toInt()
     }
-    return JSONArray().apply { days.forEach(::put) }
+    return days.toList()
   }
 
   companion object {

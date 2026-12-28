@@ -6,12 +6,14 @@ import type { Db, Protein } from './types';
 
 const live = 'deleted_at IS NULL';
 
-/** Logs so many grams. `remainder` is for what was left of a day's goal, which isn't an amount to go on with. */
-export async function logProtein(db: Db, grams: number, at = Date.now(), remainder = false): Promise<string> {
-  const id = newId();
+/**
+ * Logs so many grams. `remainder` is for what was left of a day's goal, which isn't an amount to go on with. Given an
+ * `id` it's logged once, however often it's asked for.
+ */
+export async function logProtein(db: Db, grams: number, at = Date.now(), remainder = false, id = newId()): Promise<string> {
   const now = Date.now();
   await db.runAsync(
-    'INSERT INTO protein (id, grams, remainder, logged_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+    'INSERT INTO protein (id, grams, remainder, logged_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING',
     id,
     grams,
     remainder ? 1 : 0,

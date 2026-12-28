@@ -43,7 +43,6 @@
     "expo-status-bar": "~58.0.4",
     "expo-symbols": "~58.0.4",
     "expo-system-ui": "~58.0.7",
-    "expo-widgets": "~58.0.29",
     "react": "19.3.0",
     "react-native": "0.88.1",
     "react-native-gesture-handler": "~3.3.0",
@@ -79,9 +78,6 @@
   "expo": {
     "autolinking": {
       "android": {
-        "exclude": [
-          "expo-widgets"
-        ],
         "buildFromSource": [
           "expo-gl"
         ]

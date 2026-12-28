@@ -32,7 +32,7 @@ export default function ScheduleScreen() {
   const schedule = useQuery(getSchedule, []);
   const templates = useQuery(listTemplates, []);
   const settings = useSettings();
-  const allowed = useRemindersAllowed(db);
+  const allowed = useRemindersAllowed();
   const [open, setOpen] = useState<TrainingReminder | null>(null);
 
   return (

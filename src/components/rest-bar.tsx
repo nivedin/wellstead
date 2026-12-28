@@ -18,7 +18,6 @@ import type { Workout } from '@/db/types';
 import { useActiveWorkout } from '@/db/use-query';
 import { adjustRest, endRest } from '@/db/workouts';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
-import { cancelRestAlert, scheduleRestAlert } from '@/lib/rest-alert';
 import { ringRestOver } from '@/lib/sounds';
 import { formatDuration } from '@/lib/units';
 import { useNow } from '@/lib/use-now';
@@ -89,15 +88,12 @@ export function RestControls({ workout, onOpen }: { workout: Workout; onOpen?: (
   const line = useAnimatedStyle(() => ({ transform: [{ scaleX: left.get() }] }));
 
   // From what the database now holds, not this render's value, which a second quick tap would still see.
-  const adjust = async (delta: number) => {
+  const adjust = (delta: number) => {
     Haptics.selectionAsync();
-    const next = await adjustRest(db, workout.id, delta);
-    if (next != null) scheduleRestAlert(next);
-    else cancelRestAlert();
+    adjustRest(db, workout.id, delta);
   };
   const skip = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    cancelRestAlert();
     endRest(db, workout.id);
   };
 

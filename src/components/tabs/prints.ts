@@ -59,7 +59,7 @@ half4 main(float2 p) {
   return tinted(plain.eval(p)) * shown(p);
 }`);
 
-type Plan = Frame & {
+export type Plan = Frame & {
   effect: SkRuntimeEffect;
   uniforms: Record<string, number | number[]>;
   sides: { side: Side; names: string[] }[];
@@ -127,7 +127,7 @@ function planOf(print: Print, { dark, accent }: PrintLook): Plan {
 }
 
 /** Draws a plan. It's done without the graphics chip, so it asks nothing of what's on the screen meanwhile. */
-function drawn({ effect, uniforms, size, area }: Plan, pictures: Picture[]): SkImage {
+export function drawn({ effect, uniforms, size, area }: Omit<Plan, 'box' | 'on' | 'sides'>, pictures: Picture[]): SkImage {
   const surface = Skia.Surface.Make(size.width, size.height);
   if (!surface) throw new Error('No room for a picture');
   const paint = Skia.Paint();
@@ -175,7 +175,7 @@ function openFolder(): Directory {
 }
 
 /** A short name for a long key. */
-function short(key: string): string {
+export function short(key: string): string {
   let [a, b] = [0xdeadbeef, 0x41c6ce57];
   for (let i = 0; i < key.length; i++) {
     const code = key.charCodeAt(i);
@@ -202,7 +202,7 @@ const wishes = new Map<string, Wish>();
 let making = false;
 
 /** Lets the app do whatever else it has to. */
-const pause = () => new Promise<void>((go) => setTimeout(go, 0));
+export const pause = () => new Promise<void>((go) => setTimeout(go, 0));
 
 /** They're made one at a time, with a pause between two of them. */
 async function grant() {
@@ -242,7 +242,7 @@ function fileOf(key: string, { sides }: Plan): File {
 
 const stills = new Map<string, Still>();
 
-const read = async ({ sides }: Plan) => (await Promise.all(sides.map(({ side, names }) => loadPictures(side, names)))).flat();
+export const read = async ({ sides }: Pick<Plan, 'sides'>) => (await Promise.all(sides.map(({ side, names }) => loadPictures(side, names)))).flat();
 
 /** Writes a print where it goes, whole or not at all. */
 function save(image: SkImage, file: File): string {

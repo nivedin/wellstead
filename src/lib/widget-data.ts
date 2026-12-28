@@ -1,130 +1,114 @@
-import type { Accent } from '@/constants/accents';
-import type { ExerciseKind, SetTag, Unit } from '@/db/types';
+import { accents, type AccentId } from '@/constants/accents';
 
-import { addDays, startOfWeek } from './days';
-import { namesWithoutEquipment } from './labels';
-import { plannedDay } from './next-template';
-import type { UpNextPick } from './recommend';
-import { formatSetWithUnit } from './set-format';
-import { daysTrained, type TrainingEntry } from './training';
+import { recolored } from './one/recolor';
+import type { Drawn, Lift, Plate, Shown } from './shown';
 
-/** What the home screen widgets show, written by the app and read by the native widgets. */
+/**
+ * What the Home Screen's and Lock Screen's widgets show, written by the app and drawn by the phone: they can't read the
+ * database, and stay up with the app shut. `Home.swift` in `targets/widgets/Core` and `Home.kt` in `modules/home-widgets`
+ * read this and must match it.
+ *
+ * A workout under way is in the plan of its card, which goes on by itself, so none of this is about one.
+ */
 export type WidgetData = {
-  /** The day this was written. A widget drops anything that only held for that day. */
-  day: number;
-  upNext: {
-    label: string;
-    name: string;
-    exercises: string | null;
-    reason: string | null;
-    action: 'Start' | 'Resume';
-    url: string;
+  /** One for each day from the one it was written on. A widget draws the one it is; past the last it's only a way in. */
+  days: WidgetDay<Drawn>[];
+  /** Of the first of those days, as are `water`'s. */
+  protein: { goal: number; grams: number; usual: number };
+  /** In the unit it's shown in. */
+  water: { goal: number; amount: number; glass: number; unit: string };
+  /** Each day's of the week that began at `start`, as read on the day `on`. Null with steps off, left out until they're known. */
+  steps?: { start: number; days: number[]; on: number; goal: number } | null;
+  looks: { dark: WidgetLook; light: WidgetLook };
+  /** Someone standing, plain and lit, for as far as the day's protein has got. */
+  figure: { plain: string; lit: string };
+  /** A day's plate, by what it's for, and with its rim lit. */
+  plates: Record<Plate, string> & { today: Record<Plate, string> };
+};
+
+/** The accent's own shades, as "#RRGGBB". */
+export type WidgetLook = { accent: string; hot: string; pool: string };
+
+/** A day as the widgets tell it. `P` is what a picture is: as it's to be drawn, or once it is. */
+export type WidgetDay<P = Shown> = { day: number; today: TodayFace<P>; week: WeekFace<P>; streak: StreakFace<P> };
+
+export type TodayFace<P = Shown> = {
+  /** When it's for, "Today", and with how long it took last time: "Today · 46 min". */
+  when: string;
+  label: string;
+  name: string;
+  /** Under it: "Bench Press, Shoulder Press +3", or "Push Day on Friday" for a rest day. */
+  line?: string;
+  /** What's been done today. */
+  done?: { name: string; took: string };
+  /** What Start opens: only on the day's own workout. */
+  start?: string;
+  /** Beside Start, or at the foot of a rest day: "Tomorrow", "Pull Day". */
+  then?: { label: string; name: string };
+  /** Each lift and what it asks: on a rest day, the next workout's. */
+  lifts: Lift[];
+  picture: P;
+  /** The same as iOS shows the Lock Screen. A rest day has none there. */
+  grey?: P;
+};
+
+export type WeekFace<P = Shown> = {
+  start: number;
+  /** Days trained, and planned: 0 without a plan. */
+  count: number;
+  of: number;
+  /** Monday first. */
+  days: { plate: Plate; faint: boolean; name: string }[];
+  today: number;
+  /** The next to train on this week, or -1. */
+  next: number;
+  /** What that one's for. */
+  picture: P;
+};
+
+export type StreakFace<P = Shown> = { number: number; unit: string; line: string; whole: boolean; picture: P };
+
+/** Every picture a day has. */
+export const picturesOf = ({ today, week, streak }: WidgetDay): Shown[] => [
+  today.picture,
+  ...greyOf(today.picture),
+  week.picture,
+  streak.picture,
+];
+
+/** The Lock Screen's own of a body. */
+const greyOf = (picture: Shown): Shown[] => (picture.of === 'body' ? [{ ...picture, of: 'grey' }] : []);
+
+/** A day with its pictures drawn. */
+export function drawnDay({ day, today, week, streak }: WidgetDay, picture: (shown: Shown) => Drawn): WidgetDay<Drawn> {
+  return {
+    day,
+    today: { ...today, picture: picture(today.picture), grey: greyOf(today.picture).map(picture)[0] },
+    week: { ...week, picture: picture(week.picture) },
+    streak: { ...streak, picture: picture(streak.picture) },
   };
-  week: {
-    start: number;
-    days: boolean[];
-    /** Days trained so far. */
-    count: number;
-    /** Days a week the schedule plans a workout: 0 without a plan. */
-    planned: number;
-    /** Monday first. Null with steps off, and left out until they've been read, so nothing flickers. */
-    steps?: number[] | null;
-    stepGoal: number;
-  };
-  colors: { fill: string; base: string; left: string; right: string; low: string };
-};
-
-type Next = UpNextPick<{ id: string; name: string; exercise_names: string | null }> | null;
-
-type LiveSet = {
-  tag: SetTag;
-  weight_kg: number | null;
-  reps: number | null;
-  seconds: number | null;
-  completed_at: number | null;
-};
-type LiveExercise = {
-  superset_id: string | null;
-  exercise: { name: string; kind: ExerciseKind; unit?: Unit | null };
-  sets: LiveSet[];
-};
-
-const open = (entry: LiveExercise) => entry.sets.some((s) => s.completed_at == null);
-const done = (entry: LiveExercise) => entry.sets.filter((s) => s.completed_at != null).length;
-
-/** What's next in a workout: "Set 2 of 3 · 70 kg × 5", and its exercise. A superset takes turns. */
-function nextSet(exercises: LiveExercise[], unit: Unit) {
-  const first = exercises.find(open);
-  if (!first) return null;
-  const turns = first.superset_id ? exercises.filter((e) => e.superset_id === first.superset_id && open(e)) : [first];
-  const entry = turns.reduce((a, b) => (done(b) < done(a) ? b : a));
-  const set = entry.sets.find((s) => s.completed_at == null)!;
-  const kind = entry.exercise.kind;
-  const working = entry.sets.filter((s) => s.tag !== 'warmup');
-  const place = set.tag === 'warmup' ? 'Warm-up' : `Set ${working.indexOf(set) + 1} of ${working.length}`;
-  const filled = kind === 'duration' ? set.seconds != null : set.reps != null;
-  const shown = formatSetWithUnit(set, kind, entry.exercise.unit ?? unit);
-  return { name: entry.exercise.name, detail: filled ? `${place} · ${shown}` : place };
 }
 
-export function widgetData({
-  next,
-  active,
-  log,
-  today,
-  unit,
-  planned,
-  steps,
-  stepGoal = 0,
-  colors,
-}: {
-  next: Next;
-  active: { name: string; exercises: LiveExercise[] } | null;
-  log: TrainingEntry[];
-  today: number;
-  unit: Unit;
-  planned: number;
-  steps?: { day: number; value: number }[] | null;
-  stepGoal?: number;
-  colors: Pick<Accent, 'light' | 'gradient'>;
-}): WidgetData {
-  const start = startOfWeek(today);
-  const trained = daysTrained(log, start);
-  const current = active && nextSet(active.exercises, unit);
+/** The pictures of every day. */
+export const always: Shown[] = [
+  { of: 'stand', lit: false },
+  { of: 'stand', lit: true },
+  ...(['done', 'open', 'rest'] as const).flatMap((plate): Shown[] => [false, true].map((today) => ({ of: 'day', plate, today }))),
+];
 
-  return {
-    day: today,
-    upNext: active
-      ? {
-          label: 'In Progress',
-          name: current?.name ?? active.name,
-          exercises: null,
-          reason: current?.detail ?? null,
-          action: 'Resume',
-          url: 'dailygoals://workout',
-        }
-      : {
-          label: !next ? '' : next.daysAway == null ? 'Up Next' : plannedDay(next.daysAway, today),
-          name: next?.template?.name ?? next?.plan?.name ?? 'Empty Workout',
-          exercises: namesWithoutEquipment(next?.template?.exercise_names ?? next?.plan?.exercise_names),
-          reason: next?.reason ?? null,
-          action: 'Start',
-          url: next?.plan
-            ? 'dailygoals://start?planned=1'
-            : next
-              ? `dailygoals://start?template=${encodeURIComponent(next.template.id)}`
-              : 'dailygoals://start',
-        },
-    week: {
-      start,
-      days: Array.from({ length: 7 }, (_, i) => trained.has(addDays(start, i))),
-      count: trained.size,
-      planned,
-      stepGoal,
-      ...(steps !== undefined && {
-        steps: steps && Array.from({ length: 7 }, (_, i) => steps.find((s) => s.day === addDays(start, i))?.value ?? 0),
-      }),
-    },
-    colors: { fill: colors.light, ...colors.gradient },
-  };
+export const widgetLooks = (accent: AccentId): WidgetData['looks'] => ({
+  dark: { accent: accents[accent].dark, hot: recolored('#FF3D6E', accent), pool: recolored('#78545C', accent) },
+  light: { accent: accents[accent].light, hot: recolored('#C2224F', accent), pool: '#FFFFFF' },
+});
+
+/** Why a workout's next, in two short lines: "Quads" and "4 of 12 sets", "Chest and Triceps" and "Recovered". */
+export function whyNext(reason: string | undefined): { label: string; name: string } | undefined {
+  const [, label, name] = /^(.+?) (still recovering|recovered|\d+ of \d+ sets)( this week)?$/.exec(reason ?? '') ?? [];
+  return label ? { label, name: name[0].toUpperCase() + name.slice(1) } : undefined;
+}
+
+/** "46 min", and for one that took longer than most "1 h 25". */
+export function widgetMinutes(seconds: number): string {
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  return minutes < 100 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`;
 }

@@ -40,7 +40,7 @@ export function ProteinSheet({ visible, onClose, title, entries, today, settings
   const goal = settings.protein_goal;
   const sum = entries.reduce((all, { grams }) => all + grams, 0);
   const week = useQuery((db) => proteinByDay(db, addDays(startOfWeek(today), 6)), [today], { tables: ['protein'] });
-  const allowed = useRemindersAllowed(db);
+  const allowed = useRemindersAllowed();
   const time = goal > 0 && allowed !== false ? parseReminderTime(settings.protein_reminder) : null;
 
   const setting = (label: string, value: string, onPress: () => void) => (

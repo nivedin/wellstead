@@ -378,6 +378,8 @@
         {"name": "light/bar-wholeback-light", "pose": "over", "cam": "under-whole", "lights": "plank-day", "turn": 180, "bar": [0, 0.02, 1.985], "wide": true, "matte": true, "plates": [10], "far": [10]},
         {"name": "light/bar-wholeback-bare", "pose": "over", "cam": "under-whole", "lights": "plank-day", "turn": 180, "bar": [0, 0.02, 1.985], "wide": true, "matte": true, "plates": [], "far": []},
         {"name": "light/bar-wholeback-hot", "pose": "over", "cam": "under-whole", "lights": "plank-day", "turn": 180, "bar": [0, 0.02, 1.985], "wide": true, "matte": true, "plates": [25, 5], "far": [25, 5], "heat": {"k": 1.6, "c": "#D8284F"}},
+        {"name": "light/day-off-0", "pose": "c3", "cam": "rest-bar", "lights": "plank-day", "unseen": ["bar", "shaft"], "bar": [0.45, 0.32, 1.14]},
+        {"name": "light/day-off-1", "pose": "c3", "cam": "rest-bar", "lights": "plank-day", "unseen": ["bar", "shaft"], "lit": "all", "bar": [0.45, 0.32, 1.14]},
         {"name": "light/line-hips-front-0", "pose": "hips", "cam": "line", "lights": "plank-day", "turn": 22, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [250, 410]},
         {"name": "light/line-hips-front-1", "pose": "hips", "cam": "line", "lights": "plank-day", "turn": 22, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [250, 410], "lit": "all"},
         {"name": "light/line-hips-back-0", "pose": "hips", "cam": "line", "lights": "plank-day", "turn": 206, "hide": ["bench", "floor", "bar"], "bar": [0, 9, 0], "stage": [250, 410]},

@@ -15,7 +15,6 @@ import { fadeIn, fadeOut } from '@/lib/motion';
 import type { Entry } from '@/lib/one/now';
 import { fieldText, filledFrom, stepped } from '@/lib/one/values';
 import { setTitle } from '@/lib/one/words';
-import { cancelRestAlert } from '@/lib/rest-alert';
 import { formatSetWithUnit, hasValues, setFields, setLabels } from '@/lib/set-format';
 import { stopStopwatch } from '@/lib/stopwatch';
 import { offerUndo } from '@/lib/undo';
@@ -200,7 +199,7 @@ function SetRow({
               accessibilityLabel={setTitle(entry.sets, set)}
               onPress={async () => {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                if (await uncompleteSet(db, set.id)) cancelRestAlert();
+                await uncompleteSet(db, set.id);
               }}
               style={({ pressed }) => [styles.side, { opacity: pressed ? 0.5 : 1 }]}>
               <Icon ios="checkmark" android="check" size={18} weight="semibold" color={paper.dim} />

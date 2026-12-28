@@ -1,0 +1,1327 @@
+{
+  "days": [
+    {
+      "day": 1800000000000,
+      "today": {
+        "when": "Today",
+        "label": "Today · 46 min",
+        "name": "Push Day",
+        "line": "Bench Press, Overhead Press +1",
+        "lifts": [
+          {
+            "name": "Bench Press",
+            "load": "80 kg × 8"
+          },
+          {
+            "name": "Overhead Press",
+            "load": "80 kg × 8"
+          },
+          {
+            "name": "Push-Up",
+            "load": "+80 kg × 8"
+          }
+        ],
+        "picture": {
+          "name": "body-*.webp",
+          "from": 0
+        },
+        "start": "dailygoals://start?template=template-1",
+        "then": {
+          "label": "Tomorrow",
+          "name": "Pull Day"
+        },
+        "grey": {
+          "name": "grey-*.webp",
+          "from": 0
+        }
+      },
+      "week": {
+        "start": 1799827200000,
+        "count": 1,
+        "of": 4,
+        "days": [
+          {
+            "plate": "done",
+            "faint": false,
+            "name": "Push Day"
+          },
+          {
+            "plate": "rest",
+            "faint": false,
+            "name": "Rest"
+          },
+          {
+            "plate": "open",
+            "faint": false,
+            "name": "Push Day"
+          },
+          {
+            "plate": "open",
+            "faint": false,
+            "name": "Pull Day"
+          },
+          {
+            "plate": "rest",
+            "faint": true,
+            "name": "Rest"
+          },
+          {
+            "plate": "open",
+            "faint": false,
+            "name": "Push Day"
+          },
+          {
+            "plate": "rest",
+            "faint": true,
+            "name": "Rest"
+          }
+        ],
+        "today": 2,
+        "next": 2,
+        "picture": {
+          "name": "body-*.webp",
+          "from": 0
+        }
+      },
+      "streak": {
+        "number": 3,
+        "unit": "workouts",
+        "line": "to your first plate",
+        "whole": false,
+        "picture": {
+          "name": "bar-*.webp",
+          "from": 0
+        }
+      }
+    },
+    {
+      "day": 1800086400000,
+      "today": {
+        "when": "Today",
+        "label": "Today",
+        "name": "Pull Day",
+        "line": "Deadlift, Bent-Over Row",
+        "lifts": [
+          {
+            "name": "Deadlift",
+            "load": "2 sets"
+          },
+          {
+            "name": "Bent-Over Row",
+            "load": "2 sets"
+          }
+        ],
+        "picture": {
+          "name": "body-*.webp",
+          "from": 0
+        },
+        "start": "dailygoals://start?template=template-2",
+        "then": {
+          "label": "Tomorrow",
+          "name": "Rest Day"
+        },
+        "grey": {
+          "name": "grey-*.webp",
+          "from": 0
+        }
+      },
+      "week": {
+        "start": 1799827200000,
+        "count": 1,
+        "of": 4,
+        "days": [
+          {
+            "plate": "done",
+            "faint": false,
+            "name": "Push Day"
+          },
+          {
+            "plate": "rest",
+            "faint": false,
+            "name": "Rest"
+          },
+          {
+            "plate": "open",
+            "faint": true,
+            "name": ""
+          },
+          {
+            "plate": "open",
+            "faint": false,
+            "name": "Pull Day"
+          },
+          {
+            "plate": "rest",
+            "faint": true,
+            "name": "Rest"
+          },
+          {
+            "plate": "open",
+            "faint": false,
+            "name": "Push Day"
+          },
+          {
+            "plate": "rest",
+            "faint": true,
+            "name": "Rest"
+          }
+        ],
+        "today": 3,
+        "next": 3,
+        "picture": {
+          "name": "body-*.webp",
+          "from": 0
+        }
+      },
+      "streak": {
+        "number": 3,
+        "unit": "workouts",
+        "line": "to your first plate",
+        "whole": false,
+        "picture": {
+          "name": "bar-*.webp",
+          "from": 0
+        }
+      }
+    },
+    {
+      "day": 1800172800000,
+      "today": {
+        "when": "Today",
+        "label": "Today",
+        "name": "Rest Day",
+        "lifts": [
+          {
+            "name": "Bench Press",
+            "load": "80 kg × 8"
+          },
+          {
+            "name": "Overhead Press",
+            "load": "80 kg × 8"
+          },
+          {
+            "name": "Push-Up",
+            "load": "+80 kg × 8"
+          }
+        ],
+        "picture": {
+          "name": "seat-*.webp",
+          "from": 0
+        },
+        "then": {
+          "label": "Tomorrow",
+          "name": "Push Day"
+        }
+      },
+      "week": {
+        "start": 1799827200000,
+        "count": 1,
+        "of": 4,
+        "days": [
+          {
+            "plate": "done",
+            "faint": false,
+            "name": "Push Day"
+          },
+          {
+            "plate": "rest",
+            "faint": false,
+            "name": "Rest"
+          },
+          {
+            "plate": "open",
+            "faint": true,
+            "name": ""
+          },
+          {
+            "plate": "open",
+            "faint": true,
+            "name": ""
+          },
+          {
+            "plate": "rest",
+            "faint": false,
+            "name": "Rest"
+          },
+          {
+            "plate": "open",
+            "faint": false,
+            "name": "Push Day"
+          },
+          {
+            "plate": "rest",
+            "faint": true,
+            "name": "Rest"
+          }
+        ],
+        "today": 4,
+        "next": 5,
+        "picture": {
+          "name": "body-*.webp",
+          "from": 0
+        }
+      },
+      "streak": {
+        "number": 3,
+        "unit": "workouts",
+        "line": "to your first plate",
+        "whole": false,
+        "picture": {
+          "name": "bar-*.webp",
+          "from": 0
+        }
+      }
+    },
+    {
+      "day": 1800259200000,
+      "today": {
+        "when": "Today",
+        "label": "Today · 46 min",
+        "name": "Push Day",
+        "line": "Bench Press, Overhead Press +1",
+        "lifts": [
+          {
+            "name": "Bench Press",
+            "load": "80 kg × 8"
+          },
+          {
+            "name": "Overhead Press",
+            "load": "80 kg × 8"
+          },
+          {
+            "name": "Push-Up",
+            "load": "+80 kg × 8"
+          }
+        ],
+        "picture": {
+          "name": "body-*.webp",
+          "from": 0
+        },
+        "start": "dailygoals://start?template=template-1",
+        "then": {
+          "label": "Tomorrow",
+          "name": "Rest Day"
+        },
+        "grey": {
+          "name": "grey-*.webp",
+          "from": 0
+        }
+      },
+      "week": {
+        "start": 1799827200000,
+        "count": 1,
+        "of": 4,
+        "days": [
+          {
+            "plate": "done",
+            "faint": false,
+            "name": "Push Day"
+          },
+          {
+            "plate": "rest",
+            "faint": false,
+            "name": "Rest"
+          },
+          {
+            "plate": "open",
+            "faint": true,
+            "name": ""
+          },
+          {
+            "plate": "open",
+            "faint": true,
+            "name": ""
+          },
+          {
+            "plate": "rest",
+            "faint": false,
+            "name": "Rest"
+          },
+          {
+            "plate": "open",
+            "faint": false,
+            "name": "Push Day"
+          },
+          {
+            "plate": "rest",
+            "faint": true,
+            "name": "Rest"
+          }
+        ],
+        "today": 5,
+        "next": 5,
+        "picture": {
+          "name": "body-*.webp",
+          "from": 0
+        }
+      },
+      "streak": {
+        "number": 3,
+        "unit": "workouts",
+        "line": "to your first plate",
+        "whole": false,
+        "picture": {
+          "name": "bar-*.webp",
+          "from": 0
+        }
+      }
+    },
+    {
+      "day": 1800345600000,
+      "today": {
+        "when": "Today",
+        "label": "Today",
+        "name": "Rest Day",
+        "lifts": [
+          {
+            "name": "Bench Press",
+            "load": "80 kg × 8"
+          },
+          {
+            "name": "Overhead Press",
+            "load": "80 kg × 8"
+          },
+          {
+            "name": "Push-Up",
+            "load": "+80 kg × 8"
+          }
+        ],
+        "picture": {
+          "name": "seat-*.webp",
+          "from": 0
+        },
+        "then": {
+          "label": "Tomorrow",
+          "name": "Push Day"
+        }
+      },
+      "week": {
+        "start": 1799827200000,
+        "count": 1,
+        "of": 4,
+        "days": [
+          {
+            "plate": "done",
+            "faint": false,
+            "name": "Push Day"
+          },
+          {
+            "plate": "rest",
+            "faint": false,
+            "name": "Rest"
+          },
+          {
+            "plate": "open",
+            "faint": true,
+            "name": ""
+          },
+          {
+            "plate": "open",
+            "faint": true,
+            "name": ""
+          },
+          {
+            "plate": "rest",
+            "faint": false,
+            "name": "Rest"
+          },
+          {
+            "plate": "open",
+            "faint": true,
+            "name": ""
+          },
+          {
+            "plate": "rest",
+            "faint": false,
+            "name": "Rest"
+          }
+        ],
+        "today": 6,
+        "next": -1,
+        "picture": {
+          "name": "body-*.webp",
+          "from": 0
+        }
+      },
+      "streak": {
+        "number": 3,
+        "unit": "workouts",
+        "line": "to your first plate",
+        "whole": false,
+        "picture": {
+          "name": "bar-*.webp",
+          "from": 0
+        }
+      }
+    },
+    {
+      "day": 1800432000000,
+      "today": {
+        "when": "Today",
+        "label": "Today · 46 min",
+        "name": "Push Day",
+        "line": "Bench Press, Overhead Press +1",
+        "lifts": [
+          {
+            "name": "Bench Press",
+            "load": "80 kg × 8"
+          },
+          {
+            "name": "Overhead Press",
+            "load": "80 kg × 8"
+          },
+          {
+            "name": "Push-Up",
+            "load": "+80 kg × 8"
+          }
+        ],
+        "picture": {
+          "name": "body-*.webp",
+          "from": 0
+        },
+        "start": "dailygoals://start?template=template-1",
+        "then": {
+          "label": "Tomorrow",
+          "name": "Rest Day"
+        },
+        "grey": {
+          "name": "grey-*.webp",
+          "from": 0
+        }
+      },
+      "week": {
+        "start": 1800432000000,
+        "count": 0,
+        "of": 4,
+        "days": [
+          {
+            "plate": "open",
+            "faint": false,
+            "name": "Push Day"
+          },
+          {
+            "plate": "rest",
+            "faint": true,
+            "name": "Rest"
+          },
+          {
+            "plate": "open",
+            "faint": false,
+            "name": "Push Day"
+          },
+          {
+            "plate": "open",
+            "faint": false,
+            "name": "Pull Day"
+          },
+          {
+            "plate": "rest",
+            "faint": true,
+            "name": "Rest"
+          },
+          {
+            "plate": "open",
+            "faint": false,
+            "name": "Push Day"
+          },
+          {
+            "plate": "rest",
+            "faint": true,
+            "name": "Rest"
+          }
+        ],
+        "today": 0,
+        "next": 0,
+        "picture": {
+          "name": "body-*.webp",
+          "from": 0
+        }
+      },
+      "streak": {
+        "number": 4,
+        "unit": "workouts",
+        "line": "to your first plate",
+        "whole": false,
+        "picture": {
+          "name": "bar-*.webp",
+          "from": 0
+        }
+      }
+    },
+    {
+      "day": 1800518400000,
+      "today": {
+        "when": "Today",
+        "label": "Today",
+        "name": "Rest Day",
+        "lifts": [
+          {
+            "name": "Bench Press",
+            "load": "80 kg × 8"
+          },
+          {
+            "name": "Overhead Press",
+            "load": "80 kg × 8"
+          },
+          {
+            "name": "Push-Up",
+            "load": "+80 kg × 8"
+          }
+        ],
+        "picture": {
+          "name": "seat-*.webp",
+          "from": 0
+        },
+        "then": {
+          "label": "Tomorrow",
+          "name": "Push Day"
+        }
+      },
+      "week": {
+        "start": 1800432000000,
+        "count": 0,
+        "of": 4,
+        "days": [
+          {
+            "plate": "open",
+            "faint": true,
+            "name": ""
+          },
+          {
+            "plate": "rest",
+            "faint": false,
+            "name": "Rest"
+          },
+          {
+            "plate": "open",
+            "faint": false,
+            "name": "Push Day"
+          },
+          {
+            "plate": "open",
+            "faint": false,
+            "name": "Pull Day"
+          },
+          {
+            "plate": "rest",
+            "faint": true,
+            "name": "Rest"
+          },
+          {
+            "plate": "open",
+            "faint": false,
+            "name": "Push Day"
+          },
+          {
+            "plate": "rest",
+            "faint": true,
+            "name": "Rest"
+          }
+        ],
+        "today": 1,
+        "next": 2,
+        "picture": {
+          "name": "body-*.webp",
+          "from": 0
+        }
+      },
+      "streak": {
+        "number": 4,
+        "unit": "workouts",
+        "line": "to your first plate",
+        "whole": false,
+        "picture": {
+          "name": "bar-*.webp",
+          "from": 0
+        }
+      }
+    },
+    {
+      "day": 1800604800000,
+      "today": {
+        "when": "Today",
+        "label": "Today · 46 min",
+        "name": "Push Day",
+        "line": "Bench Press, Overhead Press +1",
+        "lifts": [
+          {
+            "name": "Bench Press",
+            "load": "80 kg × 8"
+          },
+          {
+            "name": "Overhead Press",
+            "load": "80 kg × 8"
+          },
+          {
+            "name": "Push-Up",
+            "load": "+80 kg × 8"
+          }
+        ],
+        "picture": {
+          "name": "body-*.webp",
+          "from": 0
+        },
+        "start": "dailygoals://start?template=template-1",
+        "then": {
+          "label": "Tomorrow",
+          "name": "Pull Day"
+        },
+        "grey": {
+          "name": "grey-*.webp",
+          "from": 0
+        }
+      },
+      "week": {
+        "start": 1800432000000,
+        "count": 0,
+        "of": 4,
+        "days": [
+          {
+            "plate": "open",
+            "faint": true,
+            "name": ""
+          },
+          {
+            "plate": "rest",
+            "faint": false,
+            "name": "Rest"
+          },
+          {
+            "plate": "open",
+            "faint": false,
+            "name": "Push Day"
+          },
+          {
+            "plate": "open",
+            "faint": false,
+            "name": "Pull Day"
+          },
+          {
+            "plate": "rest",
+            "faint": true,
+            "name": "Rest"
+          },
+          {
+            "plate": "open",
+            "faint": false,
+            "name": "Push Day"
+          },
+          {
+            "plate": "rest",
+            "faint": true,
+            "name": "Rest"
+          }
+        ],
+        "today": 2,
+        "next": 2,
+        "picture": {
+          "name": "body-*.webp",
+          "from": 0
+        }
+      },
+      "streak": {
+        "number": 4,
+        "unit": "workouts",
+        "line": "to your first plate",
+        "whole": false,
+        "picture": {
+          "name": "bar-*.webp",
+          "from": 0
+        }
+      }
+    },
+    {
+      "day": 1800691200000,
+      "today": {
+        "when": "Today",
+        "label": "Today",
+        "name": "Pull Day",
+        "line": "Deadlift, Bent-Over Row",
+        "lifts": [
+          {
+            "name": "Deadlift",
+            "load": "2 sets"
+          },
+          {
+            "name": "Bent-Over Row",
+            "load": "2 sets"
+          }
+        ],
+        "picture": {
+          "name": "body-*.webp",
+          "from": 0
+        },
+        "start": "dailygoals://start?template=template-2",
+        "then": {
+          "label": "Tomorrow",
+          "name": "Rest Day"
+        },
+        "grey": {
+          "name": "grey-*.webp",
+          "from": 0
+        }
+      },
+      "week": {
+        "start": 1800432000000,
+        "count": 0,
+        "of": 4,
+        "days": [
+          {
+            "plate": "open",
+            "faint": true,
+            "name": ""
+          },
+          {
+            "plate": "rest",
+            "faint": false,
+            "name": "Rest"
+          },
+          {
+            "plate": "open",
+            "faint": true,
+            "name": ""
+          },
+          {
+            "plate": "open",
+            "faint": false,
+            "name": "Pull Day"
+          },
+          {
+            "plate": "rest",
+            "faint": true,
+            "name": "Rest"
+          },
+          {
+            "plate": "open",
+            "faint": false,
+            "name": "Push Day"
+          },
+          {
+            "plate": "rest",
+            "faint": true,
+            "name": "Rest"
+          }
+        ],
+        "today": 3,
+        "next": 3,
+        "picture": {
+          "name": "body-*.webp",
+          "from": 0
+        }
+      },
+      "streak": {
+        "number": 4,
+        "unit": "workouts",
+        "line": "to your first plate",
+        "whole": false,
+        "picture": {
+          "name": "bar-*.webp",
+          "from": 0
+        }
+      }
+    },
+    {
+      "day": 1800777600000,
+      "today": {
+        "when": "Today",
+        "label": "Today",
+        "name": "Rest Day",
+        "lifts": [
+          {
+            "name": "Bench Press",
+            "load": "80 kg × 8"
+          },
+          {
+            "name": "Overhead Press",
+            "load": "80 kg × 8"
+          },
+          {
+            "name": "Push-Up",
+            "load": "+80 kg × 8"
+          }
+        ],
+        "picture": {
+          "name": "seat-*.webp",
+          "from": 0
+        },
+        "then": {
+          "label": "Tomorrow",
+          "name": "Push Day"
+        }
+      },
+      "week": {
+        "start": 1800432000000,
+        "count": 0,
+        "of": 4,
+        "days": [
+          {
+            "plate": "open",
+            "faint": true,
+            "name": ""
+          },
+          {
+            "plate": "rest",
+            "faint": false,
+            "name": "Rest"
+          },
+          {
+            "plate": "open",
+            "faint": true,
+            "name": ""
+          },
+          {
+            "plate": "open",
+            "faint": true,
+            "name": ""
+          },
+          {
+            "plate": "rest",
+            "faint": false,
+            "name": "Rest"
+          },
+          {
+            "plate": "open",
+            "faint": false,
+            "name": "Push Day"
+          },
+          {
+            "plate": "rest",
+            "faint": true,
+            "name": "Rest"
+          }
+        ],
+        "today": 4,
+        "next": 5,
+        "picture": {
+          "name": "body-*.webp",
+          "from": 0
+        }
+      },
+      "streak": {
+        "number": 4,
+        "unit": "workouts",
+        "line": "to your first plate",
+        "whole": false,
+        "picture": {
+          "name": "bar-*.webp",
+          "from": 0
+        }
+      }
+    },
+    {
+      "day": 1800864000000,
+      "today": {
+        "when": "Today",
+        "label": "Today · 46 min",
+        "name": "Push Day",
+        "line": "Bench Press, Overhead Press +1",
+        "lifts": [
+          {
+            "name": "Bench Press",
+            "load": "80 kg × 8"
+          },
+          {
+            "name": "Overhead Press",
+            "load": "80 kg × 8"
+          },
+          {
+            "name": "Push-Up",
+            "load": "+80 kg × 8"
+          }
+        ],
+        "picture": {
+          "name": "body-*.webp",
+          "from": 0
+        },
+        "start": "dailygoals://start?template=template-1",
+        "then": {
+          "label": "Tomorrow",
+          "name": "Rest Day"
+        },
+        "grey": {
+          "name": "grey-*.webp",
+          "from": 0
+        }
+      },
+      "week": {
+        "start": 1800432000000,
+        "count": 0,
+        "of": 4,
+        "days": [
+          {
+            "plate": "open",
+            "faint": true,
+            "name": ""
+          },
+          {
+            "plate": "rest",
+            "faint": false,
+            "name": "Rest"
+          },
+          {
+            "plate": "open",
+            "faint": true,
+            "name": ""
+          },
+          {
+            "plate": "open",
+            "faint": true,
+            "name": ""
+          },
+          {
+            "plate": "rest",
+            "faint": false,
+            "name": "Rest"
+          },
+          {
+            "plate": "open",
+            "faint": false,
+            "name": "Push Day"
+          },
+          {
+            "plate": "rest",
+            "faint": true,
+            "name": "Rest"
+          }
+        ],
+        "today": 5,
+        "next": 5,
+        "picture": {
+          "name": "body-*.webp",
+          "from": 0
+        }
+      },
+      "streak": {
+        "number": 4,
+        "unit": "workouts",
+        "line": "to your first plate",
+        "whole": false,
+        "picture": {
+          "name": "bar-*.webp",
+          "from": 0
+        }
+      }
+    },
+    {
+      "day": 1800950400000,
+      "today": {
+        "when": "Today",
+        "label": "Today",
+        "name": "Rest Day",
+        "lifts": [
+          {
+            "name": "Bench Press",
+            "load": "80 kg × 8"
+          },
+          {
+            "name": "Overhead Press",
+            "load": "80 kg × 8"
+          },
+          {
+            "name": "Push-Up",
+            "load": "+80 kg × 8"
+          }
+        ],
+        "picture": {
+          "name": "seat-*.webp",
+          "from": 0
+        },
+        "then": {
+          "label": "Tomorrow",
+          "name": "Push Day"
+        }
+      },
+      "week": {
+        "start": 1800432000000,
+        "count": 0,
+        "of": 4,
+        "days": [
+          {
+            "plate": "open",
+            "faint": true,
+            "name": ""
+          },
+          {
+            "plate": "rest",
+            "faint": false,
+            "name": "Rest"
+          },
+          {
+            "plate": "open",
+            "faint": true,
+            "name": ""
+          },
+          {
+            "plate": "open",
+            "faint": true,
+            "name": ""
+          },
+          {
+            "plate": "rest",
+            "faint": false,
+            "name": "Rest"
+          },
+          {
+            "plate": "open",
+            "faint": true,
+            "name": ""
+          },
+          {
+            "plate": "rest",
+            "faint": false,
+            "name": "Rest"
+          }
+        ],
+        "today": 6,
+        "next": -1,
+        "picture": {
+          "name": "body-*.webp",
+          "from": 0
+        }
+      },
+      "streak": {
+        "number": 4,
+        "unit": "workouts",
+        "line": "to your first plate",
+        "whole": false,
+        "picture": {
+          "name": "bar-*.webp",
+          "from": 0
+        }
+      }
+    },
+    {
+      "day": 1801036800000,
+      "today": {
+        "when": "Today",
+        "label": "Today · 46 min",
+        "name": "Push Day",
+        "line": "Bench Press, Overhead Press +1",
+        "lifts": [
+          {
+            "name": "Bench Press",
+            "load": "80 kg × 8"
+          },
+          {
+            "name": "Overhead Press",
+            "load": "80 kg × 8"
+          },
+          {
+            "name": "Push-Up",
+            "load": "+80 kg × 8"
+          }
+        ],
+        "picture": {
+          "name": "body-*.webp",
+          "from": 0
+        },
+        "start": "dailygoals://start?template=template-1",
+        "then": {
+          "label": "Tomorrow",
+          "name": "Rest Day"
+        },
+        "grey": {
+          "name": "grey-*.webp",
+          "from": 0
+        }
+      },
+      "week": {
+        "start": 1801036800000,
+        "count": 0,
+        "of": 4,
+        "days": [
+          {
+            "plate": "open",
+            "faint": false,
+            "name": "Push Day"
+          },
+          {
+            "plate": "rest",
+            "faint": true,
+            "name": "Rest"
+          },
+          {
+            "plate": "open",
+            "faint": false,
+            "name": "Push Day"
+          },
+          {
+            "plate": "open",
+            "faint": false,
+            "name": "Pull Day"
+          },
+          {
+            "plate": "rest",
+            "faint": true,
+            "name": "Rest"
+          },
+          {
+            "plate": "open",
+            "faint": false,
+            "name": "Push Day"
+          },
+          {
+            "plate": "rest",
+            "faint": true,
+            "name": "Rest"
+          }
+        ],
+        "today": 0,
+        "next": 0,
+        "picture": {
+          "name": "body-*.webp",
+          "from": 0
+        }
+      },
+      "streak": {
+        "number": 4,
+        "unit": "workouts",
+        "line": "to your first plate",
+        "whole": false,
+        "picture": {
+          "name": "bar-*.webp",
+          "from": 0
+        }
+      }
+    },
+    {
+      "day": 1801123200000,
+      "today": {
+        "when": "Today",
+        "label": "Today",
+        "name": "Rest Day",
+        "lifts": [
+          {
+            "name": "Bench Press",
+            "load": "80 kg × 8"
+          },
+          {
+            "name": "Overhead Press",
+            "load": "80 kg × 8"
+          },
+          {
+            "name": "Push-Up",
+            "load": "+80 kg × 8"
+          }
+        ],
+        "picture": {
+          "name": "seat-*.webp",
+          "from": 0
+        },
+        "then": {
+          "label": "Tomorrow",
+          "name": "Push Day"
+        }
+      },
+      "week": {
+        "start": 1801036800000,
+        "count": 0,
+        "of": 4,
+        "days": [
+          {
+            "plate": "open",
+            "faint": true,
+            "name": ""
+          },
+          {
+            "plate": "rest",
+            "faint": false,
+            "name": "Rest"
+          },
+          {
+            "plate": "open",
+            "faint": false,
+            "name": "Push Day"
+          },
+          {
+            "plate": "open",
+            "faint": false,
+            "name": "Pull Day"
+          },
+          {
+            "plate": "rest",
+            "faint": true,
+            "name": "Rest"
+          },
+          {
+            "plate": "open",
+            "faint": false,
+            "name": "Push Day"
+          },
+          {
+            "plate": "rest",
+            "faint": true,
+            "name": "Rest"
+          }
+        ],
+        "today": 1,
+        "next": 2,
+        "picture": {
+          "name": "body-*.webp",
+          "from": 0
+        }
+      },
+      "streak": {
+        "number": 4,
+        "unit": "workouts",
+        "line": "to your first plate",
+        "whole": false,
+        "picture": {
+          "name": "bar-*.webp",
+          "from": 0
+        }
+      }
+    }
+  ],
+  "protein": {
+    "goal": 140,
+    "grams": 62,
+    "usual": 30
+  },
+  "water": {
+    "goal": 2500,
+    "amount": 1250,
+    "glass": 250,
+    "unit": "ml"
+  },
+  "steps": {
+    "start": 1799827200000,
+    "days": [
+      8200,
+      6100,
+      4321,
+      0,
+      0,
+      0,
+      0
+    ],
+    "on": 1800000000000,
+    "goal": 8000
+  },
+  "looks": {
+    "dark": {
+      "accent": "#E0607E",
+      "hot": "#ff3d6e",
+      "pool": "#78545c"
+    },
+    "light": {
+      "accent": "#8C1D40",
+      "hot": "#c2224f",
+      "pool": "#FFFFFF"
+    }
+  },
+  "figure": {
+    "plain": "stand-*.webp",
+    "lit": "stand-lit-*.webp"
+  },
+  "plates": {
+    "done": "day-done.png",
+    "open": "day-open.png",
+    "rest": "day-rest.png",
+    "today": {
+      "done": "day-done-lit.png",
+      "open": "day-open-lit.png",
+      "rest": "day-rest-lit.png"
+    }
+  }
+}

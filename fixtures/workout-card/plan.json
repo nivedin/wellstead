@@ -1,0 +1,112 @@
+{
+  "workout": "workout",
+  "name": "Push Day",
+  "startedAt": 1798390800000,
+  "done": 0,
+  "of": 4,
+  "sets": [
+    {
+      "id": "set-1",
+      "lift": "Bench Press",
+      "load": "80 kg × 5",
+      "brief": "80 × 5",
+      "place": "Set 1 of 2",
+      "before": 0,
+      "among": 2,
+      "action": "Log Set 1 of 2",
+      "does": "log",
+      "hold": 0,
+      "rest": 90,
+      "fresh": false,
+      "picture": {
+        "name": "",
+        "from": 0
+      }
+    },
+    {
+      "id": "set-2",
+      "lift": "Bench Press",
+      "load": "80 kg × 5",
+      "brief": "80 × 5",
+      "place": "Set 2 of 2",
+      "before": 1,
+      "among": 2,
+      "action": "Log Set 2 of 2",
+      "does": "log",
+      "hold": 0,
+      "rest": 90,
+      "fresh": false,
+      "picture": {
+        "name": "",
+        "from": 0
+      }
+    },
+    {
+      "id": "set-3",
+      "lift": "Plank",
+      "load": "1:00",
+      "brief": "1:00",
+      "place": "Set 1 of 1",
+      "before": 0,
+      "among": 1,
+      "action": "Start",
+      "does": "hold",
+      "hold": 60,
+      "rest": 45,
+      "fresh": true,
+      "picture": {
+        "name": "",
+        "from": 0
+      }
+    },
+    {
+      "id": "set-4",
+      "lift": "Push-Up",
+      "load": "",
+      "brief": "",
+      "place": "Set 1 of 1",
+      "before": 0,
+      "among": 1,
+      "action": "Enter Reps",
+      "does": "open",
+      "hold": 0,
+      "rest": 0,
+      "fresh": true,
+      "picture": {
+        "name": "",
+        "from": 0
+      }
+    },
+    {
+      "id": "last",
+      "lift": "All Sets Done",
+      "load": "800 kg",
+      "brief": "Done",
+      "place": "",
+      "action": "Finish Workout",
+      "before": 4,
+      "among": 4,
+      "does": "open",
+      "hold": 0,
+      "rest": 0,
+      "fresh": true,
+      "picture": {
+        "name": "",
+        "from": 0
+      }
+    }
+  ],
+  "rest": null,
+  "heldFrom": null,
+  "look": {
+    "accent": "#E0607E",
+    "hot": "#ff3d6e",
+    "rim": "#ff5c7c",
+    "inner": "#ffb2c2",
+    "core": "#fff0f3",
+    "haze": "#f04064",
+    "foot": "#ff8fa6",
+    "glow": "#ffd3db",
+    "pool": "#78545c"
+  }
+}

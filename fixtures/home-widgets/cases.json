@@ -1,0 +1,139 @@
+{
+  "cases": [
+    {
+      "name": "The day it was written on",
+      "now": 1800028800000,
+      "taps": [],
+      "day": 0,
+      "protein": 62,
+      "water": 1250,
+      "steps": { "days": [8200, 6100, 4321, 0, 0, 0, 0], "today": 4321 }
+    },
+    {
+      "name": "What's logged on a widget counts at once",
+      "now": 1800032400000,
+      "taps": [
+        { "id": "a", "kind": "protein", "amount": 30, "at": 1800030000000 },
+        { "id": "b", "kind": "water", "amount": 250, "at": 1800031000000 },
+        { "id": "c", "kind": "water", "amount": 250, "at": 1800032400000 }
+      ],
+      "day": 0,
+      "protein": 92,
+      "water": 1750,
+      "steps": { "days": [8200, 6100, 4321, 0, 0, 0, 0], "today": 4321 }
+    },
+    {
+      "name": "It's the same day until midnight",
+      "now": 1800086399999,
+      "taps": [],
+      "day": 0,
+      "protein": 62,
+      "water": 1250,
+      "steps": { "days": [8200, 6100, 4321, 0, 0, 0, 0], "today": 4321 }
+    },
+    {
+      "name": "A new day starts at nothing, and its steps aren't known",
+      "now": 1800086400000,
+      "taps": [{ "id": "a", "kind": "protein", "amount": 30, "at": 1800080000000 }],
+      "day": 1,
+      "protein": 0,
+      "water": 0,
+      "steps": { "days": [8200, 6100, 4321, 0, 0, 0, 0], "today": null }
+    },
+    {
+      "name": "What's logged on a new day is its own",
+      "now": 1800100000000,
+      "taps": [
+        { "id": "a", "kind": "protein", "amount": 30, "at": 1800080000000 },
+        { "id": "b", "kind": "protein", "amount": 40, "at": 1800090000000 },
+        { "id": "c", "kind": "water", "amount": 500, "at": 1800090000000 }
+      ],
+      "day": 1,
+      "protein": 40,
+      "water": 500,
+      "steps": { "days": [8200, 6100, 4321, 0, 0, 0, 0], "today": null }
+    },
+    {
+      "name": "A new week has no steps yet",
+      "now": 1800435600000,
+      "taps": [],
+      "day": 5,
+      "protein": 0,
+      "water": 0,
+      "steps": { "days": [], "today": null }
+    },
+    {
+      "name": "The last day it tells of",
+      "now": 1801200000000,
+      "taps": [],
+      "day": 13,
+      "protein": 0,
+      "water": 0,
+      "steps": { "days": [], "today": null }
+    },
+    {
+      "name": "Past it, it's only a way in",
+      "now": 1801216800000,
+      "taps": [{ "id": "a", "kind": "protein", "amount": 30, "at": 1801216000000 }],
+      "day": null,
+      "protein": 0,
+      "water": 0,
+      "steps": null
+    }
+  ],
+  "reminders": [
+    { "name": "Nothing's been logged since", "kind": "water", "at": 1800050400000, "taps": [], "is": "asSet" },
+    {
+      "name": "Some protein, and it's still short",
+      "kind": "protein",
+      "at": 1800077400000,
+      "taps": [{ "id": "a", "kind": "protein", "amount": 30, "at": 1800040000000 }],
+      "is": "outdated"
+    },
+    {
+      "name": "The rest of it",
+      "kind": "protein",
+      "at": 1800077400000,
+      "taps": [
+        { "id": "a", "kind": "protein", "amount": 30, "at": 1800040000000 },
+        { "id": "b", "kind": "protein", "amount": 48, "at": 1800070000000 }
+      ],
+      "is": "off"
+    },
+    {
+      "name": "A glass within the two hours",
+      "kind": "water",
+      "at": 1800050400000,
+      "taps": [{ "id": "a", "kind": "water", "amount": 250, "at": 1800043200001 }],
+      "is": "off"
+    },
+    {
+      "name": "One before them",
+      "kind": "water",
+      "at": 1800050400000,
+      "taps": [{ "id": "a", "kind": "water", "amount": 250, "at": 1800043200000 }],
+      "is": "outdated"
+    },
+    {
+      "name": "All of the day's water",
+      "kind": "water",
+      "at": 1800064800000,
+      "taps": [{ "id": "a", "kind": "water", "amount": 1250, "at": 1800043200000 }],
+      "is": "off"
+    },
+    {
+      "name": "Something else was logged",
+      "kind": "water",
+      "at": 1800050400000,
+      "taps": [{ "id": "a", "kind": "protein", "amount": 30, "at": 1800050000000 }],
+      "is": "asSet"
+    },
+    {
+      "name": "Another day's",
+      "kind": "water",
+      "at": 1800130000000,
+      "taps": [{ "id": "a", "kind": "water", "amount": 250, "at": 1800080000000 }],
+      "is": "asSet"
+    }
+  ]
+}

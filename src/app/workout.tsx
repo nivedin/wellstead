@@ -26,7 +26,6 @@ import { startOfDay } from '@/lib/days';
 import { openFinishPage } from '@/lib/finish-page';
 import { firstSet, type FirstSet } from '@/lib/one/first-set';
 import { endsBreak, suggestTarget, type Suggestion } from '@/lib/progression';
-import { cancelRestAlert } from '@/lib/rest-alert';
 import { stopStopwatch } from '@/lib/stopwatch';
 import { clearUndo } from '@/lib/undo';
 import { finishAskedSince, pauseOf, useVoiceState } from '@/lib/voice-state';
@@ -122,7 +121,6 @@ export default function WorkoutScreen() {
 
   const discard = async () => {
     if (!workout || !(await confirm({ title: 'Discard workout?', action: 'Discard' }))) return;
-    await cancelRestAlert();
     await deleteWorkout(db, workout.id);
   };
 
@@ -145,7 +143,6 @@ export default function WorkoutScreen() {
       setLeaving(false);
       throw error;
     }
-    await cancelRestAlert();
     await openFinishPage(db, workout.id);
   };
   const voiceState = useVoiceState();

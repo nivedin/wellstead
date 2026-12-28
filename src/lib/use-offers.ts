@@ -7,7 +7,8 @@ import { daysAgo } from './days';
 import { withoutEquipment } from './labels';
 import { standOf, type Stand } from './tabs/stand';
 import { workoutSize } from './today';
-import { upNext, useUpNextInputs } from './use-up-next';
+import { upNext } from './up-next';
+import { useUpNextInputs } from './use-up-next';
 
 /** A workout to start on Workout: a template, or after them all the one still to be made. */
 export type Offer = {

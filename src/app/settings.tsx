@@ -31,14 +31,14 @@ import { stepsSource } from '@/lib/steps';
 import { useNow } from '@/lib/use-now';
 import { useSteps } from '@/lib/use-steps';
 import { prepareVoice, voiceAvailable } from '@/lib/voice-listen';
-import { scheduleWaterReminders, turnOnWaterReminders, useRemindersAllowed } from '@/lib/water-reminders';
+import { turnOnWaterReminders, useRemindersAllowed } from '@/lib/water-reminders';
 
 export default function SettingsScreen() {
   const db = useSQLiteContext();
   const paper = usePaper();
   const settings = useSettings();
   const steps = useSteps(startOfDay(useNow(true, 60_000)));
-  const remindersAllowed = useRemindersAllowed(db);
+  const remindersAllowed = useRemindersAllowed();
   const alarmsAllowed = useExactAlarmsAllowed();
   const [exporting, setExporting] = useState(false);
   const [exportFailed, setExportFailed] = useState(false);
@@ -110,10 +110,7 @@ export default function SettingsScreen() {
             actions={(['kg', 'lb'] as Unit[]).map((unit) => ({
               title: unit,
               selected: settings.unit === unit,
-              onPress: async () => {
-                await setUnit(db, unit);
-                scheduleWaterReminders(db);
-              },
+              onPress: () => setUnit(db, unit),
             }))}>
             <FormRow label="Weight Unit" value={settings.unit} />
           </Menu>
@@ -153,11 +150,7 @@ export default function SettingsScreen() {
             label="Water Reminders"
             // On only if they can show: with notifications refused it reads off, and turning it on asks again.
             value={settings.water_reminders && remindersAllowed !== false}
-            onChange={async (on) => {
-              if (on) return turnOnWaterReminders(db);
-              await updateSetting(db, 'water_reminders', false);
-              scheduleWaterReminders(db);
-            }}
+            onChange={(on) => (on ? turnOnWaterReminders(db) : updateSetting(db, 'water_reminders', false))}
           />
         </FormGroup>
 

@@ -1,0 +1,4 @@
+<resources>
+  <integer name="home_widget_light">2</integer>
+  <integer name="home_widget_dark">0</integer>
+</resources>

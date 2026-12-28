@@ -1,0 +1,5 @@
+<!-- Which of a widget's two shows: 0 is visible, 2 gone. -->
+<resources>
+  <integer name="home_widget_light">0</integer>
+  <integer name="home_widget_dark">2</integer>
+</resources>

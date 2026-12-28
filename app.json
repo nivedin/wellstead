@@ -18,7 +18,11 @@
         "usesNonExemptEncryption": false
       },
       "infoPlist": {
-        "UIStatusBarStyle": "UIStatusBarStyleLightContent"
+        "UIStatusBarStyle": "UIStatusBarStyleLightContent",
+        "NSSupportsLiveActivities": true
+      },
+      "entitlements": {
+        "com.apple.security.application-groups": ["group.com.nivedin.dailygoals"]
       }
     },
     "android": {
@@ -180,40 +184,6 @@
         {
           "enableRemoteNotifications": false,
           "icon": "./assets/images/notification-icon.png"
-        }
-      ],
-      [
-        "expo-widgets",
-        {
-          "bundleIdentifier": "com.nivedin.dailygoals.ExpoWidgetsTarget",
-          "groupIdentifier": "group.com.nivedin.dailygoals",
-          "widgets": [
-            {
-              "name": "UpNext",
-              "displayName": "Up Next",
-              "description": "Your next workout.",
-              "ios": {
-                "supportedFamilies": [
-                  "systemMedium"
-                ],
-                "contentMarginsDisabled": true,
-                "initialLayout": "src/widgets/up-next.tsx"
-              },
-              "android": null
-            },
-            {
-              "name": "ThisWeek",
-              "displayName": "This Week",
-              "description": "Workouts and steps this week.",
-              "ios": {
-                "supportedFamilies": [
-                  "systemSmall"
-                ],
-                "initialLayout": "src/widgets/this-week.tsx"
-              },
-              "android": null
-            }
-          ]
         }
       ],
       [

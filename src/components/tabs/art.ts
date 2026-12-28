@@ -91,6 +91,8 @@ export const light = {
   'line-stand-front-1': at(require('../../../assets/tabs/light/line-stand-front-1.webp'), 64, 22, 122, 384),
   'line-stand-back-0': at(require('../../../assets/tabs/light/line-stand-back-0.webp'), 62, 18, 124, 384),
   'line-stand-back-1': at(require('../../../assets/tabs/light/line-stand-back-1.webp'), 62, 18, 124, 384),
+  'day-off-0': at(require('../../../assets/tabs/light/day-off-0.webp'), 0, 342, 390, 502),
+  'day-off-1': at(require('../../../assets/tabs/light/day-off-1.webp'), 0, 342, 390, 502),
 };
 
 export const mask = {

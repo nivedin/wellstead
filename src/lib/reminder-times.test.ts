@@ -12,6 +12,7 @@ import {
   waterReminderTimes,
   workoutReminders,
 } from './reminder-times';
+import type { Note } from './shown';
 
 const today = (hour: number, minute = 0) => new Date(2026, 10, 5, hour, minute).getTime();
 const tomorrow = (hour: number) => new Date(2026, 10, 6, hour).getTime();
@@ -161,25 +162,34 @@ describe('workoutReminders', () => {
 describe('nightReminders', () => {
   // Thursday 5 November 2026, 10 AM; its Sunday is the 8th.
   const now = today(10);
+  const push: Note = { of: 'lifts', lifts: [{ name: 'Bench Press', load: '80 kg × 5' }], body: { of: 'stand', lit: true } };
+  const counted: Note = { of: 'number', number: '4', under: 'workouts', beside: { of: 'figure', share: 1 } };
   const planned = new Map([
-    [1, { name: 'Push', size: '5 exercises · 55min' }],
+    [1, { name: 'Push', line: 'Bench Press, Dip +3 · 55 min', note: push }],
     [5, { name: 'Legs' }],
   ]);
+  const week = { workouts: 4, note: counted };
   const evening = { hour: 21, minute: 0 };
   const review = { hour: 20, minute: 0 };
   const on = (day: number, hour: number) => new Date(2026, 10, day, hour).getTime();
   const ids = (list: ReturnType<typeof nightReminders>) => list.map((r) => r.id);
 
   it('names the workout the evening before each planned day, and never before a rest day', () => {
-    assert.deepEqual(nightReminders({ planned, evening, review: null, now, trainedThisWeek: true }), [
-      { id: 'evening-1', title: 'Tomorrow: Push', body: '5 exercises · 55min', weekday: 0 },
-      { id: 'evening-5', title: 'Tomorrow: Legs', body: undefined, weekday: 4 },
+    assert.deepEqual(nightReminders({ planned, evening, review: null, now, week }), [
+      { id: 'evening-1', title: 'Tomorrow: Push', body: 'Bench Press, Dip +3 · 55 min', note: push, weekday: 0 },
+      { id: 'evening-5', title: 'Tomorrow: Legs', body: undefined, note: undefined, weekday: 4 },
     ]);
   });
 
   it('sends one on Sunday: the review, which names Monday’s workout', () => {
-    const list = nightReminders({ planned, evening, review, now, trainedThisWeek: true });
-    assert.deepEqual(list.at(-1), { id: 'review', title: 'Your Week Is Ready', body: 'Tomorrow: Push', at: on(8, 20) });
+    const list = nightReminders({ planned, evening, review, now, week });
+    assert.deepEqual(list.at(-1), {
+      id: 'review',
+      title: 'Your Week Is Ready',
+      body: '4 workouts · Tomorrow: Push',
+      note: counted,
+      at: on(8, 20),
+    });
     const sundays = list.filter((r) => r.at !== undefined && r.at >= on(8, 0) && r.at < on(9, 0));
     assert.equal(sundays.length, 1);
     assert.equal(list.some((r) => r.weekday === 0), false);
@@ -188,22 +198,22 @@ describe('nightReminders', () => {
   });
 
   it('does not add the evening’s once Sunday’s review has gone out', () => {
-    const list = nightReminders({ planned, evening, review, now: on(8, 20) + 60_000, trainedThisWeek: true });
+    const list = nightReminders({ planned, evening, review, now: on(8, 20) + 60_000, week });
     assert.equal(list.some((r) => r.id === 'review' || r.weekday === 0), false);
     assert.ok(list.every((r) => r.at === undefined || r.at > on(9, 0)));
   });
 
   it('has no review for a week with nothing in it', () => {
-    const list = nightReminders({ planned, evening, review, now, trainedThisWeek: false });
+    const list = nightReminders({ planned, evening, review, now, week: { workouts: 0 } });
     assert.deepEqual(ids(list), ['evening-1', 'evening-5']);
     assert.equal(list[0].weekday, 0);
   });
 
   it('is only what is on', () => {
-    assert.deepEqual(ids(nightReminders({ planned, evening: null, review, now, trainedThisWeek: true })), ['review']);
-    assert.deepEqual(nightReminders({ planned, evening: null, review: null, now, trainedThisWeek: true }), []);
-    const quiet = nightReminders({ planned: new Map(), evening, review, now, trainedThisWeek: true });
-    assert.deepEqual(quiet, [{ id: 'review', title: 'Your Week Is Ready', body: undefined, at: on(8, 20) }]);
+    assert.deepEqual(ids(nightReminders({ planned, evening: null, review, now, week })), ['review']);
+    assert.deepEqual(nightReminders({ planned, evening: null, review: null, now, week }), []);
+    const quiet = nightReminders({ planned: new Map(), evening, review, now, week: { workouts: 1 } });
+    assert.deepEqual(quiet, [{ id: 'review', title: 'Your Week Is Ready', body: '1 workout', note: undefined, at: on(8, 20) }]);
   });
 });
 

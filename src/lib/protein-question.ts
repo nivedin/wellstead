@@ -7,6 +7,7 @@ import type { Db } from '@/db/types';
 import { startOfDay } from '@/lib/days';
 import { onAnswer } from '@/lib/notification-answers';
 import { parseReminderTime, proteinQuestions, reminderSetting, type ReminderTime } from '@/lib/reminder-times';
+import { replaceReminders, type Reminder } from '@/lib/replace-reminders';
 import { askToRemind, remindersAllowed } from '@/lib/water-reminders';
 
 const PREFIX = 'protein-';
@@ -49,35 +50,36 @@ function setAnswers(): Promise<unknown> {
 
 async function reschedule(db: Db, ask: boolean): Promise<void> {
   try {
-    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
-    await Promise.all(
-      scheduled
-        .filter((n) => n.identifier.startsWith(PREFIX))
-        .map((n) => Notifications.cancelScheduledNotificationAsync(n.identifier)),
-    );
-
-    const { protein_goal: goal, protein_reminder } = await getSettings(db);
+    const { protein_goal: goal, protein_reminder, accent } = await getSettings(db);
     const time = goal > 0 ? parseReminderTime(protein_reminder) : null;
     const granted = await remindersAllowed({ ask: ask && time !== null });
-    if (!time || !granted) return;
+    if (!time || !granted) return await replaceReminders(PREFIX, [], accent);
     await setAnswers();
 
     const now = Date.now();
-    const short = (await proteinOn(db, startOfDay(now))) < goal;
-    await Promise.all(
-      proteinQuestions(time, now, short).map(({ day, at }) =>
-        Notifications.scheduleNotificationAsync({
-          identifier: `${PREFIX}${day}`,
-          content: {
-            title: 'Protein',
-            body: `Did you reach ${goal} g today?`,
-            categoryIdentifier: CATEGORY,
-            data: { day },
-          },
-          trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at },
-        }),
-      ),
-    );
+    const today = startOfDay(now);
+    const logged = await proteinOn(db, today);
+    const questions = proteinQuestions(time, now, logged < goal).map(({ day, at }): Reminder => {
+      // The days to come start from nothing.
+      const grams = day === today ? logged : 0;
+      return {
+        identifier: `${PREFIX}${day}`,
+        content: {
+          title: 'Protein',
+          body: `Did you reach ${goal} g today?`,
+          categoryIdentifier: CATEGORY,
+          data: { day, at },
+        },
+        note: {
+          of: 'number',
+          number: grams.toLocaleString(),
+          under: `of ${goal.toLocaleString()} g`,
+          beside: { of: 'figure', share: Math.min(1, grams / goal) },
+        },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at },
+      };
+    });
+    await replaceReminders(PREFIX, questions, accent);
   } catch {
     // Notifications are unavailable (for example in Expo Go); logging still works.
   }

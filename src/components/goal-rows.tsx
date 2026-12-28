@@ -7,7 +7,6 @@ import { updateSetting, type Settings } from '@/db/settings';
 import { trainingGoals, type Db } from '@/db/types';
 import { trainingGoalLabel } from '@/lib/labels';
 import { fromDisplayWater, toDisplayWater, waterGoals, waterUnit } from '@/lib/units';
-import { scheduleWaterReminders } from '@/lib/water-reminders';
 
 export const stepGoals = [5000, 6000, 7000, 8000, 9000, 10000, 12000, 15000, 20000];
 
@@ -20,10 +19,7 @@ export function waterGoalChoices(db: Db, settings: Settings): MenuAction[] {
   return waterGoals[water].map((goal) => ({
     title: `${goal.toLocaleString()} ${water}`,
     selected: toDisplayWater(settings.water_goal_ml, settings.unit) === goal,
-    onPress: async () => {
-      await updateSetting(db, 'water_goal_ml', fromDisplayWater(goal, settings.unit));
-      scheduleWaterReminders(db);
-    },
+    onPress: () => updateSetting(db, 'water_goal_ml', fromDisplayWater(goal, settings.unit)),
   }));
 }
 

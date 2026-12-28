@@ -21,7 +21,6 @@ import {
 } from '@/db/workouts';
 
 import { restAfter } from './rest-after';
-import { cancelRestAlert, scheduleRestAlert } from './rest-alert';
 import { formatSetWithUnit } from './set-format';
 import { formatDuration, toDisplayWeight } from './units';
 import type { SpokenSet, VoiceCommand } from './voice-command';
@@ -42,17 +41,7 @@ export async function runVoiceCommand(
   context: Context,
 ): Promise<Done | null> {
   const workout = await getWorkoutDetail(db, workoutId);
-  if (!workout || workout.ended_at != null) return null;
-  const done = await run(db, workout, command, context);
-  if (!done) return null;
-  return {
-    label: done.label,
-    speech: done.speech,
-    undo: async () => {
-      await done.undo();
-      await alertRest((await getRest(db, workoutId)).ends_at);
-    },
-  };
+  return !workout || workout.ended_at != null ? null : run(db, workout, command, context);
 }
 
 async function run(
@@ -91,7 +80,6 @@ async function run(
         return null;
       }
       if (command.rpe != null) await updateSet(db, set.id, { rpe: command.rpe });
-      if (log.restEndsAt != null) await scheduleRestAlert(log.restEndsAt);
       const logged = {
         weight_kg: values.weight_kg ?? set.weight_kg ?? fill.weight_kg,
         reps: values.reps ?? set.reps ?? fill.reps,
@@ -182,7 +170,6 @@ async function run(
       const before = await getRest(db, workout.id);
       if (before.ends_at == null || before.ends_at <= Date.now()) return null;
       await endRest(db, workout.id);
-      await cancelRestAlert();
       return {
         label: 'Rest Skipped',
         speech: 'Rest skipped',
@@ -192,7 +179,7 @@ async function run(
 
     case 'rest': {
       const before = await getRest(db, workout.id);
-      await scheduleRestAlert(await startRest(db, workout.id, command.seconds));
+      await startRest(db, workout.id, command.seconds);
       return {
         label: `Rest ${formatDuration(command.seconds)}`,
         speech: `Rest ${spokenTime(command.seconds)}`,
@@ -236,10 +223,4 @@ async function readSet(db: Db, workoutId: string, setId: string): Promise<{ entr
     if (set) return { entry, set };
   }
   throw new Error('Set not found');
-}
-
-/** The rest alert follows the timer. */
-async function alertRest(endsAt: number | null) {
-  if (endsAt != null && endsAt > Date.now()) await scheduleRestAlert(endsAt);
-  else await cancelRestAlert();
 }

@@ -1,6 +1,7 @@
 import '@/lib/polyfills';
 
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type ErrorBoundaryProps } from 'expo-router';
+import * as Notifications from 'expo-notifications';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { SQLiteProvider } from 'expo-sqlite';
@@ -12,6 +13,7 @@ import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withT
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { AccountSync } from '@/components/account-sync';
+import { CardSync } from '@/components/card-sync';
 import { HealthSync } from '@/components/health-sync';
 import { Arrival, arrive, useArriving } from '@/components/onboarding/arrival';
 import { PlusPurchases } from '@/components/plus-purchases';
@@ -21,22 +23,28 @@ import { covers } from '@/components/tabs/today-stage';
 import { VoiceHeard, VoiceLogging } from '@/components/voice-logging';
 import { WatchSync } from '@/components/watch-sync';
 import { WidgetSync } from '@/components/widget-sync';
-import { accents } from '@/constants/accents';
 import { AccentProvider, hex, spacing, useColors } from '@/constants/theme';
 import { migrate } from '@/db/migrations';
 import { useSettings } from '@/db/use-query';
-import { setRestCountdownColor } from '@/lib/rest-countdown';
 import { opensAsSheet } from '@/lib/sheet-route';
 import { setUpSounds } from '@/lib/sounds';
 import { liftSplash, splashUp } from '@/lib/splash';
 import { canBuy } from '@/lib/store';
-import { scheduleWaterReminders } from '@/lib/water-reminders';
 
 SplashScreen.preventAutoHideAsync();
 // iOS cuts from the splash screen without it; Android's already fades.
 SplashScreen.setOptions({ fade: true });
 // Before anything plays or listens.
 setUpSounds();
+// With the app open it says itself what they'd say.
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: false,
+    shouldShowList: false,
+    shouldPlaySound: false,
+    shouldSetBadge: false,
+  }),
+});
 
 // A widget opens the workout straight away: this puts the tabs beneath it to close back to.
 export const unstable_settings = { anchor: '(tabs)' };
@@ -46,13 +54,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       {/* On the splash's colour, through the migrations and the settings' load it's held for. */}
       <StatusBar style="light" />
-      <SQLiteProvider
-        databaseName="dailygoals.db"
-        options={{ enableChangeListener: true }}
-        onInit={async (db) => {
-          await migrate(db);
-          scheduleWaterReminders(db);
-        }}>
+      <SQLiteProvider databaseName="dailygoals.db" options={{ enableChangeListener: true }} onInit={migrate}>
         <Accented />
       </SQLiteProvider>
     </GestureHandlerRootView>
@@ -92,12 +94,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
  */
 function Accented() {
   const settings = useSettings();
-  const accent = settings?.accent;
   const onboarded = settings?.onboarded;
-
-  useEffect(() => {
-    if (accent) setRestCountdownColor(accents[accent].light);
-  }, [accent]);
 
   useEffect(() => {
     if (onboarded) liftSplash();
@@ -117,6 +114,7 @@ function Accented() {
       <Reminders />
       {process.env.EXPO_OS !== 'web' && <HealthSync />}
       {process.env.EXPO_OS !== 'web' && <WatchSync />}
+      {process.env.EXPO_OS !== 'web' && <CardSync />}
       {process.env.EXPO_OS === 'ios' && <PlusPurchases />}
     </AccentProvider>
   );

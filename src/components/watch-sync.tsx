@@ -6,8 +6,8 @@ import { accents } from '@/constants/accents';
 import { templateTables, useActiveWorkout, useQuery, useSettings, workoutTables } from '@/db/use-query';
 import { applyWatchHeart } from '@/db/heart';
 import { applyWatchWorkout, getWatchPlan, getWatchWorkout } from '@/db/watch';
+import { restIsOnWatch } from '@/lib/card-link';
 import { startOfDay } from '@/lib/days';
-import { cancelRestAlert } from '@/lib/rest-alert';
 import { useNow } from '@/lib/use-now';
 import { useUpNext } from '@/lib/use-up-next';
 import {
@@ -44,6 +44,8 @@ export function WatchSync() {
   useEffect(() => {
     const takeInPending = async () => {
       for (const doc of await pendingWatchWorkouts()) {
+        // The watch tells of its own rests.
+        restIsOnWatch(doc.rest_ends_at);
         try {
           if (!(await applyWatchWorkout(db, doc))) continue;
         } catch (error) {
@@ -52,7 +54,6 @@ export function WatchSync() {
           continue;
         }
         forgetWatchWorkout(doc.id);
-        cancelRestAlert();
       }
       // After the workouts, so heart rate that comes with its finished workout lands in the same pass.
       for (const heart of await pendingWatchHearts()) {
