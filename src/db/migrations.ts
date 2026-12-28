@@ -493,6 +493,28 @@ export const migrations: ((db: Db) => Promise<void>)[] = [
   async (db) => {
     await db.execAsync('CREATE TABLE IF NOT EXISTS health_by_watch (workout_id TEXT PRIMARY KEY NOT NULL)');
   },
+  // The settings written as the database was made go while they're still what's assumed without them: dated the day the
+  // app was installed, a new phone's beat the choices an account had made before it. One chosen back and not yet sent
+  // stays. And the account is read once more from the start: a version of the app from before a table passes its rows
+  // by, as 1.2.0 did protein's.
+  async (db) => {
+    await db.execAsync(`
+      DELETE FROM setting WHERE (key, value) IN (VALUES
+        ('unit', 'kg'), ('default_rest_seconds', '90'), ('water_goal_ml', '2500'), ('step_goal', '10000'),
+        ('water_reminders', 'true'))
+        AND key NOT IN (SELECT row_id FROM sync_change WHERE tbl = 'setting');
+      UPDATE account SET cursor = 0;
+    `);
+    // The half of a rep, which an imported file could bring, goes: a watch can't read a workout with it.
+    for (const table of ['workout_set', 'template_set']) {
+      await db.runAsync(
+        `UPDATE ${table} SET reps = CAST(reps AS INTEGER), seconds = CAST(seconds AS INTEGER),
+           updated_at = MAX(updated_at + 1, ?)
+         WHERE typeof(reps) = 'real' OR typeof(seconds) = 'real'`,
+        Date.now(),
+      );
+    }
+  },
 ];
 
 export async function migrate(db: Db): Promise<void> {

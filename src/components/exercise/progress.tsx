@@ -21,7 +21,7 @@ import {
   type Metric,
   type Range,
 } from '@/lib/progress';
-import { formatSetWithUnit } from '@/lib/set-format';
+import { formatSetWithUnit, repsWord } from '@/lib/set-format';
 import { useSheetParams } from '@/lib/sheet-route';
 import { formatDuration, toDisplayWeight } from '@/lib/units';
 
@@ -57,7 +57,7 @@ function read(value: number, metric: Metric, unit: Unit): { figure: string; unit
       return { figure: metric === 'volume' ? Math.round(v).toLocaleString() : String(Math.round(v * 10) / 10), unit };
     }
     case 'reps':
-      return { figure: Math.round(value).toLocaleString(), unit: 'reps' };
+      return { figure: Math.round(value).toLocaleString(), unit: repsWord(Math.round(value)) };
     case 'seconds':
       return { figure: formatDuration(value) };
   }

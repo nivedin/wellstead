@@ -21,9 +21,9 @@ struct Home: View {
 
     NavigationStack(path: $path) {
       List {
-        if templates.isEmpty {
+        if templates.isEmpty && upNext == nil {
           // Faded while Sync says how it went, which may say the same, and kept in place so Sync doesn't move.
-          Text("Open Wellstead on your phone")
+          Text(plan == nil ? "Open Wellstead on your phone" : "Make a template on your phone")
             .foregroundStyle(.secondary)
             .opacity(store.sync == .idle || store.sync == .syncing ? 1 : 0)
             .animation(.easeOut(duration: 0.15), value: store.sync)

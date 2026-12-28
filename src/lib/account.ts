@@ -14,6 +14,7 @@ import {
   endAccount,
   fetchAll,
   getAccount,
+  keepOneWeek,
   localSummary,
   restoreFromAccount,
   setAccountDetails,
@@ -129,6 +130,19 @@ export function signInError(error: unknown, otherwise = 'Couldn’t sign in. Try
   return offline ? 'No internet connection' : otherwise;
 }
 
+const sessionHeard = new Set<() => void>();
+
+/** Calls `listener` each time this phone's session ends or gives way to another account's, once it has. */
+export function onNewSession(listener: () => void): () => void {
+  sessionHeard.add(listener);
+  return () => sessionHeard.delete(listener);
+}
+function newSession() {
+  // Whatever the last one was waiting for isn't coming.
+  if (state.restoring) setState({ ...state, restoring: false });
+  sessionHeard.forEach((listener) => listener());
+}
+
 /** A sign-in the server has accepted, waiting on what to keep. */
 export type PendingSignIn = SignInResponse & { local: DataSummary };
 
@@ -215,7 +229,7 @@ export async function unlinkIdentity(db: Db, provider: Provider, providers = sig
   }
   const account = await call<AccountResponse>(`/account/identities/${provider}`, { method: 'DELETE', token, body });
   await setAccountDetails(db, account);
-  if (provider === 'google') forgetGoogle(removed.email || undefined);
+  if (provider === 'google') await forgetGoogle(removed.email || undefined);
   return true;
 }
 
@@ -292,15 +306,21 @@ function configureGoogle() {
   GoogleOneTapSignIn.configure({ webClientId: GOOGLE_WEB_CLIENT_ID, iosClientId: GOOGLE_IOS_CLIENT_ID || null });
 }
 
+/** Kept once a Google sign-in here is over: the next may be with another account. */
+const ANY_GOOGLE = 'google_any';
+
 /** Google's sheet. Null when the person backs out. */
 async function googleProof(): Promise<GoogleProof | null> {
   configureGoogle();
   await GoogleOneTapSignIn.checkPlayServices();
-  // An account used here before signs straight in; otherwise every account on the phone is offered.
-  let response = await GoogleOneTapSignIn.signIn();
-  if (isNoSavedCredentialFoundResponse(response)) response = await GoogleOneTapSignIn.createAccount();
+  // On a phone new to the app, an account that has used it before signs straight in. Android's sheet for that offers no
+  // other, so after a sign-out here it's the one with every account on the phone.
+  const any = (await SecureStore.getItemAsync(ANY_GOOGLE)) !== null;
+  let response = any ? await GoogleOneTapSignIn.createAccount() : await GoogleOneTapSignIn.signIn();
+  if (!any && isNoSavedCredentialFoundResponse(response)) response = await GoogleOneTapSignIn.createAccount();
   if (isNoSavedCredentialFoundResponse(response)) response = await GoogleOneTapSignIn.presentExplicitSignIn();
   if (!isSuccessResponse(response)) return null;
+  await SecureStore.deleteItemAsync(ANY_GOOGLE);
   return { idToken: response.data.idToken };
 }
 
@@ -370,13 +390,19 @@ export async function finishSignIn(db: Db, pending: PendingSignIn, keep?: Keep):
   if (choice === 'account') {
     // Signed in at once, and nobody waits: the sync below brings the account's data as the app is used.
     await SecureStore.setItemAsync(TOKEN, token, stored);
+    newSession();
     await restoreFromAccount(db, profile);
     setState({ ...state, restoring: true });
   } else {
     if (choice === 'phone') await call('/data', { method: 'DELETE', token });
-    // Both sides have data, and it's all staying: not twice, where they hold the same workouts.
-    else if (needsChoice(pending)) await dropCopies(db, (await fetchAll(sender(token))).rows);
+    // Both sides have data, and it's all staying: not twice, where they hold the same workouts, and one week's plan.
+    else if (needsChoice(pending)) {
+      const { rows } = await fetchAll(sender(token));
+      await dropCopies(db, rows);
+      await keepOneWeek(db, rows);
+    }
     await SecureStore.setItemAsync(TOKEN, token, stored);
+    newSession();
     await startAccount(db, profile, { sendAll: true });
   }
   requestSync(db);
@@ -387,7 +413,7 @@ export function abandonSignIn(pending: PendingSignIn): void {
   leaveSession(pending.token)
     .then(endLeftSessions)
     .catch(() => {});
-  forgetGoogle();
+  void forgetGoogle();
 }
 
 /**
@@ -414,9 +440,10 @@ export async function signOut(db: Db, { discard = false, everywhere = false } = 
   if (token && !everywhere) await leaveSession(token);
   await endAccount(db, { keepData: false });
   await SecureStore.deleteItemAsync(TOKEN);
+  newSession();
   // Neither holds the phone up: ending the session on the server, and Google's.
   void endLeftSessions();
-  forgetGoogle();
+  await forgetGoogle();
   return 0;
 }
 
@@ -496,17 +523,19 @@ export async function deleteAccount(db: Db): Promise<boolean> {
   if (token) await call('/account', { method: 'DELETE', token, body });
   await endAccount(db, { keepData: true });
   await SecureStore.deleteItemAsync(TOKEN);
-  forgetGoogle(account ? googleEmailToRevoke(account, signInProviders, process.env.EXPO_OS) : undefined);
+  newSession();
+  await forgetGoogle(account ? googleEmailToRevoke(account, signInProviders, process.env.EXPO_OS) : undefined);
   return true;
 }
 
 /**
- * Clears Google's own sign-in, and with `revoke`, removes the app from that Google account. Native
- * calls that can wait on the system, so nothing waits on them.
+ * Clears Google's own sign-in, and with `revoke`, removes the app from that Google account. Those are native calls that
+ * can wait on the system, so nothing waits on them: only on what the next sign-in goes by.
  */
-function forgetGoogle(revoke?: string) {
+async function forgetGoogle(revoke?: string): Promise<void> {
   if (!signInProviders.includes('google')) return;
-  (async () => {
+  await SecureStore.setItemAsync(ANY_GOOGLE, 'yes', stored).catch(() => {});
+  void (async () => {
     configureGoogle();
     if (!revoke) return;
     // iOS revokes only for a signed-in user, and after a relaunch there's none until it's restored,
@@ -548,7 +577,8 @@ export function requestSync(db: Db): Promise<void> {
       again = false;
       ok = await syncOnce(db);
     } while (ok && (again || (await countUnsent(db)) > 0));
-    setState({ syncing: false, failed: !ok, restoring: false });
+    // One that failed hasn't brought the account's data yet: the next goes on with it.
+    setState({ syncing: false, failed: !ok, restoring: state.restoring && !ok });
   })().finally(() => {
     running = null;
   });
@@ -572,6 +602,7 @@ async function syncOnce(db: Db): Promise<boolean> {
     if (error instanceof ApiError && error.status === 401) {
       await endAccount(db, { keepData: true });
       await SecureStore.deleteItemAsync(TOKEN);
+      newSession();
       // Signed out as Sign Out leaves it: the next sign-in asks which Google account.
       forgetGoogle();
       return true;

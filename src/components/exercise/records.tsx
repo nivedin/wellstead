@@ -9,6 +9,7 @@ import type { ExerciseKind, Unit } from '@/db/types';
 import { otherYear } from '@/lib/days';
 import { bestTitles, bestUnits, type Best, type BodyWeightRatio, type RepRecord } from '@/lib/exercise-stats';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
+import { repsWord } from '@/lib/set-format';
 import { useSheetParams } from '@/lib/sheet-route';
 import { formatDuration, toDisplayWeight } from '@/lib/units';
 
@@ -32,7 +33,7 @@ function readBest(best: Best, kind: ExerciseKind, unit: Unit): { number: string;
     case 'set':
       return { number: weight(best.set?.weight_kg ?? 0, unit), unit: `${unit} ×`, after: String(best.set?.reps ?? 0) };
     case 'reps':
-      return { number: String(best.value), unit: 'reps' };
+      return { number: String(best.value), unit: repsWord(best.value) };
     case 'seconds':
       return { number: formatDuration(best.value) };
   }

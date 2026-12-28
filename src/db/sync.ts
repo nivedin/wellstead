@@ -13,6 +13,7 @@ import {
 } from '../lib/sync-protocol';
 import { dropOrphanHearts } from './heart';
 import { addLibraryExercises } from './migrations';
+import { getSchedule } from './schedule';
 import { exclusive, transaction } from './transaction';
 import { workoutKey } from './transfer';
 import type { Db } from './types';
@@ -250,6 +251,43 @@ export async function dropCopies(db: Db, rows: SyncRow[]): Promise<void> {
   });
 }
 
+/**
+ * Before this phone's data joins an account's: of two weekly plans one stays, whole, as some days of each make a week
+ * nobody planned. It's the one first planned longest ago: a phone just set up has only the week it was started with.
+ * A day whose template has been deleted is a rest day, so a plan of only those is none.
+ */
+export async function keepOneWeek(db: Db, rows: SyncRow[]): Promise<void> {
+  const theirs = rows.filter((row) => row.tbl === 'schedule').map((row) => row.data);
+  const gone = new Set(rows.filter((row) => row.tbl === 'template' && row.data.deleted_at != null).map((row) => row.id));
+  const mine = await db.getAllAsync<{ id: string; created_at: number }>('SELECT id, created_at FROM schedule');
+  if (!theirs.some((day) => day.deleted_at == null && !gone.has(String(day.template_id)))) return;
+  if ((await getSchedule(db)).size === 0) return;
+  // Signed in to this account before: it's one plan already, and each day's later change stands.
+  const known = new Set(theirs.map((day) => day.id));
+  if (mine.some((day) => known.has(day.id))) return;
+  const since = (days: { created_at?: unknown }[]) => Math.min(...days.map((day) => Number(day.created_at)));
+  if (since(theirs) <= since(mine)) {
+    await transaction(db, async () => void (await db.runAsync('DELETE FROM schedule WHERE id IS NOT NULL')));
+    return;
+  }
+  const now = Date.now();
+  await transaction(db, async () => {
+    for (const day of theirs) {
+      const created = Number(day.created_at);
+      await db.runAsync(
+        'INSERT INTO schedule (id, weekday, template_id, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?)',
+        String(day.id),
+        Number(day.weekday),
+        String(day.template_id),
+        created,
+        Math.max(now, Number(day.updated_at) + 1),
+        // Gone since it was planned: the streak would ask the weeks already trained for both plans.
+        created,
+      );
+    }
+  });
+}
+
 /** Signs this phone out. Unless `keepData`, the phone is left as if just installed. */
 export async function endAccount(db: Db, { keepData }: { keepData: boolean }): Promise<void> {
   await withoutForeignKeys(db, async () => {
@@ -260,7 +298,8 @@ export async function endAccount(db: Db, { keepData }: { keepData: boolean }): P
     await removeSyncedData(db);
     await db.runAsync('DELETE FROM workout_heart WHERE workout_id IS NOT NULL');
     await db.runAsync('DELETE FROM workout_review WHERE workout_id IS NOT NULL');
-    await db.runAsync('DELETE FROM health_by_watch');
+    // `health_by_watch` stays, ids and nothing else: signing in again brings the same workouts back, and Apple Health has
+    // the watch's already.
     await db.runAsync("DELETE FROM setting WHERE key = 'onboarded'");
     await addLibraryExercises(db);
   });
@@ -329,7 +368,10 @@ export async function sync(db: Db, send: Send): Promise<void> {
       continue;
     }
 
-    await withoutForeignKeys(db, async () => {
+    // With nothing coming in there's no row to come before its own: switching the checks off and on again would only cut
+    // short whatever the screens are reading.
+    const write = response.changes.length > 0 ? withoutForeignKeys : transaction;
+    await write(db, async () => {
       // Signed out while the request was out: its answer belongs to no one now.
       if (!(await getAccount(db))) return;
       await applyRows(db, response.changes);
@@ -408,6 +450,9 @@ async function readRows(db: Db, changes: { tbl: string; row_id: string }[]): Pro
 
 type Value = string | number | null;
 
+/** What a set counts in whole numbers: the watches can't read a workout with anything else. */
+const whole = new Set(['reps', 'seconds']);
+
 /**
  * How many values one statement carries: SQLite takes 32,766. A page of one table goes in one
  * statement, as each is a turn on the one connection, taken behind whatever the screens are reading.
@@ -442,9 +487,11 @@ async function applyRows(db: Db, rows: SyncRow[], { ours = false } = {}): Promis
     const known = columns.get(row.tbl)!;
     const entries = Object.entries(row.data).filter(([column]) => known.has(column));
     const names = entries.map(([column]) => column);
-    const values = entries.map(([, value]): Value =>
-      typeof value === 'string' || typeof value === 'number' ? value : null,
-    );
+    const values = entries.map(([column, value]): Value => {
+      // A phone not updated yet can still send the half rep an import kept.
+      if (typeof value === 'number') return whole.has(column) ? Math.trunc(value) : value;
+      return typeof value === 'string' ? value : null;
+    });
     const sent = `${row.tbl} ${names.join(' ')}`;
     if (!batches.has(sent)) batches.set(sent, { tbl: row.tbl, key, names, rows: [] });
     batches.get(sent)!.rows.push({ id: row.id, updated_at: row.updated_at, values });

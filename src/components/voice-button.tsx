@@ -7,19 +7,21 @@ import { Icon } from '@/components/icon';
 import { Sheet, SheetGroup, SheetRow } from '@/components/sheet';
 import { headerIcon } from '@/components/tap-target';
 import { spacing, useColors } from '@/constants/theme';
+import type { Unit } from '@/db/types';
+import { useSettings } from '@/db/use-query';
 import { fadeIn, fadeOut } from '@/lib/motion';
 import { voiceLevel } from '@/lib/voice-level';
 import { useVoiceState } from '@/lib/voice-state';
 
-/** What can be said, as the Voice Commands sheet lists it. */
-const commands = [
+/** What can be said, as the Voice Commands sheet lists it, with weights in the person's own unit. */
+const commands = (unit: Unit) => [
   {
     title: 'Sets',
     said: [
-      'Log 80 kilos for 8',
+      unit === 'lb' ? 'Log 175 pounds for 8' : 'Log 80 kilos for 8',
       'Log 12 reps at RPE 8',
       'Just log',
-      'Add 90 kilos',
+      unit === 'lb' ? 'Add 200 pounds' : 'Add 90 kilos',
       'Add a set',
       'Change to 7 reps',
       'RPE 9',
@@ -40,6 +42,7 @@ const DONE_FOR = 800;
  */
 export function VoiceButton({ paused, onPress }: { paused: boolean; onPress: () => void }) {
   const c = useColors();
+  const unit = useSettings()?.unit ?? 'kg';
   const [open, setOpen] = useState(false);
   const { speaking, doneAt } = useVoiceState();
   // The command whose check has had its moment.
@@ -87,7 +90,7 @@ export function VoiceButton({ paused, onPress }: { paused: boolean; onPress: () 
         </View>
       </Pressable>
       <Sheet visible={open} onClose={() => setOpen(false)} title="Voice Commands">
-        {commands.map((group) => (
+        {commands(unit).map((group) => (
           <View key={group.title}>
             <Text style={[styles.group, { color: c.textSecondary }]}>{group.title}</Text>
             <SheetGroup>

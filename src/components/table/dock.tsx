@@ -11,7 +11,7 @@ import { withoutEquipment } from '@/lib/labels';
 import { fadeIn, fadeOut, riseIn } from '@/lib/motion';
 import { useSeconds } from '@/lib/one/use-seconds';
 import { setName, setTitle, spokenTime } from '@/lib/one/words';
-import { formatSetWithUnit, hasValues } from '@/lib/set-format';
+import { formatToDoWithUnit, hasValues } from '@/lib/set-format';
 import { LINE, type Frame } from '@/lib/table/place';
 import { formatDuration } from '@/lib/units';
 
@@ -136,7 +136,7 @@ function Main({ table, elsewhere }: Pick<DockProps, 'table' | 'elsewhere'>) {
   return (
     <GoButton
       title={`${word} ${setName(sets, hand.set)}`}
-      detail={hasValues(values, exercise.kind) ? formatSetWithUnit(values, exercise.kind, unit) : undefined}
+      detail={hasValues(values, exercise.kind) ? formatToDoWithUnit(values, exercise.kind, unit) : undefined}
       above={withoutEquipment(exercise.name)}
       kind={`elsewhere:${hand.set.id}`}
       onPress={does.go}

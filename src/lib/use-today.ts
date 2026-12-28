@@ -30,7 +30,7 @@ import { filledFrom } from './one/values';
 import { setTitle } from './one/words';
 import { suggestTarget, type PastSession } from './progression';
 import { rankTemplates, recovering, restedAt, restedMuscles } from './recommend';
-import { formatSetWithUnit, hasValues } from './set-format';
+import { formatSetWithUnit, formatToDoWithUnit, hasValues } from './set-format';
 import { stancesOf, type Stance } from './tabs/stance';
 import {
   allDone,
@@ -262,7 +262,7 @@ export function useToday(now: number, today: number, paused: boolean) {
           now: current ? { name: withoutEquipment(current.entry.exercise.name), value: valueOf(current, before, unit) } : undefined,
           sets:
             total > 0
-              ? [current && setTitle(current.entry.sets, current.set), `${done} of ${total} sets`].filter(Boolean).join(' · ')
+              ? [current && setTitle(current.entry.sets, current.set), `${done} of ${total} ${total === 1 ? 'set' : 'sets'}`].filter(Boolean).join(' · ')
               : undefined,
           worked: work(false),
         };
@@ -466,7 +466,7 @@ function valueOf({ entry, set }: Now, before: Map<string, PastSession[]> | null,
   const { kind } = entry.exercise;
   const last = matchPrevious(entry.sets, before?.get(entry.exercise_id)?.[0]?.sets ?? []).get(set.id);
   const values = filledFrom(set, last);
-  return hasValues(values, kind) ? formatSetWithUnit(values, kind, entry.exercise.unit ?? unit) : null;
+  return hasValues(values, kind) ? formatToDoWithUnit(values, kind, entry.exercise.unit ?? unit) : null;
 }
 
 /** The muscles some exercises are aimed at, the most sets first: "Chest, Shoulders, Triceps". */

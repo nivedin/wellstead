@@ -56,7 +56,7 @@ export function Figure({
 }
 
 /** The plates on each side, largest first. */
-export function Side({ plates }: { plates: number[] }) {
+export function Side({ load }: { load: string }) {
   const paper = usePaper();
   return (
     <View accessible style={styles.side}>
@@ -65,9 +65,9 @@ export function Side({ plates }: { plates: number[] }) {
         adjustsFontSizeToFit
         maxFontSizeMultiplier={MAX_TEXT_SCALE}
         style={[styles.plates, { color: paper.ink }]}>
-        {plates.length > 0 ? plates.join(' + ') : 'Empty bar'}
+        {load || 'Empty bar'}
       </Text>
-      {plates.length > 0 && (
+      {load !== '' && (
         <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.each, { color: paper.dim }]}>
           each side
         </Text>

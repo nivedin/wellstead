@@ -14,8 +14,9 @@ export const bandPullApart: Clip = {
   concentric: 'first',
   views: FRONT_VIEWS,
   poses: [
-    { db: [0.17, -0.54, 1.37], dbRot: [0, -90, 0], gripAngle: 180, elbow: [0.9, 0.3, 1.0], ...FEET },
-    { db: [0.57, -0.38, 1.38], gripAngle: 222 },
-    { db: [0.75, -0.14, 1.39], gripAngle: 255, chestRot: [-4, 0, 0] },
+    { db: [0.169, -0.565, 1.367], dbRot: [0, -90, 0], gripAngle: 180, elbow: [0.9, 0.3, 1.0], ...FEET },
+    { db: [0.421, -0.518, 1.361], gripAngle: 205 },
+    { db: [0.632, -0.368, 1.369], gripAngle: 230 },
+    { db: [0.76, -0.144, 1.389], gripAngle: 253, chestRot: [-4, 0, 0] },
   ],
 };

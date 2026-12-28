@@ -5,6 +5,7 @@ import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-na
 import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
 import Animated, { ReduceMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
+import { TAP } from '@/components/body/body-view';
 import { usePaper } from '@/components/one/paper';
 import { useColors } from '@/constants/theme';
 import { fadeIn } from '@/lib/motion';
@@ -104,6 +105,7 @@ export function Thread({ of, points, width, height, least, up, dots, from, read,
     runOnJS: true,
     enabled: onOpen !== undefined,
     maxDuration: RESTS,
+    maxDistance: TAP,
     onActivate: ({ x }) => {
       const i = nearest(line.at, x);
       if (Math.abs(line.at[i].x - x) < TOUCHES) onOpen?.(i);

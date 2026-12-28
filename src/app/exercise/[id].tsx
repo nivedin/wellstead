@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { useConfirm } from '@/components/confirm';
@@ -37,6 +37,7 @@ import { isOlympic } from '@/lib/plates';
 import { useSheetParams } from '@/lib/sheet-route';
 import { platesOn } from '@/lib/table/lifter';
 import { toDisplayWeight } from '@/lib/units';
+import { useLeave } from '@/lib/use-leave';
 
 export default function ExerciseDetail() {
   const db = useSQLiteContext();
@@ -67,10 +68,7 @@ export default function ExerciseDetail() {
   }, [exercise, history, weighIns, now]);
 
   // No such exercise: nothing to show.
-  const gone = exercise === null;
-  useEffect(() => {
-    if (gone && router.canGoBack()) router.back();
-  }, [gone]);
+  useLeave(exercise === null);
 
   if (!exercise || !settings || !stats) return <Page title="">{null}</Page>;
   const { kind } = exercise;
@@ -130,7 +128,7 @@ export default function ExerciseDetail() {
           <None />
         ) : (
           <>
-            <Progress kind={kind} sessions={sessions} unit={unit} width={wide} />
+            <Progress key={kind} kind={kind} sessions={sessions} unit={unit} width={wide} />
             <Bests bests={bests} kind={kind} unit={unit} />
             {ratio && <Ratio ratio={ratio} unit={unit} width={wide} />}
             <RepRecords records={reps} unit={unit} />

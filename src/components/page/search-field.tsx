@@ -13,6 +13,8 @@ export function SearchField({ start = '', onSearch }: { start?: string; onSearch
   const c = useColors();
   const paper = usePaper();
   const input = useRef<ComponentRef<typeof TextInput>>(null);
+  // Given nothing once it's cleared: Android puts what it was given last back in the field.
+  const [given, setGiven] = useState(start);
   const [filled, setFilled] = useState(start !== '');
   const say = (text: string) => {
     setFilled(text !== '');
@@ -25,7 +27,7 @@ export function SearchField({ start = '', onSearch }: { start?: string; onSearch
       </View>
       <TextInput
         ref={input}
-        defaultValue={start}
+        defaultValue={given}
         onChangeText={say}
         placeholder="Search"
         accessibilityLabel="Search"
@@ -44,6 +46,7 @@ export function SearchField({ start = '', onSearch }: { start?: string; onSearch
           accessibilityLabel="Clear Search"
           onPress={() => {
             input.current?.clear();
+            setGiven('');
             say('');
           }}
           style={({ pressed }) => [styles.clear, pressed && styles.pressed]}>

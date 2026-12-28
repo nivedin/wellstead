@@ -126,7 +126,7 @@ export function Exercise({
       layout={LinearTransition.duration(220)}
       style={styles.exercise}>
       <Dimmed dim={!bright} dark={paper.dark}>
-        <Lifter exercise={exercise} dark={paper.dark} accent={accent} ready={now} reps={reps} />
+        <Lifter exercise={exercise} dark={paper.dark} accent={accent} ready={now} reps={reps} dots />
       </Dimmed>
       <ReorderHandle index={index}>
         <Pressable accessibilityRole="button" accessibilityLabel={`${supersetLabel ? `${supersetLabel}, ` : ''}${exercise.name}`} onPress={open} style={styles.title}>

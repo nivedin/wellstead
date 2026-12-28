@@ -2,14 +2,14 @@
 import assert from 'node:assert/strict';
 import { describe, it, mock } from 'node:test';
 
-import { parseVoiceCommand, type VoiceCommand } from './voice-command';
+import { parseVoiceCommands, type VoiceCommand } from './voice-command';
 import { HOLD, hearing, SETTLE } from './voice-hearing';
 
 /** What was done and taken back, in order. */
 function setUp() {
   const log: string[] = [];
   const name = (c: VoiceCommand) => (c.type === 'log' && c.set ? `log ${c.set.weight}x${c.set.reps}` : c.type);
-  const { heard, speech, quiet } = hearing(parseVoiceCommand, async (command) => {
+  const { heard, speech, quiet } = hearing(parseVoiceCommands, async (command) => {
     log.push(name(command));
     return { undo: async () => void log.push(`undo ${name(command)}`) };
   });
@@ -158,6 +158,46 @@ describe('hearing', () => {
     heard('Log 90 for 5', false);
     await settle(0);
     assert.deepEqual(log, ['log 80x8', 'log 90x5']);
+    mock.timers.reset();
+  });
+
+  it('does every command said in one breath, and takes back only what turns out to be something else', async () => {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    const { heard, log } = setUp();
+    heard('Log 80 for 8', false);
+    await settle();
+    assert.deepEqual(log, ['log 80x8']);
+    heard('Log 80 for 8 next', false);
+    await settle(0);
+    heard('Log 80 for 8. Next exercise.', true);
+    await settle(0);
+    assert.deepEqual(log, ['log 80x8', 'next-exercise']);
+
+    // Heard whole at once, both are done.
+    heard('Log 60 for 10. Skip rest.', true);
+    await settle(0);
+    assert.deepEqual(log.slice(2), ['log 60x10', 'skip-rest']);
+
+    // The end was talk: only that is taken back.
+    heard('Log 70 for 5 next', false);
+    await settle(0);
+    heard('Log 70 for 5. Next time I’ll go up.', true);
+    await settle(0);
+    assert.deepEqual(log.slice(4), ['log 70x5', 'next-exercise', 'undo next-exercise']);
+
+    // The start was: all of it is, last first.
+    heard('Log 50 for 5 next', false);
+    await settle(0);
+    heard('Log 60 for 5. Next.', true);
+    await settle(0);
+    assert.deepEqual(log.slice(7), [
+      'log 50x5',
+      'next-exercise',
+      'undo next-exercise',
+      'undo log 50x5',
+      'log 60x5',
+      'next-exercise',
+    ]);
     mock.timers.reset();
   });
 

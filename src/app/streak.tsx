@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { BarPicture } from '@/components/bar/bar-picture';
@@ -13,6 +12,7 @@ import { getStreak, getWeekWorkouts, streakTables } from '@/db/streak';
 import { listTemplates } from '@/db/templates';
 import { useActiveWorkout, useQuery } from '@/db/use-query';
 import { addDays, startOfDay, startOfWeek, weekdayName } from '@/lib/days';
+import { openWorkout } from '@/lib/open-workout';
 import { barLoad, milestonePlates, streakHeadline, weekRows, type Streak } from '@/lib/streak';
 import { startPick, useBegin } from '@/lib/use-begin';
 import { useNow } from '@/lib/use-now';
@@ -32,7 +32,7 @@ export default function StreakScreen() {
   const begin = useBegin();
 
   if (!streak || !workouts || !schedule || !templates || active === undefined || pick === undefined)
-    return <Page title="" over={false} />;
+    return <Page title="" />;
 
   const { number, unit } = streakHeadline(streak);
   const planned = Array.from({ length: 7 }, (_, i) => addDays(monday, i)).flatMap((day) => {
@@ -42,7 +42,7 @@ export default function StreakScreen() {
   // One a day is the plan; after it, Today has the rest.
   const trained = workouts.some((w) => startOfDay(w.at) === today);
   const next = active ? (
-    <GoButton kind="on" title="Continue Workout" onPress={() => router.push('/workout')} />
+    <GoButton kind="on" title="Continue Workout" onPress={openWorkout} />
   ) : trained ? undefined : (
     <GoButton
       kind="start"
@@ -51,7 +51,7 @@ export default function StreakScreen() {
     />
   );
   return (
-    <Page over={false} title={`${number} ${unit}`} foot={next}>
+    <Page title={`${number} ${unit}`} foot={next}>
       <Kept streak={streak} rows={weekRows(workouts, planned, today, streak.complete)} />
     </Page>
   );

@@ -36,14 +36,14 @@ import {
   type WorkoutFacts,
 } from '@/db/workout-review';
 import { getWorkoutDetail, type WorkoutDetail } from '@/db/workouts';
-import { ApiError } from '@/lib/account';
-import { aiBlocked, aiFailed, aiOff, requestWorkoutReview } from '@/lib/ai';
+import { aiBlocked, aiFailed, aiFailure, aiOff, requestWorkoutReview, type AiFailure } from '@/lib/ai';
 import { withoutEquipment } from '@/lib/labels';
 import { fadeIn, fadeOut } from '@/lib/motion';
 import { noneLeft, offerPlus } from '@/lib/plus';
+import { useLeave } from '@/lib/use-leave';
 import { useWorkoutHeart } from '@/lib/use-workout-heart';
 import { fromHealth, readWorkoutHeart } from '@/lib/workout-heart';
-import { briefWords, changeWords, showExercise, showWorkout } from '@/lib/workout-review';
+import { briefWords, changeWords, showExercise, shownReview, showWorkout } from '@/lib/workout-review';
 
 /** How long all the exercises take to come in while Claude reads, and the least and most for one. */
 const LISTED = 2400;
@@ -72,10 +72,7 @@ export default function WorkoutReviewScreen() {
   const signedIn = useQuery(async (db) => (await getAccount(db)) !== null, [], { tables: accountTables });
 
   // Deleted meanwhile, or with nothing done in it.
-  const gone = data === null;
-  useEffect(() => {
-    if (gone && router.canGoBack()) router.back();
-  }, [gone]);
+  useLeave(data === null);
 
   if (!data || !settings || kept === undefined || signedIn === undefined)
     return <Page over={false} leave="close" title="" />;
@@ -109,7 +106,7 @@ function Review({ workout, facts, work, kept, settings, signedIn, allowed }: Pro
 
   /** Set while Claude reads: how many exercises have come in. */
   const [reading, setReading] = useState<number | null>(allowed && signedIn && kept === null ? 0 : null);
-  const [failed, setFailed] = useState<'answered' | 'silent' | null>(null);
+  const [failed, setFailed] = useState<AiFailure | null>(null);
   /** Just written, its words come in one by one, and stay once they have; a tap, or opening it later, shows them all. */
   const [coming, setComing] = useState<'whole' | 'rising' | 'risen'>('whole');
   const open = useRef(true);
@@ -158,7 +155,7 @@ function Review({ workout, facts, work, kept, settings, signedIn, allowed }: Pro
         await say(aiOff);
         router.back();
       } else {
-        setFailed(error instanceof ApiError ? 'answered' : 'silent');
+        setFailed(await aiFailure(db, error));
       }
     }
   };
@@ -411,7 +408,7 @@ function Written({
 
 /** What Claude may read, and reporting what it wrote. */
 function Options({ kept }: { kept: KeptReview }) {
-  const { sent, actions, sheet } = useAiReport('workout', kept.review);
+  const { sent, actions, sheet } = useAiReport('workout', shownReview(kept));
   return (
     <>
       <More

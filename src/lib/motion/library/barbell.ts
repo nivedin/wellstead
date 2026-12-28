@@ -28,9 +28,9 @@ export const benchPress: Clip = {
   concentric: 'second',
   views: LYING_VIEWS,
   poses: [
-    { bar: [0, 0.45, 1.1], gripAngle: 90, elbow: [0.9, 0.3, 0.2], ...BENCH_LEGS },
-    { bar: [0, 0.41, 0.93] },
-    { bar: [0, 0.35, 0.765] },
+    { bar: [0, 0.48, 1.135], gripAngle: 90, elbow: [0.9, 0.3, 0.2], ...BENCH_LEGS },
+    { bar: [0, 0.42, 0.93] },
+    { bar: [0, 0.35, 0.72] },
   ],
 };
 
@@ -45,7 +45,8 @@ export const squat: Clip = {
   views: STAND_VIEWS,
   poses: [
     { gripAngle: 90, elbow: [0.45, 1.0, 0.9], ankle: [0.11, 0.03, 0.077], knee: [0.3, -1.2, 0.55] },
-    { pelvisLoc: [0, -0.45, -0.2], pelvisRot: [38, 0, 0], neckRot: [-18, 0, 0], headRot: [-8, 0, 0] },
+    // The hands turn with the back the bar lies on.
+    { pelvisLoc: [0, -0.45, -0.2], pelvisRot: [38, 0, 0], neckRot: [-18, 0, 0], headRot: [-8, 0, 0], gripAngle: 112 },
   ],
 };
 
@@ -60,16 +61,18 @@ export const deadlift: Clip = {
   views: STAND_VIEWS,
   poses: [
     {
-      pelvisLoc: [0, -0.4, -0.1],
-      pelvisRot: [56, 0, 0],
+      pelvisLoc: [0, -0.28, -0.3],
+      pelvisRot: [66, 0, 0],
       neckRot: [-12, 0, 0],
       headRot: [-10, 0, 0],
-      bar: [0, -0.07, 0.225],
+      bar: [0, -0.11, 0.225],
       gripAngle: -90,
       elbow: [0.35, 0.8, 0.6],
       ...FEET,
     },
-    { pelvisLoc: [0, 0, 0], pelvisRot: [0, 0, 0], neckRot: [0, 0, 0], headRot: [0, 0, 0], bar: [0, -0.1, 0.86] },
+    // Past the knees with the hips still back, so the bar goes up along the legs and not through them.
+    { pelvisLoc: [0, -0.09, -0.17], pelvisRot: [56, 0, 0], bar: [0, -0.135, 0.5] },
+    { pelvisLoc: [0, 0, 0], pelvisRot: [0, 0, 0], neckRot: [0, 0, 0], headRot: [0, 0, 0], bar: [0, -0.105, 0.83] },
   ],
 };
 
@@ -82,8 +85,8 @@ export const romanianDeadlift: Clip = {
   concentric: 'second',
   views: STAND_VIEWS,
   poses: [
-    { bar: [0, -0.1, 0.86], gripAngle: -90, elbow: [0.35, 0.8, 0.6], ...FEET },
-    { ...HINGE, bar: [0, -0.05, 0.42] },
+    { bar: [0, -0.105, 0.83], gripAngle: -90, elbow: [0.35, 0.8, 0.6], ...FEET },
+    { ...HINGE, bar: [0, -0.115, 0.42] },
   ],
 };
 
@@ -98,7 +101,7 @@ export const overheadPress: Clip = {
   poses: [
     { bar: [0, -0.21, 1.49], gripAngle: 100, elbow: [0.5, -1.2, 0.6], neckRot: [-8, 0, 0], ...FEET },
     { bar: [0, -0.1, 1.78], gripAngle: 95, elbow: [0.9, -0.5, 1.2], neckRot: [-4, 0, 0] },
-    { bar: [0, 0, 2.0], gripAngle: 90, elbow: [0.9, 0.2, 1.8], neckRot: [4, 0, 0] },
+    { bar: [0, 0, 2.052], gripAngle: 88, elbow: [0.9, 0.2, 1.8], neckRot: [4, 0, 0] },
   ],
 };
 
@@ -112,11 +115,11 @@ export const bentOverRow: Clip = {
   views: STAND_VIEWS,
   poses: [
     { ...BENT_OVER, bar: [0, -0.3, 0.5], gripAngle: -90, elbow: [0.5, 0.6, 0.6], ...FEET },
-    { bar: [0, -0.17, 0.84], elbow: [0.45, 1.0, 1.6] },
+    { bar: [0, -0.17, 0.84], gripAngle: -104, elbow: [0.45, 1.0, 1.6] },
   ],
 };
 
-/** A curl: elbows pinned at the sides, the bar from the thighs to the shoulders. */
+/** A curl: elbows still at the sides and wrists straight, the bar round them from the thighs to the shoulders. */
 export const bicepCurlBarbell: Clip = {
   id: 'bicep_curl_bb',
   held: 'barbell',
@@ -126,15 +129,28 @@ export const bicepCurlBarbell: Clip = {
   concentric: 'first',
   views: STAND_VIEWS,
   poses: [
-    { bar: [0, -0.08, 0.84], gripAngle: -90, elbow: [0.3, 0.9, 0.6], ...FEET },
-    { bar: [0, -0.29, 1.08], gripAngle: -180 },
-    { bar: [0, -0.22, 1.29], gripAngle: -255 },
+    { bar: [0, -0.084, 0.833], gripAngle: -102, elbow: [0.3, 0.9, 0.6], ...FEET },
+    { bar: [0, -0.257, 0.946], gripAngle: -134 },
+    { bar: [0, -0.356, 1.13], gripAngle: -166 },
+    { bar: [0, -0.336, 1.327], gripAngle: -198 },
+    { bar: [0, -0.238, 1.475], gripAngle: -228 },
   ],
 };
 
 export const ezBarCurl: Clip = { ...bicepCurlBarbell, id: 'ez_bar_curl', barProp: 'ezBar', grip: { width: 0.16, thumb: 1 } };
 
-export const reverseCurl: Clip = { ...bicepCurlBarbell, id: 'reverse_curl', grip: { width: 0.2, thumb: -1 } };
+export const reverseCurl: Clip = {
+  ...bicepCurlBarbell,
+  id: 'reverse_curl',
+  grip: { width: 0.2, thumb: -1 },
+  poses: [
+    { bar: [0, -0.041, 0.823], gripAngle: -102, elbow: [0.3, 0.9, 0.6], ...FEET },
+    { bar: [0, -0.225, 0.913], gripAngle: -132 },
+    { bar: [0, -0.346, 1.085], gripAngle: -164 },
+    { bar: [0, -0.351, 1.283], gripAngle: -196 },
+    { bar: [0, -0.27, 1.434], gripAngle: -224 },
+  ],
+};
 
 export const shrugBarbell: Clip = {
   id: 'shrug_bb',
@@ -175,7 +191,7 @@ export const pushPress: Clip = {
   poses: [
     { bar: [0, -0.21, 1.49], gripAngle: 100, elbow: [0.5, -1.2, 0.6], neckRot: [-8, 0, 0], ...FEET },
     { pelvisLoc: [0, -0.09, -0.02], bar: [0, -0.21, 1.4] },
-    { pelvisLoc: [0, 0, 0], bar: [0, 0, 2.0], gripAngle: 90, elbow: [0.9, 0.2, 1.8], neckRot: [4, 0, 0] },
+    { pelvisLoc: [0, 0, 0], bar: [0, 0, 2.052], gripAngle: 88, elbow: [0.9, 0.2, 1.8], neckRot: [4, 0, 0] },
   ],
 };
 
@@ -183,15 +199,15 @@ export const frontSquat: Clip = {
   id: 'front_squat',
   held: 'barbell',
   rootAt: STANDING,
-  barOn: { bone: 'chest', at: [0, 0.24, 0.16] },
-  grip: { width: 0.22, thumb: -1 },
+  barOn: { bone: 'chest', at: [0, 0.24, 0.12] },
+  grip: { width: 0.31, thumb: -1 },
   curl: [55, 70, 25],
   tempo: [2.0, 1.0],
   concentric: 'second',
   views: STAND_VIEWS,
   poses: [
-    { gripAngle: 30, elbow: [0.3, -1.2, 1.6], ankle: [0.11, 0.03, 0.077], knee: [0.3, -1.2, 0.55] },
-    { pelvisLoc: [0, -0.48, -0.12], pelvisRot: [20, 0, 0], neckRot: [-10, 0, 0] },
+    { gripAngle: 85, elbow: [0.7, -1.2, 1.4], ankle: [0.11, 0.03, 0.077], knee: [0.3, -1.2, 0.55] },
+    { pelvisLoc: [0, -0.46, -0.22], pelvisRot: [22, 0, 0], neckRot: [-10, 0, 0], elbow: [0.7, -1.2, 0.95] },
   ],
 };
 
@@ -206,7 +222,7 @@ export const goodMorning: Clip = {
   views: STAND_VIEWS,
   poses: [
     { gripAngle: 90, elbow: [0.45, 1.0, 0.9], ...FEET },
-    { pelvisLoc: [0, -0.05, -0.15], pelvisRot: [68, 0, 0], neckRot: [-20, 0, 0], headRot: [-10, 0, 0], elbow: [0.45, 1.0, 1.6] },
+    { pelvisLoc: [0, -0.05, -0.15], pelvisRot: [68, 0, 0], neckRot: [-20, 0, 0], headRot: [-10, 0, 0], gripAngle: 143, elbow: [0.45, 1.0, 1.6] },
   ],
 };
 
@@ -235,16 +251,16 @@ export const sumoDeadlift: Clip = {
   views: STAND_VIEWS,
   poses: [
     {
-      pelvisLoc: [0, -0.47, -0.08],
-      pelvisRot: [48, 0, 0],
+      pelvisLoc: [0, -0.37, -0.14],
+      pelvisRot: [56, 0, 0],
       neckRot: [-12, 0, 0],
-      bar: [0, -0.06, 0.225],
+      bar: [0, -0.1, 0.225],
       gripAngle: -90,
       elbow: [0.3, 0.8, 0.6],
       ankle: [0.33, 0.0, 0.077],
-      knee: [0.8, -0.9, 0.55],
+      knee: [1.2, -0.5, 0.55],
     },
-    { pelvisLoc: [0, -0.05, 0], pelvisRot: [0, 0, 0], neckRot: [0, 0, 0], bar: [0, -0.1, 0.86] },
+    { pelvisLoc: [0, -0.05, 0], pelvisRot: [0, 0, 0], neckRot: [0, 0, 0], bar: [0, -0.115, 0.78] },
   ],
 };
 
@@ -258,8 +274,8 @@ export const pendlayRow: Clip = {
   concentric: 'first',
   views: STAND_VIEWS,
   poses: [
-    { pelvisLoc: [0, -0.2, -0.17], pelvisRot: [78, 0, 0], neckRot: [-25, 0, 0], headRot: [-10, 0, 0], bar: [0, -0.36, 0.225], gripAngle: -90, elbow: [0.5, 0.6, 0.6], ...FEET },
-    { bar: [0, -0.3, 0.66], elbow: [0.5, 0.9, 1.5] },
+    { pelvisLoc: [0, -0.195, -0.17], pelvisRot: [76.5, 0, 0], neckRot: [-25, 0, 0], headRot: [-10, 0, 0], bar: [0, -0.36, 0.225], gripAngle: -90, elbow: [0.5, 0.6, 0.6], ...FEET },
+    { bar: [0, -0.3, 0.685], gripAngle: -105, elbow: [0.5, 0.9, 1.5] },
   ],
 };
 
@@ -268,7 +284,7 @@ export const closeGripBench: Clip = {
   id: 'close_grip_bench',
   grip: { width: 0.17, thumb: -1 },
   poses: [
-    { bar: [0, 0.45, 1.1], gripAngle: 90, elbow: [0.5, 0.45, 0.2], ...BENCH_LEGS },
+    { bar: [0, 0.457, 1.144], gripAngle: 92, elbow: [0.5, 0.45, 0.2], ...BENCH_LEGS },
     { bar: [0, 0.39, 0.92] },
     { bar: [0, 0.32, 0.76] },
   ],
@@ -285,8 +301,8 @@ export const skullCrusher: Clip = {
   concentric: 'second',
   views: LYING_VIEWS,
   poses: [
-    { bar: [0, 0.53, 1.07], gripAngle: 90, elbow: [0.35, 0.5, 1.8], ...BENCH_LEGS },
-    { bar: [0, 0.8, 0.75], gripAngle: -40 },
+    { bar: [0, 0.53, 1.146], gripAngle: 84, elbow: [0.35, 0.5, 1.8], ...BENCH_LEGS },
+    { bar: [0, 0.8, 0.75], gripAngle: -20 },
   ],
 };
 
@@ -300,8 +316,8 @@ export const inclineBenchPress: Clip = {
   concentric: 'second',
   views: RECLINED_Q_VIEWS,
   poses: [
-    { bar: [0, 0.3, 1.47], gripAngle: 90, elbow: [0.9, 0.35, 0.7], ...INCLINE_LEGS },
-    { bar: [0, 0.22, 1.06] },
+    { bar: [0, 0.3, 1.53], gripAngle: 88, elbow: [0.9, 0.35, 0.7], ...INCLINE_LEGS },
+    { bar: [0, 0.22, 1.06], gripAngle: 105 },
   ],
 };
 
@@ -319,7 +335,7 @@ export const hipThrust: Clip = {
   concentric: 'first',
   views: RECLINED_VIEWS,
   poses: [
-    { bodyTurn: [24, 0, 0], bodyPivot: [0, 0.2, 0.5], gripAngle: -90, elbow: [0.6, 0.0, 1.2], ankle: [0.15, -0.72, 0.077], knee: [0.2, -0.75, 1.6] },
-    { bodyTurn: [0, 0, 0] },
+    { bodyTurn: [24, 0, 0], bodyPivot: [0, 0.2, 0.5], gripAngle: -188, elbow: [0.9, 0.6, 0.3], ankle: [0.15, -0.72, 0.077], knee: [0.2, -0.75, 1.6] },
+    { bodyTurn: [0, 0, 0], gripAngle: -203 },
   ],
 };

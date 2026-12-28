@@ -14,7 +14,8 @@ import { duplicateTemplate, getTemplatePreview, type TemplateSummary } from '@/d
 import { useActiveWorkout, useQuery, useSettings } from '@/db/use-query';
 import { startWorkout } from '@/db/workouts';
 import { howOf, withoutEquipment } from '@/lib/labels';
-import { formatSet, hasValues, supersetLabels } from '@/lib/set-format';
+import { openWorkout } from '@/lib/open-workout';
+import { formatToDo, hasValues, supersetLabels } from '@/lib/set-format';
 import { workoutSize } from '@/lib/today';
 import { startedPage } from '@/lib/use-begin';
 
@@ -48,7 +49,7 @@ export function useTemplateSheet(): [open: (template: TemplateSummary) => void, 
     setVisible(false);
   };
   const start = async (id: string) => {
-    if (active) return router.push('/workout');
+    if (active) return openWorkout();
     await startWorkout(db, id);
     router.push(await startedPage(db));
   };
@@ -140,7 +141,7 @@ export function TemplateSheet({
             <Text style={[words.text, { color: paper.dim }]} numberOfLines={3}>
               {filled
                 ? e.sets
-                    .map((s) => (hasValues(s, e.kind) ? formatSet(s, e.kind, e.unit ?? settings.unit) : '–'))
+                    .map((s) => (hasValues(s, e.kind) ? formatToDo(s, e.kind, e.unit ?? settings.unit) : '–'))
                     // Lines break between sets, never inside one.
                     .map((set) => set.replaceAll(' ', '\u00A0'))
                     .join('\u00A0· ')

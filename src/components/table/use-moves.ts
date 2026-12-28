@@ -126,6 +126,8 @@ export function useMoves({ frame, workout, table, away, still }: Props) {
     if (Math.abs(y - from) <= 1) return;
     if (once || still) {
       gliding.set(false);
+      // A long table is taken there before anything hears of it: the event would go by unseen.
+      scrolled.set(y);
       scroller.current?.scrollTo({ y, animated: false });
       return;
     }

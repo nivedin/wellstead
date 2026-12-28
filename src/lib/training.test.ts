@@ -6,6 +6,7 @@ import {
   addMonths,
   completedVolume,
   countByMonth,
+  daysTrained,
   monthGains,
   monthTotals,
   monthWeeks,
@@ -13,6 +14,7 @@ import {
   startOfMonth,
   type TrainingEntry,
   weekCount,
+  weekWorkouts,
   workoutsByDay,
   yearMonths,
 } from './training';
@@ -34,6 +36,16 @@ describe('weekCount', () => {
     assert.equal(weekCount(2, 4), '2 of 4');
     assert.equal(weekCount(5, 4), '5 of 4');
     assert.equal(weekCount(2, 0), '2');
+  });
+});
+
+describe('weekWorkouts', () => {
+  it('has every workout of the week, two on one day included', () => {
+    const monday = addDays(today, -3);
+    const twice = { ...entry(monday, 1), id: 'second', started_at: monday + 18 * 3_600_000 };
+    const log = [entry(addDays(monday, 7)), twice, entry(monday), entry(addDays(monday, -1))];
+    assert.deepEqual(weekWorkouts(log, monday).map((e) => e.id), ['second', String(monday)]);
+    assert.equal(daysTrained(log, monday).size, 1);
   });
 });
 

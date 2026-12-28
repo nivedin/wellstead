@@ -47,8 +47,8 @@ export const seen = (opacity: number) => {
   return { opacity: Math.max(0.004, Math.min(FULL, opacity)) };
 };
 
-/** How much of what's over a canvas shows. iOS holds up a canvas that's wholly covered too, so it never quite is. */
-export const COVERS = 0.996;
+/** How much of what's over a canvas shows. iOS holds up a canvas that's wholly covered too, so there it never quite is. */
+export const COVERS = process.env.EXPO_OS === 'ios' ? 0.996 : FULL;
 export const covers = (opacity: number) => {
   'worklet';
   return seen(Math.min(COVERS, opacity));
@@ -92,8 +92,9 @@ half4 main(float2 p) {
 
 /** Nothing of the bar is hot. */
 const COLD = -1000;
-/** The part of the stage that's drawn on. */
+/** The part of the stage that's drawn on, and where it starts with light round a running clock: as far up as that reaches. */
 const TOP = 90;
+const GLOWS = 40;
 const FOOT = 580;
 
 const maskNames = (name: string) => [0, 1, 2, 3].map((i) => `${name}-${i}`);
@@ -318,7 +319,7 @@ function Running({ fit, dark, accent, shot, share, ticking }: SceneProps & { sho
     });
   });
   return (
-    <Sheet fit={fit} top={TOP} foot={FOOT}>
+    <Sheet fit={fit} top={round ? GLOWS : TOP} foot={FOOT}>
       <Drawing picture={clock} />
       <Lifter dark={dark} accent={accent} view={view} glow={glow} load="loaded" at={at} />
     </Sheet>
@@ -414,10 +415,13 @@ type Props = SceneProps & {
   ticking: boolean;
 };
 
+/** What makes it another picture. On a rest day the muscles get less tired by the minute: that's the same one, changing. */
+const pictureOf = (shot: Shot) => (shot.kind === 'rest' ? shot.kind : JSON.stringify(shot));
+
 /** Today's stage: what the day holds, on the bar. Another day's picture dissolves in over the one before. */
 export function TodayStage(props: Props) {
   const { shot } = props;
-  const key = JSON.stringify(shot);
+  const key = pictureOf(shot);
   const [held, setHeld] = useState<{ key: string; shot: Shot; was: { key: string; shot: Shot } | null }>({ key, shot, was: null });
   if (held.key !== key) setHeld({ key, shot, was: { key: held.key, shot: held.shot } });
   const { was } = held;

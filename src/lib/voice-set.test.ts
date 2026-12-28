@@ -82,6 +82,15 @@ describe('spokenValues', () => {
     });
   });
 
+  it('takes a number alone as reps where there’s only the body to lift', () => {
+    const pushUp = { kind: 'bodyweight_reps', equipment: 'bodyweight' } as const;
+    assert.deepEqual(spokenValues(spoken(40, null, null), pushUp, 'kg'), { reps: 40 });
+    assert.deepEqual(spokenValues(spoken(20, 'kg', null), pushUp, 'kg'), { weight_kg: 20 });
+    assert.deepEqual(spokenValues(spoken(20, null, 8), pushUp, 'kg'), { weight_kg: 20, reps: 8 });
+    assert.deepEqual(spokenValues(spoken(40, null, null), { kind: 'bodyweight_reps', equipment: 'machine' }, 'kg'), { weight_kg: -40 });
+    assert.equal(spokenValues(spoken(null, null, null, 45), pushUp, 'kg'), null);
+  });
+
   it('takes only a time for a timed exercise', () => {
     const plank = { kind: 'duration', equipment: 'bodyweight' } as const;
     assert.deepEqual(spokenValues(spoken(null, null, null, 45), plank, 'kg'), { seconds: 45 });

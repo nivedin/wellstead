@@ -156,7 +156,7 @@ export function drawn({ effect, uniforms, size, area }: Omit<Plan, 'box' | 'on' 
 }
 
 /** Changed when a print would come out another way than the ones already kept on the phone, or goes by another key. */
-const VERSION = 2;
+const VERSION = 3;
 /** So many are kept: past this they're all made again as they're wanted. */
 const MOST = 600;
 

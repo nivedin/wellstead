@@ -264,7 +264,9 @@ function Day({ size, settings, entries, amount, kg, day, today, first, logged }:
       ? { title: 'No', do: () => router.back() }
       : mode === 'time' && on
         ? { title: 'Off', do: () => updateSetting(db, 'protein_reminder', '').then(leave) }
-        : null;
+        : mode === 'goal' && goal > 0
+          ? { title: 'Off', do: () => updateSetting(db, 'protein_goal', 0).then(leave) }
+          : null;
 
   const page = pageOf(size.width, size.height, insets);
   const fit = fitStep('protein', page, page.go);
@@ -380,7 +382,7 @@ function Day({ size, settings, entries, amount, kg, day, today, first, logged }:
         </Turn>
       )}
 
-      <View pointerEvents="box-none" style={[styles.bar, { top: page.back }]}>
+      <View pointerEvents="box-none" style={[styles.bar, { top: insets.top }]}>
         <Round label="Close" ios="chevron.down" android="keyboard_arrow_down" onPress={close} />
         <Animated.View key={titles[mode]} entering={fadeIn(200)} exiting={fadeOut(100)} style={styles.titled}>
           <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={TEXT_SCALE} style={strong}>
@@ -395,7 +397,7 @@ function Day({ size, settings, entries, amount, kg, day, today, first, logged }:
         exiting={fadeOut(120)}
         pointerEvents="box-none"
         accessibilityLiveRegion="polite"
-        style={[styles.info, { top: page.back + 49 }]}>
+        style={[styles.info, { top: insets.top + 50 }]}>
         {info()}
       </Animated.View>
 

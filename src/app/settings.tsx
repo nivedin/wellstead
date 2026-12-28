@@ -93,6 +93,7 @@ export default function SettingsScreen() {
     const ready = await prepareVoice().catch(() => false);
     if (ready === 'denied') setVoiceFailed('Allow the microphone for Wellstead in Settings.');
     else if (ready) await updateSetting(db, 'voice_logging', true);
+    else setVoiceFailed('Couldn’t turn on. Try again.');
   };
 
   return (

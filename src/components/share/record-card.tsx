@@ -5,7 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import type { Unit } from '@/db/types';
 import type { FinishRecord } from '@/db/workouts';
 import { withoutEquipment } from '@/lib/labels';
-import { formatSetWithUnit, signedWeight } from '@/lib/set-format';
+import { formatSetWithUnit, repsWord, signedWeight } from '@/lib/set-format';
 import { recordGain, weekPlace, type WeekBest } from '@/lib/share-cards';
 import { formatDuration, formatWeight } from '@/lib/units';
 
@@ -102,7 +102,7 @@ function heroParts(record: FinishRecord, unit: Unit) {
   if (kind === 'duration') return { big: formatDuration(set.seconds ?? 0), small: null, after: null };
   if (kind === 'bodyweight_reps') {
     const weight = set.weight_kg ? `${signedWeight(set.weight_kg, unit, true)} ${unit}` : null;
-    return { big: String(set.reps ?? 0), small: 'reps', after: weight };
+    return { big: String(set.reps ?? 0), small: repsWord(set.reps), after: weight };
   }
   return { big: formatWeight(set.weight_kg ?? 0, unit), small: unit, after: `× ${set.reps ?? 0}` };
 }

@@ -11,8 +11,8 @@ export const findSet = (workout: WorkoutDetail, setId: string): Now | null => {
   return null;
 };
 
-/** The set to do now in the table: the one being timed, wherever it is, else the next one (`setNow`). */
-export function tableNow(workout: WorkoutDetail, focus: Focus | null, timing: string | null): Now | null {
+/** The set to do now: the one being timed, wherever it is, else the next one (`setNow`). */
+export function setInHand(workout: WorkoutDetail, focus: Focus | null, timing: string | null): Now | null {
   const timed = timing === null ? null : findSet(workout, timing);
   return timed && timed.set.completed_at == null ? timed : setNow(workout, focus);
 }

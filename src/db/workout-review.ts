@@ -3,7 +3,10 @@ import { heartSummary, type HeartSample } from '../lib/heart';
 import { toDisplayWeight } from '../lib/units';
 import {
   LOOK_BACK,
+  MAX_MINUTES,
   MAX_REVIEWED,
+  MAX_SETS,
+  MAX_WORKOUT_NAME,
   usualRest,
   type ReviewedSet,
   type ReviewedTotals,
@@ -36,6 +39,8 @@ type Entry = WorkoutDetail['exercises'][number];
 
 const isDone = (s: WorkoutSet): s is Done => s.completed_at !== null;
 const isWorking = (s: Pick<WorkoutSet, 'tag'>) => s.tag !== 'warmup';
+/** An entry's working sets that were done: as many as the server takes. */
+const reviewedSets = (entry: Entry) => entry.sets.filter(isDone).filter(isWorking).slice(0, MAX_SETS);
 const effort = (s: WorkoutSet) => s.seconds ?? (s.reps ?? 0) * REP_SECONDS;
 
 /**
@@ -67,7 +72,10 @@ function totals(workout: WorkoutDetail, unit: Unit): ReviewedTotals {
   const sets = workout.exercises.flatMap((e) => e.sets).filter(isDone);
   const kg = sets.filter(isWorking).reduce((sum, s) => sum + Math.max(s.weight_kg ?? 0, 0) * (s.reps ?? 0), 0);
   return {
-    minutes: Math.max(1, Math.round(((workout.ended_at ?? workout.started_at) - workout.started_at) / 60_000)),
+    minutes: Math.min(
+      MAX_MINUTES,
+      Math.max(1, Math.round(((workout.ended_at ?? workout.started_at) - workout.started_at) / 60_000)),
+    ),
     sets: sets.length,
     volume: Math.round(toDisplayWeight(kg, unit)),
   };
@@ -130,7 +138,7 @@ export async function getWorkoutFacts(db: Db, id: string, heart: HeartSample[] |
   const reviewed: WorkoutReviewRequest['exercises'] = [];
   const taken = new Set<string>();
   for (const entry of workout.exercises) {
-    const sets = entry.sets.filter(isDone).filter(isWorking);
+    const sets = reviewedSets(entry);
     if (sets.length === 0 || reviewed.length === MAX_REVIEWED) continue;
     const { exercise } = entry;
     const unit = exercise.unit ?? settings.unit;
@@ -153,7 +161,7 @@ export async function getWorkoutFacts(db: Db, id: string, heart: HeartSample[] |
       const then = await earlier(earlierId);
       const same = then.exercises.find((e) => e.exercise_id === entry.exercise_id && e.sets.some((s) => isDone(s) && isWorking(s)));
       if (!same) continue;
-      const working = same.sets.filter(isDone).filter(isWorking);
+      const working = reviewedSets(same);
       const known = restsBefore(same, inOrder(then));
       before.push({
         days: daysBefore(then.started_at),
@@ -196,7 +204,7 @@ export async function getWorkoutFacts(db: Db, id: string, heart: HeartSample[] |
     request: {
       goal: settings.training_goal,
       unit: settings.unit,
-      name: workout.name.trim() || 'Workout',
+      name: workout.name.trim().slice(0, MAX_WORKOUT_NAME) || 'Workout',
       logged: (await getFinishSummary(db, id))?.number ?? 1,
       ...totals(workout, settings.unit),
       exercises: reviewed,

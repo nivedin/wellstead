@@ -1,6 +1,7 @@
 import { StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
 
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
+import { useSlip } from '@/lib/use-slip';
 
 import { GO } from './one/controls';
 import { usePaper } from './one/paper';
@@ -17,8 +18,9 @@ export function QuietButton({
   style?: StyleProp<ViewStyle>;
 }) {
   const paper = usePaper();
+  const press = useSlip(onPress);
   return (
-    <PressScale scale={0.975} onPress={onPress} style={[styles.button, { backgroundColor: paper.quiet }, style]}>
+    <PressScale scale={0.975} onPress={press} style={[styles.button, { backgroundColor: paper.quiet }, style]}>
       <Text numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.title, { color: paper.ink }]}>
         {title}
       </Text>

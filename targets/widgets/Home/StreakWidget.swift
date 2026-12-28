@@ -23,7 +23,7 @@ private struct StreakView: View {
         Rim()
       }
       .accessibilityLabel(streak.map { "\($0.number) \($0.unit), \($0.line)" } ?? "Wellstead")
-      .widgetURL(link("dailygoals://streak"))
+      .widgetURL(link("dailygoals://streak?sheet=1"))
     } else {
       Stage(looks: moment.home?.data.looks) { look, size in
         if let streak {
@@ -43,7 +43,7 @@ private struct StreakView: View {
           }
         }
       }
-      .widgetURL(link("dailygoals://streak"))
+      .widgetURL(link("dailygoals://streak?sheet=1"))
     }
   }
 }

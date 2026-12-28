@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 
 import { exerciseLibrary } from '@/db/exercise-library';
 
-import { muscleWork } from './muscle-work';
+import { isCompound, muscleWork } from './muscle-work';
 
 describe('muscleWork', () => {
   it('counts the primary muscle in full and helpers at half a set', () => {
@@ -16,6 +16,10 @@ describe('muscleWork', () => {
   it('leaves isolation work on its own muscle', () => {
     assert.deepEqual(muscleWork('Cable Fly', 'chest'), { chest: 1 });
     assert.deepEqual(muscleWork('Bicep Curl (Dumbbell)', 'biceps'), { biceps: 1 });
+    assert.deepEqual(muscleWork('Straight-Arm Pulldown (Cable)', 'back'), { back: 1 });
+    assert.equal(isCompound('Straight-Arm Pulldown (Cable)'), false);
+    assert.deepEqual(muscleWork('Lat Pulldown (Machine)', 'back'), { back: 1, biceps: 0.5 });
+    assert.equal(isCompound('Lat Pulldown (Machine)'), true);
   });
 
   it('reads a custom exercise by its name', () => {

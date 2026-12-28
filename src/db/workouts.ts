@@ -529,9 +529,17 @@ async function carry(db: Db, id: string, before: SetValues): Promise<void> {
   }
 }
 
-/** Changes a set's values and carries the change down in one go, so no screen shows one without the other. */
-export async function changeSet(db: Db, id: string, patch: Partial<SetValues>, before: SetValues): Promise<void> {
+/**
+ * Changes a set's values and carries the change down in one go, so no screen shows one without the other. A change
+ * begun while the set was `todo` comes to nothing once the set's been logged elsewhere, such as on a watch: a number
+ * half typed never takes the place of what was lifted.
+ */
+export async function changeSet(db: Db, id: string, patch: Partial<SetValues>, before: SetValues, todo = false): Promise<void> {
   await transaction(db, async () => {
+    if (todo) {
+      const set = await db.getFirstAsync<{ completed_at: number | null }>('SELECT completed_at FROM workout_set WHERE id = ?', id);
+      if (set?.completed_at != null) return;
+    }
     for (const field of ['weight_kg', 'reps', 'seconds'] as const) {
       const value = patch[field];
       if (value === undefined) continue;
@@ -539,6 +547,20 @@ export async function changeSet(db: Db, id: string, patch: Partial<SetValues>, b
     }
     await carry(db, id, before);
   });
+}
+
+/** Whether a set is one to hold for a time and still to do, in a workout that's running. */
+export async function isToHold(db: Db, id: string): Promise<boolean> {
+  const row = await db.getFirstAsync(
+    `SELECT 1 FROM workout_set s
+     JOIN workout_exercise we ON we.id = s.workout_exercise_id
+     JOIN workout w ON w.id = we.workout_id
+     JOIN exercise e ON e.id = we.exercise_id
+     WHERE s.id = ? AND s.completed_at IS NULL AND w.ended_at IS NULL AND e.kind = 'duration'
+       AND s.deleted_at IS NULL AND we.deleted_at IS NULL AND w.deleted_at IS NULL`,
+    id,
+  );
+  return row !== null;
 }
 
 export async function deleteSet(db: Db, id: string): Promise<void> {
@@ -623,6 +645,20 @@ export async function endRest(db: Db, workoutId: string): Promise<void> {
   );
 }
 
+/**
+ * Ends the rest that was over at `endsAt`, and no other: a phone that slept through it can find another running since,
+ * started on a watch. It's dated when it was over, so that what a watch has done after is newer.
+ */
+export async function restOver(db: Db, workoutId: string, endsAt: number): Promise<void> {
+  await db.runAsync(
+    `UPDATE workout SET rest_ends_at = NULL, rest_seconds = NULL, updated_at = MAX(updated_at + 1, ?)
+     WHERE id = ? AND rest_ends_at = ?`,
+    endsAt,
+    workoutId,
+    endsAt,
+  );
+}
+
 /** What `logSpokenSet` changed, for `unlogSpokenSet` to put back. */
 export type SpokenLog = {
   workoutId: string;
@@ -676,6 +712,9 @@ export async function logSpokenSet(
     if (checked) {
       await completeSet(db, setId, fill, at);
       if (restSeconds > 0) restEndsAt = await startRest(db, workoutId, restSeconds, at);
+      // Lifting again, the rest before it is over: one begun since the set was done isn't that.
+      else if (workout?.rest_ends_at != null && workout.rest_ends_at - (workout.rest_seconds ?? 0) * 1000 <= (at ?? Date.now()))
+        await endRest(db, workoutId);
     }
     log = {
       workoutId,
@@ -701,7 +740,8 @@ export async function unlogSpokenSet(db: Db, log: SpokenLog): Promise<void> {
       now,
       log.setId,
     );
-    if (log.restEndsAt != null) await restoreRest(db, log.workoutId, log.restBefore);
+    if (log.restEndsAt != null || (log.checked && log.restBefore.ends_at != null))
+      await restoreRest(db, log.workoutId, log.restBefore);
   });
 }
 
@@ -802,11 +842,11 @@ export async function getWorkoutDetail(db: Db, id: string): Promise<WorkoutDetai
   const byId = new Map(catalog.map((e) => [e.id, e]));
   return {
     ...workout,
-    exercises: exercises.map((we) => ({
-      ...we,
-      exercise: byId.get(we.exercise_id)!,
-      sets: sets.filter((s) => s.workout_exercise_id === we.id),
-    })),
+    // One whose exercise isn't here yet, on a phone still fetching an account's data, waits for it.
+    exercises: exercises.flatMap((we) => {
+      const exercise = byId.get(we.exercise_id);
+      return exercise ? [{ ...we, exercise, sets: sets.filter((s) => s.workout_exercise_id === we.id) }] : [];
+    }),
   };
 }
 

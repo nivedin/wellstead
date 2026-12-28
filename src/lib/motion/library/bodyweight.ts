@@ -1,5 +1,5 @@
 import type { Clip, Pose } from '../pose';
-import { FEET, FLOOR_VIEWS, FRONT_VIEWS, ON_FLOOR, SIDE_VIEWS, STAND_VIEWS, STANDING } from './common';
+import { FEET, FLOOR_VIEWS, HANGING_VIEWS, ON_FLOOR, PULL_UP_VIEWS, SIDE_VIEWS, STAND_VIEWS, STANDING } from './common';
 
 /** Face down at 75 degrees from upright, toes on the floor 0.83 behind the root. */
 const PUSH_UP_BODY = { rootAt: [0, 0, 0.35] as const, rootTurn: [75, 0, 0] as const };
@@ -12,7 +12,7 @@ export const pushUp: Clip = {
   concentric: 'second',
   views: FLOOR_VIEWS,
   poses: [
-    { plant: [0.22, -0.52, 0], elbow: [0.6, 0.4, 0.7], bodyPivot: TOES, bodyTurn: [0, 0, 0], neckRot: [-10, 0, 0] },
+    { plant: [0.22, -0.52, 0], elbow: [0.6, 0.4, 0.7], bodyPivot: TOES, bodyTurn: [-1.8, 0, 0], neckRot: [-10, 0, 0] },
     { bodyTurn: [14, 0, 0] },
   ],
 };
@@ -35,8 +35,8 @@ export const crunch: Clip = {
   concentric: 'first',
   views: FLOOR_VIEWS,
   poses: [
-    { ankle: [0.12, -0.48, 0.077], knee: [0.15, -0.3, 1.5], upperArmRot: [-15, 0, 0] },
-    { spineRot: [22, 0, 0], chestRot: [18, 0, 0], neckRot: [12, 0, 0], upperArmRot: [-30, 0, 0] },
+    { ankle: [0.12, -0.48, 0.077], knee: [0.15, -0.3, 1.5], upperArmRot: [-124, -47, 39], forearmRot: [-126, 25, -5] },
+    { spineRot: [22, 0, 0], chestRot: [18, 0, 0], neckRot: [12, 0, 0] },
   ],
 };
 
@@ -48,8 +48,9 @@ export const gluteBridge: Clip = {
   concentric: 'first',
   views: FLOOR_VIEWS,
   poses: [
-    { ankle: [0.13, -0.45, 0.077], knee: [0.18, -0.2, 1.6], bodyPivot: [0, 0.45, 0], bodyTurn: [0, 0, 0] },
-    { bodyTurn: [-26, 0, 0] },
+    { ankle: [0.13, -0.45, 0.077], knee: [0.18, -0.2, 1.6], plant: [0.32, -0.05, 0], elbow: [1.2, 0.3, 0.1], bodyPivot: [0, 0.6, 0.1], bodyTurn: [0, 0, 0] },
+    // Up onto the shoulders, the head left on the floor.
+    { bodyTurn: [-26, 0, 0], neckRot: [20, 0, 0], headRot: [6, 0, 0] },
   ],
 };
 
@@ -87,10 +88,10 @@ export const pullUp: Clip = {
   tempo: [1.0, 1.8],
   holds: [0.3, 0.3],
   concentric: 'first',
-  views: STAND_VIEWS,
+  views: PULL_UP_VIEWS,
   poses: [
     { ...HANG, elbow: [0.8, 0.15, 1.2] },
-    { rootAt: [0, 0.15, 1.55], neckRot: [-8, 0, 0] },
+    { rootAt: [0, 0.17, 1.65], neckRot: [-8, 0, 0] },
   ],
 };
 
@@ -100,7 +101,7 @@ export const chinUp: Clip = {
   grip: { width: 0.2, thumb: 1 },
   poses: [
     { ...HANG, elbow: [0.4, -0.6, 1.2] },
-    { rootAt: [0, 0.15, 1.55], neckRot: [-8, 0, 0] },
+    { rootAt: [0, 0.17, 1.65], neckRot: [-8, 0, 0] },
   ],
 };
 
@@ -112,7 +113,7 @@ export const hangingLegRaise: Clip = {
   grip: { width: 0.33, thumb: -1 },
   tempo: [1.2, 1.6],
   concentric: 'first',
-  views: STAND_VIEWS,
+  views: HANGING_VIEWS,
   poses: [
     { ...HANG, elbow: [0.8, 0.15, 1.2], thighRot: [0, 0, 0], shinRot: [0, 0, 0] },
     { thighRot: [88, 0, 0], shinRot: [-5, 0, 0] },
@@ -147,7 +148,7 @@ export const tricepsDip: Clip = {
 export const chestDip: Clip = {
   ...tricepsDip,
   id: 'chest_dip',
-  views: FRONT_VIEWS,
+  views: STAND_VIEWS,
   poses: [
     { ...DIP_TOP, pelvisRot: [15, 0, 0], elbow: [0.7, 0.8, 1.3] },
     { rootAt: [0, -0.02, 1.05], pelvisRot: [28, 0, 0] },

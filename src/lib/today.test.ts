@@ -305,6 +305,8 @@ describe("today's plan", () => {
     assert.equal(lastSets([set(60, 10, null, 'warmup'), set(130, 5), set(130, 5), set(130, 4)], 'weight_reps', 'kg'), '130 kg × 5, 5, 4');
     assert.equal(lastSets([set(130, 5), set(125, 6)], 'weight_reps', 'kg'), '130 kg × 5, 125 kg × 6');
     assert.equal(lastSets([set(null, 12), set(null, 10)], 'bodyweight_reps', 'kg'), '12, 10 reps');
+    assert.equal(lastSets([set(null, 1)], 'bodyweight_reps', 'kg'), '1 rep');
+    assert.equal(lastSets([set(null, 1), set(null, 1)], 'bodyweight_reps', 'kg'), '1, 1 reps');
     assert.equal(lastSets([set(null, null, 90), set(null, null, 75)], 'duration', 'kg'), '1:30, 1:15');
     assert.equal(lastSets([set(20, 10, null, 'warmup')], 'weight_reps', 'kg'), null);
   });

@@ -12,6 +12,7 @@ import { useAiConsent } from '@/components/ai-consent';
 import { AiReport } from '@/components/ai-report';
 import { useConfirm } from '@/components/confirm';
 import { GO, GoButton } from '@/components/one/controls';
+import { Night } from '@/components/one/paper';
 import { Page, PageScroll } from '@/components/page/page';
 import { PhotoCamera } from '@/components/photo/camera';
 import { FoundWorkout } from '@/components/photo/found';
@@ -21,6 +22,7 @@ import { FoundWeek } from '@/components/photo/week';
 import { PressScale } from '@/components/press-scale';
 import { QuietButton } from '@/components/quiet-button';
 import { EDGE } from '@/components/tabs/parts';
+import { WhiteStatusBar } from '@/components/white-status-bar';
 import { getExercise } from '@/db/exercises';
 import { applyPasted, listLibrary, saveCopied, spreadWeek, startCopied, toAiExercises } from '@/db/program';
 import { getSchedule } from '@/db/schedule';
@@ -28,8 +30,7 @@ import type { Settings } from '@/db/settings';
 import { getAccount } from '@/db/sync';
 import type { Exercise } from '@/db/types';
 import { accountTables, useActiveWorkout, useQuery, useSettings } from '@/db/use-query';
-import { ApiError } from '@/lib/account';
-import { aiBlocked, aiFailed, aiOff, requestPhoto } from '@/lib/ai';
+import { aiBlocked, aiFailed, aiFailure, aiOff, requestPhoto } from '@/lib/ai';
 import { shownCopied, writtenName } from '@/lib/copied-text';
 import { pickExercises } from '@/lib/exercise-pick';
 import { fadeIn, fadeOut } from '@/lib/motion';
@@ -37,6 +38,7 @@ import type { Photo } from '@/lib/photo';
 import { missingIn, place, settle, settled, type Choices, type Found, type FoundExercise } from '@/lib/photo-found';
 import type { Box, PhotoProblem } from '@/lib/photo-protocol';
 import { noneLeft, offerPlus } from '@/lib/plus';
+import { useAskToStop } from '@/lib/use-ask-to-stop';
 import { useBack } from '@/lib/use-back';
 import { startedPage } from '@/lib/use-begin';
 
@@ -65,7 +67,7 @@ export default function PhotoScreen() {
   if (!photo) {
     return (
       <>
-        <StatusBar style="light" />
+        <WhiteStatusBar />
         <PhotoCamera onPhoto={setPhoto} onClose={() => router.back()} />
       </>
     );
@@ -97,18 +99,13 @@ type ReadingProps = {
 function Reading({ photo, settings, signedIn, onFound, onAnother }: ReadingProps) {
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
-  const [confirm, confirmSheet] = useConfirm();
+  const asking = useConfirm();
+  const [confirm, confirmSheet] = asking;
   const [ask, consentSheet] = useAiConsent();
   const [reading, setReading] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [lit, setLit] = useState<{ boxes: Box[]; exercises: number } | null>(null);
-  const open = useRef(true);
-  useEffect(() => {
-    open.current = true;
-    return () => {
-      open.current = false;
-    };
-  }, []);
+  const isOpen = useAskToStop(reading, asking, { title: 'Stop reading?', cancel: 'Keep Reading' });
 
   const read = async () => {
     if (await ask('From a Photo')) await send();
@@ -126,7 +123,7 @@ function Reading({ photo, settings, signedIn, onFound, onAnother }: ReadingProps
         unit: settings.unit,
         exercises: toAiExercises(library),
       });
-      if (!open.current) return;
+      if (!isOpen()) return;
       if (typeof program === 'string') {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
         setProblem(program);
@@ -143,38 +140,39 @@ function Reading({ photo, settings, signedIn, onFound, onAnother }: ReadingProps
         if (line.exercise) exercises++;
         setLit({ boxes: [...boxes], exercises });
         await wait(LIGHTING / lines.length);
-        if (!open.current) return;
+        if (!isOpen()) return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       await wait(LIT);
-      if (open.current) onFound({ program, library });
+      if (isOpen()) onFound({ program, library });
     } catch (error) {
-      if (!open.current) return;
+      if (!isOpen()) return;
       const say = (title: string, message?: string) =>
         confirm({ title, message, action: 'OK', destructive: false, cancel: false });
       if (noneLeft(error)) {
         if (await offerPlus(error, { from: 'photo' }, say, 'You’ve used your free photo.')) await send();
       } else if (aiBlocked(error)) await say(aiOff);
-      else setProblem(error instanceof ApiError ? 'answered' : 'silent');
+      else setProblem(await aiFailure(db, error));
     } finally {
-      if (open.current) setReading(false);
+      if (isOpen()) setReading(false);
     }
   };
 
-  // Read as soon as it's taken; signed out, once that's done.
+  // Read as soon as it's taken. Signed out, that waits for its button: signing in is done on a page over this one, where
+  // nothing here can ask.
   const begun = useRef(false);
   useEffect(() => {
-    if (begun.current || !signedIn) return;
+    if (begun.current) return;
     begun.current = true;
-    read();
+    if (signedIn) read();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each photo
-  }, [signedIn]);
+  }, []);
 
   const retry = problem === 'answered' || problem === 'silent';
   const idle = !reading && !problem;
   return (
     <View style={styles.dark}>
-      <StatusBar style="light" />
+      <WhiteStatusBar />
       <LitPhoto photo={photo} dim={problem && !retry ? 0.62 : 0.34} lit={lit?.boxes} />
       <View style={[styles.close, { top: insets.top + 6 }]}>
         <RoundButton icon={{ ios: 'xmark', android: 'close' }} label="Close" onPress={() => router.back()} />
@@ -204,23 +202,25 @@ function Reading({ photo, settings, signedIn, onFound, onAnother }: ReadingProps
           </Animated.Text>
         )}
         {(problem || idle) && (
-          <Animated.View entering={fadeIn(200)} style={styles.buttons}>
-            {problem && !retry ? (
-              <>
-                <GoButton kind="another" title="Take Another" onPress={onAnother} />
-                <QuietButton title="Paste Text" onPress={() => router.replace('/paste')} />
-              </>
-            ) : (
-              <>
-                {signedIn ? (
-                  <GoButton kind="read" title={retry ? 'Try Again' : 'Read Photo'} onPress={read} />
-                ) : (
-                  <GoButton kind="sign-in" title="Sign In to Read" onPress={() => router.push('/settings')} />
-                )}
-                <QuietButton title="Take Another" onPress={onAnother} />
-              </>
-            )}
-          </Animated.View>
+          <Night value>
+            <Animated.View entering={fadeIn(200)} style={styles.buttons}>
+              {problem && !retry ? (
+                <>
+                  <GoButton kind="another" title="Take Another" onPress={onAnother} />
+                  <QuietButton title="Paste Text" onPress={() => router.replace('/paste')} />
+                </>
+              ) : (
+                <>
+                  {signedIn ? (
+                    <GoButton kind="read" title={retry ? 'Try Again' : 'Read Photo'} onPress={read} />
+                  ) : (
+                    <GoButton kind="sign-in" title="Sign In to Read" onPress={() => router.push('/settings')} />
+                  )}
+                  <QuietButton title="Take Another" onPress={onAnother} />
+                </>
+              )}
+            </Animated.View>
+          </Night>
         )}
       </View>
       {confirmSheet}
@@ -396,8 +396,10 @@ function Result({ photo, found, settings }: { photo: Photo; found: Found; settin
       {/* Over the page, which stays as it was left. */}
       {looking && (
         <Animated.View entering={fadeIn(200)} exiting={fadeOut(150)} style={[StyleSheet.absoluteFill, styles.dark]}>
-          <StatusBar style="light" />
+          <WhiteStatusBar />
           <LitPhoto photo={photo} dim={1} />
+          {/* The clock is white, and most boards are too. */}
+          <View style={[styles.top, { height: insets.top + 110 }]} />
           <View style={[styles.close, { top: insets.top + 6 }]}>
             <RoundButton icon={{ ios: 'xmark', android: 'close' }} label="Close Photo" onPress={back} />
           </View>
@@ -413,6 +415,14 @@ const styles = StyleSheet.create({
   report: { marginTop: 32, marginLeft: EDGE },
   foot: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: EDGE },
   shade: { paddingTop: 120, experimental_backgroundImage: 'linear-gradient(rgba(0,0,0,0), rgba(0,0,0,0.86) 110px)' },
+  top: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    experimental_backgroundImage: 'linear-gradient(rgba(0,0,0,0.5), rgba(0,0,0,0))',
+    pointerEvents: 'none',
+  },
   reading: { height: 2 * GO + 12, alignItems: 'center', justifyContent: 'center' },
   count: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   number: { color: '#FFFFFF', fontSize: 48, fontWeight: '700', letterSpacing: -1, fontVariant: ['tabular-nums'] },

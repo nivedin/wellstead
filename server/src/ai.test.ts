@@ -7,6 +7,7 @@ import { aiKinds, PLUS_MONTHLY, REVIEWS_MONTHLY } from '../../src/lib/plus-proto
 import type { WorkoutReviewRequest } from '../../src/lib/workout-review-protocol';
 import {
   buildProgram,
+  forgetMarks,
   pastePrompt,
   programPrompt,
   photoPrompt,
@@ -23,6 +24,7 @@ import {
   type Effort,
   type Prompt,
 } from './ai';
+import { plusStatus } from './plus';
 import { migratedD1, type TestDb } from './test-d1';
 
 const NOW = Date.UTC(2026, 11, 14);
@@ -163,6 +165,81 @@ describe('reserve', () => {
   });
 });
 
+describe('the same request again', () => {
+  const HOUR = 60 * 60 * 1000;
+  const others: ProgramRequest = { ...request, days: 3 };
+  const ask: Ask = async () => program;
+  const left = async (account = 'a') => (await plusStatus(db, account, NOW)).left;
+
+  test('is the one already counted, for a day, as after a lost connection', async () => {
+    assert.equal((await buildProgram(db, ask, 'a', request, NOW)).ok, true);
+    assert.equal((await buildProgram(db, ask, 'a', request, NOW + 23 * HOUR)).ok, true);
+    assert.equal(count(), 1);
+    // Another one is another, and so is this one a day on.
+    assert.deepEqual(await buildProgram(db, ask, 'a', others, NOW), { ok: false, reason: 'no_allowance' });
+    assert.deepEqual(await buildProgram(db, ask, 'a', request, NOW + 24 * HOUR), { ok: false, reason: 'no_allowance' });
+  });
+
+  test('is asked for four times at most', async () => {
+    for (let i = 0; i < 4; i++) assert.equal((await buildProgram(db, ask, 'a', request, NOW)).ok, true, `time ${i + 1}`);
+    assert.deepEqual(await buildProgram(db, ask, 'a', request, NOW), { ok: false, reason: 'no_allowance' });
+  });
+
+  test('counts once with Plus too, then as another', async () => {
+    subscribe('a', NOW + 2 * DAY);
+    for (let i = 0; i < 4; i++) await buildProgram(db, ask, 'a', request, NOW);
+    assert.equal(await left(), PLUS_MONTHLY - 1);
+    await buildProgram(db, ask, 'a', request, NOW);
+    assert.equal(await left(), PLUS_MONTHLY - 2);
+  });
+
+  test('counts once when it comes twice at once, as two taps send it', async () => {
+    subscribe('b', NOW + DAY);
+    for (const account of ['a', 'b']) {
+      const both = await Promise.all([1, 2].map(() => buildProgram(db, ask, account, request, NOW)));
+      assert.deepEqual(both.map((r) => r.ok), [true, true], account);
+    }
+    assert.equal(count(), 2);
+    assert.equal(await left('b'), PLUS_MONTHLY - 1);
+  });
+
+  test('is one account’s own, and of its kind', async () => {
+    await buildProgram(db, ask, 'a', request, NOW);
+    await buildProgram(db, ask, 'b', request, NOW);
+    assert.equal(count(), 2);
+    assert.equal(typeof (await reserve(db, 'a', 'paste', NOW)), 'number');
+  });
+
+  test('is given back when nothing came of it', async () => {
+    await buildProgram(db, ask, 'a', request, NOW);
+    assert.equal((await buildProgram(db, async () => null, 'a', request, NOW)).ok, false);
+    assert.equal(count(), 0);
+  });
+
+  test('of a workout is the same whatever heart rate has come since', async () => {
+    const again: WorkoutReviewRequest = {
+      ...workout,
+      heart: { average: 121, highest: 160 },
+      exercises: workout.exercises.map((e) => ({ ...e, sets: e.sets.map((s) => ({ ...s, pulse: 99 })) })),
+    };
+    assert.equal((await reviewWorkout(db, async () => brief, 'a', workout, NOW)).ok, true);
+    assert.equal((await reviewWorkout(db, async () => brief, 'a', again, NOW)).ok, true);
+    assert.equal(count(), 1);
+  });
+
+  test('is told by a mark that says nothing of it, let go after a day', async () => {
+    await buildProgram(db, ask, 'a', request, NOW);
+    const mark = () => (db.raw.prepare('SELECT mark FROM ai_request').get() as { mark: string | null }).mark;
+    assert.match(mark()!, /^[0-9a-f]{64}$/);
+    await forgetMarks(db, NOW + 23 * HOUR);
+    assert.notEqual(mark(), null);
+    await forgetMarks(db, NOW + 24 * HOUR);
+    assert.equal(mark(), null);
+    // Still counted.
+    assert.deepEqual(await buildProgram(db, ask, 'a', request, NOW + 24 * HOUR), { ok: false, reason: 'no_allowance' });
+  });
+});
+
 describe('buildProgram', () => {
   test('answers with the program and counts it', async () => {
     const result = await buildProgram(db, async () => program, 'a', request, NOW);
@@ -213,7 +290,7 @@ describe('buildProgram', () => {
         return program;
       },
       'a',
-      request,
+      { ...request, days: 3 },
       NOW,
     );
     assert.deepEqual(result, { ok: false, reason: 'no_allowance' });
@@ -264,10 +341,24 @@ describe('reviewTraining', () => {
     assert.equal(result.ok, true);
     assert.equal(result.ok && result.value.changes.length, 1);
     assert.equal(count(), 2);
-    assert.deepEqual(await reviewTraining(db, async () => ({ changes: [] }), 'a', reviewRequest, NOW), {
+    assert.deepEqual(await reviewTraining(db, async () => ({ changes: [] }), 'a', { ...reviewRequest, missed: [] }, NOW), {
       ok: false,
       reason: 'no_allowance',
     });
+  });
+
+  test('having nothing to change is an answer; changes that don’t hold up are none, and aren’t counted', async () => {
+    assert.deepEqual(await reviewTraining(db, async () => ({ changes: [] }), 'b', reviewRequest, NOW), {
+      ok: true,
+      value: { changes: [] },
+    });
+    assert.equal(count(), 1);
+    const asked: Effort[] = [];
+    const wrong = { ...swap, reason: 'Bench Press is 6 kg short' };
+    const ask: Ask = async (_s, _p, _schema, effort) => (asked.push(effort), { changes: [wrong] });
+    assert.deepEqual(await reviewTraining(db, ask, 'a', reviewRequest, NOW), { ok: false, reason: 'no_answer' });
+    assert.deepEqual(asked, ['medium', 'high']);
+    assert.equal(count(), 1);
   });
 
   test('asks again at high effort, and doesn’t count it when no answer is a review', async () => {

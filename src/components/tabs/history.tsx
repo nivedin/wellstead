@@ -85,7 +85,7 @@ export function HistoryRow({ workout, unit, onMenu }: Props) {
             <Text numberOfLines={large ? 2 : 1} style={[words.text, words.strong, styles.shrink, { color: paper.ink }]}>
               {name}
             </Text>
-            {bests > 0 && <PR>{`${bests} PR`}</PR>}
+            {bests > 0 && <PR>{`${bests} ${bests === 1 ? 'PR' : 'PRs'}`}</PR>}
           </View>
           <Text numberOfLines={large ? 3 : 1} style={[words.text, { color: paper.dim }]}>
             {line}

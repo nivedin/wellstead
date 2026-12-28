@@ -233,6 +233,8 @@ type SwitchProps = {
   onChange: (value: boolean) => void;
 };
 
+const android = process.env.EXPO_OS === 'android';
+
 /** A label with an on/off switch. */
 export function FormSwitch({ label, detail, said, value, onChange }: SwitchProps) {
   const c = useColors();
@@ -253,8 +255,12 @@ export function FormSwitch({ label, detail, said, value, onChange }: SwitchProps
         value={value}
         style={styles.switch}
         onValueChange={onChange}
-        trackColor={{ true: paper.dark ? c.accent : c.accentFill }}
-        thumbColor={process.env.EXPO_OS === 'android' ? c.onAccent : undefined}
+        // Off as Android has it, but said: left out, it stays as the app began, white on white once the phone's gone light.
+        trackColor={{
+          true: paper.dark ? c.accent : c.accentFill,
+          ...(android && { false: `rgba(${paper.dark ? '255, 255, 255' : '0, 0, 0'}, 0.3)` }),
+        }}
+        thumbColor={android ? c.onAccent : undefined}
       />
     </View>
   );

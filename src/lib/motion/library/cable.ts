@@ -1,5 +1,5 @@
 import type { Clip, Pose, Vec3 } from '../pose';
-import { FEET, FRONT_VIEWS, SIDE_VIEWS, STAND_VIEWS, STANDING } from './common';
+import { CABLE_BACK_VIEWS, CABLE_VIEWS, FEET, FRONT_VIEWS, PULLDOWN_VIEWS, STANDING } from './common';
 
 /** A tower in front, its arm's pulley overhead just in front of the body. */
 const HIGH_IN_FRONT = { fixed: [{ prop: 'cableTower' as const, at: [0, -0.6, 0] as Vec3 }], cables: [[0, -0.3, 2.28]] as Vec3[] };
@@ -17,7 +17,7 @@ export const tricepsPushdown: Clip = {
   grip: { width: 0.12, thumb: -1 },
   tempo: [1.0, 1.6],
   concentric: 'first',
-  views: SIDE_VIEWS,
+  views: CABLE_VIEWS,
   poses: [
     { bar: [0, -0.3, 1.18], gripAngle: -180, elbow: [0.3, 1.0, 1.0], pelvisRot: [8, 0, 0], ...FEET },
     { bar: [0, -0.2, 0.84], gripAngle: -90 },
@@ -34,7 +34,7 @@ export const ropePushdown: Clip = {
   grip: { thumb: -1 },
   tempo: [1.0, 1.6],
   concentric: 'first',
-  views: STAND_VIEWS,
+  views: CABLE_VIEWS,
   poses: [
     { db: [0.06, -0.3, 1.17], dbRot: ROPE_DOWN, gripAngle: 180, elbow: [0.3, 1.0, 1.0], pelvisRot: [8, 0, 0], ...FEET },
     { db: [0.16, -0.18, 0.82], dbRot: [0, 0, 0], gripAngle: 270 },
@@ -50,11 +50,13 @@ export const cableCurl: Clip = {
   grip: { width: 0.15, thumb: 1 },
   tempo: [1.0, 1.8],
   concentric: 'first',
-  views: SIDE_VIEWS,
+  views: CABLE_VIEWS.slice(0, 2),
   poses: [
-    { bar: [0, -0.1, 0.84], gripAngle: -90, elbow: [0.3, 0.9, 0.6], ...FEET },
-    { bar: [0, -0.3, 1.06], gripAngle: -180 },
-    { bar: [0, -0.24, 1.27], gripAngle: -255 },
+    { bar: [0, -0.085, 0.833], gripAngle: -102, elbow: [0.3, 0.9, 0.6], ...FEET },
+    { bar: [0, -0.257, 0.946], gripAngle: -134 },
+    { bar: [0, -0.356, 1.13], gripAngle: -166 },
+    { bar: [0, -0.336, 1.327], gripAngle: -198 },
+    { bar: [0, -0.238, 1.475], gripAngle: -228 },
   ],
 };
 
@@ -68,10 +70,14 @@ export const straightArmPulldown: Clip = {
   grip: { width: 0.2, thumb: -1 },
   tempo: [1.0, 1.6],
   concentric: 'first',
-  views: SIDE_VIEWS,
+  views: CABLE_VIEWS,
   poses: [
-    { pelvisLoc: [0, -0.04, -0.05], pelvisRot: [25, 0, 0], bar: [0, -0.52, 1.6], gripAngle: 150, elbow: [0.4, 0.5, 2.0], ...FEET },
-    { bar: [0, -0.2, 0.92], gripAngle: 270 },
+    { pelvisLoc: [0, -0.04, -0.05], pelvisRot: [25, 0, 0], bar: [0, -0.62, 1.745], gripAngle: 140, elbow: [1.2, 0.2, 1.3], ...FEET },
+    { bar: [0, -0.747, 1.529], gripAngle: 160 },
+    { bar: [0, -0.769, 1.278], gripAngle: 182 },
+    { bar: [0, -0.688, 1.038], gripAngle: 207 },
+    { bar: [0, -0.52, 0.851], gripAngle: 229 },
+    { bar: [0, -0.29, 0.75], gripAngle: 253 },
   ],
 };
 
@@ -91,10 +97,10 @@ export const latPulldown: Clip = {
   grip: { width: 0.42, thumb: -1 },
   tempo: [1.0, 1.8],
   concentric: 'first',
-  views: STAND_VIEWS,
+  views: PULLDOWN_VIEWS,
   poses: [
     { ...SEATED_ACROSS, bar: [0, -0.08, 1.66], gripAngle: 90, elbow: [0.9, 0.1, 0.8] },
-    { bar: [0, -0.16, 1.3], pelvisRot: [-8, 0, 0] },
+    { bar: [0, -0.16, 1.3], gripAngle: 112, pelvisRot: [-8, 0, 0] },
   ],
 };
 
@@ -112,10 +118,10 @@ export const seatedCableRow: Clip = {
   grip: { thumb: -1 },
   tempo: [1.0, 1.8],
   concentric: 'first',
-  views: SIDE_VIEWS,
+  views: CABLE_VIEWS,
   poses: [
-    { pelvisLoc: [0, -0.33, 0], pelvisRot: [15, 0, 0], ankle: [0.14, -0.55, 0.077], knee: [0.2, -1.4, 0.8], db: [0.06, -0.62, 0.92], dbRot: ROPE_DOWN, gripAngle: 180, elbow: [0.3, 1.0, 0.9] },
-    { pelvisRot: [-5, 0, 0], db: [0.1, -0.22, 0.88] },
+    { pelvisLoc: [0, -0.33, 0], pelvisRot: [15, 0, 0], ankle: [0.14, -0.55, 0.077], knee: [0.2, -1.4, 0.8], db: [0.06, -0.688, 0.92], dbRot: ROPE_DOWN, gripAngle: 186, elbow: [0.3, 1.0, 0.9] },
+    { pelvisRot: [-5, 0, 0], db: [0.1, -0.22, 0.88], gripAngle: 180 },
   ],
 };
 
@@ -130,10 +136,10 @@ export const facePull: Clip = {
   grip: { thumb: -1 },
   tempo: [1.0, 1.6],
   concentric: 'first',
-  views: STAND_VIEWS,
+  views: CABLE_BACK_VIEWS,
   poses: [
-    { db: [0.08, -0.42, 1.6], dbRot: ROPE_DOWN, gripAngle: 180, elbow: [0.8, 0.2, 1.4], ...FEET },
-    { db: [0.22, -0.06, 1.62], gripAngle: 130, elbow: [0.9, 0.3, 1.9] },
+    { db: [0.08, -0.544, 1.604], dbRot: ROPE_DOWN, gripAngle: 191, elbow: [0.8, 0.2, 1.4], ...FEET },
+    { db: [0.22, -0.06, 1.62], gripAngle: 208, elbow: [0.9, 0.3, 1.9] },
   ],
 };
 
@@ -150,9 +156,11 @@ export const cableFly: Clip = {
   grip: { thumb: -1 },
   tempo: [1.0, 1.8],
   concentric: 'first',
-  views: FRONT_VIEWS,
+  views: FRONT_VIEWS.slice(0, 2),
   poses: [
-    { pelvisRot: [12, 0, 0], db: [0.66, -0.12, 1.36], dbRot: ROPE_DOWN, gripAngle: 90, elbow: [0.6, 0.8, 1.2], ...FEET },
-    { db: [0.1, -0.55, 1.2], gripAngle: 180 },
+    { pelvisRot: [12, 0, 0], db: [0.778, -0.13, 1.343], dbRot: ROPE_DOWN, gripAngle: 96, elbow: [0.6, 0.8, 1.2], ...FEET },
+    { db: [0.651, -0.391, 1.223], gripAngle: 126 },
+    { db: [0.398, -0.563, 1.162], gripAngle: 156 },
+    { db: [0.09, -0.603, 1.174], gripAngle: 184 },
   ],
 };

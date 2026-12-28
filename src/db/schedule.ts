@@ -4,11 +4,12 @@ import type { Db } from './types';
 
 const live = 'deleted_at IS NULL';
 
-/** Template ids by weekday (0 is Sunday); days without one are rest days. */
+/** Template ids by weekday (0 is Sunday). Days without one, or whose template has been deleted, are rest days. */
 export async function getSchedule(db: Db): Promise<Map<number, string>> {
   const rows = await db.getAllAsync<{ weekday: number; template_id: string }>(
     // Two phones can each plan a day before they sync; the later plan is the one that stands.
-    `SELECT weekday, template_id FROM schedule WHERE ${live} ORDER BY updated_at`,
+    `SELECT weekday, template_id FROM schedule
+     WHERE ${live} AND template_id NOT IN (SELECT id FROM template WHERE deleted_at IS NOT NULL) ORDER BY updated_at`,
   );
   return new Map(rows.map((r) => [r.weekday, r.template_id]));
 }

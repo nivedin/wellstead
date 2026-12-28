@@ -141,7 +141,15 @@ export const Layer = ({ image, on }: { image: SkImage | SharedValue<SkImage>; on
 );
 
 /** A picture whose muscles are lit already, in the accent. */
-export function Tinted({ image, on, accent }: { image: SharedValue<SkImage>; on: Picture['to']; accent: AccentId }) {
+export function Tinted({
+  image,
+  on,
+  accent,
+}: {
+  image: SkImage | SharedValue<SkImage>;
+  on: Picture['to'];
+  accent: AccentId;
+}) {
   return (
     <Rect {...on}>
       <Shader source={plain} uniforms={tintOf(accent)}>

@@ -159,6 +159,24 @@ describe('getExerciseSessions', () => {
       [65, 60, 55],
     );
   });
+
+  it('is one session for an exercise done twice in a workout', async () => {
+    const { db, bench } = await setup();
+    await lifted(db, bench.id, 80, [8]);
+    const id = await startWorkout(db);
+    await addExercisesToWorkout(db, id, [bench.id, bench.id]);
+    const entries = (await getWorkoutDetail(db, id))!.exercises;
+    for (const [i, entry] of entries.entries()) {
+      await updateSet(db, entry.sets[0].id, { weight_kg: [60, 85][i], reps: 8 });
+      await completeSet(db, entry.sets[0].id);
+    }
+    await finishWorkout(db, id);
+    const sessions = await getExerciseSessions(db, bench.id, null);
+    assert.deepEqual(
+      sessions.map((s) => s.sets.filter((x) => x.tag === 'normal').map((x) => x.weight_kg)),
+      [[60, 85], [80]],
+    );
+  });
 });
 
 describe('fillSets', () => {

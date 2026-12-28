@@ -37,7 +37,7 @@ export const shots: Record<string, Shot> = {
   seated_overhead_press_db: { p: 0.1 },
   glute_bridge: { p: 1, dir: [1.9, -0.9, 0.5], band: { top: 0.36, bottom: 0.24, side: 0 } },
   hip_thrust: { p: 1, dir: [1.6, -1.3, 0.45], band: { top: 0.34, bottom: 0.2, side: 0 } },
-  leg_press: { p: 0.5, dir: [1.7, 0.5, 0.75], band: LOW },
+  leg_press: { p: 0.5, dir: [1.8, -0.15, 0.5], band: LOW },
   lying_leg_curl: { p: 0.7, dir: [1.9, 1.0, 0.7], band: { top: 0.34, bottom: 0.22, side: 0 } },
   push_up: { ...FACE_DOWN, p: 0.45, dir: [1.5, -1.45, 0.55] },
   plank: { ...FACE_DOWN, p: 0, dir: [2.1, -2.27, 0.68] },

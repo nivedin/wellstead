@@ -60,12 +60,12 @@ import { startingKg, weightRange } from '@/components/weight-log';
 import { Welcome } from '@/components/welcome/welcome';
 import { accents } from '@/constants/accents';
 import { useColors } from '@/constants/theme';
-import { setUnit, updateSetting, type Settings } from '@/db/settings';
+import { getSettings, setUnit, updateSetting, type Settings } from '@/db/settings';
 import { saveAnswers } from '@/db/starter';
 import { getAccount } from '@/db/sync';
 import { trainingGoals, type TrainingGoal, type Unit } from '@/db/types';
 import { accountTables, useQuery, useSettings } from '@/db/use-query';
-import { abandonSignIn, canSignIn, finishSignIn, signIn, signInError, type PendingSignIn } from '@/lib/account';
+import { abandonSignIn, canSignIn, finishSignIn, signIn, signInError, signOut, type PendingSignIn } from '@/lib/account';
 import { pressKey, startEntry, type Entry, type Key } from '@/lib/keypad';
 import { trainingGoalLabel } from '@/lib/labels';
 import { fadeIn, fadeOut, riseIn } from '@/lib/motion';
@@ -212,6 +212,8 @@ function Onboarding({ settings, signedIn }: { settings: Settings; signedIn: bool
   });
   const set = (some: Partial<Answers>) => setAnswers((all) => ({ ...all, ...some }));
   const [named, setNamed] = useState(false);
+  /** The name an account gave, which goes with it. */
+  const [gave, setGave] = useState('');
   const known: Known = { named, weighed: answers.kg !== null, saved: signedIn || !canSignIn };
 
   // ---- Signing in
@@ -350,11 +352,13 @@ function Onboarding({ settings, signedIn }: { settings: Settings; signedIn: bool
     await finishSignIn(db, pending, keep);
     setReturning(null);
     const given = pending.profile.given_name ?? '';
-    const name = answers.name.trim() || given;
+    const typed = answers.name.trim();
+    const name = (typed !== gave && typed) || given;
     set({ name });
+    setGave(typed === name ? '' : given);
     if (from === 'save') return finish({ ...answers, name });
     // Apple asked for it already, and says it only once.
-    const own = provider === 'apple' && given !== '' && !settings.name;
+    const own = provider === 'apple' && given !== '' && !(await getSettings(db)).name;
     if (own) await updateSetting(db, 'name', given);
     setNamed(own);
     onward(null, { ...known, named: own, saved: true });
@@ -366,6 +370,13 @@ function Onboarding({ settings, signedIn }: { settings: Settings; signedIn: bool
     setFailed(null);
     setBusy(provider);
     try {
+      // Back at the start and signing in again: the account they came with wasn't the one they meant. What they've
+      // answered since is theirs all the same, and what's on the dials is in this unit.
+      if (signedIn) {
+        await signOut(db, { discard: true });
+        await setUnit(db, unit);
+        await updateSetting(db, 'accent', accent);
+      }
       const pending = await signIn(db, provider);
       if (!pending) return;
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -791,7 +802,7 @@ function Onboarding({ settings, signedIn }: { settings: Settings; signedIn: bool
               <Rises style={[styles.note, { top: screen.go - OVER.note }]}>
                 <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setWhy(true)} style={({ pressed }) => [styles.why, pressed && styles.pressed]}>
                   <Text maxFontSizeMultiplier={TEXT_SCALE} style={[styles.said, { color: paper.dim }]}>
-                    {`${share.toFixed(unit === 'lb' ? 2 : 1)} g for each ${every}${rate.over === null ? '' : ' of lean weight'}`}
+                    {`${share.toFixed(unit === 'lb' ? 2 : 1)} g for each ${every}${rate.over === null ? '' : ' counted'}`}
                   </Text>
                   <Icon ios="chevron.right" android="chevron_right" size={14} weight="semibold" color={paper.dim} />
                 </Pressable>

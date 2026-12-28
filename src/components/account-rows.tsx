@@ -501,9 +501,9 @@ export function DeleteAccountRow() {
     const held = await localSummary(db);
     const asked = hasData(held) ? `Delete account and its ${describe(held)}?` : 'Delete account?';
     // The store bills on whatever happens to the account, so it's said wherever the account is deleted from.
-    const plan = plus?.plus;
+    const plan = plus?.plus?.renews ? plus.plus : plus?.renewing;
     const cancel = canBuy && plan?.store === storeName ? 'in Manage Subscription' : 'where you bought it';
-    const title = plan?.renews ? `${asked} Plus keeps renewing until you cancel it ${cancel}.` : asked;
+    const title = plan ? `${asked} Plus keeps renewing until you cancel it ${cancel}.` : asked;
     if (!(await confirm({ title, action: 'Delete Account', slide: true }))) return;
     setFailed(undefined);
     setDeleting(true);

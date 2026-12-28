@@ -6,14 +6,15 @@ import { Icon, type IconName } from '@/components/icon';
 import { PressScale } from '@/components/press-scale';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
 import { fadeIn, fadeOut } from '@/lib/motion';
+import { useSlip } from '@/lib/use-slip';
 
 import { usePaper } from './paper';
 
 /** The same thing with a new figure changes at once; another `kind` of thing dissolves in over it. */
 export function Swap({ kind, style, children }: { kind: string; style?: StyleProp<ViewStyle>; children: ReactNode }) {
   return (
-    <View style={style}>
-      <Animated.View key={kind} entering={fadeIn(170).delay(40)} exiting={fadeOut(95)} style={styles.layer}>
+    <View style={[styles.through, style]}>
+      <Animated.View key={kind} entering={fadeIn(170).delay(40)} exiting={fadeOut(95)} style={[styles.layer, styles.through]}>
         {children}
       </Animated.View>
     </View>
@@ -114,9 +115,6 @@ export function StepButton({ label, onStep, icon, title, of }: StepProps) {
   );
 }
 
-/** A second tap this soon is a slip: it would skip the rest the first has just started. */
-const SLIP = 500;
-
 type GoProps = {
   title: string;
   /** What it's about, said more quietly after the title: "80 kg × 8". */
@@ -141,7 +139,8 @@ export function GoButton({ title, detail, above, kind, hushed: waits = false, di
     lit.set(withTiming(hushed ? 0 : 1, { duration: 360, reduceMotion: ReduceMotion.Never }));
   }, [hushed, lit]);
   const light = useAnimatedStyle(() => ({ opacity: lit.get() }));
-  const pressedAt = useRef(0);
+  // A second tap would skip the rest the first has just started.
+  const press = useSlip(onPress);
   const turned = useTurned(kind);
   return (
     <PressScale
@@ -149,10 +148,7 @@ export function GoButton({ title, detail, above, kind, hushed: waits = false, di
       disabled={disabled}
       accessibilityState={{ disabled }}
       onPress={() => {
-        const at = Date.now();
-        if (turned() || at - pressedAt.current < SLIP) return;
-        pressedAt.current = at;
-        onPress();
+        if (!turned()) press();
       }}
       accessibilityLabel={[above, title, detail].filter(Boolean).join(', ')}
       style={styles.go}>
@@ -193,6 +189,8 @@ export const GO = 64;
 
 const styles = StyleSheet.create({
   layer: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  // A finger goes through where there's nothing: a line's box is higher than its text.
+  through: { pointerEvents: 'box-none' },
   step: { width: 64, height: 64, borderRadius: 32 },
   lit: { borderRadius: 32 },
   // A tap that lands on what's on its way out would be lost.

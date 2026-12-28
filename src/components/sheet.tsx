@@ -16,6 +16,7 @@ import { Icon, type IconName } from '@/components/icon';
 import { usePaper } from '@/components/one/paper';
 import { PressScale } from '@/components/press-scale';
 import { useColors } from '@/constants/theme';
+import { useSheetUp } from '@/lib/uncovered';
 import { useWindowInsets } from '@/lib/window-insets';
 
 const spring = { damping: 30, stiffness: 320, mass: 0.9, overshootClamping: true };
@@ -65,6 +66,7 @@ export function Sheet({
   const { height: screenHeight } = useWindowDimensions();
   const [mounted, setMounted] = useState(visible);
   if (visible && !mounted) setMounted(true);
+  useSheetUp(mounted);
 
   const panelHeight = useSharedValue(screenHeight);
   const translateY = useSharedValue(screenHeight);

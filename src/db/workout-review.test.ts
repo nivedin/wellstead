@@ -88,6 +88,20 @@ describe('getWorkoutFacts', () => {
     assert.deepEqual(request.exercises[0].planned, { sets: 3, rest: 120 });
   });
 
+  it('is one the server takes of any workout: left open for days, with more sets and longer names than it reads', async () => {
+    const reps = Array(31).fill(5);
+    await log('long', NOON - 3 * DAY, 8 * 24 * 60, [bench(60, reps, 200)], null, 'Endless '.repeat(30));
+    await db.runAsync('UPDATE exercise SET name = ? WHERE id = ?', 'Bench '.repeat(20), BENCH);
+    const long = await facts('long');
+    assert.ok(isWorkoutReviewRequest(long.request));
+    assert.deepEqual([long.request.exercises[0].sets.length, long.exercises[0].checked.length], [30, 30]);
+    // The one after it looks back at it.
+    await log('next', NOON, 40, [bench(60, [5])], null, 'Endless '.repeat(30));
+    const next = await facts('next');
+    assert.ok(isWorkoutReviewRequest(next.request));
+    assert.equal(next.request.exercises[0].before[0].sets.length, 30);
+  });
+
   it('tells rests from when sets were checked, less the time the set took', async () => {
     await log('w', NOON, 40, [
       { exercise: BENCH, sets: [

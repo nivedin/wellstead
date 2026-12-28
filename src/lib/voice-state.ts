@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useEffectEvent, useSyncExternalStore } from 'react';
 
 /**
  * Why voice isn't listening in a running workout: paused with the microphone button, by itself after a while with
@@ -10,8 +10,8 @@ type State = {
   /** The workout `pause` is for: a new workout starts listening. */
   workoutId: string | null;
   pause: VoicePause | null;
-  /** Bumped by "Finish workout", for the workout page to ask as its Finish does. */
-  finishAsked: number;
+  /** The workout "Finish workout" was said in, till its page takes it (`useFinishAsked`). */
+  finishAsked: string | null;
   /** What was last heard, shown in test builds. */
   heard: string | null;
   /** Whether someone is speaking now, for the microphone's bars. */
@@ -20,7 +20,7 @@ type State = {
   doneAt: number;
 };
 
-let state: State = { workoutId: null, pause: null, finishAsked: 0, heard: null, speaking: false, doneAt: 0 };
+let state: State = { workoutId: null, pause: null, finishAsked: null, heard: null, speaking: false, doneAt: 0 };
 const listeners = new Set<() => void>();
 
 function update(patch: Partial<State>) {
@@ -45,12 +45,25 @@ export function setVoicePause(workoutId: string, pause: VoicePause | null): void
   update({ workoutId, pause });
 }
 
-export function askToFinish(): void {
-  update({ finishAsked: state.finishAsked + 1 });
+/** For the workout's page to ask about, whether it's open or on its way. */
+export function askToFinish(workoutId: string): void {
+  update({ finishAsked: workoutId });
 }
 
-/** Whether "Finish workout" was said since `seen`. */
-export const finishAskedSince = (seen: number) => state.finishAsked > seen;
+/**
+ * Calls `ask` each time "Finish workout" is said in this workout, and for what was said before its page opened, once
+ * the page `canAsk`.
+ */
+export function useFinishAsked(workoutId: string | null, canAsk: boolean, ask: () => void): void {
+  const { finishAsked } = useVoiceState();
+  const asked = canAsk && workoutId !== null && finishAsked === workoutId;
+  const now = useEffectEvent(ask);
+  useEffect(() => {
+    if (!asked) return;
+    update({ finishAsked: null });
+    now();
+  }, [asked]);
+}
 
 export function showHeard(text: string | null): void {
   update({ heard: text });

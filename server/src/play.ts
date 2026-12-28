@@ -2,7 +2,7 @@ import { importPKCS8, jwtVerify, SignJWT, type JWTVerifyGetKey } from 'jose';
 
 import { FOREVER, isPlusProduct, isPurchaseToken, LIFETIME, type PlusProduct } from '../../src/lib/plus-protocol';
 import { ask } from './ask';
-import type { Billing, LookUp, StoreSubscription } from './plus';
+import { TEST_LIFETIME, type Billing, type LookUp, type StoreSubscription } from './plus';
 
 /**
  * Google Play, which the server asks about a purchase itself through the Google Play Developer API, signed in as a
@@ -91,14 +91,16 @@ export function lifetimeOf(body: unknown, token: string): StoreSubscription | nu
   const state = field(field(body, 'purchaseStateContext'), 'purchaseState');
   if (!item || (state !== 'PURCHASED' && state !== 'CANCELLED')) return null;
   const refunded = state === 'CANCELLED' || field(field(item, 'productOfferDetails'), 'refundableQuantity') === 0;
+  const test = field(body, 'testPurchaseContext') !== undefined;
+  const bought = Date.parse(String(field(body, 'purchaseCompletionTime')));
   return {
     store: 'google',
     id: token,
     product: LIFETIME,
-    environment: field(body, 'testPurchaseContext') !== undefined ? 'Sandbox' : 'Production',
+    environment: test ? 'Sandbox' : 'Production',
     accountToken: text(field(body, 'obfuscatedExternalAccountId'))?.toLowerCase() ?? null,
     replaces: null,
-    activeUntil: refunded ? 0 : FOREVER,
+    activeUntil: refunded ? 0 : test ? (Number.isFinite(bought) ? bought : 0) + TEST_LIFETIME : FOREVER,
     renews: false,
     unacknowledged: field(body, 'acknowledgementState') === 'ACKNOWLEDGEMENT_STATE_PENDING',
     receipt: token,

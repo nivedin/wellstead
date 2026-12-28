@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { addDays, startOfDay } from './days';
-import { changeWindow, formatWeightChange, weightChange } from './weight-change';
+import { changeOver, changeWindow, formatWeightChange, weightChange } from './weight-change';
 
 const today = startOfDay(new Date(2026, 10, 5, 12).getTime());
 const entry = (daysAgo: number, kg: number) => ({ kg, logged_at: addDays(today, -daysAgo) + 8 * 3_600_000 });
@@ -33,6 +33,23 @@ describe('changeWindow', () => {
     assert.deepEqual(changeWindow(entries, 30).map((e) => e.kg), [84, 83, 81, 80]);
     assert.deepEqual(changeWindow([entry(0, 80.5), entry(12, 82)], 30).map((e) => e.kg), [82, 80.5]);
     assert.deepEqual(changeWindow([], 30), []);
+  });
+});
+
+describe('changeOver', () => {
+  const over = (...entries: ReturnType<typeof entry>[]) => changeOver(changeWindow(entries, 30), 30, today);
+  const on = (daysAgo: number, year?: 'numeric') => new Date(addDays(today, -daysAgo)).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year });
+
+  it('names the days asked for when the weight it counts from is about that old', () => {
+    assert.equal(over(entry(0, 80), entry(30, 82)), 'in 30 days');
+    assert.equal(over(entry(0, 80), entry(10, 81), entry(36, 82)), 'in 30 days');
+    assert.equal(over(entry(0, 80), entry(24, 82)), 'in 30 days');
+  });
+
+  it('says since when for one much older, or with nothing older', () => {
+    assert.equal(over(entry(0, 82), entry(150, 92)), `since ${on(150)}`);
+    assert.equal(over(entry(0, 80), entry(3, 81.2)), `since ${on(3)}`);
+    assert.equal(over(entry(0, 80), entry(400, 90)), `since ${on(400, 'numeric')}`);
   });
 });
 

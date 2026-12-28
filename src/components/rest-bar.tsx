@@ -16,7 +16,7 @@ import { PressScale } from '@/components/press-scale';
 import { useColors } from '@/constants/theme';
 import type { Workout } from '@/db/types';
 import { useActiveWorkout } from '@/db/use-query';
-import { adjustRest, endRest } from '@/db/workouts';
+import { adjustRest, endRest, restOver } from '@/db/workouts';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
 import { ringRestOver } from '@/lib/sounds';
 import { formatDuration } from '@/lib/units';
@@ -35,7 +35,7 @@ export function RestEnd() {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       // Coming back to a rest that ended a while ago, the notification has already rung.
       if (AppState.currentState === 'active' && Date.now() - endsAt < 1000) ringRestOver();
-      endRest(db, id);
+      restOver(db, id, endsAt);
     }, endsAt - Date.now());
     return () => clearTimeout(timer);
   }, [db, id, endsAt]);

@@ -110,6 +110,78 @@ describe('workout csv', () => {
     assert.ok(Math.abs(squat.sets[1].weight_kg! - 100.5 * 0.45359237) < 1e-9);
   });
 
+  it('reads every layout Strong has written, with the units its columns name', () => {
+    const named = parseWorkoutCsv(
+      `"Workout #";"Date";"Workout Name";"Duration (sec)";"Exercise Name";"Set Order";"Weight (kg)";"Reps";"RPE";"Distance (meters)";"Seconds";"Notes";"Workout Notes"
+"1";"2024-02-05 07:15:00";"Morning Lift";"3300";"Overhead Press (Barbell)";"Note";"0";"0";"";"0";"0";"Strict";""
+"1";"2024-02-05 07:15:00";"Morning Lift";"3300";"Overhead Press (Barbell)";"W";"20";"5";"";"0";"0";"";""
+"1";"2024-02-05 07:15:00";"Morning Lift";"3300";"Overhead Press (Barbell)";"1";"42,5";"5";"7";"0";"0";"";""
+`,
+      'lb',
+    )!;
+    assert.deepEqual([named.source, named.unitKnown], ['Strong', true]);
+    const [lift] = named.workouts;
+    assert.equal(lift.ended_at - lift.started_at, 3300 * 1000);
+    assert.equal(lift.exercises[0].notes, 'Strict');
+    assert.deepEqual(
+      lift.exercises[0].sets.map((s) => [s.tag, s.weight_kg, s.reps]),
+      [
+        ['warmup', 20, 5],
+        ['normal', 42.5, 5],
+      ],
+    );
+
+    const newest = parseWorkoutCsv(
+      `Date,Timezone,Workout,Workout Duration (s),Group,Exercise,Set,Weight (lb),Reps,RPE,Distance (ft),Duration (s),Rest Timer (s),Workout Notes,Exercise Notes
+2026-01-05 18:30:00,Europe/London (+00:00) [device],Upper,3600,,Bench Press (Barbell),W,45,10,,,,90,Good session,
+2026-01-05 18:30:00,Europe/London (+00:00) [device],Upper,3600,,Bench Press (Barbell),F,185,3,,,,180,Good session,Paused
+2026-01-05 18:30:00,Europe/London (+00:00) [device],Upper,3600,A,Pull Up,1,,8,,,,60,Good session,
+2026-01-05 18:30:00,Europe/London (+00:00) [device],Upper,3600,A,Plank,1,,,,,45,60,Good session,
+`,
+      'kg',
+    )!;
+    assert.deepEqual([newest.source, newest.unitKnown], ['Strong', true]);
+    const [upper] = newest.workouts;
+    assert.deepEqual([upper.name, upper.notes, upper.ended_at - upper.started_at], ['Upper', 'Good session', 3600 * 1000]);
+    const [bench, pullUp, plank] = upper.exercises;
+    assert.deepEqual(
+      bench.sets.map((s) => s.tag),
+      ['warmup', 'failure'],
+    );
+    assert.equal(bench.sets[1].weight_kg, 185 * 0.45359237);
+    assert.equal(bench.notes, 'Paused');
+    assert.deepEqual([pullUp.superset, plank.superset, plank.sets[0].seconds], ['A', 'A', 45]);
+
+    const android = parseWorkoutCsv(
+      `Date;Workout Name;Exercise Name;Set Order;Weight;Weight Unit;Reps;RPE;Distance;Distance Unit;Seconds;Notes;Workout Notes;Workout Duration
+"2024-03-04 06:45:00";"Upper";"Bench Press (Barbell)";1;135;lbs;8;8;0;;0;"";"Light day";"58m"
+`,
+    )!;
+    assert.equal(android.unitKnown, true);
+    assert.equal(android.workouts[0].ended_at - android.workouts[0].started_at, 58 * 60 * 1000);
+    assert.equal(android.workouts[0].exercises[0].sets[0].weight_kg, 135 * 0.45359237);
+  });
+
+  it('asks for the unit of a Strong file only when a weight in it doesn’t say', () => {
+    const layout = 'Date;Workout Name;Exercise Name;Set Order;Weight;Weight Unit;Reps;Distance;Distance Unit;Seconds;Notes;Workout Notes\n';
+    const row = (weight: string, unit: string) => `"2023-11-20 19:00:00";"Legs";"Squat (Barbell)";1;${weight};${unit};5;0;;0;"";""\n`;
+    assert.equal(parseWorkoutCsv(layout + row('100', ''))!.unitKnown, false);
+    assert.equal(parseWorkoutCsv(layout + row('100', 'kg') + row('0', ''))!.unitKnown, true);
+  });
+
+  it('reads a 12-hour clock with seconds', () => {
+    const at = (h: number, min: number, s: number) => new Date(2025, 0, 30, h, min, s).getTime();
+    assert.equal(parseDate('2025-01-30 06:05:07 pm'), at(18, 5, 7));
+    assert.equal(parseDate('2025-01-30 12:34:56 am'), at(0, 34, 56));
+    assert.equal(parseDate('2025-01-30 12:34:56\u202fpm'), at(12, 34, 56));
+    assert.equal(parseDate('2025-01-30 18:05:07'), at(18, 5, 7));
+  });
+
+  it('counts whole reps only', () => {
+    const [w] = parseWorkoutCsv(hevyFile.replace('"225","5"', '"225","5.5"'))!.workouts;
+    assert.equal(w.exercises[0].sets[1].reps, 5);
+  });
+
   it('rejects files from other apps', () => {
     assert.equal(parseWorkoutCsv('date,steps\n2024-01-01,9000\n'), null);
   });

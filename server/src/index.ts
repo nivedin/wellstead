@@ -20,7 +20,16 @@ import {
   type SignInResponse,
 } from '../../src/lib/sync-protocol';
 import { isWorkoutReviewRequest } from '../../src/lib/workout-review-protocol';
-import { buildProgram, claude, readPasted, readPhoto, reviewTraining, reviewWorkout, type Refusal } from './ai';
+import {
+  buildProgram,
+  claude,
+  forgetMarks,
+  readPasted,
+  readPhoto,
+  reviewTraining,
+  reviewWorkout,
+  type Refusal,
+} from './ai';
 import { accountView, appleIdentity, deleteAccount, link, signInWith, unlink, useNonce, type Store } from './accounts';
 import { appleConfig, codeForDeletion, revokeAtDeletion, storeAppleToken, type AppleSecrets } from './apple';
 import { appleBilling, appStoreConfig, fromApple, notifiedTransaction, type AppStoreSecrets } from './app-store';
@@ -57,7 +66,8 @@ type Account = { id: string; email: string; name: string; given_name: string; ph
  *   another way in remains (see `unlink`).
  * - DELETE /account, optionally with a fresh Apple proof: removes the account and everything in it, and
  *   withdraws the app's access to the person's Apple Account.
- * - POST /ai/program with a `ProgramRequest`: a program from Claude, counted against the account's allowance.
+ * - POST /ai/program with a `ProgramRequest`: a program from Claude, counted against the account's allowance, once
+ *   however often the same one is asked for within a day (see `reserve`).
  * - POST /ai/review with a `ReviewRequest`: changes for the week from Claude, counted the same way.
  * - POST /ai/paste with a `PasteRequest`: a pasted program in the app's form, counted the same way unless the
  *   text wasn't a program.
@@ -176,6 +186,7 @@ export default {
   },
   /** Daily (`triggers` in wrangler.jsonc). */
   async scheduled(_controller, env, ctx): Promise<void> {
+    await forgetMarks(env.DB, Date.now());
     const config = revenueCat(env);
     if (!config) return;
     await forgetDeleted(env.DB, config);

@@ -1,6 +1,8 @@
 import { Directory, Paths } from 'expo-file-system';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 
+import { inFront, isInFront } from '@/lib/in-front';
+
 let cleared = false;
 
 /** Throws out the pictures of the sessions before, which no one else does. To be called before one's taken. */
@@ -41,10 +43,15 @@ export function stillsOf<Args extends unknown[]>(open: (gl: ExpoWebGLRenderingCo
     let still = made.get(key);
     if (!still) {
       still = queue.then(async () => {
+        await inFront();
         const { gl, draw } = await ready();
         clearStills();
-        const snapshot = await GLView.takeSnapshotAsync(gl, { framebuffer: draw(...args), format: 'png' });
-        return snapshot.uri as string;
+        for (;;) {
+          const snapshot = await GLView.takeSnapshotAsync(gl, { framebuffer: draw(...args), format: 'png' });
+          // iOS stops drawing as the app leaves the front, under Control Centre too: what's taken then is the picture before.
+          if (isInFront()) return snapshot.uri as string;
+          await inFront();
+        }
       });
       // A failure isn't kept, so the next ask tries again.
       still.catch(() => made.delete(key));

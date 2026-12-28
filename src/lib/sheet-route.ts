@@ -2,8 +2,9 @@ import { useLocalSearchParams } from 'expo-router';
 
 /**
  * On iOS the workout is a sheet, and a page pushed as a card over a sheet opens behind it, out of sight
- * until the sheet closes. So a page opened from the workout carries `sheet` in its params, comes up as a
- * sheet itself (`src/app/_layout.tsx`), and passes it on to the pages it opens in turn.
+ * until the sheet closes. So a page opened from the workout, or by a link from outside, which can come while any
+ * sheet is up, carries `sheet` in its params, comes up as a sheet itself (`src/app/_layout.tsx`), and passes it on
+ * to the pages it opens in turn.
  */
 export const sheetParams: { sheet?: string } = process.env.EXPO_OS === 'ios' ? { sheet: '1' } : {};
 

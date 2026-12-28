@@ -102,7 +102,8 @@ function ExerciseForm({ editing, start }: { editing?: Exercise; start: Values })
             value={name}
             placeholder="Exercise Name"
             onChange={(next) => change({ name: next })}
-            autoFocus={!editing}
+            // With a name already, what's left to choose is under the keyboard.
+            autoFocus={!start.name}
           />
           <Body muscle={muscle} />
           <View style={styles.rows}>

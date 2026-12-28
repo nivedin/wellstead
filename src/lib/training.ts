@@ -6,13 +6,15 @@ export type TrainingEntry = { id: string; name: string; started_at: number; ende
 /** Days trained this week against the plan: "2 of 4", or "2" with nothing planned. */
 export const weekCount = (trained: number, planned: number) => (planned > 0 ? `${trained} of ${planned}` : String(trained));
 
-/** The days with a workout in the week from `monday`, as local midnights. */
-export function daysTrained(entries: TrainingEntry[], monday: number): Set<number> {
+/** The workouts in the week from `monday`. */
+export function weekWorkouts(entries: TrainingEntry[], monday: number): TrainingEntry[] {
   const end = addDays(monday, 7);
-  return new Set(
-    entries.filter((e) => e.started_at >= monday && e.started_at < end).map((e) => startOfDay(e.started_at)),
-  );
+  return entries.filter((e) => e.started_at >= monday && e.started_at < end);
 }
+
+/** The days with a workout in the week from `monday`, as local midnights. */
+export const daysTrained = (entries: TrainingEntry[], monday: number): Set<number> =>
+  new Set(weekWorkouts(entries, monday).map((e) => startOfDay(e.started_at)));
 
 /** Each training day's workouts, keyed by local midnight, in the order they were done. */
 export function workoutsByDay(entries: TrainingEntry[]): Map<number, TrainingEntry[]> {

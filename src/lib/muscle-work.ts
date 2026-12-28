@@ -7,7 +7,8 @@ const HELPER = 0.5;
 const compounds: [RegExp, Muscle[]][] = [
   [/bench|chest press|floor press|push-?up|\bdips?\b/, ['chest', 'triceps', 'shoulders']],
   [/overhead press|shoulder press|military|arnold|push press/, ['shoulders', 'triceps']],
-  [/\brows?\b|pull-?ups?|chin-?ups?|pull-?downs?/, ['back', 'biceps']],
+  // Not a straight-arm pulldown: the elbows never bend.
+  [/^(?!.*(straight|stiff)[- ]arm).*(\brows?\b|pull-?ups?|chin-?ups?|pull-?downs?)/, ['back', 'biceps']],
   [/deadlift|rack pull|good morning/, ['back', 'hamstrings', 'glutes']],
   [/squat|leg press|lunge|step-?up/, ['quads', 'glutes']],
   [/hip thrust|glute bridge/, ['glutes', 'hamstrings']],

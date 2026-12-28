@@ -29,6 +29,8 @@ export function ProteinSum({ visible, onClose, goal, kg, cm, unit }: Props) {
   const c = useColors();
   const { rate, over, counted, grams } = proteinSum(goal, kg, cm);
   const shown = (v: number, digits: number) => `${toDisplayWeight(v, unit).toFixed(digits)} ${unit}`;
+  // In the person's own unit, so the lines multiply out to the day's.
+  const each = unit === 'lb' ? (rate / toDisplayWeight(1, 'lb')).toFixed(2) : rate;
   const row = (label: string, value: string) => (
     <View accessible style={styles.row}>
       <Text maxFontSizeMultiplier={SHEET_SCALE} style={[words.text, styles.label, { color: paper.ink }]}>
@@ -55,7 +57,7 @@ export function ProteinSum({ visible, onClose, goal, kg, cm, unit }: Props) {
         </View>
       }>
       <View style={styles.sum}>
-        {row(trainingGoalLabel[goal], `${rate} g for each kg`)}
+        {row(trainingGoalLabel[goal], `${each} g for each ${unit}`)}
         {row('Your weight', shown(kg, 1))}
         {over !== null && row('Counted', shown(counted, 0))}
         <Text maxFontSizeMultiplier={SHEET_SCALE} style={[styles.source, { color: paper.dim }]}>

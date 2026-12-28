@@ -29,7 +29,7 @@ export function SessionRow({ session, kind, unit, record }: RowProps) {
       label={`${shortDay(session.at)}, ${session.workout_name}, ${setsLine(session.sets, kind, unit)}${record ? ', Record' : ''}`}
       title={runs.map((run, i) => {
         // Its unit is said once, and each run breaks onto a line of its own whole.
-        const unitOf = i === 0 || run.unit === 'reps' ? run.unit : run.unit.replace(`${unit} `, '');
+        const unitOf = i === 0 ? run.unit : run.unit.replace(`${unit} `, '');
         return (
           <Text key={i}>
             {i > 0 && <Quiet> · </Quiet>}

@@ -8,7 +8,7 @@ import { recolored } from './one/recolor';
 import { filledFrom } from './one/values';
 import { logTitle, setTitle } from './one/words';
 import { restAfter } from './rest-after';
-import { formatSet, formatSetWithUnit, hasValues, signedWeight } from './set-format';
+import { formatToDo, formatToDoWithUnit, hasValues, signedWeight } from './set-format';
 import type { Drawn } from './shown';
 import { completedVolume } from './training';
 import { formatDuration, toDisplayWeight } from './units';
@@ -149,13 +149,14 @@ export function cardPlan({
     const timed = exercise.kind === 'duration';
     const next = ahead[i + 1];
     const before = i > 0 ? ahead[i - 1].entry : last?.entry;
-    const rest = next ? restAfter(workout, entry, defaultRest) : 0;
+    // As in the app, only a planned workout's last set has none: after one added since, there may well be another.
+    const rest = next || set.created_at > workout.created_at ? restAfter(workout, entry, defaultRest) : 0;
     const straight = next && rest === 0 && next.entry.id !== entry.id && groupOf(workout, entry).length > 1;
     return {
       id: set.id,
       lift: withoutEquipment(exercise.name),
       load: loadOf(values, exercise, exercise.unit ?? unit),
-      brief: known ? formatSet(values, exercise.kind, exercise.unit ?? unit) : '',
+      brief: known ? formatToDo(values, exercise.kind, exercise.unit ?? unit) : '',
       place: setTitle(entry.sets, set),
       before: entry.sets.findIndex((s) => s.id === set.id),
       among: entry.sets.length,
@@ -192,7 +193,7 @@ const short = (name: string) => ([...name].length > NAME ? `${[...name].slice(0,
 
 function loadOf(values: SetValues, exercise: Pick<Exercise, 'kind'>, unit: Unit): string {
   if (exercise.kind === 'duration') return values.seconds == null ? '' : formatDuration(values.seconds);
-  if (hasValues(values, exercise.kind)) return formatSetWithUnit(values, exercise.kind, unit);
+  if (hasValues(values, exercise.kind)) return formatToDoWithUnit(values, exercise.kind, unit);
   return values.weight_kg ? `${signedWeight(values.weight_kg, unit, exercise.kind === 'bodyweight_reps')} ${unit}` : '';
 }
 

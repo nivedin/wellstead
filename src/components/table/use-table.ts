@@ -21,23 +21,24 @@ import {
 } from '@/db/workouts';
 import { entryText, pressKey, startEntry, type Entry as Typed, type FieldKind, type Key } from '@/lib/keypad';
 import { withoutEquipment } from '@/lib/labels';
-import { setAfter, type Now } from '@/lib/one/now';
+import type { Now } from '@/lib/one/now';
 import { filledFrom, typedText, typedValue } from '@/lib/one/values';
 import { setTitle, spokenTime, spokenValues } from '@/lib/one/words';
 import { isOlympic } from '@/lib/plates';
 import { OLYMPIC_BAR, setsToFill, type Suggestion } from '@/lib/progression';
-import { restAfter } from '@/lib/rest-after';
+import { restOnceLogged } from '@/lib/rest-after';
 import { formatSet, hasValues, setFields } from '@/lib/set-format';
 import { ticked } from '@/lib/set-log';
 import { startStopwatch, stopStopwatch, useRunning } from '@/lib/stopwatch';
 import { withChange } from '@/lib/table/draft';
-import { findSet, tableNow } from '@/lib/table/hand';
+import { findSet, setInHand } from '@/lib/table/hand';
 import { column, firstBlank, isAhead, nextCell } from '@/lib/table/typing';
 import { useLeft } from '@/lib/table/use-left';
 import { platesText, stepBy, stepOf, valuesOf } from '@/lib/table/words';
 import { offerUndo } from '@/lib/undo';
 import { formatDuration, toDisplayWeight } from '@/lib/units';
 import { useBack } from '@/lib/use-back';
+import { SLIP } from '@/lib/use-slip';
 import { lastChecked } from '@/lib/voice-set';
 import { focusOn, useWorkoutFocus } from '@/lib/workout-focus';
 
@@ -91,7 +92,7 @@ export function useTable({ workout, settings, previous, targets, live, onFinish,
   // ---- Whose turn it is
 
   const timing = live && running && findSet(workout, running.setId) ? running : null;
-  const now = live ? tableNow(workout, focus, timing?.setId ?? null) : null;
+  const now = live ? setInHand(workout, focus, timing?.setId ?? null) : null;
   const last = live ? lastChecked(workout) : null;
   const edited = edit && findSet(workout, edit.setId);
   const put = putting && findSet(workout, putting.setId);
@@ -130,19 +131,19 @@ export function useTable({ workout, settings, previous, targets, live, onFinish,
   const onto = edit && edited ? nextCell(edited.entry.exercise, sets, edit, live) : null;
 
   const empty = workout.exercises.length === 0;
-  const resting = live && now !== null && workout.rest_ends_at != null;
+  const resting = live && workout.rest_ends_at != null;
   const counted = timing !== null && timing.setId === hand?.set.id;
   const holding = counted || (!stored && putting?.since != null);
-  const mode: Mode = empty
-    ? 'empty'
-    : typing
-      ? 'type'
+  const mode: Mode = typing
+    ? 'type'
+    : empty && !resting
+      ? 'empty'
       : !live
         ? 'idle'
-        : hand === null
-          ? 'end'
-          : resting && stored && !counted
-            ? 'rest'
+        : resting && stored && !counted
+          ? 'rest'
+          : hand === null
+            ? 'end'
             : holding
               ? 'hold'
               : timed
@@ -196,32 +197,22 @@ export function useTable({ workout, settings, previous, targets, live, onFinish,
   const say = (text: string) => AccessibilityInfo.announceForAccessibility(text);
 
   /** A set and its exercise, with what's being changed in the set in hand and what that carries down. */
-  const find = (setId: string, changed = newest()): Now | null => {
+  const find = (setId: string): Now | null => {
     const found = findSet(workout, setId);
     if (!found || !hand || found.entry.id !== hand.entry.id) return found;
-    const set = withChange(hand.entry.sets, hand.set.id, changed).find((s) => s.id === setId);
+    const set = withChange(hand.entry.sets, hand.set.id, newest()).find((s) => s.id === setId);
     return { entry: found.entry, set: set ?? found.set };
-  };
-
-  /** What's being changed once the typing is done with: nothing typed is what it was. */
-  const settle = (): Partial<SetValues> => {
-    const at = latest();
-    if (at?.setId !== hand?.set.id || at?.entry.text !== '') return newest();
-    const back = { [column[at.field]]: at.was };
-    change(back, true);
-    return { ...newest(), ...back };
   };
 
   const finish = () => {
     if (!edit) return;
-    settle();
     save();
     setEdit(null);
   };
 
   const type = (setId: string, field: FieldKind) => {
     if (mode === 'hold') return;
-    const at = find(setId, settle());
+    const at = find(setId);
     if (!at) return;
     Haptics.selectionAsync();
     Keyboard.dismiss();
@@ -241,7 +232,8 @@ export function useTable({ workout, settings, previous, targets, live, onFinish,
     }
     const entry = pressKey(at.field, at.entry, key);
     setEdit({ ...at, entry });
-    change(typedValue(at.field, entryText(at.field, entry.text), unit, exercise), true);
+    // Nothing typed is what it was, whichever way the keys are left.
+    change(entry.text === '' ? { [column[at.field]]: at.was } : typedValue(at.field, entryText(at.field, entry.text), unit, exercise), true);
   };
   const catchUp = useEffectEvent(() => early.current.splice(0).forEach(press));
   const typedSet = edit?.setId;
@@ -254,8 +246,8 @@ export function useTable({ workout, settings, previous, targets, live, onFinish,
   };
 
   const step = (direction: 1 | -1) => {
-    if (!hand || !exercise) return;
     if (mode === 'rest') return rest(direction * REST_STEP);
+    if (!hand || !exercise) return;
     const from = valuesOf(hand.set, newest(), match);
     const changed = stepBy(chosen, from, direction, unit, exercise);
     if (!changed) return;
@@ -276,10 +268,9 @@ export function useTable({ workout, settings, previous, targets, live, onFinish,
   const log = async (at: Now, measured: Partial<SetValues> = {}, count: number | null = null) => {
     const { entry, set } = at;
     const { kind } = entry.exercise;
-    const changed = settle();
     const mine = set.id === hand?.set.id;
     const fill = filledFrom(none, matchOf(at));
-    const would = filledFrom({ ...valuesOf(set, mine ? changed : {}, undefined), ...measured }, fill);
+    const would = filledFrom({ ...valuesOf(set, mine ? newest() : {}, undefined), ...measured }, fill);
     if (!hasValues(would, kind)) {
       // Nothing to log yet. The keys start at the first number that's missing, and once they're up go to the one it needs.
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -291,8 +282,7 @@ export function useTable({ workout, settings, previous, targets, live, onFinish,
     Keyboard.dismiss();
     setEdit(null);
     if (mine) setPutting({ setId: set.id, held: measured.seconds ?? null, since: count });
-    // There's nothing to rest for after the last.
-    const restSeconds = setAfter(workout, at) ? restAfter(workout, entry, settings.default_rest_seconds) : 0;
+    const restSeconds = restOnceLogged(workout, at, settings.default_rest_seconds);
     say(`${setTitle(entry.sets, set)} logged.${restSeconds > 0 ? ` Rest ${spokenTime(restSeconds)}.` : ''}`);
     try {
       await save();
@@ -307,7 +297,7 @@ export function useTable({ workout, settings, previous, targets, live, onFinish,
 
   const start = (at: Now) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    const { set } = find(at.set.id, settle()) ?? at;
+    const { set } = find(at.set.id) ?? at;
     finish();
     save();
     if (resting) skip();
@@ -326,11 +316,11 @@ export function useTable({ workout, settings, previous, targets, live, onFinish,
     if (!stored) return;
     if (mode === 'empty') return onAdd();
     if (mode === 'end') return onFinish();
-    if (!hand || mode === 'idle') return;
     if (mode === 'rest') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       return skip();
     }
+    if (!hand || mode === 'idle') return;
     if (mode === 'hold') return stop(hand);
     if (only) {
       Haptics.selectionAsync();
@@ -345,6 +335,8 @@ export function useTable({ workout, settings, previous, targets, live, onFinish,
     if (!at || !stored) return;
     if (at.set.id === timing?.setId) return stop(at);
     if (at.set.completed_at == null) return log(at);
+    // The second tap of two meant as one doesn't take it back.
+    if (Date.now() - at.set.completed_at < SLIP) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     finish();
     // Taken back, it's the one to do.

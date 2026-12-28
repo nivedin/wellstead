@@ -85,18 +85,32 @@ export async function hasPlus(db: Db, accountId: string, now: number): Promise<b
   return row !== null;
 }
 
-/** Keeps what the store said about a subscription, for the account it belongs to. */
+/**
+ * Keeps what the store said about a subscription, for the account it belongs to. RevenueCat has one that was another
+ * account's as that one's: it's told again, for this one, and lets that customer go unless it holds another.
+ */
 async function save(db: Db, accountId: string, subscription: StoreSubscription, now: number): Promise<void> {
   const { store, id, product, environment, activeUntil, renews } = subscription;
-  await db
-    .prepare(
-      `INSERT INTO subscription (original_transaction_id, account_id, product_id, environment, active_until, renews, checked_at, store)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-       ON CONFLICT (original_transaction_id) DO UPDATE SET
-         account_id = ?2, product_id = ?3, environment = ?4, active_until = ?5, renews = ?6, checked_at = ?7, store = ?8`,
-    )
-    .bind(id, accountId, product, environment, activeUntil, renews ? 1 : 0, now, store)
-    .run();
+  await db.batch([
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO revenuecat_forget (customer, since)
+         SELECT store_token, ?3 FROM subscription JOIN account ON account.id = account_id
+         WHERE original_transaction_id = ?1 AND account_id <> ?2 AND revenuecat_at IS NOT NULL AND store_token IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM subscription AS other WHERE other.account_id = account.id
+             AND other.original_transaction_id <> ?1 AND other.revenuecat_at IS NOT NULL)`,
+      )
+      .bind(id, accountId, now),
+    db
+      .prepare(
+        `INSERT INTO subscription (original_transaction_id, account_id, product_id, environment, active_until, renews, checked_at, store)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+         ON CONFLICT (original_transaction_id) DO UPDATE SET
+           account_id = ?2, product_id = ?3, environment = ?4, active_until = ?5, renews = ?6, checked_at = ?7, store = ?8,
+           revenuecat_at = CASE WHEN account_id = ?2 THEN revenuecat_at END`,
+      )
+      .bind(id, accountId, product, environment, activeUntil, renews ? 1 : 0, now, store),
+  ]);
 }
 
 /** Keeps what the store said for the account holding it, and tells the store it's delivered if the store waits to hear. */
@@ -116,12 +130,11 @@ async function keptBy(db: Db, id: string): Promise<string | null> {
 }
 
 /**
- * The account a subscription belongs to: the one it was given to, else the one its purchase named, else the one that
- * held the purchase it took over from.
+ * The account a subscription belongs to: the one its latest purchase named, else the one it was given to, else the one
+ * that held the purchase it took over from. The purchase first: Apple keeps a subscription's id for good, so one bought
+ * again signed in to another account still has the id the first was kept by.
  */
 async function holderOf(db: Db, subscription: StoreSubscription): Promise<string | null> {
-  const owner = await keptBy(db, subscription.id);
-  if (owner) return owner;
   if (subscription.accountToken) {
     const buyer = await db
       .prepare('SELECT id FROM account WHERE store_token = ?')
@@ -129,6 +142,8 @@ async function holderOf(db: Db, subscription: StoreSubscription): Promise<string
       .first<{ id: string }>();
     if (buyer) return buyer.id;
   }
+  const owner = await keptBy(db, subscription.id);
+  if (owner) return owner;
   return subscription.replaces ? keptBy(db, subscription.replaces) : null;
 }
 
@@ -179,6 +194,12 @@ function due(kept: Kept, now: number): boolean {
   if (!kept.renews || kept.active_until < now - BILLING_RETRY) return false;
   return kept.checked_at < kept.active_until || now - kept.checked_at > HOUR;
 }
+
+/**
+ * How long Lifetime lasts when it was bought in a store's test environment, as in TestFlight or by a licence tester:
+ * nobody paid for it.
+ */
+export const TEST_LIFETIME = 30 * DAY;
 
 /** The stores whose secrets are set. */
 export type Stores = Partial<Record<StoreName, Billing>>;

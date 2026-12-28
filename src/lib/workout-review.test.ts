@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { briefWords, changeWords, liftChange, setAmount, showExercise, showWorkout, wordText } from './workout-review';
+import { briefWords, changeWords, liftChange, setAmount, showExercise, shownReview, showWorkout, wordText } from './workout-review';
 import type { BriefSentence, ReviewedSet } from './workout-review-protocol';
 
 const set = (weight: number | null, reps: number | null, seconds: number | null = null): ReviewedSet => ({ weight, reps, seconds });
@@ -48,6 +48,18 @@ describe('briefWords', () => {
     assert.deepEqual(words[4].pieces.map((p) => p.kind), ['fact', 'fact', 'joining']);
     assert.deepEqual(words.map((w) => w.sentence), [...Array(9).fill(0), ...Array(4).fill(1)]);
     assert.equal(words[11].pieces[0].kind, 'next');
+  });
+
+  test('goes in a report as it reads, by the names of its exercises', () => {
+    const exercises = ['Bench Press', 'Row'].map((name) => ({ id: name, name, template_exercise_id: null }));
+    const changes = [{ kind: 'rest' as const, exercise: 1, to: 90 }];
+    assert.deepEqual(shownReview({ review: { sentences: brief, changes }, exercises, from: [120] }), {
+      sentences: [
+        { text: 'Bench went up to 80\u00A0kg, and held four sets.', exercise: 'Bench Press' },
+        { text: 'Next time, rest 1:30.', exercise: 'Row' },
+      ],
+      changes: [{ kind: 'rest', exercise: 'Row', from: 120, to: 90 }],
+    });
   });
 });
 

@@ -25,9 +25,10 @@ type Request = { options: ConfirmOptions; resolve: (confirmed: boolean) => void 
 
 /**
  * Asks a question in a sheet. Render the returned element anywhere in the screen;
- * `confirm` resolves once the sheet has closed, true if the action was chosen.
+ * `confirm` resolves once the sheet has closed, true if the action was chosen. The last takes the question with this
+ * title back, if it's the one that's up: there's nothing to ask any more.
  */
-export function useConfirm(): [(options: ConfirmOptions) => Promise<boolean>, ReactElement] {
+export function useConfirm(): [(options: ConfirmOptions) => Promise<boolean>, ReactElement, (title: string) => void] {
   const [request, setRequest] = useState<Request | null>(null);
   const [open, setOpen] = useState(false);
   const confirmed = useRef(false);
@@ -73,7 +74,11 @@ export function useConfirm(): [(options: ConfirmOptions) => Promise<boolean>, Re
     </Sheet>
   );
 
-  return [confirm, element];
+  const takeBack = (title: string) => {
+    if (options?.title === title) setOpen(false);
+  };
+
+  return [confirm, element, takeBack];
 }
 
 /** Up to so many characters a question is as large as a page's name; a longer one is still a heading. */

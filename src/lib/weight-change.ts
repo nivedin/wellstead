@@ -1,6 +1,6 @@
 import type { Unit } from '@/db/types';
 
-import { addDays, startOfDay } from './days';
+import { addDays, otherYear, startOfDay } from './days';
 import { formatWeight } from './units';
 
 type Entry = { kg: number; logged_at: number };
@@ -21,6 +21,21 @@ export function weightChange(entries: Entry[], days: number): number | null {
   const window = changeWindow(entries, days);
   if (window.length < 2) return null;
   return Math.round((window[window.length - 1].kg - window[0].kg) * 100) / 100;
+}
+
+/** Days either way that still read as the `days` asked for. */
+const ABOUT = 7;
+
+/**
+ * What a `changeWindow` is over: "in 30 days", or "since 31 Jul" when the weight it counts from is much older than that,
+ * or newer because there's none before it.
+ */
+export function changeOver(window: Entry[], days: number, today: number): string {
+  const [from, to] = [window[0].logged_at, window[window.length - 1].logged_at].map(startOfDay);
+  const over = Math.round((to - from) / 86_400_000);
+  if (Math.abs(over - days) <= ABOUT) return `in ${days} days`;
+  const year = otherYear(from, today) ? 'numeric' : undefined;
+  return `since ${new Date(from).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year })}`;
 }
 
 /** "+1.2 kg", "−0.5 kg", "0 kg" */

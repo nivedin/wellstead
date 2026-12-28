@@ -34,8 +34,7 @@ import { getPlannedNames } from '@/db/schedule';
 import type { Settings } from '@/db/settings';
 import { getAccount } from '@/db/sync';
 import { accountTables, useQuery, useSettings } from '@/db/use-query';
-import { ApiError } from '@/lib/account';
-import { aiBlocked, aiFailed, aiOff, requestReview } from '@/lib/ai';
+import { aiBlocked, aiFailed, aiFailure, aiOff, requestReview, type AiFailure } from '@/lib/ai';
 import { setRange, type ReviewChange, type ReviewRequest } from '@/lib/ai-protocol';
 import { weekSentences } from '@/lib/ai-sentences';
 import { addDays, daysAgo, startOfDay, weekdayName } from '@/lib/days';
@@ -51,6 +50,7 @@ import { weekDone } from '@/lib/streak';
 import { past, standOf } from '@/lib/tabs/stand';
 import { formatHoursMinutes } from '@/lib/units';
 import { useBack } from '@/lib/use-back';
+import { useSlip } from '@/lib/use-slip';
 
 const sets = (n: number) => `${n} ${n === 1 ? 'Set' : 'Sets'}`;
 
@@ -146,16 +146,22 @@ function Review({ settings }: { settings: Settings }) {
   const [page, setPage] = useState<Page>('week');
   const [asking, setAsking] = useState(false);
   /** Why asking failed: the server said so, and nothing was used, or it didn't answer. */
-  const [failed, setFailed] = useState<'answered' | 'silent' | null>(null);
+  const [failed, setFailed] = useState<AiFailure | null>(null);
   /** What was said to each change so far. */
   const [answers, setAnswers] = useState<boolean[]>([]);
+  /** The changes are made once: a tap as the page leaves would make them all again. */
+  const finished = useRef(false);
 
   const pages: Page[] = facts && facts.recap.records.length === 0 ? ['week', 'next'] : ['week', 'bests', 'next'];
   const at = pages.indexOf(page);
 
-  // Android back goes to the page before, and from the first, out.
+  // Android back goes to the page before, and from the first, out. Out while it's asking too: the answer's kept.
   const before = at > 0 ? pages[at - 1] : null;
-  useBack(() => (before ? setPage(before) : router.back()));
+  useBack(() => {
+    if (failed) setFailed(null);
+    else if (before && !asking) setPage(before);
+    else router.back();
+  });
 
   // What each page is about, on the body: it stays, and turns to the next.
   const change = page === 'next' ? stored?.review?.changes[answers.length] : undefined;
@@ -198,7 +204,7 @@ function Review({ settings }: { settings: Settings }) {
       } else if (aiBlocked(error)) {
         await confirm({ title: aiOff, action: 'OK', destructive: false, cancel: false });
       } else {
-        setFailed(error instanceof ApiError ? 'answered' : 'silent');
+        setFailed(await aiFailure(db, error));
       }
     } finally {
       setAsking(false);
@@ -206,6 +212,8 @@ function Review({ settings }: { settings: Settings }) {
   };
 
   const finish = async (chosen: ReviewChange[]) => {
+    if (finished.current) return;
+    finished.current = true;
     if (chosen.length > 0) {
       await applyReview(db, weekStart, week, chosen);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -279,6 +287,8 @@ function Review({ settings }: { settings: Settings }) {
     );
   } else {
     const { size } = facts.planned;
+    // Asked, and there's nothing to change: the week stays as it's planned.
+    if (review?.changes.length === 0) title = 'No Changes';
     told = size > 0 && <Figure value={String(size)} unit={size === 1 ? 'workout' : 'workouts'} />;
     under = <Days planned={facts.planned} missed={request.missed} />;
     foot =
@@ -327,9 +337,11 @@ function Along({ at, of }: { at: number; of: number }) {
 /** What can be done instead of what the main button does, over that. */
 function Quiet({ title, onPress }: { title: string; onPress: () => void }) {
   const paper = usePaper();
+  // The next change comes in under the finger: a second tap would answer that one too.
+  const press = useSlip(onPress);
   return (
     <Animated.View entering={fadeIn(200)} style={styles.quiet}>
-      <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.word, pressed && styles.pressed]}>
+      <Pressable accessibilityRole="button" onPress={press} style={({ pressed }) => [styles.word, pressed && styles.pressed]}>
         <Text maxFontSizeMultiplier={HEADING_SCALE} style={[words.text, words.strong, { color: paper.ink }]}>
           {title}
         </Text>
@@ -477,7 +489,7 @@ function WeekLists({ week, stalled, settings, today }: ListsProps) {
           <View
             key={m.muscle}
             accessible
-            accessibilityLabel={`${muscleLabel[m.muscle]}, ${m.done} sets, ${low} to ${high} is ideal`}
+            accessibilityLabel={`${muscleLabel[m.muscle]}, ${m.done} ${m.done === 1 ? 'set' : 'sets'}, ${low} to ${high} is ideal`}
             style={styles.muscle}>
             <View style={styles.pair}>
               <Text style={[words.text, { color: paper.ink }]}>{muscleLabel[m.muscle]}</Text>

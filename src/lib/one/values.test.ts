@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { fieldText, filledFrom, platesShown, stepped, typedText, typedValue } from './values';
+import { fieldText, filledFrom, platesShown, typedValue } from './values';
 
 const bench = { name: 'Bench Press (Barbell)', kind: 'weight_reps', equipment: 'barbell' } as const;
 const pullUp = { name: 'Pull-Up', kind: 'bodyweight_reps', equipment: 'bodyweight' } as const;
@@ -15,29 +15,6 @@ describe('filledFrom', () => {
     const last = { weight_kg: 77.5, reps: 8, seconds: null };
     assert.deepEqual(filledFrom({ ...none, weight_kg: 80 }, last), { weight_kg: 80, reps: 8, seconds: null });
     assert.deepEqual(filledFrom(none, undefined), none);
-  });
-});
-
-describe('stepped', () => {
-  it('goes to the next step, from nothing too', () => {
-    assert.deepEqual(stepped('weight', { ...none, weight_kg: 80 }, 1, 'kg', bench), { weight_kg: 82.5 });
-    assert.deepEqual(stepped('weight', { ...none, weight_kg: 81 }, -1, 'kg', bench), { weight_kg: 80 });
-    assert.deepEqual(stepped('weight', none, -1, 'kg', bench), { weight_kg: 0 });
-    assert.deepEqual(stepped('reps', { ...none, reps: 8 }, 1, 'kg', bench), { reps: 9 });
-    assert.deepEqual(stepped('reps', none, -1, 'kg', bench), { reps: 0 });
-    assert.deepEqual(stepped('time', { ...none, seconds: 58 }, 1, 'kg', plank), { seconds: 60 });
-  });
-
-  it('steps pounds by five', () => {
-    const { weight_kg } = stepped('weight', { ...none, weight_kg: 61.23496995 }, 1, 'lb', bench);
-    assert.equal(typedText('weight', { ...none, weight_kg: weight_kg! }, 'lb', bench), '140');
-  });
-
-  it('takes added weight below zero, and help only to none', () => {
-    assert.deepEqual(stepped('weight', { ...none, weight_kg: 0 }, -1, 'kg', pullUp), { weight_kg: -2.5 });
-    // 20 kg of help, a step more and a step less.
-    assert.deepEqual(stepped('weight', { ...none, weight_kg: -20 }, 1, 'kg', assisted), { weight_kg: -22.5 });
-    assert.deepEqual(stepped('weight', { ...none, weight_kg: -2.5 }, -1, 'kg', assisted), { weight_kg: 0 });
   });
 });
 

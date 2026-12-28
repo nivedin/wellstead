@@ -133,6 +133,8 @@ export function PlusLifter({ plan, width, across, opens = false }: Props) {
   const middle = usePicture(require('../../assets/plus/lifter-yearly.webp'));
   const high = usePicture(require('../../assets/plus/lifter-lifetime.webp'));
   const height = (width / LIFTER.width) * LIFTER.height;
+  // Read out here: what's inside a canvas is given no context, and would always have burgundy.
+  const colors = useColors();
   return (
     <Canvas style={{ width: across, height: height + AIR }} pointerEvents="none">
       {film && low && middle && high && (
@@ -142,6 +144,7 @@ export function PlusLifter({ plan, width, across, opens = false }: Props) {
           height={height}
           left={(across - width) / 2}
           opens={opens}
+          colors={colors}
           film={film}
           low={low}
           middle={middle}
@@ -158,6 +161,7 @@ function Lift({
   height,
   left,
   opens,
+  colors: c,
   film,
   low,
   middle,
@@ -168,12 +172,12 @@ function Lift({
   height: number;
   left: number;
   opens: boolean;
+  colors: ReturnType<typeof useColors>;
   film: SkImage;
   low: SkImage;
   middle: SkImage;
   high: SkImage;
 }) {
-  const c = useColors();
   const calm = useReducedMotion();
   const start = rests[opens && !calm ? 'dailygoals.plus.monthly' : plan];
   const frame = useSharedValue<number>(start.frame);

@@ -216,7 +216,7 @@ export function lastSets(sets: PastSet[], kind: ExerciseKind, unit: Unit): strin
   const weights = [...new Set(working.map((set) => set.weight_kg ?? 0))];
   if (weights.length > 1) return working.map((set) => formatSetWithUnit(set, kind, unit)).join(', ');
   const reps = working.map((set) => set.reps ?? 0).join(', ');
-  if (weights[0] === 0 && kind !== 'weight_reps') return `${reps} reps`;
+  if (weights[0] === 0 && kind !== 'weight_reps') return `${reps} ${reps === '1' ? 'rep' : 'reps'}`;
   return `${signedWeight(weights[0], unit, kind === 'bodyweight_reps')} ${unit} × ${reps}`;
 }
 

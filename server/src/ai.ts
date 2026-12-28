@@ -40,9 +40,14 @@ import {
 } from '../../src/lib/workout-review-protocol';
 import type { Db } from './accounts';
 import { hasPlus } from './plus';
+import { sha256Hex } from './proof';
 
 /** Requests of each kind an account may make without Plus, ever: its free try. */
 const FREE = 1;
+
+/** The same request again within this long is the one already counted, asked for at most so many times in all. */
+const AGAIN = 24 * 60 * 60 * 1000;
+const MOST_ASKED = 4;
 
 /**
  * Why a request can't be made: the free try of its kind is used, or Plus's requests for the month are, or Claude is
@@ -51,41 +56,81 @@ const FREE = 1;
 export type Refusal = 'no_allowance' | 'month_limit' | 'blocked';
 
 /**
+ * What tells a request from any other. Heart rate is left out: more of it can reach the phone between asking and asking
+ * again.
+ */
+const markOf = (accountId: string, kind: AiKind, request: object) =>
+  sha256Hex(
+    `${accountId} ${kind} ${JSON.stringify(request, (key, value) => (key === 'heart' || key === 'pulse' ? undefined : value))}`,
+  );
+
+/**
  * Records a request about to be made, if the account may make it: its id, or why not. With Plus it counts against
  * the month, where reviews of a workout have a count of their own; without, against the free try of its kind. One
  * statement each, so two requests at once can't both take the last one.
+ *
+ * The one marked `mark` asked for again soon after isn't counted twice: a phone put away or out of signal loses the
+ * answer it was waiting for, and the server never hears of it.
  */
-export async function reserve(db: Db, accountId: string, kind: AiKind, now: number): Promise<number | Refusal> {
+export async function reserve(
+  db: Db,
+  accountId: string,
+  kind: AiKind,
+  now: number,
+  mark: string | null = null,
+): Promise<number | Refusal> {
   const account = await db
     .prepare('SELECT ai_blocked_at FROM account WHERE id = ?')
     .bind(accountId)
     .first<{ ai_blocked_at: number | null }>();
   if (account?.ai_blocked_at != null) return 'blocked';
-  if (await hasPlus(db, accountId, now)) {
-    const row = await db
+
+  const same = 'account_id = ?1 AND kind = ?2 AND mark = ?3 AND created_at > ?4 AND asked < ?5';
+  const again = () =>
+    db
       .prepare(
-        `INSERT INTO ai_request (account_id, kind, created_at, plus)
-         SELECT ?1, ?2, ?3, 1
-         WHERE (SELECT COUNT(*) FROM ai_request
-                WHERE account_id = ?1 AND plus = 1 AND created_at >= ?4 AND (kind = 'workout') = (?2 = 'workout')) < ?5
+        `UPDATE ai_request SET asked = asked + 1
+         WHERE id = (SELECT id FROM ai_request WHERE ${same} ORDER BY created_at DESC LIMIT 1)
          RETURNING id`,
       )
-      .bind(accountId, kind, now, monthStart(now), kind === 'workout' ? REVIEWS_MONTHLY : PLUS_MONTHLY)
+      .bind(accountId, kind, mark, now - AGAIN, MOST_ASKED)
       .first<{ id: number }>();
-    return row?.id ?? 'month_limit';
-  }
-  const row = await db
-    .prepare(
-      `INSERT INTO ai_request (account_id, kind, created_at)
-       SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM ai_request WHERE account_id = ?1 AND kind = ?2) < ?4
-       RETURNING id`,
-    )
-    .bind(accountId, kind, now, FREE)
-    .first<{ id: number }>();
-  return row?.id ?? 'no_allowance';
+  const asked = await again();
+  if (asked) return asked.id;
+
+  const plus = await hasPlus(db, accountId, now);
+  const insert = plus
+    ? db
+        .prepare(
+          `INSERT INTO ai_request (account_id, kind, mark, created_at, plus)
+           SELECT ?1, ?2, ?3, ?6, 1
+           WHERE (SELECT COUNT(*) FROM ai_request
+                  WHERE account_id = ?1 AND plus = 1 AND created_at >= ?7 AND (kind = 'workout') = (?2 = 'workout')) < ?8
+             AND NOT EXISTS (SELECT 1 FROM ai_request WHERE ${same})
+           RETURNING id`,
+        )
+        .bind(
+          ...[accountId, kind, mark, now - AGAIN, MOST_ASKED, now],
+          ...[monthStart(now), kind === 'workout' ? REVIEWS_MONTHLY : PLUS_MONTHLY],
+        )
+    : db
+        .prepare(
+          `INSERT INTO ai_request (account_id, kind, mark, created_at)
+           SELECT ?1, ?2, ?3, ?4 WHERE (SELECT COUNT(*) FROM ai_request WHERE account_id = ?1 AND kind = ?2) < ?5
+           RETURNING id`,
+        )
+        .bind(accountId, kind, mark, now, FREE);
+  // Refused, it may be for the same request getting in first, as two taps do: this is that one.
+  const row = (await insert.first<{ id: number }>()) ?? (await again());
+  return row?.id ?? (plus ? 'month_limit' : 'no_allowance');
 }
 
-/** Gives back a request that got no answer. */
+/** Lets go of what told requests apart, once asking for one again counts as another. */
+export async function forgetMarks(db: Db, now: number): Promise<void> {
+  await db.prepare('UPDATE ai_request SET mark = NULL WHERE mark IS NOT NULL AND created_at <= ?').bind(now - AGAIN).run();
+}
+
+/** Gives back a request that got no answer, even when asked for before: whoever asks again may never have seen the first. */
 export async function release(db: Db, id: number): Promise<void> {
   await db.prepare('DELETE FROM ai_request WHERE id = ?').bind(id).run();
 }
@@ -220,7 +265,7 @@ export async function buildProgram(
   request: ProgramRequest,
   now: number,
 ): Promise<AiResult<Program>> {
-  const id = await reserve(db, accountId, 'program', now);
+  const id = await reserve(db, accountId, 'program', now, await markOf(accountId, 'program', request));
   if (typeof id === 'string') return { ok: false, reason: id };
   let program: Program | null = null;
   try {
@@ -324,7 +369,7 @@ export async function reviewTraining(
   request: ReviewRequest,
   now: number,
 ): Promise<AiResult<Review>> {
-  const id = await reserve(db, accountId, 'review', now);
+  const id = await reserve(db, accountId, 'review', now, await markOf(accountId, 'review', request));
   if (typeof id === 'string') return { ok: false, reason: id };
   let review: Review | null = null;
   try {
@@ -438,7 +483,7 @@ export async function readPasted(
   request: PasteRequest,
   now: number,
 ): Promise<AiResult<PastedProgram>> {
-  const id = await reserve(db, accountId, 'paste', now);
+  const id = await reserve(db, accountId, 'paste', now, await markOf(accountId, 'paste', request));
   if (typeof id === 'string') return { ok: false, reason: id };
   let pasted: PastedProgram | null = null;
   try {
@@ -537,7 +582,7 @@ export async function readPhoto(
   request: PhotoRequest,
   now: number,
 ): Promise<AiResult<PhotoProgram>> {
-  const id = await reserve(db, accountId, 'photo', now);
+  const id = await reserve(db, accountId, 'photo', now, await markOf(accountId, 'photo', request));
   if (typeof id === 'string') return { ok: false, reason: id };
   let answer: PhotoProgram | PhotoProblem | null = null;
   try {
@@ -665,7 +710,7 @@ export async function reviewWorkout(
   request: WorkoutReviewRequest,
   now: number,
 ): Promise<AiResult<WorkoutReview>> {
-  const id = await reserve(db, accountId, 'workout', now);
+  const id = await reserve(db, accountId, 'workout', now, await markOf(accountId, 'workout', request));
   if (typeof id === 'string') return { ok: false, reason: id };
   let review: WorkoutReview | null = null;
   try {

@@ -1,6 +1,6 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 
@@ -30,6 +30,7 @@ import { formatReminderTime, formatTimeSpan } from '@/lib/reminder-times';
 import { supersetLabels } from '@/lib/set-format';
 import { past, reading, standOf } from '@/lib/tabs/stand';
 import { formatHoursMinutes, toDisplayWeight } from '@/lib/units';
+import { useLeave } from '@/lib/use-leave';
 import { useSettled } from '@/lib/use-settled';
 import { useWorkoutHeart } from '@/lib/use-workout-heart';
 
@@ -50,10 +51,7 @@ export function PastWorkout({ tabbed = false }: { tabbed?: boolean }) {
   const [confirm, confirmSheet] = useConfirm();
 
   // Deleted, here or from its menu, or not finished: there's nothing to show, so back to the list.
-  const gone = workout === null || summary === null;
-  useEffect(() => {
-    if (gone && router.canGoBack()) router.back();
-  }, [gone]);
+  useLeave(workout === null || summary === null);
 
   if (!workout || !summary || !settings) {
     return (

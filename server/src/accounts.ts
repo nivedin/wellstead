@@ -214,10 +214,21 @@ export async function link(db: Db, store: Store, accountId: string, proven: Prov
            WHERE id = ?1 AND ?3 = 'apple' AND ${AT_A}`,
           values,
         ),
-        // 5, 6 the other account goes when nothing signs in to it any more.
+        // 5, 6 what the other account pays for comes too, when nothing signs in to it any more. RevenueCat has it as that
+        // account's: it's told again, for this one, and lets that customer go.
+        sql(
+          db,
+          `INSERT OR IGNORE INTO revenuecat_forget (customer, since)
+           SELECT store_token, ?5 FROM account WHERE id = ?2 AND store_token IS NOT NULL
+             AND EXISTS (SELECT 1 FROM subscription WHERE account_id = ?2 AND revenuecat_at IS NOT NULL)
+             AND NOT EXISTS (SELECT 1 FROM identity WHERE account_id = ?2) AND ${AT_A}`,
+          values,
+        ),
+        sql(db, `UPDATE subscription SET account_id = ?1, revenuecat_at = NULL WHERE account_id = ?2 AND NOT EXISTS (SELECT 1 FROM identity WHERE account_id = ?2) AND ${AT_A}`, values),
+        // 7, 8 and that account goes.
         sql(db, `DELETE FROM session WHERE account_id = ?2 AND NOT EXISTS (SELECT 1 FROM identity WHERE account_id = ?2) AND ${AT_A}`, values),
         sql(db, `DELETE FROM account WHERE id = ?2 AND NOT EXISTS (SELECT 1 FROM identity WHERE account_id = ?2) AND ${AT_A}`, values),
-        // 7
+        // 9
         sql(db, `UPDATE identity SET email = ?6 WHERE provider = ?3 AND subject = ?4 AND ?6 <> '' AND ${AT_A}`, values),
       ]);
     } catch (e) {
@@ -226,8 +237,8 @@ export async function link(db: Db, store: Store, accountId: string, proven: Prov
       if (!isUnique(e)) throw e;
       continue;
     }
-    // More than one where its subscriptions and the like went with it: D1 counts those too.
-    if (results[6].meta.changes > 0) {
+    // More than one where its AI requests and the like went with it: D1 counts those too.
+    if (results[8].meta.changes > 0) {
       // Only now the account is gone, its storage: no account or session names it any more.
       try {
         await store.destroy(owner);

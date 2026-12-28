@@ -65,6 +65,7 @@ function spokenNumber(words: string[]): [number, number] | null {
 
   const first = words[0];
   if (first === undefined) return null;
+  if (first === 'zero') return [0, 1];
   // "a hundred", "one hundred and five", "two hundred twenty".
   const hundredAt = first === 'a' || first in ones ? 1 : -1;
   if (hundredAt === 1 && words[1] === 'hundred') {
@@ -118,12 +119,38 @@ const kg = new Set(['kg', 'kgs', 'kilo', 'kilos', 'kilogram', 'kilograms']);
 const lb = new Set(['lb', 'lbs', 'pound', 'pounds']);
 const repWords = new Set(['rep', 'reps', 'repetitions', 'times']);
 const secondWords = new Set(['second', 'seconds', 'sec', 'secs', 's']);
+const minuteWords = new Set(['minute', 'minutes', 'min', 'mins']);
 const joiners = new Set(['for', 'by', 'x', 'times', 'at', 'of', 'and']);
 
 const isNumber = (w: string | undefined): w is string => w !== undefined && /^\d+(\.\d+)?$/.test(w);
+const isIn = (words: Set<string>, w: string | undefined) => w !== undefined && words.has(w);
 
-/** Reps a set could have; past this a number isn't reps. */
+/** Reps a number alone could be; past this it's a weight. */
 const MOST_REPS = 30;
+/** Reps a number said to be them could be: "40 reps", "for 40". */
+const MOST_SAID_REPS = 100;
+
+/** "A minute" is one. */
+const aMinute = (words: string[]) =>
+  words.map((w, i) => (w === 'a' && isIn(minuteWords, words[i + 1]) ? 'one' : w));
+
+/**
+ * The time that starts at a number: "90 seconds", "2 minutes", "1 minute 30", "a minute and a half". Its seconds, and
+ * how many words it took; null when the number isn't a time.
+ */
+function timeAt(said: string[], at: number): [number, number] | null {
+  if (!isNumber(said[at])) return null;
+  if (isIn(secondWords, said[at + 1])) return [Number(said[at]), 2];
+  if (!isIn(minuteWords, said[at + 1])) return null;
+  const seconds = Number(said[at]) * 60;
+  const rest = said.slice(at + 2);
+  if (rest[0] === 'and' && rest[1] === 'a' && rest[2] === 'half') return [seconds + 30, 5];
+  const and = rest[0] === 'and' ? 1 : 0;
+  const more = rest[and];
+  const unit = rest[and + 1];
+  if (!isNumber(more) || Number(more) >= 60 || (unit !== undefined && !secondWords.has(unit))) return [seconds, 2];
+  return [seconds + Number(more), 2 + and + (unit === undefined ? 1 : 2)];
+}
 
 /**
  * Recognition sometimes hears "for" as a 4 run into the numbers around it: "80 kilos for 8" as "80 kilos 48",
@@ -132,8 +159,18 @@ const MOST_REPS = 30;
  */
 function splitFor(said: string[]): string[] {
   const out: string[] = [];
-  for (const w of said) {
+  for (const [i, w] of said.entries()) {
     const afterNumber = out.some(isNumber);
+    // "80 kilos 4 8".
+    if (afterNumber && w === '4' && isNumber(said[i + 1])) {
+      out.push('for');
+      continue;
+    }
+    // "For 45", and "45 seconds", are what they say.
+    if (out.at(-1) === 'for' || isIn(secondWords, said[i + 1]) || isIn(minuteWords, said[i + 1])) {
+      out.push(w);
+      continue;
+    }
     const reps = w.match(/^4(\d{1,2})$/);
     if (afterNumber && reps && Number(w) > MOST_REPS && Number(reps[1]) >= 1 && Number(reps[1]) <= MOST_REPS) {
       out.push('for', reps[1]);
@@ -163,8 +200,8 @@ const setWords = new Set([...kg, ...lb, ...repWords, ...secondWords, 'for', 'x']
 export type VoiceCommand =
   /** "Log 80 kilos for 8" fills the next set and checks it; "Just log", with no set said, checks it as it is. */
   | { type: 'log'; set: SpokenSet | null; rpe: number | null }
-  /** "Add 90 kg", "Add a set": a set more for the exercise, not checked. */
-  | { type: 'add-set'; set: SpokenSet | null }
+  /** "Add 90 kg", "Add a set": a set more for the exercise, not checked. "Add 2 more sets": so many. */
+  | { type: 'add-set'; set: SpokenSet | null; count?: number }
   /** "Add bench press". */
   | { type: 'add-exercise'; name: string }
   /** "Change to 7 reps", "Make it 85", "RPE 8": the set checked last. */
@@ -179,26 +216,38 @@ export type VoiceCommand =
   | { type: 'finish' };
 
 /**
- * The command in the last sentence that has one, from the last command word in it on; null when nothing said is
- * a command. Each starts with its word, so talk nearby isn't taken for one.
+ * The commands said, in order: "Log 80 for 8, next exercise" is two. Each starts with its word, so talk nearby isn't
+ * taken for one, and ends where the next begins. One said again straight after itself is a correction: "Log 80 for 8,
+ * log 85 for 8" is the last of them.
  */
-export function parseVoiceCommand(transcript: string): VoiceCommand | null {
-  // What's said after the last command is talk. Recognition also ends a sentence where one pauses mid-command,
-  // "Log. 10 kg 6.", so a command that says more with the sentences after it is read with them.
+export function parseVoiceCommands(transcript: string): VoiceCommand[] {
+  // Recognition also ends a sentence where one pauses mid-command, "Log. 10 kg 6.", so a command that says more with
+  // the sentences after it is read with them. What's left after a command is talk.
   const sentences = transcript.split(/(?<=[.?!])\s+/);
+  const all: VoiceCommand[] = [];
+  let end = sentences.length;
   for (let i = sentences.length - 1; i >= 0; i--) {
-    const alone = commandIn(wordsOf(sentences[i]));
-    if (!alone) continue;
-    if (i === sentences.length - 1) return alone;
-    // Only a set left without its reps or time, or one whose unit begins the next: "Log 10. Kg 6."
-    const set = 'set' in alone ? alone.set : null;
-    const short = set == null || (set.reps == null && set.seconds == null);
-    if (!short && !/^\s*(kg|kgs|kilos?|kilograms?|lbs?|pounds?)\b/i.test(sentences[i + 1])) return alone;
-    const joined = commandIn(wordsOf(sentences.slice(i).join(' ')));
-    return joined && joined.type === alone.type && said(joined) > said(alone) ? joined : alone;
+    let found = commandsIn(wordsOf(sentences[i]));
+    const last = found.at(-1);
+    if (!last) continue;
+    if (i + 1 < end) {
+      // Only a set left without its reps or time, or one whose unit begins the next: "Log 10. Kg 6."
+      const set = 'set' in last ? last.set : null;
+      const short = set == null || (set.reps == null && set.seconds == null);
+      if (short || /^\s*(kg|kgs|kilos?|kilograms?|lbs?|pounds?)\b/i.test(sentences[i + 1])) {
+        const joined = commandsIn(wordsOf(sentences.slice(i, end).join(' ')));
+        const more = joined.at(-1);
+        if (more && more.type === last.type && said(more) > said(last)) found = joined;
+      }
+    }
+    all.unshift(...found);
+    end = i;
   }
-  return null;
+  return all.filter((command, i) => command.type !== all[i + 1]?.type);
 }
+
+/** The last of them; null when nothing said is a command. */
+export const parseVoiceCommand = (transcript: string): VoiceCommand | null => parseVoiceCommands(transcript).at(-1) ?? null;
 
 /** How much of a set a command says. */
 function said(command: VoiceCommand): number {
@@ -227,7 +276,7 @@ function wordsOf(sentence: string): string[] {
     .replace(/(\d)x\b/g, '$1 x')
     // What recognition makes of the commands: "Add asset", "At a set", "Undue", "RP 9", "Just lock".
     .replace(/\basset\b/g, 'a set')
-    .replace(/\b(?:add|at|had|and|ad|odd)\s+(a\s+|another\s+|one more\s+)?(?:set|sad|said|sat)\b/g, 'add $1set')
+    .replace(/\b(?:add|at|had|and|ad|odd)\s+(a\s+|another\s+|one more\s+)?(?:set|sad|said|sat)\b(?!\s+(?:the|my|a)\b)/g, 'add $1set')
     .replace(/\b(?:1|one) more\b/g, 'another')
     .replace(/\b(?:undue|un do)\b/g, 'undo')
     .replace(/\b(?:rp|our pe|are pe|arpe)\s+(?=\d|one|two|three|four|five|six|seven|eight|nine|ten)/g, 'rpe ')
@@ -245,14 +294,20 @@ function wordsOf(sentence: string): string[] {
 const filler = new Set(['it', 'that', 'this', 'the', 'a', 'an', 'please', 'now', 'just', 'set', 'last', 'to', 'another', 'more']);
 const onlyFiller = (words: string[]) => words.every((w) => filler.has(w));
 
-function commandIn(words: string[]): VoiceCommand | null {
+/** The commands in a sentence: each goes from its word to where the next one starts. */
+function commandsIn(words: string[]): VoiceCommand[] {
+  const found: VoiceCommand[] = [];
+  let end = words.length;
   for (let i = words.length - 1; i >= 0; i--) {
-    const command = commandAt(words, i);
-    if (command) return command;
+    const command = commandAt(words.slice(0, end), i);
+    if (!command) continue;
+    found.unshift(command);
+    end = i;
   }
+  if (found.length > 0) return found;
   // "RPE 8" alone: the set checked last.
   const { rpe } = rpeIn(words);
-  return rpe !== null && words[0] === 'rpe' ? { type: 'change', set: null, rpe } : null;
+  return rpe !== null && words[0] === 'rpe' ? [{ type: 'change', set: null, rpe }] : [];
 }
 
 function commandAt(words: string[], i: number): VoiceCommand | null {
@@ -260,7 +315,7 @@ function commandAt(words: string[], i: number): VoiceCommand | null {
   const after = words.slice(i + 1);
   switch (word) {
     case 'undo':
-      return after.length <= 2 ? { type: 'undo' } : null;
+      return after.length <= 2 || onlyFiller(after) ? { type: 'undo' } : null;
     case 'skip':
       // "Skip" alone too: it does nothing unless a rest is counting.
       return after.every((w) => filler.has(w) || w === 'rest' || w === 'timer' || w === 'skip')
@@ -288,24 +343,30 @@ function commandAt(words: string[], i: number): VoiceCommand | null {
     case 'make': {
       if (word === 'make' && after[0] !== 'it' && after[0] !== 'that') return null;
       const { rpe, rest } = rpeIn(after);
-      const set = setIn(rest.filter((w) => !['it', 'that', 'to', 'the', 'last', 'set'].includes(w)));
+      const set = setIn(inReps(rest).filter((w) => !['it', 'that', 'to', 'the', 'last', 'set'].includes(w)));
       return set || rpe !== null ? { type: 'change', set, rpe } : null;
     }
     case 'add': {
       if (after.length === 0) return null;
       // Before numbers are read, so "one more set" isn't a set of 1.
-      if (after.every((w) => filler.has(w) || w === 'one')) {
+      if (after.every((w) => filler.has(w) || w === 'one' || w === '1')) {
         return after.includes('set') || after.includes('another') ? { type: 'add-set', set: null } : null;
       }
-      const set = setIn(after);
-      if (set) return { type: 'add-set', set };
-      const name = after.filter((w, at) => !(at === 0 && ['a', 'an', 'the', 'some'].includes(w)) && w !== 'please' && w !== 'exercise');
-      return name.some((w) => w.length >= 3) ? { type: 'add-exercise', name: name.join(' ') } : null;
+      const { count, rest } = setsIn(after);
+      const said = rest.findIndex((_, at) => isNumber(withDigits(rest.slice(at))[0]));
+      const name = (said < 0 ? rest : rest.slice(0, said)).filter(
+        (w, at) => !(at === 0 && ['a', 'an', 'the', 'some'].includes(w)) && w !== 'please' && w !== 'exercise',
+      );
+      const named = name.some((w) => w.length >= 3 && !filler.has(w) && !joiners.has(w) && w !== 'with');
+      // "Add bench press 80 for 8" is the exercise: its sets come as they were last time.
+      const set = named && !after.includes('set') ? null : setIn(rest);
+      if (set || count > 1) return { type: 'add-set', set, ...(count > 1 && { count }) };
+      return named || name.some((w) => w.length >= 3) ? { type: 'add-exercise', name: name.join(' ') } : null;
     }
     case 'log':
     case 'logged': {
       const { rpe, rest } = rpeIn(after);
-      const set = setIn(rest);
+      const set = setIn(inReps(rest));
       if (set) return { type: 'log', set, rpe };
       return onlyFiller(rest) ? { type: 'log', set: null, rpe } : null;
     }
@@ -313,7 +374,7 @@ function commandAt(words: string[], i: number): VoiceCommand | null {
   if (soundsLikeLog.has(word)) {
     const said = splitFor(withDigits(after));
     const set = isNumber(said[0]) && said.some((w) => setWords.has(w)) ? setIn(after) : null;
-    if (set) return { type: 'log', set, rpe: null };
+    if (set && (set.reps ?? 0) <= MOST_REPS) return { type: 'log', set, rpe: null };
   }
   return null;
 }
@@ -322,56 +383,64 @@ function commandAt(words: string[], i: number): VoiceCommand | null {
 function rpeIn(words: string[]): { rpe: number | null; rest: string[] } {
   const at = words.indexOf('rpe');
   if (at < 0) return { rpe: null, rest: words };
-  const next = withDigits(words.slice(at + 1, at + 4));
+  const next = withDigits(words.slice(at + 1, at + 5));
   const value = isNumber(next[0]) ? Number(next[0]) : null;
   const rpe = value !== null && value >= 1 && value <= 10 && Number.isInteger(value * 2) ? value : null;
   const before = words.slice(0, at);
   if (before.at(-1) === 'at') before.pop();
   if (rpe === null) return { rpe, rest: [...before, ...words.slice(at + 1)] };
-  // How many words the number took: "8", "eight", "eight point five".
+  // How many words the number took: "8", "eight point five", "eight and a half".
   let taken = 1;
-  for (let n = 2; n <= 3; n++) {
+  for (let n = 2; n <= 4; n++) {
     const read = withDigits(words.slice(at + 1, at + 1 + n));
     if (read.length === 1 && Number(read[0]) === rpe) taken = n;
   }
   return { rpe, rest: [...before, ...words.slice(at + 1 + taken)] };
 }
 
-const minuteWords = new Set(['minute', 'minutes', 'min', 'mins']);
-
-/** The rest a "Rest" asks for, in seconds: "2 minutes", "90 seconds", "a minute and a half", "1:30". */
+/** The rest a "Rest" asks for, in seconds: "2 minutes", "90 seconds", "1 minute 30", "a minute and a half", "1:30". */
 function restIn(words: string[]): number | null {
-  const said = withDigits(
-    words.filter((w) => w !== 'for').map((w, i, all) => (w === 'a' && minuteWords.has(all[i + 1] ?? '') ? 'one' : w)),
-  );
-  let seconds = 0;
-  let found = false;
-  for (let i = 0; i < said.length; i++) {
-    if (!isNumber(said[i])) continue;
-    const value = Number(said[i]);
-    const next = said[i + 1];
-    if (next !== undefined && minuteWords.has(next)) {
-      seconds += value * 60;
-      found = true;
-      i++;
-      // "a minute and a half".
-      if (said[i + 1] === 'and' && said[i + 2] === 'a' && said[i + 3] === 'half') seconds += 30;
-    } else if (next !== undefined && secondWords.has(next)) {
-      seconds += value;
-      found = true;
-      i++;
-    } else if (!found) {
-      // "Rest 2" is minutes; "Rest 90", seconds.
-      seconds += value <= 10 ? value * 60 : value;
-      found = true;
-    }
-  }
-  return found && seconds >= 5 && seconds <= 300 ? Math.round(seconds / 5) * 5 : null;
+  const said = withDigits(aMinute(words.filter((w) => w !== 'for')));
+  const at = said.findIndex(isNumber);
+  if (at < 0) return null;
+  const value = Number(said[at]);
+  // "Rest 2" is minutes; "Rest 90", seconds.
+  const seconds = timeAt(said, at)?.[0] ?? (value <= 10 ? value * 60 : value);
+  return seconds >= 5 && seconds <= 300 ? Math.round(seconds / 5) * 5 : null;
 }
+
+/** "Add 2 more sets of 8": how many sets, and the words without that. */
+function setsIn(words: string[]): { count: number; rest: string[] } {
+  const said = withDigits(words);
+  const at = said.findIndex((w, i) => isNumber(w) && /^sets?$/.test((said[i + 1] === 'more' ? said[i + 2] : said[i + 1]) ?? ''));
+  const count = at < 0 ? 1 : Number(said[at]);
+  if (!Number.isInteger(count) || count < 1 || count > MOST_SETS) return { count: 1, rest: words };
+  return { count, rest: at < 0 ? words : [...said.slice(0, at), 'set', ...said.slice(at + (said[at + 1] === 'more' ? 3 : 2))] };
+}
+
+/** More sets than this at once are a mishearing. */
+const MOST_SETS = 10;
+
+/** What a "single" is of, and no rep: "single arm row". */
+const limbs = new Set(['arm', 'arms', 'leg', 'legs', 'hand', 'side', 'dumbbell', 'kettlebell']);
+
+/** "A single at 100" is one rep, "a triple", three, unless the reps are said as well: "single arm row 30 for 10". */
+const inReps = (words: string[]) =>
+  withDigits(words).filter(isNumber).length > 1
+    ? words
+    : words.flatMap(
+        (w, i) =>
+          (isIn(limbs, words[i + 1]) ? null : { single: ['1', 'reps'], double: ['2', 'reps'], triple: ['3', 'reps'] }[w]) ?? [w],
+      );
 
 /** The set the words after a command say; null when they say none. */
 function setIn(words: string[]): SpokenSet | null {
-  const said = splitFor(withDigits(words));
+  const said = splitFor(withDigits(aMinute(words)));
+  const isUnit = (w: string | undefined) => isIn(kg, w) || isIn(lb, w);
+  // With a unit on one number, "5 at 100 kilos", that's the weight and no other is.
+  const weighed = said.some((w, i) => isNumber(w) && isUnit(said[i + 1]));
+  // "Two plates" says a weight, but not how much. "A 25 kilo plate" does.
+  if (!weighed && words.some((w) => w === 'plate' || w === 'plates')) return null;
 
   const set: SpokenSet = { weight: null, unit: null, reps: null, seconds: null };
   for (let i = 0; i < said.length; i++) {
@@ -379,26 +448,39 @@ function setIn(words: string[]): SpokenSet | null {
     if (!isNumber(w)) continue;
     const value = Number(w);
     const next = said[i + 1];
-    if (next !== undefined && (kg.has(next) || lb.has(next))) {
+    const before = said[i - 1];
+    const time = timeAt(said, i);
+    const reps = Number.isInteger(value) && value <= MOST_REPS;
+    // "80 for 8", "80 x 8", "80 8": the first is the weight. In "8 at 80" it's the second.
+    const leads = isNumber(next) || (isIn(joiners, next) && said.slice(i + 2).some(isNumber));
+    const upTo = reps && ((next === 'at' && isNumber(said[i + 2]) && !isIn(repWords, said[i + 3])) || weighed);
+    if (time) {
+      set.seconds ??= time[0];
+      i += time[1] - 1;
+    } else if (isUnit(next)) {
       set.weight ??= value;
-      set.unit ??= kg.has(next) ? 'kg' : 'lb';
+      set.unit ??= isIn(kg, next) ? 'kg' : 'lb';
       i++;
-    } else if (next !== undefined && secondWords.has(next)) {
-      set.seconds ??= value;
+    } else if (isIn(repWords, next) && !isNumber(said[i + 2])) {
+      if (value <= MOST_SAID_REPS) set.reps ??= value;
       i++;
-    } else if (next !== undefined && repWords.has(next) && !isNumber(said[i + 2])) {
-      if (value <= MOST_REPS) set.reps ??= value;
-      i++;
-    } else if (set.weight === null && set.reps === null && (joiners.has(next ?? '') || isNumber(next))) {
-      // "80 for 8", "80 x 8", "80 8": the first is the weight.
+    } else if (before === 'weight' && said[i - 2] !== 'body') {
+      // "Change weight to 25".
+      set.weight ??= value;
+    } else if ((before === 'reps' && set.reps === null) || (before === 'for' && set.weight !== null)) {
+      if (value <= MOST_SAID_REPS) set.reps ??= value;
+    } else if (set.weight === null && set.reps === null && leads && !upTo) {
       set.weight = value;
-    } else if (set.reps === null && Number.isInteger(value) && value <= MOST_REPS) {
+    } else if (set.reps === null && reps) {
       set.reps = value;
-    } else if (set.weight === null) {
+    } else if (set.weight === null && !weighed) {
       set.weight = value;
     }
   }
   if (set.weight !== null && set.weight > MOST_WEIGHT) set.weight = set.unit = null;
+  // The half of a rep isn't one, and a set holds whole seconds.
+  if (set.reps !== null) set.reps = Math.floor(set.reps);
+  if (set.seconds !== null) set.seconds = Math.floor(set.seconds);
   if (set.weight === null && set.reps === null && set.seconds === null) return null;
   return set;
 }

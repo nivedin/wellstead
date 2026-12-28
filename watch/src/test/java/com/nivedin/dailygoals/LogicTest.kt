@@ -70,6 +70,15 @@ class LogicTest {
     assertEquals(listOf(SetAt(0, 0), SetAt(1, 0), SetAt(0, 1), SetAt(2, 0)), w.order())
   }
 
+  @Test fun aSupersetTakesTurnsWithAnotherExerciseBetween() {
+    val w = workout(
+      exercise("a", listOf(set("1"), set("2")), "s"),
+      exercise("b", listOf(set("3"))),
+      exercise("c", listOf(set("4"), set("5")), "s"),
+    )
+    assertEquals(listOf(SetAt(0, 0), SetAt(2, 0), SetAt(0, 1), SetAt(2, 1), SetAt(1, 0)), w.order())
+  }
+
   @Test fun nextPageSkipsDoneSets() {
     val w = workout(exercise("a", listOf(set("1", done = true, updatedAt = 1), set("2"))))
     assertEquals(1, w.nextPage())
@@ -89,7 +98,7 @@ class LogicTest {
   }
 
   @Test fun completingASetStartsItsRest() {
-    val w = workout(exercise("a", listOf(set("1"))), updatedAt = 1).complete(SetAt(0, 0), 1000)
+    val w = workout(exercise("a", listOf(set("1"), set("2"))), updatedAt = 1).complete(SetAt(0, 0), 1000)
     assertTrue(w.exercises[0].sets[0].done)
     assertEquals(91_000L, w.restEndsAt)
     assertEquals(90, w.restSeconds)
@@ -104,13 +113,37 @@ class LogicTest {
     assertEquals(8, w.exercises[0].sets[0].reps)
   }
 
+  @Test fun aSetWithNothingToLogStaysUnchecked() {
+    val empty = SetRow("1", "normal", 60.0, null, null, null, 0)
+    val lift = workout(exercise("a", listOf(empty, set("2"))))
+    assertEquals(lift, lift.complete(SetAt(0, 0), 1000))
+    assertFalse(lift.exercises[0].canCheck(empty))
+    // A timed one needs its time, whatever else it has.
+    val hold = workout(exercise("a", listOf(set("1"), set("2"))).copy(kind = "duration"))
+    assertEquals(hold, hold.complete(SetAt(0, 0), 1000))
+    val timed = hold.withSet(SetAt(0, 0), 500) { it.copy(seconds = 45) }
+    assertTrue(timed.complete(SetAt(0, 0), 1000).exercises[0].sets[0].done)
+  }
+
+  @Test fun theLastSetStartsNoRestAndEndsTheOneBefore() {
+    val w = workout(exercise("a", listOf(set("1"), set("2")))).complete(SetAt(0, 0), 1000)
+    assertEquals(91_000L, w.restEndsAt)
+    val last = w.complete(SetAt(0, 1), 2000)
+    assertTrue(last.exercises[0].sets[1].done)
+    assertNull(last.restEndsAt)
+    assertNull(last.restSeconds)
+    assertEquals(2000, last.updatedAt)
+  }
+
   @Test fun aSetThatIsGoneChangesNothing() {
     val w = workout(exercise("a", listOf(set("1"))))
     assertEquals(w, w.withSet(SetAt(0, 1), 1000) { it.copy(reps = 1) })
     assertEquals(w, w.withSet(SetAt(1, 0), 1000) { it.copy(reps = 1) })
-    val completed = w.complete(SetAt(0, 1), 1000)
-    assertEquals(w.exercises, completed.exercises)
-    assertEquals(91_000L, completed.restEndsAt)
+    for (gone in listOf(SetAt(0, 1), SetAt(1, 0))) {
+      assertEquals(w, w.complete(gone, 1000))
+      assertEquals(w, w.uncomplete(gone, 1000))
+      assertEquals(w, w.startStopwatch(gone, 1000))
+    }
   }
 
   @Test fun aTargetMatchesASetHoldingIt() {
@@ -375,7 +408,7 @@ class LogicTest {
   }
 
   @Test fun uncheckingTheSetThatStartedARestEndsIt() {
-    val w = workout(exercise("a", listOf(set("1"), set("2"))))
+    val w = workout(exercise("a", listOf(set("1"), set("2"), set("3"))))
       .complete(SetAt(0, 0), 1000)
       .complete(SetAt(0, 1), 2000)
     assertEquals(92_000L, w.restEndsAt)
@@ -390,7 +423,7 @@ class LogicTest {
   }
 
   @Test fun uncheckingAfterRestIsOverLeavesItAlone() {
-    val w = workout(exercise("a", listOf(set("1")))).complete(SetAt(0, 0), 1000)
+    val w = workout(exercise("a", listOf(set("1"), set("2")))).complete(SetAt(0, 0), 1000)
     assertEquals(91_000L, w.uncomplete(SetAt(0, 0), 95_000).restEndsAt)
   }
 

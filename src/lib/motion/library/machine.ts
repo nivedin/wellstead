@@ -31,17 +31,17 @@ export const lyingLegCurl: Clip = {
   concentric: 'first',
   views: FLOOR_VIEWS,
   poses: [
-    { ankle: [0.085, 0.78, 0.75], knee: [0.1, 0.45, -0.5], plant: [0.26, -0.85, 0.62], elbow: [0.6, -0.6, 0.2], neckRot: [-25, 0, 0] },
-    { ankle: [0.085, 0.47, 1.08] },
+    { ankle: [0.085, 0.78, 0.75], heel: 75, knee: [0.1, 0.45, -0.5], plant: [0.26, -0.85, 0.62], elbow: [0.6, -0.6, 0.2], neckRot: [-25, 0, 0] },
+    { ankle: [0.085, 0.47, 1.08], heel: 165 },
   ],
 };
 
 export const legPress: Clip = {
   id: 'leg_press',
-  rootAt: [0, 0.42, 0.62],
-  rootTurn: [-48, 0, 0],
+  rootAt: [0, 0.42, 0.47],
+  rootTurn: [-60, 0, 0],
   fixed: [{ prop: 'legPress', at: [0, 0, 0] }],
-  feetProp: { prop: 'legPressPlate', at: [0, -0.06, 0.06] },
+  feetProp: { prop: 'legPressPlate', at: [0, -0.06, 0.09] },
   tempo: [2.0, 1.0],
   concentric: 'second',
   // From behind the seat, not the front: from there the footplate hides the legs.
@@ -51,8 +51,9 @@ export const legPress: Clip = {
     { id: 'top', label: 'Top', dir: [0.35, 0.5, 2.5] },
   ],
   poses: [
-    { ankle: [0.14, -0.38, 0.72], knee: [0.2, 0.2, 2.0] },
-    { ankle: [0.14, -0.08, 0.49] },
+    // The soles flat on the footplate, which goes up the rails and back.
+    { neckRot: [14, 0, 0], headRot: [6, 0, 0], heel: -120, ankle: [0.15, -0.023, 1.117], knee: [0.6, 1.2, 1.9] },
+    { ankle: [0.15, 0.175, 0.919] },
   ],
 };
 
@@ -68,7 +69,7 @@ export const smithSquat: Clip = {
   views: STAND_VIEWS,
   poses: [
     { ...squat.poses[0], pelvisLoc: [0, -0.01, 0], ankle: [0.11, -0.1, 0.077] },
-    { pelvisLoc: [0, -0.45, -0.16], pelvisRot: [14, 0, 0], neckRot: [-10, 0, 0], headRot: [-4, 0, 0] },
+    { pelvisLoc: [0, -0.45, -0.16], pelvisRot: [14, 0, 0], neckRot: [-10, 0, 0], headRot: [-4, 0, 0], gripAngle: 100 },
   ],
 };
 

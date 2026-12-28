@@ -4,7 +4,6 @@ import * as MediaLibrary from 'expo-media-library';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useSQLiteContext } from 'expo-sqlite';
-import { StatusBar } from 'expo-status-bar';
 import { createRef, useEffect, useMemo, useState, type ComponentRef } from 'react';
 import { Alert, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSharedValue } from 'react-native-reanimated';
@@ -21,6 +20,7 @@ import { SharePager } from '@/components/share/share-pager';
 import { ShareText } from '@/components/share/share-text';
 import { StickerCard } from '@/components/share/sticker-card';
 import { WeekCard } from '@/components/share/week-card';
+import { WhiteStatusBar } from '@/components/white-status-bar';
 import { accents, type AccentId } from '@/constants/accents';
 import { hex, spacing, useColors } from '@/constants/theme';
 import { getExerciseHistory } from '@/db/exercises';
@@ -81,7 +81,7 @@ export default function WorkoutShare() {
 
   return (
     <View style={styles.page}>
-      <StatusBar style="light" />
+      <WhiteStatusBar />
       {loaded && settings && (
         <Share loaded={loaded} unit={settings.unit} accent={settings.accent} lastCard={settings.share_card} />
       )}

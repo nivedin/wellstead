@@ -198,19 +198,21 @@ export function BuyButton({
   title,
   price,
   busy,
+  disabled = busy,
   onPress,
 }: {
   title: string;
   price?: string;
   busy?: boolean;
+  disabled?: boolean;
   onPress: () => void;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={price ? `${title}, ${price}` : title}
-      accessibilityState={{ busy, disabled: busy }}
-      disabled={busy}
+      accessibilityState={{ busy, disabled }}
+      disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [styles.buy, { opacity: pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] }]}>
       {busy ? (

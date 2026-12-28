@@ -96,18 +96,19 @@ export async function getTemplateWork(db: Db): Promise<TemplateWork[]> {
   );
 }
 
-/** The last three finished workouts with this exercise before `workoutId`, newest first. */
+/** The last three finished workouts with this exercise before `workoutId`, newest first. Done twice in one, it's one session. */
 export async function getExerciseSessions(
   db: Db,
   exerciseId: string,
   workoutId: string | null,
 ): Promise<PastSession[]> {
   const sessions = await db.getAllAsync<{ id: string; at: number }>(
-    `SELECT we.id, w.started_at AS at
+    `SELECT w.id, w.started_at AS at
      FROM workout_exercise we JOIN workout w ON w.id = we.workout_id
      WHERE we.exercise_id = ?1 AND we.deleted_at IS NULL
        AND w.ended_at IS NOT NULL AND w.deleted_at IS NULL
        AND (?2 IS NULL OR (w.started_at, w.rowid) < (SELECT started_at, rowid FROM workout WHERE id = ?2))
+     GROUP BY w.id
      ORDER BY w.started_at DESC, w.rowid DESC
      LIMIT 3`,
     exerciseId,
@@ -117,10 +118,13 @@ export async function getExerciseSessions(
     sessions.map(async ({ id, at }) => ({
       at,
       sets: await db.getAllAsync<PastSet>(
-        `SELECT weight_kg, reps, seconds, rpe, tag FROM workout_set
-         WHERE workout_exercise_id = ? AND deleted_at IS NULL AND completed_at IS NOT NULL
-         ORDER BY position`,
+        `SELECT ws.weight_kg, ws.reps, ws.seconds, ws.rpe, ws.tag
+         FROM workout_exercise we JOIN workout_set ws ON ws.workout_exercise_id = we.id
+         WHERE we.workout_id = ? AND we.exercise_id = ? AND we.deleted_at IS NULL
+           AND ws.deleted_at IS NULL AND ws.completed_at IS NOT NULL
+         ORDER BY we.position, ws.position`,
         id,
+        exerciseId,
       ),
     })),
   );

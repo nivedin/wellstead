@@ -1,8 +1,8 @@
-import type { ReactNode } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { usePaper } from '@/components/one/paper';
-import { EDGE } from '@/components/tabs/parts';
+import { EDGE, words } from '@/components/tabs/parts';
+import { useColors } from '@/constants/theme';
 import { heavyWidth } from '@/lib/system-font';
 import { useCountUp } from '@/lib/use-count-up';
 
@@ -14,16 +14,23 @@ const LEFT = 16;
 /** Between it and its unit, which has the far side. */
 const APART = 12;
 const UNIT = 22;
+const GAIN = 17;
 
 export type Reading = { figure: string; unit: string };
+/** How it compares, lit where it's better. */
+export type Gain = { text: string; better: boolean };
 
 const figureWidth = (figure: string, size: number) => heavyWidth(figure, size) - figure.length * TIGHT * size;
-/** The size at which each of these has room for itself and its unit, so the number stays as large from one to the next. */
-function sizeFor(all: Reading[], width: number): number {
+/**
+ * The size at which each of these has room for itself and what's beside it, so the number stays as large from one to
+ * the next.
+ */
+function sizeFor(all: Reading[], gain: string, width: number): number {
   const room = width - LEFT - EDGE - APART;
+  const under = heavyWidth(gain, GAIN);
   return all.reduce(
     (size, { figure, unit }) =>
-      Math.min(size, ((room - heavyWidth(unit, UNIT)) / figureWidth(figure, FIGURE)) * FIGURE),
+      Math.min(size, ((room - Math.max(under, heavyWidth(unit, UNIT))) / figureWidth(figure, FIGURE)) * FIGURE),
     FIGURE,
   );
 }
@@ -35,15 +42,16 @@ type Props = {
   /** It goes up to this as it's first seen, each number on the way said so. */
   counted?: { to: number; say: (value: number) => string };
   /** Said under the unit. */
-  children?: ReactNode;
+  gain?: Gain | null;
   style?: StyleProp<ViewStyle>;
 };
 
 /** The one number a page is about, across all of it, with its unit at the far side. */
-export function Mass({ shown, readings = [shown], counted, children, style }: Props) {
+export function Mass({ shown, readings = [shown], counted, gain, style }: Props) {
+  const c = useColors();
   const paper = usePaper();
   const { width } = useWindowDimensions();
-  const size = Math.round(sizeFor(readings, width));
+  const size = Math.round(sizeFor(readings, gain?.text ?? '', width));
   const value = useCountUp(counted?.to);
   // Its line is the font's own height, which both platforms place alike; the row has the number's.
   const high = Math.round(size * 1.2);
@@ -51,7 +59,7 @@ export function Mass({ shown, readings = [shown], counted, children, style }: Pr
     <View
       style={[styles.row, { height: Math.round(size * 0.83) }, style]}
       accessible
-      accessibilityLabel={`${shown.figure} ${shown.unit}`}>
+      accessibilityLabel={[`${shown.figure} ${shown.unit}`, gain?.text].filter(Boolean).join(', ')}>
       <Text
         allowFontScaling={false}
         numberOfLines={1}
@@ -71,7 +79,13 @@ export function Mass({ shown, readings = [shown], counted, children, style }: Pr
         <Text allowFontScaling={false} style={[styles.unitText, { color: paper.dim }]}>
           {shown.unit}
         </Text>
-        {children}
+        {gain && (
+          <Text
+            allowFontScaling={false}
+            style={[words.text, gain.better ? [words.strong, { color: c.accent }] : { color: paper.dim }]}>
+            {gain.text}
+          </Text>
+        )}
       </View>
     </View>
   );

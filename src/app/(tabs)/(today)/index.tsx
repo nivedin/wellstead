@@ -30,6 +30,7 @@ import { startWorkout } from '@/db/workouts';
 import { recentDay, startOfDay, weekdayName } from '@/lib/days';
 import { muscleLabel } from '@/lib/labels';
 import { fadeIn } from '@/lib/motion';
+import { openWorkout } from '@/lib/open-workout';
 import { PROTEIN_ENTRY } from '@/lib/protein';
 import { parseReminderTime } from '@/lib/reminder-times';
 import { fitToday } from '@/lib/tabs/fit';
@@ -128,7 +129,7 @@ export default function TodayTab() {
 
   const onButton = () => {
     if (!hero) return;
-    if (hero.state === 'progress') router.push('/workout');
+    if (hero.state === 'progress') openWorkout();
     else if (hero.state === 'done') router.push({ pathname: '/history/[id]', params: { id: hero.workoutId } });
     else begin(startPick(pick ?? null));
   };
@@ -137,6 +138,7 @@ export default function TodayTab() {
     <View style={[styles.page, { backgroundColor: paper.page }]} onLayout={onLayout}>
       <Animated.ScrollView
         contentContainerStyle={{ paddingBottom: pagePadding }}
+        showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
         onScroll={onScroll}
         refreshControl={

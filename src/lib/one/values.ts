@@ -1,11 +1,10 @@
 import type { Exercise, SetValues, Unit } from '@/db/types';
 
-import { entryText, startEntry, stepEntry, type FieldKind } from '../keypad';
+import type { FieldKind } from '../keypad';
 import { platesPerSide } from '../plates';
 import { OLYMPIC_BAR } from '../progression';
-import { isAssisted, parseDuration, parseNumber, weightFieldText, weightFromField } from '../set-format';
+import { isAssisted, parseDuration, parseNumber, repsWord, weightFieldText, weightFromField } from '../set-format';
 import { formatDuration } from '../units';
-import { repsWord } from './words';
 
 type Kind = Pick<Exercise, 'kind' | 'equipment'>;
 
@@ -29,14 +28,6 @@ export function typedValue(field: FieldKind, text: string, unit: Unit, exercise:
   if (field === 'time') return { seconds: parseDuration(text) };
   const reps = parseNumber(text);
   return { reps: reps == null ? null : Math.round(reps) };
-}
-
-/** A step up or down from what the set has: to the next 2.5 kg or 5 lb, by one rep, or to the next 5 seconds. */
-export function stepped(field: FieldKind, values: SetValues, direction: 1 | -1, unit: Unit, exercise: Kind): Partial<SetValues> {
-  // Weight added to the body goes on down into help; what a machine takes off it only comes to none.
-  const signed = exercise.kind === 'bodyweight_reps' && !isAssisted(exercise);
-  const entry = stepEntry(field, startEntry(field, typedText(field, values, unit, exercise)), '', direction, unit, signed);
-  return typedValue(field, entryText(field, entry.text), unit, exercise);
 }
 
 /** One value with its word, as the sheet of sets shows it: "80 kg", "8 reps", "1:30". */

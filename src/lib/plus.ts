@@ -5,7 +5,7 @@ import { AppState } from 'react-native';
 import type { TrainingGoal } from '../db/enums';
 import { getAccount } from '../db/sync';
 import { accountTables, useQuery } from '../db/use-query';
-import { ApiError, callAsAccount, getAsAccount } from './account';
+import { ApiError, callAsAccount, getAsAccount, onNewSession } from './account';
 import {
   isPlusProduct,
   nextMonth,
@@ -42,6 +42,8 @@ function setKnown(next: PlusStatus | null) {
 }
 
 let asking: Promise<PlusStatus | null> | null = null;
+/** Which session is being asked about: an answer about the one before isn't this one's. */
+let session = 0;
 
 /** How long after a plan's paid time ends the server is asked again: time for a renewal to have reached it. */
 const AFTER_END = 5_000;
@@ -50,18 +52,29 @@ const LONGEST_WAIT = 2 ** 31 - 1;
 
 /** Asks the server again, once for screens asking together. Keeps what was known when it can't be reached. */
 export function refreshPlus(): Promise<PlusStatus | null> {
+  const of = session;
   asking ??= (async () => {
     try {
-      setKnown(await getAsAccount<PlusStatus>('/plus'));
+      const status = await getAsAccount<PlusStatus>('/plus');
+      if (of === session) setKnown(status);
     } catch (error) {
-      if ((error instanceof ApiError && error.status === 401) || known === undefined) setKnown(null);
+      if (of === session && ((error instanceof ApiError && error.status === 401) || known === undefined)) setKnown(null);
     } finally {
-      asking = null;
+      if (of === session) asking = null;
     }
     return known ?? null;
   })();
   return asking;
 }
+
+// One account's Plus is never taken for the next one's: it's let go with the session, and a screen showing it asks again.
+onNewSession(() => {
+  session++;
+  asking = null;
+  known = undefined;
+  listeners.forEach((listener) => listener());
+  if (listeners.size > 0) refreshPlus();
+});
 
 /**
  * The signed-in account's Plus, asked for again each time a screen showing it opens, each time the app comes back to

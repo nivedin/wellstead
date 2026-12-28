@@ -6,7 +6,7 @@ import { usePaper } from '@/components/one/paper';
 import type { BodyWeight, Unit } from '@/db/types';
 import { formatDay, recentDay } from '@/lib/days';
 import { formatWeight } from '@/lib/units';
-import { changeWindow, formatWeightChange, weightChange } from '@/lib/weight-change';
+import { changeOver, changeWindow, formatWeightChange, weightChange } from '@/lib/weight-change';
 
 import { RoundButton, words } from './parts';
 import { Thread } from './thread';
@@ -48,7 +48,7 @@ export function WeighIns({ entries, unit, today, width, onLog }: Props) {
   const detail = one
     ? formatDay(one.logged_at, today)
     : change != null
-      ? `${formatWeightChange(change, unit)} in ${DAYS} days`
+      ? `${formatWeightChange(change, unit)} ${changeOver(days, DAYS, today)}`
       : recentDay(latest.logged_at, today);
   const figure = formatWeight((one ?? latest).kg, unit);
   return (

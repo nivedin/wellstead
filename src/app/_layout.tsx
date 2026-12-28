@@ -14,7 +14,9 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { AccountSync } from '@/components/account-sync';
 import { CardSync } from '@/components/card-sync';
+import { Density } from '@/components/density';
 import { HealthSync } from '@/components/health-sync';
+import { HoldEnd } from '@/components/hold-end';
 import { Arrival, arrive, useArriving } from '@/components/onboarding/arrival';
 import { PlusPurchases } from '@/components/plus-purchases';
 import { Reminders } from '@/components/reminders';
@@ -108,14 +110,16 @@ function Accented() {
       <Home onboarded={settings.onboarded} />
       <VoiceHeard />
       <RestEnd />
+      <HoldEnd />
       <VoiceLogging />
       <WidgetSync />
       <AccountSync />
       <Reminders />
+      {process.env.EXPO_OS === 'android' && <Density />}
       {process.env.EXPO_OS !== 'web' && <HealthSync />}
       {process.env.EXPO_OS !== 'web' && <WatchSync />}
       {process.env.EXPO_OS !== 'web' && <CardSync />}
-      {process.env.EXPO_OS === 'ios' && <PlusPurchases />}
+      {process.env.EXPO_OS !== 'web' && <PlusPurchases />}
     </AccentProvider>
   );
 }
@@ -237,6 +241,8 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
             }}
           />
         </Stack.Protected>
+        {/* Gone again as soon as it's there. */}
+        <Stack.Screen name="+not-found" options={{ headerShown: false, presentation: 'card', animation: 'none' }} />
         {/* Everything else waits, or the router would land on the first screen it could find. */}
         <Stack.Protected guard={onboarded}>
           {/* It takes onboarding's place unseen, under the picture that `Home` holds over them both. */}
@@ -255,7 +261,7 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
             options={({ route }) => ({ ...opened(route), fullScreenGestureEnabled: false })}
           />
           <Stack.Screen name="exercise-sessions/[id]" options={({ route }) => opened(route)} />
-          <Stack.Screen name="streak" options={page} />
+          <Stack.Screen name="streak" options={({ route }) => opened(route)} />
           <Stack.Screen name="interval" options={bare} />
           <Stack.Screen
             name="workout-finish"

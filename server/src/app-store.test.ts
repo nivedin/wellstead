@@ -4,6 +4,7 @@ import { describe, mock, test } from 'node:test';
 import { jwtVerify } from 'jose';
 
 import { apiToken, appStoreConfig, fromApple, lookUp, notifiedTransaction } from './app-store';
+import { TEST_LIFETIME } from './plus';
 import { HEDGE } from './ask';
 import { FOREVER } from '../../src/lib/plus-protocol';
 import {
@@ -244,9 +245,12 @@ describe('lookUp, for Lifetime', () => {
   });
 
   test('a test purchase is the sandbox’s', async () => {
-    const apple = fakeApple(notFound(), transactionInfo(lifetime(TOKEN, { environment: 'Sandbox' })));
+    const free = lifetime(TOKEN, { environment: 'Sandbox', purchaseDate: NOW, originalPurchaseDate: NOW });
+    const apple = fakeApple(notFound(), transactionInfo(free));
     const found = await ask(apple.fetcher);
     assert.equal(typeof found === 'object' && found.environment, 'Sandbox');
+    // Nobody paid for it, so it isn't for good.
+    assert.equal(typeof found === 'object' && found.activeUntil, NOW + TEST_LIFETIME);
     assert.deepEqual(
       apple.calls.map((c) => c.url),
       [PRODUCTION, SANDBOX],

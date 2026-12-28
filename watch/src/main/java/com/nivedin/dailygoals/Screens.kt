@@ -342,8 +342,9 @@ private fun Templates(
 
   ScreenScaffold(scrollState = list) { padding ->
     ScalingLazyColumn(state = list, contentPadding = padding, modifier = Modifier.fillMaxSize()) {
-      if (templates.isEmpty()) {
-        item { Text("Open Wellstead on your phone", color = Muted, textAlign = TextAlign.Center) }
+      if (templates.isEmpty() && upNext == null) {
+        val first = if (plan == null) "Open Wellstead on your phone" else "Make a template on your phone"
+        item { Text(first, color = Muted, textAlign = TextAlign.Center) }
       }
       if (upNext != null) {
         item { ListHeader { Text("Up Next") } }
@@ -813,6 +814,12 @@ private fun SetPage(
         modifier = Modifier
           .tap(left = 3.dp, right = 3.dp, bottom = below - 2.dp) {
             val now = System.currentTimeMillis()
+            if (!set.done && stopwatch == null && !exercise.canCheck(set)) {
+              // Nothing to log yet: the bezel goes to what's missing.
+              view.performHapticFeedback(WARNING)
+              onChoose(set.id to if (timed) Field.Seconds else Field.Reps)
+              return@tap
+            }
             // Stopped before its first second, the stopwatch goes and the set isn't checked.
             val checks = !set.done && stopwatch?.elapsed(now) != 0
             view.performHapticFeedback(if (checks) SUCCESS else LIGHT_TAP)

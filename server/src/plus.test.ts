@@ -77,6 +77,17 @@ describe('claim', () => {
     assert.equal(await hasPlus(db, 'b', NOW), false);
   });
 
+  test('one bought again signed in to another account goes to that one, though Apple keeps its id', async () => {
+    const tokenA = await storeToken(db, 'a');
+    const tokenB = await storeToken(db, 'b');
+    const past = statuses({ status: 2, transaction: transaction(NOW - 300 * DAY, tokenA) });
+    assert.equal(await claimFor('a', fakeApple(past)), 'ok');
+    assert.equal(await hasPlus(db, 'a', NOW), false);
+    assert.equal(await claimFor('b', fakeApple(active(NOW + 30 * DAY, tokenB))), 'ok');
+    assert.equal(await hasPlus(db, 'b', NOW), true);
+    assert.equal(await hasPlus(db, 'a', NOW), false);
+  });
+
   test('one already given to an account stays with it', async () => {
     assert.equal(await claimFor('b', fakeApple(active(NOW + DAY, null))), 'ok');
     assert.equal(await claimFor('a', fakeApple(active(NOW + DAY, null))), 'in_use');

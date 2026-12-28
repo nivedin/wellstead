@@ -31,17 +31,16 @@ import { entryText, MAX_TEXT_SCALE, pressKey, startEntry, type Entry as Typed, t
 import { withoutEquipment } from '@/lib/labels';
 import { fadeIn, fadeOut } from '@/lib/motion';
 import { workedMuscles } from '@/lib/muscle-progress';
-import { groupOf, setAfter, setNow, type Entry, type Now } from '@/lib/one/now';
+import { groupOf, setAfter, type Entry, type Now } from '@/lib/one/now';
 import { orderOf, type Order } from '@/lib/one/orders';
 import { exerciseGlow, glowOf, lookOf } from '@/lib/one/scenes';
 import { useSeconds } from '@/lib/one/use-seconds';
-import { filledFrom, platesShown, stepped, typedText, typedValue } from '@/lib/one/values';
+import { filledFrom, platesShown, typedText, typedValue } from '@/lib/one/values';
 import {
   gainOn,
   heroOf,
   heroText,
   logTitle,
-  repsWord,
   setTitle,
   spokenTime,
   spokenValues,
@@ -50,13 +49,14 @@ import {
   totalsOf,
   wholeWeight,
 } from '@/lib/one/words';
-import { isOlympic } from '@/lib/plates';
 import { recordSetId } from '@/lib/progress';
 import { setsToFill, type Suggestion } from '@/lib/progression';
-import { restAfter } from '@/lib/rest-after';
+import { restAfter, restOnceLogged } from '@/lib/rest-after';
 import { openHowTo, replaceExercise, ticked } from '@/lib/set-log';
-import { formatSet, formatSetWithUnit, hasValues, isAssisted, setFields } from '@/lib/set-format';
-import { startStopwatch, stopStopwatch, useStopwatch } from '@/lib/stopwatch';
+import { formatSet, formatSetWithUnit, hasValues, isAssisted, repsWord, setFields } from '@/lib/set-format';
+import { startStopwatch, stopStopwatch, useRunning } from '@/lib/stopwatch';
+import { setInHand } from '@/lib/table/hand';
+import { platesText, stepBy } from '@/lib/table/words';
 import { formatDuration, toDisplayWeight } from '@/lib/units';
 import { useBack } from '@/lib/use-back';
 import { useLiveHeart } from '@/lib/use-live-heart';
@@ -104,9 +104,9 @@ type Hand = { setId: string } & ({ kind: 'change'; changed: boolean } | { kind: 
 /** The weight goes back to being the weight this long after its last change; it waits longer for the first. */
 const SETTLES = 2800;
 const WAITS = 6000;
-/** A timed set with no time yet starts from this, and none is shorter than a step. */
-const FIRST_GOAL = 30;
-const LEAST_GOAL = 5;
+/** How high the line under the name is, and the box round it that takes a finger. */
+const LINE = 26;
+const LINK = 44;
 
 const ease = Easing.bezier(0.32, 0.72, 0, 1);
 
@@ -122,11 +122,13 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
 
   const focus = useWorkoutFocus(workout.id);
-  const now = setNow(workout, focus);
+  const clock = useRunning();
+  const now = setInHand(workout, focus, clock?.setId ?? null);
   const set = now?.set ?? null;
   const last = lastChecked(workout);
   const empty = workout.exercises.length === 0;
-  const resting = now !== null && workout.rest_ends_at != null;
+  const running = clock !== null && clock.setId === set?.id ? clock.startedAt : null;
+  const resting = workout.rest_ends_at != null && running === null;
 
   const { patch, newest, edit, save } = useDraft(set);
   const exercise = now?.entry.exercise;
@@ -140,7 +142,6 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
   const timed = exercise?.kind === 'duration';
   const weighed =
     now !== null && setFields(now.entry.exercise, [...now.entry.sets, values]).includes('weight');
-  const running = useStopwatch(set?.id ?? '');
   // A hold that's just been stopped stays as it was till the next set is up.
   const [stopped, setStopped] = useState<{ setId: string; startedAt: number; seconds: number } | null>(null);
   if (stopped && stopped.setId !== set?.id) setStopped(null);
@@ -167,11 +168,12 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
   // Moved on to another exercise, it's that one the rest is before.
   const movingOn =
     resting &&
+    now !== null &&
     last !== null &&
     now.entry.id !== last.entry.id &&
     !(last.entry.superset_id && now.entry.superset_id === last.entry.superset_id);
   /** The exercise the page is about: what the menu's choices are for. */
-  const about: Entry | null = resting ? (movingOn ? now.entry : resters!.entry) : (now?.entry ?? null);
+  const about: Entry | null = resting && !movingOn ? (resters?.entry ?? null) : (now?.entry ?? null);
   const group = about ? groupOf(workout, about) : [];
   const partners = group.length === 2 ? group : about ? [about] : [];
 
@@ -190,11 +192,14 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
     if (hero === 'time') return { figures: formatDuration(held), word: '', known: true };
     return heroText(hero, values, exercise!, unit);
   }
-  const plates = weighed ? platesShown(exercise!, toDisplayWeight(values.weight_kg ?? 0, unit), unit) : [];
+  const weight = toDisplayWeight(values.weight_kg ?? 0, unit);
+  const plates = weighed ? platesShown(exercise!, weight, unit) : [];
+  /** What's said of them, for a weight they make: see `platesText`. */
+  const load = weighed ? platesText(exercise!, weight, unit) : null;
   const goal = values.seconds;
 
   // The pictures the phone draws: this set's, and the one's that comes after it.
-  const scene = empty ? 'empty' : now === null ? 'end' : resting ? 'rest' : `set:${now.set.id}`;
+  const scene = resting ? 'rest' : empty ? 'empty' : now === null ? 'end' : `set:${now.set.id}`;
   const next = now ? setAfter(workout, now) : null;
   const pictureOf = ({ entry }: Now, plates: number[]): Order | null =>
     lookOf(entry.exercise) === 'drawn' ? orderOf(entry.exercise, plates, entry.exercise.unit ?? settings.unit, paper.dark) : null;
@@ -219,23 +224,23 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
   const before = useQuery((db) => getPreviousWorkout(db, workout.id), [workout.id], { live: false });
   const lifted = totals.volumeKg > 0;
 
-  const showing: Showing = empty
-    ? { key: scene, kind: 'empty', glow: glowOf([]) }
-    : now === null
-      ? {
-          key: scene,
-          kind: 'end',
-          glow: glowOf(everything),
-          figures: lifted ? wholeWeight(totals.volumeKg, settings.unit) : String(totals.minutes),
-          word: lifted ? settings.unit : 'min',
-        }
-      : resting
+  const showing: Showing = resting
+    ? {
+        key: scene,
+        kind: 'rest',
+        glow: resters ? exerciseGlow(resters.entry.exercise) : glowOf(everything),
+        endsAt: workout.rest_ends_at!,
+        total: workout.rest_seconds ?? 1,
+      }
+    : empty
+      ? { key: scene, kind: 'empty', glow: glowOf([]) }
+      : now === null
         ? {
             key: scene,
-            kind: 'rest',
-            glow: exerciseGlow(resters!.entry.exercise),
-            endsAt: workout.rest_ends_at!,
-            total: workout.rest_seconds ?? 1,
+            kind: 'end',
+            glow: glowOf(everything),
+            figures: lifted ? wholeWeight(totals.volumeKg, settings.unit) : String(totals.minutes),
+            word: lifted ? settings.unit : 'min',
           }
         : {
             key: scene,
@@ -253,12 +258,12 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
 
   const straight = now && group.length > 1 && restAfter(workout, now.entry, settings.default_rest_seconds) === 0;
   const partner = straight && next && next.entry.id !== now.entry.id ? next.entry.exercise.name : undefined;
-  const mode = empty
-    ? 'empty'
-    : now === null
-      ? 'end'
-      : resting
-        ? 'rest'
+  const mode = resting
+    ? 'rest'
+    : empty
+      ? 'empty'
+      : now === null
+        ? 'end'
         : typing
           ? 'type'
           : timed
@@ -273,17 +278,7 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
 
   const say = (text: string) => AccessibilityInfo.announceForAccessibility(text);
 
-  /** The set's own values once what's being typed is done with: nothing typed is what it was. */
-  const settle = (): SetValues => {
-    const at = latest();
-    if (at?.kind !== 'type' || at.typed.text !== '') return ownWith(newest());
-    const back = { [column[at.field]]: at.was };
-    edit(back, true);
-    return { ...ownWith(newest()), ...back };
-  };
-
   const close = () => {
-    settle();
     save();
     setHand(null);
   };
@@ -292,7 +287,7 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
     if (!set || !exercise) return;
     Haptics.selectionAsync();
     setBy(0);
-    const from = settle();
+    const from = ownWith(newest());
     setHand({
       setId: set.id,
       kind: 'type',
@@ -307,18 +302,14 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
     if (at?.kind !== 'type' || !exercise) return;
     const typed = pressKey(at.field, at.typed, key);
     setHand({ ...at, typed });
-    edit(typedValue(at.field, entryText(at.field, typed.text), unit, exercise), true);
+    // Nothing typed is what it was, whichever way the keys are left.
+    edit(typed.text === '' ? { [column[at.field]]: at.was } : typedValue(at.field, entryText(at.field, typed.text), unit, exercise), true);
   };
 
   const step = (field: FieldKind, direction: 1 | -1) => {
     if (!set || !exercise) return;
-    const from = filledFrom(ownWith(newest()), match);
-    let next = stepped(field, from, direction, unit, exercise);
-    if (field === 'time') {
-      if (from.seconds == null && direction < 0) return;
-      next = { seconds: from.seconds == null ? FIRST_GOAL : Math.max(LEAST_GOAL, next.seconds ?? 0) };
-    }
-    if (next[column[field]] === from[column[field]]) return;
+    const next = stepBy(field, filledFrom(ownWith(newest()), match), direction, unit, exercise);
+    if (!next) return;
     Haptics.selectionAsync();
     setBy(direction);
     edit(next);
@@ -340,7 +331,7 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
 
   const log = async (measured: Partial<SetValues> = {}) => {
     if (!now) return;
-    const logged = filledFrom({ ...settle(), ...measured }, match);
+    const logged = filledFrom({ ...ownWith(newest()), ...measured }, match);
     if (!hasValues(logged, now.entry.exercise.kind)) {
       // Nothing to log yet: straight to what's missing.
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -349,8 +340,7 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
     }
     ticked();
     setHand(null);
-    // There's nothing to rest for after the last.
-    const restSeconds = next ? restAfter(workout, now.entry, settings.default_rest_seconds) : 0;
+    const restSeconds = restOnceLogged(workout, now, settings.default_rest_seconds);
     say(`${setTitle(now.entry.sets, now.set)} logged.${restSeconds > 0 ? ` Rest ${spokenTime(restSeconds)}.` : ''}`);
     await save();
     await logSpokenSet(db, {
@@ -421,7 +411,7 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
   // What comes up next is said, for a page that changes by itself.
   const sayNext = useEffectEvent(() => {
     if (now && !resting) say(`${withoutEquipment(now.entry.exercise.name)}. ${setTitle(now.entry.sets, now.set)}. ${spokenValues(values, now.entry.exercise.kind, unit)}.`);
-    else if (now === null && !empty) say('All sets done.');
+    else if (now === null && !empty && !resting) say('All sets done.');
   });
   const first = useRef(true);
   useEffect(() => {
@@ -492,17 +482,6 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
   const info = infoLine();
   function infoLine(): { kind: string; text: string; badge?: string; more?: { text: string; dim?: boolean; onPress?: () => void } } | null {
     if (empty) return null;
-    if (now === null) {
-      if (!before || !lifted) return null;
-      const was = totalsOf(before, before.ended_at ?? 0);
-      const gain = totalGain(was, totals, settings.unit);
-      if (was.volumeKg === 0) return null;
-      return {
-        kind: 'end',
-        text: `Last time ${wholeWeight(was.volumeKg, settings.unit)} ${settings.unit}`,
-        more: gain ? { text: gain.text, dim: !gain.better } : undefined,
-      };
-    }
     if (resting) {
       if (!last) return null;
       const { entry, set } = last;
@@ -512,6 +491,17 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
         text: `Logged ${formatSetWithUnit(set, entry.exercise.kind, entry.exercise.unit ?? settings.unit)}`,
         badge: record ? 'PR' : undefined,
         more: { text: 'Edit', onPress: () => openSets(entry.id, set.id) },
+      };
+    }
+    if (now === null) {
+      if (!before || !lifted) return null;
+      const was = totalsOf(before, before.ended_at ?? 0);
+      const gain = totalGain(was, totals, settings.unit);
+      if (was.volumeKg === 0) return null;
+      return {
+        kind: 'end',
+        text: `Last time ${wholeWeight(was.volumeKg, settings.unit)} ${settings.unit}`,
+        more: gain ? { text: gain.text, dim: !gain.better } : undefined,
       };
     }
     const kind = now.entry.exercise.kind;
@@ -574,7 +564,7 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
   if (mode === 'rest') middle = bpm !== undefined && <Heart bpm={bpm} />;
   else if (mode === 'ready' || mode === 'hold')
     middle = goal != null && <Figure text={formatDuration(goal)} word="goal" size={46} color={paper.ink} />;
-  else if (mode === 'change') middle = isOlympic(exercise!) && <Side plates={plates} />;
+  else if (mode === 'change') middle = load !== null && <Side load={load} />;
   else if (mode === 'log')
     middle = hero === 'weight' && <Reps reps={values.reps} word={repsWord(values.reps)} onPress={() => type('reps')} />;
   else if (mode === 'end')
@@ -656,14 +646,10 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
 
           <Head
             top={headTop}
-            names={
-              mode === 'empty' || mode === 'end'
-                ? [workout.name]
-                : partners.map((e) => withoutEquipment(e.exercise.name))
-            }
-            on={mode === 'empty' || mode === 'end' ? 0 : partners.findIndex((e) => e.id === about!.id)}
+            names={about ? partners.map((e) => withoutEquipment(e.exercise.name)) : [workout.name]}
+            on={about ? partners.findIndex((e) => e.id === about.id) : 0}
             lead={movingOn ? 'Next:' : undefined}
-            onTitle={mode === 'empty' ? undefined : mode === 'end' ? () => setSheet('exercises') : openAbout}
+            onTitle={about ? openAbout : empty ? undefined : () => setSheet('exercises')}
             onMinimize={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
               router.back();
@@ -683,7 +669,7 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
             }
           />
 
-          <Swap kind={info?.kind ?? 'none'} style={[styles.info, { top: infoTop }]}>
+          <Swap kind={info?.kind ?? 'none'} style={[styles.info, { top: infoTop - (LINK - LINE) / 2 }]}>
             {info && (
               <View style={styles.line}>
                 {info.text !== '' && (
@@ -704,9 +690,8 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
                 {info.more?.onPress ? (
                   <Pressable
                     accessibilityRole="button"
-                    hitSlop={{ top: 10, bottom: 10, left: 14, right: 14 }}
                     onPress={info.more.onPress}
-                    style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
+                    style={({ pressed }) => [styles.link, { opacity: pressed ? 0.5 : 1 }]}>
                     {more}
                   </Pressable>
                 ) : (
@@ -723,7 +708,7 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
                 onKey={press}
                 note={
                   typing!.field === 'weight' ? (
-                    isOlympic(exercise!) && <Loads plates={plates} />
+                    load !== null && <Loads load={load} />
                   ) : weighed ? (
                     <Text
                       maxFontSizeMultiplier={MAX_TEXT_SCALE}
@@ -816,7 +801,11 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
             stay();
             createSuperset(db, [about!.id, entry.id]);
           } else if (entry.sets.some((s) => s.completed_at == null)) {
-            if (entry.id !== now?.entry.id) focusOn(workout.id, entry.id);
+            if (entry.id !== now?.entry.id) {
+              // A hold that's left isn't being held.
+              if (now) stopStopwatch(now.set.id);
+              focusOn(workout.id, entry.id);
+            }
           } else {
             after.current = () => openSets(entry.id, null);
           }
@@ -838,7 +827,7 @@ const MINUS = { ios: 'minus', android: 'remove' } as const;
 const PLUS = { ios: 'plus', android: 'add' } as const;
 
 const shownTotal = (kg: number, unit: Settings['unit'], minutes: number) =>
-  kg > 0 ? `${wholeWeight(kg, unit)} ${unit === 'kg' ? 'kilograms' : 'pounds'} lifted` : `${minutes} minutes`;
+  kg > 0 ? `${wholeWeight(kg, unit)} ${unit === 'kg' ? 'kilograms' : 'pounds'} lifted` : `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
 
 type AreaProps = Parameters<typeof NumberArea>[0] & { mode: string; endsAt: number | null; held: number };
 
@@ -853,13 +842,13 @@ function Area({ mode, endsAt, held, label, value, onTap, onStep, fit }: AreaProp
   return <NumberArea fit={fit} label={label} value={value} onTap={onTap} onStep={mode === 'type' ? undefined : onStep} />;
 }
 
-/** The plates over the keys, on one line. */
-function Loads({ plates }: { plates: number[] }) {
+/** The plates over the keys, on one line: see `platesText`. */
+function Loads({ load }: { load: string }) {
   const paper = usePaper();
   return (
     <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} numberOfLines={1} style={[styles.note, { color: paper.ink }]}>
-      {plates.length > 0 ? plates.join(' + ') : 'Empty bar'}
-      {plates.length > 0 && <Text style={[styles.each, { color: paper.dim }]}>{'  each side'}</Text>}
+      {load || 'Empty bar'}
+      {load !== '' && <Text style={[styles.each, { color: paper.dim }]}>{'  each side'}</Text>}
     </Text>
   );
 }
@@ -884,10 +873,11 @@ function Fall({ height, dark, deep }: { height: number; dark: boolean; deep?: bo
 
 const styles = StyleSheet.create({
   page: { flex: 1, overflow: 'hidden' },
-  info: { position: 'absolute', left: 20, right: 20, height: 26 },
+  info: { position: 'absolute', left: 20, right: 20, height: LINK },
   line: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '100%' },
   infoText: { fontSize: 17, letterSpacing: -0.2, fontVariant: ['tabular-nums'], flexShrink: 1 },
   more: { fontWeight: '600' },
+  link: { height: LINK, justifyContent: 'center', paddingHorizontal: 12, marginHorizontal: -12 },
   badge: {
     fontSize: 11,
     fontWeight: '800',

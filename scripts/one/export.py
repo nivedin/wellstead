@@ -14,7 +14,7 @@ import tempfile
 
 import numpy as np
 
-from picture import TALL, WIDE, around, bounds, filled, let_run_out, place, see_through
+from picture import TALL, WIDE, around, bounds, filled, let_run_out, off_the_floor, place, see_through
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.join(HERE, '..', '..')
@@ -60,9 +60,11 @@ for side in ('dark', 'light'):
         by_day = side == 'light' and kind(group) in (*FIGURES, 'bench', 'row', 'plank')
         if by_day:
             pictures = {name: let_run_out(filled(im)) for name, im in pictures.items()}
-        by_night = side == 'dark' and kind(group) == 'plank'
+        # These have a floor under them, and the page isn't always as black as it is.
+        by_night = side == 'dark' and kind(group) in ('plank', 'legs', 'legsback')
         if by_night:
-            pictures = {name: see_through(im, read('dark/plank-body')) for name, im in pictures.items()}
+            alone = lambda name: read('dark/plank-body') if kind(group) == 'plank' else off_the_floor(read(f'light/{name}'))
+            pictures = {name: see_through(im, alone(name)) for name, im in pictures.items()}
         wide = max(im.shape[1] for im in pictures.values())
         box = around([bounds(im, by_day) for im in pictures.values()], wide)
         # A figure's masks are the same by day and by night, so both take one frame.

@@ -2,10 +2,12 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
-import type { SetValues } from '@/db/types';
+import type { SetValues, WorkoutSet } from '@/db/types';
 import { changeSet } from '@/db/workouts';
+import { dropDraft, holdDraft } from '@/lib/one/drafts';
 
-type Held = { id: string; before: SetValues; patch: Partial<SetValues> };
+/** `todo`: the set was still to do. */
+type Held = { id: string; before: SetValues; patch: Partial<SetValues>; todo: boolean };
 
 const fields = ['weight_kg', 'reps', 'seconds'] as const;
 
@@ -17,24 +19,31 @@ const IDLE = 900;
  * its place, or the page or the app goes. `typed` changes wait for `save`, as a number half typed isn't one to carry down.
  * A touch can come before what the last one did is drawn: what it does goes on from `newest()`, never from `patch`.
  */
-export function useDraft(set: (SetValues & { id: string }) | null) {
+export function useDraft(set: Pick<WorkoutSet, 'id' | 'completed_at' | keyof SetValues> | null) {
   const db = useSQLiteContext();
   const [held, setHeld] = useState<Held | null>(null);
   const pending = useRef<Held | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const id = set?.id;
 
-  // Once the database has them, its own are shown.
+  // Once the database has them, its own are shown. With another set's turn, or no set's, they're let go.
   const own = held !== null && held.id === id ? held : null;
-  if (held && set && (!own || fields.every((f) => own.patch[f] === undefined || own.patch[f] === set[f]))) setHeld(null);
+  if (held && (!own || fields.every((f) => own.patch[f] === undefined || own.patch[f] === set?.[f]))) setHeld(null);
 
-  const save = useCallback(async () => {
-    clearTimeout(timer.current);
-    const change = pending.current;
-    pending.current = null;
-    if (!change) return;
-    await changeSet(db, change.id, change.patch, change.before);
-  }, [db]);
+  const save = useCallback(
+    async (said: Partial<SetValues> = {}) => {
+      clearTimeout(timer.current);
+      const change = pending.current;
+      pending.current = null;
+      if (!change) return;
+      dropDraft(change.id);
+      const patch = { ...change.patch };
+      for (const field of fields) if (field in said) delete patch[field];
+      if (Object.keys(said).length > 0) setHeld((now) => (now?.id === change.id ? { ...now, patch } : now));
+      await changeSet(db, change.id, patch, change.before, change.todo);
+    },
+    [db],
+  );
 
   useEffect(() => () => void save(), [id, save]);
 
@@ -53,8 +62,9 @@ export function useDraft(set: (SetValues & { id: string }) | null) {
     const { weight_kg, reps, seconds } = set;
     const so = newest();
     const before = pending.current?.id === set.id ? pending.current.before : { weight_kg, reps, seconds, ...so };
-    const next = { id: set.id, before, patch: { ...so, ...patch } };
+    const next = { id: set.id, before, patch: { ...so, ...patch }, todo: set.completed_at == null };
     pending.current = next;
+    holdDraft(set.id, save);
     setHeld(next);
     clearTimeout(timer.current);
     if (!typed) timer.current = setTimeout(save, IDLE);

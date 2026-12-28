@@ -35,7 +35,7 @@ export function WeekCard({ data }: { data: CardData }) {
         <CardText style={[inter('800'), styles.trained]}>{week.trained}</CardText>
         {week.planned > 0 && <CardText style={[inter('700'), styles.of]}>{`of ${week.planned}`}</CardText>}
       </View>
-      <CardText style={[inter('700'), styles.days]}>{week.planned > 0 ? 'days' : 'days trained'}</CardText>
+      <CardText style={[inter('700'), styles.days]}>{week.planned > 0 ? 'days' : week.trained === 1 ? 'day trained' : 'days trained'}</CardText>
 
       <View style={styles.path}>
         <View style={styles.track} />

@@ -1,5 +1,4 @@
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
 import { useEffect, useSyncExternalStore } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, type SharedValue } from 'react-native-reanimated';
@@ -13,6 +12,7 @@ import type { Workout } from '@/db/types';
 import { useActiveWorkout, useQuery } from '@/db/use-query';
 import { getShareDone } from '@/db/workouts';
 import { fadeIn, fadeOut, riseIn } from '@/lib/motion';
+import { openWorkout } from '@/lib/open-workout';
 import { formatDuration } from '@/lib/units';
 import { useNow } from '@/lib/use-now';
 
@@ -75,7 +75,7 @@ export function WorkoutBar({ tabBarHeight }: { tabBarHeight?: number }) {
 
   const open = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    router.push('/workout');
+    openWorkout();
   };
   return (
     <Animated.View

@@ -10,6 +10,7 @@ import { MAX_TEXT_SCALE } from '@/lib/keypad';
 import { muscleLabel } from '@/lib/labels';
 import { fadeIn } from '@/lib/motion';
 import { bodyMuscles, facingOf, roundSets, type BodyMuscle, type MuscleProgress } from '@/lib/muscle-progress';
+import { weekDone } from '@/lib/streak';
 import type { SelfFit } from '@/lib/tabs/fit';
 import { beside, CLOSEST, figureSize, glowsOf, lastTrained, onGoal } from '@/lib/tabs/self';
 
@@ -27,8 +28,8 @@ type Week = {
 };
 type Totals = {
   workouts: number;
-  /** Days trained this week, and how many are planned. */
-  trained: number;
+  /** This week's, and how many days are planned. */
+  week: number;
   planned: number;
   hours: number;
 };
@@ -153,8 +154,7 @@ export function SelfHero({ fit, full, week, totals, opened }: Props) {
           ) : (
             <>
               <Foot
-                figure={String(totals.trained)}
-                said={totals.planned > 0 ? `of ${totals.planned} workouts` : totals.trained === 1 ? 'workout' : 'workouts'}
+                {...parted(weekDone(totals.week, totals.planned))}
                 under="this week"
                 least={(width - 2 * sides - GAP) / 2}
               />
@@ -165,6 +165,12 @@ export function SelfHero({ fit, full, week, totals, opened }: Props) {
       )}
     </View>
   );
+}
+
+/** "3 of 4" and "workouts", as a figure and what's said beside it. */
+function parted({ count, unit }: ReturnType<typeof weekDone>) {
+  const [figure, ...rest] = count.split(' ');
+  return { figure, said: [...rest, unit].join(' ') };
 }
 
 /** What a muscle's sets are out of, and whether it's got there. The goal's range is for the main ones: another only says how many. */

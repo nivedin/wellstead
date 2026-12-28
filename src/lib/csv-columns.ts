@@ -9,6 +9,7 @@ import {
   number,
   parseDate,
   parseWorkoutCsv,
+  whole,
   type ImportedSet,
   type ImportedWorkout,
   type ParsedFile,
@@ -202,7 +203,7 @@ export function parseMapped(rows: string[][], map: ColumnMap, options: MappedOpt
       tag: tagOf(cell(row, 'tag')),
       weight_kg:
         weight == null ? null : fromDisplayWeight(weight, unitOfValue(cell(row, 'unit'), options.unit)),
-      reps: number(cell(row, 'reps')),
+      reps: whole(cell(row, 'reps')),
       seconds: parseDuration(cell(row, 'seconds')),
       rpe: number(cell(row, 'rpe')),
     };

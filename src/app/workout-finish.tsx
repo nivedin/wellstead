@@ -83,7 +83,6 @@ type FinishedProps = { id: string; data: FinishPage; settings: NonNullable<Retur
 function Finished({ id, data, settings }: FinishedProps) {
   const { summary, recap, work, streak, day, days } = data;
   const { unit } = settings;
-  const c = useColors();
   const paper = usePaper();
   const trained = weekDone(streak.done, streak.target);
   const heart = useWorkoutHeart({ id, started_at: summary.started_at, ended_at: summary.ended_at }, settings);
@@ -126,14 +125,8 @@ function Finished({ id, data, settings }: FinishedProps) {
         shown={total}
         readings={[total]}
         counted={timed ? undefined : { to, say: said }}
-        gain={
-          change && (
-            <Text allowFontScaling={false} style={[words.text, change.better && words.strong, { color: change.better ? c.accent : paper.dim }]}>
-              {/* Its unit is over it. */}
-              {change.better === null ? 'Same' : change.text.replace(/\s\D+$/, '')}
-            </Text>
-          )
-        }
+        // Its unit is over it.
+        gain={change && { text: change.better === null ? 'Same' : change.text.replace(/\s\D+$/, ''), better: change.better === true }}
         facts={facts}
         stand={stand}
         facing={facing}

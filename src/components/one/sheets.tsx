@@ -13,10 +13,11 @@ import { addSet, deleteSet, restoreSet, uncompleteSet, type WorkoutDetail } from
 import { MAX_TEXT_SCALE, type FieldKind } from '@/lib/keypad';
 import { fadeIn, fadeOut } from '@/lib/motion';
 import type { Entry } from '@/lib/one/now';
-import { fieldText, filledFrom, stepped } from '@/lib/one/values';
+import { fieldText, filledFrom } from '@/lib/one/values';
 import { setTitle } from '@/lib/one/words';
-import { formatSetWithUnit, hasValues, setFields, setLabels } from '@/lib/set-format';
+import { formatSetWithUnit, formatToDoWithUnit, hasValues, setFields, setLabels } from '@/lib/set-format';
 import { stopStopwatch } from '@/lib/stopwatch';
+import { stepBy } from '@/lib/table/words';
 import { offerUndo } from '@/lib/undo';
 
 import { useRepeat } from './controls';
@@ -155,10 +156,12 @@ function SetRow({
   };
   const values = valuesWith(patch);
   const kind = entry.exercise.kind;
-  const text = hasValues(values, kind) || values.weight_kg != null ? formatSetWithUnit(values, kind, unit) : '–';
+  const text = hasValues(values, kind) || values.weight_kg != null ? (done ? formatSetWithUnit : formatToDoWithUnit)(values, kind, unit) : '–';
   const step = (field: FieldKind, direction: 1 | -1) => {
+    const next = stepBy(field, valuesWith(newest()), direction, unit, entry.exercise);
+    if (!next) return;
     Haptics.selectionAsync();
-    edit(stepped(field, valuesWith(newest()), direction, unit, entry.exercise));
+    edit(next);
   };
   return (
     <Animated.View
@@ -282,7 +285,7 @@ export function ExercisesSheet({ workout, current, onChoose, onAdd, ...sheet }: 
             key={entry.id}
             accessibilityRole="button"
             accessibilityState={{ selected: here }}
-            accessibilityLabel={`${entry.exercise.name}, ${done} of ${entry.sets.length} sets`}
+            accessibilityLabel={`${entry.exercise.name}, ${done} of ${entry.sets.length} ${entry.sets.length === 1 ? 'set' : 'sets'}`}
             onPress={() => onChoose(entry)}
             style={({ pressed }) => [
               styles.row,

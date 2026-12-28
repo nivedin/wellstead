@@ -205,8 +205,11 @@ const entries: Entry[] = [
   ['Jump Rope', 'other', 'cardio', 'duration'],
 ];
 
-/** "Pull Up", "pull-up" and "Pull-Up" are the same exercise. */
-export const nameKey = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
+/** Lower case and without accents, in any script: "Élévation" and "elevation" are the same word. SQLite lowers only A to Z. */
+export const folded = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** "Pull Up", "pull-up" and "Pull-Up" are the same exercise. A name in another script has its letters too, never an empty key. */
+export const nameKey = (name: string) => folded(name).replace(/[^\p{L}\p{M}\p{N}]/gu, '') || name.trim();
 
 export function slug(name: string): string {
   return name

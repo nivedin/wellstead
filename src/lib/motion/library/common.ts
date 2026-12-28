@@ -36,6 +36,16 @@ export const STAND_VIEWS: ClipView[] = [
 export const FRONT_VIEWS: ClipView[] = [STAND_VIEWS[2], STAND_VIEWS[0], STAND_VIEWS[1]];
 /** Side first: for moves forward and back. */
 export const SIDE_VIEWS: ClipView[] = [STAND_VIEWS[1], STAND_VIEWS[0], STAND_VIEWS[2]];
+/** From behind, where the back's muscles show. */
+const BACK_VIEW: ClipView = { id: 'back', label: 'Back', dir: [1.1, 1.7, 0.3] };
+/** Hanging from a bar, whose post is in the way straight from the side: a little round from there. */
+export const PULL_UP_VIEWS: ClipView[] = [{ ...BACK_VIEW, dir: [1.1, 1.7, 0.2] }, STAND_VIEWS[0], STAND_VIEWS[2]];
+export const HANGING_VIEWS: ClipView[] = [STAND_VIEWS[0], { ...STAND_VIEWS[1], dir: [1, -0.5, 0.06] }, STAND_VIEWS[2]];
+/** At a cable machine, which stands between the lifter and the front. */
+export const CABLE_VIEWS: ClipView[] = [STAND_VIEWS[1], STAND_VIEWS[0], BACK_VIEW];
+/** The same for the back's own: sat under it, its post is in the way from the front's corner too. */
+export const CABLE_BACK_VIEWS: ClipView[] = [BACK_VIEW, STAND_VIEWS[1], STAND_VIEWS[0]];
+export const PULLDOWN_VIEWS: ClipView[] = [{ ...BACK_VIEW, dir: [1.3, 1.7, 0.45] }, STAND_VIEWS[1]];
 export const LYING_VIEWS: ClipView[] = [
   { id: 'q', label: '3/4', dir: [1.55, 1.6, 0.95] },
   { id: 'side', label: 'Side', dir: [2.4, -1.6, 0.3] },

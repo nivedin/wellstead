@@ -54,6 +54,9 @@ const ANDROID = process.env.EXPO_OS === 'android';
 /** A lamp's shadows are this many pixels each way, and reach this far round the lifter's middle, in metres. */
 const TILE = ANDROID ? 768 : 1024;
 const REACH = 1.5;
+/** Someone hanging from a bar has their hands above the lamps' light: it's this much higher for them, in metres, and wider. */
+const HANGS = { up: 0.25, wide: 1.1 };
+const hangs = (s: Shoot) => (s.clip.barProp === 'pullupBar' ? 1 : 0);
 /** Without a graphics chip it's drawn this large. */
 const ROUGH = 0.3;
 
@@ -219,6 +222,8 @@ export function createLive(
   /** The muscles' colours: the lift before's, this one's, and as they are. */
   const [was, now, tints] = [0, 1, 2].map(() => new Float32Array(TINTS * 4));
   const [floorWas, floor] = [{ ...shoot.floor }, { ...shoot.floor }];
+  /** How far they're hanging, from 0 to 1: from one lift into another the lamps go up or down with them. */
+  let [hungWas, hung] = [hangs(shoot), hangs(shoot)];
   /** The plates' move, in ms, and how long that takes; and how large what's in the hands is, and is to be. */
   let slid = 0;
   let slides = 0;
@@ -264,6 +269,7 @@ export function createLive(
     const here = holding ? 1 - gone * gone : 1 - (1 - come) ** 3;
     for (const { thing, at } of placed) scale(at, here * thing.solid * (thing.held ? heft : 1));
     for (const k of ['x', 'y', 'r'] as const) floor[k] = floorWas[k] + (shoot.floor[k] - floorWas[k]) * t;
+    hung = hungWas + (hangs(shoot) - hungWas) * t;
     for (const [name, uniform, values] of [
       ['body', 'bones', bones],
       ['bodyShape', 'bones', bones],
@@ -324,13 +330,11 @@ export function createLive(
 
   const [ahead, side, top, point, to, right, up] = Array.from({ length: 7 }, () => new Vector3());
   const rigs = { night: RIG.night.map(shone), day: RIG.day.map(shone) };
-  /** A lamp's own numbers: how wide it spreads, its light, and how far its shadows blur, as if what casts them were this far off. */
+  /** A lamp's own numbers: half the angle it spreads, its light, and how far its shadows blur, as if what casts them were this far off. */
   function shone(l: Light) {
-    const half = (l.spread * Math.PI) / 360;
     return {
       ...l,
-      tan: Math.tan(half),
-      narrow: 1 / (Math.tan(half) - half),
+      half: (l.spread * Math.PI) / 360,
       light: linear(l.colour ?? '#FFFFFF').map((c) => c * l.power * WATT),
       soft: Math.max(Math.min(...l.size), 0.3) * 0.11,
       tall: l.size[1] > 1 && l.size[0] < 0.5 ? 0.62 : 0,
@@ -341,15 +345,17 @@ export function createLive(
     const turn = Math.atan2(eye.y - aim.y, eye.x - aim.x) - FRONT_LEFT;
     const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
     const rig = rigs[look.dark ? 'night' : 'day'];
+    const [higher, wider] = [HANGS.up * hung, 1 + (HANGS.wide - 1) * hung];
     rig.forEach((l, i) => {
       const [a, b, c] = l.at;
-      point.set(a * cos - b * sin + aim.x, a * sin + b * cos + aim.y, c);
+      point.set(a * cos - b * sin + aim.x, a * sin + b * cos + aim.y, c + higher);
       const [x, y] = l.aim;
-      ahead.set(x * cos - y * sin + aim.x, x * sin + y * cos + aim.y, Math.max(0.35, Math.min(1.2, aim.z)));
+      ahead.set(x * cos - y * sin + aim.x, x * sin + y * cos + aim.y, Math.max(0.35, Math.min(1.2, aim.z)) + higher);
       ahead.sub(point).normalize();
       to.subVectors(shoot.middle, point);
       const distance = to.length();
       to.divideScalar(distance);
+      const half = l.half * wider;
       const f = 1 / Math.tan(Math.asin(Math.min(0.95, REACH / distance)));
       const k = i * LAMP * 4;
       lamps.set(
@@ -361,9 +367,9 @@ export function createLive(
           ahead.x,
           ahead.y,
           ahead.z,
-          l.tan,
+          Math.tan(half),
           ...l.light,
-          l.narrow,
+          1 / (Math.tan(half) - half),
           i % TILES,
           Math.floor(i / TILES),
           (l.soft * f) / distance,
@@ -607,6 +613,7 @@ export function createLive(
       between.leave(turned < 1 ? frames : shoot.frames);
       was.set(tints);
       Object.assign(floorWas, atOnce ? next.floor : floor);
+      hungWas = atOnce ? hangs(next) : hung;
       shoot = next;
       ({ orbits, start } = around(shoot, seen));
       ({ yaw, framing } = start);

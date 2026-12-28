@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
+import { isReviewRequest } from '../lib/ai-protocol';
 import { addDays } from '../lib/days';
 
-import { findExerciseByName } from './exercises';
+import { findExerciseByName, updateExercise } from './exercises';
 import {
   applyReview,
   computeWeekReview,
@@ -15,7 +16,7 @@ import {
   storeReview,
 } from './review';
 import { getSchedule, setScheduleDay } from './schedule';
-import { getTemplateDraft, listTemplates, newTemplateDraft, saveTemplate } from './templates';
+import { deleteTemplate, getTemplateDraft, listTemplates, newTemplateDraft, saveTemplate } from './templates';
 import { openTestDb } from './test-db';
 import type { Db } from './types';
 import {
@@ -112,6 +113,20 @@ describe('computeWeekReview', () => {
     // Thursday wasn't trained either week; Monday was.
     assert.deepEqual(week.request.missed, [4]);
     assert.equal(week.flagged, true);
+  });
+
+  it('is a request the server takes, however long a lift has been stuck and a name is', async () => {
+    const db = await openTestDb();
+    const squat = await exercise(db, 'Squat (Barbell)');
+    await updateExercise(db, squat.id, { name: 'Squat '.repeat(20) });
+    const full = await template(db, 'Full Body '.repeat(12).trim(), [squat.id]);
+    for (const day of [1, 3, 5]) await setScheduleDay(db, day, full);
+    for (let w = 0; w < 8; w++) {
+      for (const d of [0, 2, 4]) await lifted(db, addDays(WEEK, d - 7 * w), squat.id, 100, [5], full);
+    }
+    const { flagged, request } = await computeWeekReview(db, WEEK);
+    assert.deepEqual([flagged, request.stalls[0].bests.length], [true, 24]);
+    assert.ok(isReviewRequest(request));
   });
 
   it('without a schedule, takes the templates the week’s workouts came from', async () => {
@@ -216,6 +231,35 @@ describe('applyReview', () => {
     const swapped = (await getTemplateDraft(db, upper))!.exercises[0];
     assert.equal(swapped.exercise_id, incline.id);
     assert.ok(swapped.sets.every((set) => set.weight_kg === null && set.reps === 8));
+  });
+
+  it('moves a workout to a day whose own template has been deleted', async () => {
+    const db = await openTestDb();
+    const squat = await exercise(db, 'Squat (Barbell)');
+    const lower = await template(db, 'Lower', [squat.id]);
+    const gone = await template(db, 'Gone', [squat.id]);
+    await setScheduleDay(db, 2, lower);
+    await setScheduleDay(db, 4, gone);
+    await deleteTemplate(db, gone);
+    assert.deepEqual([...(await getSchedule(db))], [[2, lower]]);
+    const week = await computeWeekReview(db, WEEK);
+    await applyReview(db, WEEK, week, [{ kind: 'move_day', from: 2, to: 4, reason: '' }]);
+    assert.deepEqual([...(await getSchedule(db))], [[4, lower]]);
+  });
+
+  it('leaves a day alone that a workout has been planned on since', async () => {
+    const db = await openTestDb();
+    const squat = await exercise(db, 'Squat (Barbell)');
+    const lower = await template(db, 'Lower', [squat.id]);
+    const other = await template(db, 'Other', [squat.id]);
+    await setScheduleDay(db, 1, lower);
+    const week = await computeWeekReview(db, WEEK);
+    await setScheduleDay(db, 4, other);
+    await applyReview(db, WEEK, week, [{ kind: 'move_day', from: 1, to: 4, reason: '' }]);
+    assert.deepEqual([...(await getSchedule(db))].sort(), [
+      [1, lower],
+      [4, other],
+    ]);
   });
 });
 

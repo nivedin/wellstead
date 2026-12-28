@@ -5,6 +5,8 @@ import { describe, it } from 'node:test';
 import {
   formatSet,
   formatSetWithUnit,
+  formatToDo,
+  formatToDoWithUnit,
   hasValues,
   isAssisted,
   parseDuration,
@@ -26,7 +28,18 @@ describe('set format', () => {
     assert.equal(formatSetWithUnit({ weight_kg: null, reps: 8, seconds: null }, 'weight_reps', 'kg'), '0 kg × 8');
     assert.equal(formatSetWithUnit({ weight_kg: null, reps: 8, seconds: null }, 'bodyweight_reps', 'kg'), '8 reps');
     assert.equal(formatSet({ weight_kg: null, reps: 12, seconds: null }, 'bodyweight_reps', 'kg'), '12 reps');
+    assert.equal(formatSet({ weight_kg: null, reps: 1, seconds: null }, 'bodyweight_reps', 'kg'), '1 rep');
     assert.equal(formatSet({ weight_kg: null, reps: null, seconds: 90 }, 'duration', 'kg'), '1:30');
+  });
+
+  it('says a set still to be done by its reps alone until its weight is known, and one of no weight as that', () => {
+    const toDo = (weight_kg: number | null) => ({ weight_kg, reps: 10, seconds: null });
+    assert.equal(formatToDo(toDo(null), 'weight_reps', 'kg'), '10 reps');
+    assert.equal(formatToDoWithUnit(toDo(null), 'weight_reps', 'lb'), '10 reps');
+    assert.equal(formatToDoWithUnit(toDo(0), 'weight_reps', 'kg'), '0 kg × 10');
+    assert.equal(formatToDoWithUnit(toDo(60), 'weight_reps', 'kg'), '60 kg × 10');
+    assert.equal(formatToDoWithUnit(toDo(-20), 'bodyweight_reps', 'kg'), '−20 kg × 10');
+    assert.equal(formatToDo({ weight_kg: null, reps: null, seconds: 90 }, 'duration', 'kg'), '1:30');
   });
 
   it('knows a set with nothing to show', () => {

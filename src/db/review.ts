@@ -179,8 +179,10 @@ export async function applyReview(db: Db, weekStart: number, week: WeekReview, c
   await transaction(db, async () => {
     for (const change of changes) {
       if (change.kind === 'move_day') {
-        const templateId = (await getSchedule(db)).get(change.from);
-        if (!templateId) continue;
+        const plan = await getSchedule(db);
+        const templateId = plan.get(change.from);
+        // A workout planned on that day since stays there.
+        if (!templateId || plan.has(change.to)) continue;
         await writeScheduleDay(db, change.from, null, now);
         await writeScheduleDay(db, change.to, templateId, now);
         continue;

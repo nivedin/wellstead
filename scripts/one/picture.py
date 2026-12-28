@@ -65,6 +65,13 @@ def let_run_out(im):
 LIT = 40
 
 
+def off_the_floor(day):
+    """The body alone, for one never rendered so: by day all that's under it is its shadow, black and see-through."""
+    out = day.copy()
+    out[..., 3][(day[..., :3].max(2) <= 2) & (day[..., 3] < 255)] = 0
+    return out
+
+
 def smooth(light, r=8):
     """Its grain smoothed away, over 2 r + 1 pixels each way."""
     for axis in (0, 1):

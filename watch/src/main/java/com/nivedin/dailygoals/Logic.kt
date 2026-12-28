@@ -19,8 +19,15 @@ data class SetAt(val exercise: Int, val set: Int)
 
 fun Workout.setAt(at: SetAt) = exercises[at.exercise].sets[at.set]
 
+/** Whether there's still a set there: the phone's copy may have dropped it since the page was drawn. */
+fun Workout.has(at: SetAt) = exercises.getOrNull(at.exercise)?.sets?.getOrNull(at.set) != null
+
 /** The unit one exercise's weights are shown, typed and stepped in: its own, else the workout's. */
 fun ExerciseRow.unitIn(workout: String) = unit ?: workout
+
+/** Whether a set has what it counts, its own or the target's: a time for a timed one, else reps. Without it there's nothing to check. */
+fun ExerciseRow.canCheck(set: SetRow) =
+  if (kind == "duration") (set.seconds ?: target?.seconds) != null else (set.reps ?: target?.reps) != null
 
 /**
  * Starts a workout from a template, giving every row an id the phone will keep. Supersets get
@@ -51,21 +58,20 @@ fun Template.start(now: Long, unit: String? = null, newId: () -> String): Workou
   )
 }
 
-/** The order sets are done in: straight through, except that a superset takes turns. */
+/** The order sets are done in: straight through, except that a superset takes turns, with others between its exercises too. */
 fun Workout.order(): List<SetAt> {
   val result = mutableListOf<SetAt>()
-  var index = 0
-  while (index < exercises.size) {
+  for (index in exercises.indices) {
     val superset = exercises[index].supersetId
-    var end = index + 1
-    if (superset != null) while (end < exercises.size && exercises[end].supersetId == superset) end++
-    val rounds = (index until end).maxOf { exercises[it].sets.size }
+    // The rest of a superset is done with its first exercise.
+    if (superset != null && exercises.take(index).any { it.supersetId == superset }) continue
+    val group = if (superset == null) listOf(index) else exercises.indices.filter { exercises[it].supersetId == superset }
+    val rounds = group.maxOf { exercises[it].sets.size }
     for (round in 0 until rounds) {
-      for (exercise in index until end) {
+      for (exercise in group) {
         if (round < exercises[exercise].sets.size) result += SetAt(exercise, round)
       }
     }
-    index = end
   }
   return result
 }
@@ -99,15 +105,18 @@ fun Workout.withSet(at: SetAt, now: Long, change: (SetRow) -> SetRow) = copy(
   },
 )
 
-/** Rest follows a set, or in a superset only the turn of its last exercise. */
+/** Rest follows a set, or in a superset only the turn of its last exercise. After the last set there's nothing to rest for. */
 private fun Workout.restAfter(at: SetAt): Int {
+  if (doneCount == setCount) return 0
   val exercise = exercises[at.exercise]
   val superset = exercise.supersetId ?: return exercise.restSeconds
   val last = exercises.indexOfLast { it.supersetId == superset }
   return if (at.exercise == last) exercise.restSeconds else 0
 }
 
+/** Checks a set, with the target's numbers where it has none of its own. One with nothing to log stays as it is. */
 fun Workout.complete(at: SetAt, now: Long): Workout {
+  if (!has(at) || !exercises[at.exercise].canCheck(setAt(at))) return this
   val target = exercises[at.exercise].target
   val done = withSet(at, now) {
     it.copy(
@@ -117,8 +126,10 @@ fun Workout.complete(at: SetAt, now: Long): Workout {
       completedAt = now,
     )
   }
-  val rest = restAfter(at)
-  return (if (rest > 0) done.withRest(now + rest * 1000L, rest, now) else done).timingWhatsLeft()
+  val rest = done.restAfter(at)
+  if (rest > 0) return done.withRest(now + rest * 1000L, rest, now).timingWhatsLeft()
+  // Lifting again, the rest before it is over.
+  return (if (restEndsAt == null) done else done.withRest(null, null, now)).timingWhatsLeft()
 }
 
 /** Whole seconds counted so far. Never below zero, as when the clock is set back. */
@@ -147,7 +158,7 @@ private fun Workout.timingWhatsLeft() = if (stopwatch != null && stopwatchAt() =
 
 /** Starts counting on a timed set that isn't done, in place of any stopwatch already running. */
 fun Workout.startStopwatch(at: SetAt, now: Long): Workout =
-  if (exercises[at.exercise].kind != "duration" || setAt(at).done) this else copy(stopwatch = Stopwatch(setAt(at).id, now))
+  if (!has(at) || exercises[at.exercise].kind != "duration" || setAt(at).done) this else copy(stopwatch = Stopwatch(setAt(at).id, now))
 
 /**
  * Stops the stopwatch: its whole seconds go into the set, which is then checked as by hand. One
@@ -199,6 +210,7 @@ fun Workout.glance(at: SetAt, now: Long): String {
 
 /** Unchecks a set. A rest still running goes with it if it was the last one checked, which is what started it. */
 fun Workout.uncomplete(at: SetAt, now: Long): Workout {
+  if (!has(at)) return this
   val latest = exercises.flatMap { it.sets }.mapNotNull { it.completedAt }.maxOrNull()
   val startedRest = (restEndsAt ?: 0) > now && setAt(at).completedAt == latest
   val undone = withSet(at, now) { it.copy(completedAt = null) }

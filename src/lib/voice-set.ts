@@ -79,6 +79,10 @@ export function spokenValues(
   unit: Unit,
 ): Partial<Pick<WorkoutSet, 'weight_kg' | 'reps' | 'seconds'>> | null {
   if (exercise.kind === 'duration') return spoken.seconds != null ? { seconds: spoken.seconds } : null;
+  // "Log 40" is a weight on a bar, and reps with nothing but the body.
+  if (exercise.kind === 'bodyweight_reps' && !isAssisted(exercise) && spoken.unit == null && spoken.reps == null) {
+    return spoken.weight != null && Number.isInteger(spoken.weight) ? { reps: spoken.weight } : null;
+  }
   const values: Partial<Pick<WorkoutSet, 'weight_kg' | 'reps'>> = {};
   if (spoken.weight != null) {
     const kg = fromDisplayWeight(spoken.weight, spoken.unit ?? unit);

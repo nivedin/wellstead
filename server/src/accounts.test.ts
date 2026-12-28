@@ -251,6 +251,41 @@ describe('link', () => {
     assert.deepEqual(f.destroyed, [{ id: b, accountRowsLeft: 0 }]);
   });
 
+  test('what the account that goes pays for moves too, and RevenueCat hears of it anew', async () => {
+    const a = await signInWith(db, apple('a1'), NOW);
+    const b = await signInWith(db, google('111'), NOW);
+    const add = db.raw.prepare(
+      `INSERT INTO subscription (original_transaction_id, account_id, product_id, environment, active_until, renews, checked_at, revenuecat_at)
+       VALUES (?, ?, 'dailygoals.plus.yearly', 'Production', ?, 1, ?, ?)`,
+    );
+    db.raw.prepare('UPDATE account SET store_token = ? WHERE id = ?').run('token-b', b);
+    add.run('1', b, NOW + 300 * DAY, NOW, NOW);
+    assert.deepEqual(await link(db, f.store, a, google('111'), NOW + 1), { ok: true });
+    assert.equal(account(db, b), undefined);
+    assert.deepEqual(
+      db.raw.prepare('SELECT account_id, active_until, revenuecat_at FROM subscription').all().map((r) => ({ ...r })),
+      [{ account_id: a, active_until: NOW + 300 * DAY, revenuecat_at: null }],
+    );
+    assert.deepEqual(
+      db.raw.prepare('SELECT customer FROM revenuecat_forget').all().map((r) => ({ ...r })),
+      [{ customer: 'token-b' }],
+    );
+  });
+
+  test('what it pays for stays with it while something else still signs in to it', async () => {
+    const a = await signInWith(db, apple('a1'), NOW);
+    const b = await signInWith(db, apple('b1'), NOW);
+    assert.deepEqual(await link(db, f.store, b, google('111'), NOW), { ok: true });
+    db.raw
+      .prepare(
+        `INSERT INTO subscription (original_transaction_id, account_id, product_id, environment, active_until, renews, checked_at)
+         VALUES ('1', ?, 'dailygoals.plus.yearly', 'Production', ?, 1, ?)`,
+      )
+      .run(b, NOW + 300 * DAY, NOW);
+    assert.deepEqual(await link(db, f.store, a, google('111'), NOW + 1), { ok: true });
+    assert.equal(count(db, 'SELECT COUNT(*) AS n FROM subscription WHERE account_id = ?', b), 1);
+  });
+
   test('in_use: the other account has content: nothing changes, nothing is destroyed', async () => {
     const a = await signInWith(db, apple('a1'), NOW);
     const b = await signInWith(db, google('111'), NOW);
@@ -291,6 +326,12 @@ describe('link', () => {
     const b = await signInWith(db, google('111'), NOW);
     const c = await signInWith(db, apple('c-apple'), NOW);
     f.content.add(c);
+    db.raw
+      .prepare(
+        `INSERT INTO subscription (original_transaction_id, account_id, product_id, environment, active_until, renews, checked_at)
+         VALUES ('1', ?, 'dailygoals.plus.yearly', 'Production', ?, 1, ?)`,
+      )
+      .run(b, NOW + 300 * DAY, NOW);
     const batches = recording(db);
     db.beforeNextBatch = () => {
       db.raw.prepare(`UPDATE identity SET account_id = ? WHERE subject = '111'`).run(c);
@@ -302,7 +343,8 @@ describe('link', () => {
     const bBefore = { ...account(db, b), google_sub: `none:${b}` };
 
     assert.deepEqual(await link(db, f.store, a, google('111'), NOW + 1), { ok: false, code: 'in_use' });
-    assert.deepEqual(batches, [[0, 0, 0, 0, 0, 0, 0, 0]]);
+    assert.deepEqual(batches, [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0]]);
+    assert.equal(count(db, 'SELECT COUNT(*) AS n FROM subscription WHERE account_id = ?', b), 1);
     assert.deepEqual({ ...account(db, a) }, aBefore);
     assert.deepEqual({ ...account(db, b) }, bBefore);
     assert.equal(account(db, c)!.google_sub, '111');

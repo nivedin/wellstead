@@ -1,4 +1,5 @@
 import type { Exercise } from '../db/types';
+import type { KeptReview } from '../db/workout-review';
 
 import { facingWorked, workedMuscles } from './muscle-progress';
 import { exerciseGlow, glowOf, legs, lookOf, type Figure, type Glow } from './one/scenes';
@@ -54,6 +55,19 @@ export function briefWords(sentences: BriefSentence[]): BriefWord[] {
 }
 
 export const wordText = (word: BriefWord) => word.pieces.map((p) => p.text).join('');
+
+/** A review as its page shows it, each exercise by its name: what a report sends. */
+export function shownReview({ review, exercises, from }: Pick<KeptReview, 'review' | 'exercises' | 'from'>) {
+  const name = (i: number | null) => (i === null ? null : (exercises[i]?.name ?? null));
+  const said = briefWords(review.sentences);
+  return {
+    sentences: review.sentences.map(({ exercise }, i) => ({
+      text: said.filter((word) => word.sentence === i).map(wordText).join(' '),
+      exercise: name(exercise),
+    })),
+    changes: review.changes.map(({ kind, exercise, to }, i) => ({ kind, exercise: name(exercise), from: from[i], to })),
+  };
+}
 
 /** What the body shows for something: from which side, and what's lit on it. */
 export type Shown = { figure: Figure; glow: Glow };

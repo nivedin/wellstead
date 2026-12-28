@@ -26,7 +26,7 @@ import { DIALS, said, snapped } from '@/lib/onboarding/plinth';
 import { clearUndo, offerUndo } from '@/lib/undo';
 import { formatWeight, fromDisplayWeight, toDisplayWeight } from '@/lib/units';
 import { useNow } from '@/lib/use-now';
-import { formatWeightChange, weightChange } from '@/lib/weight-change';
+import { changeOver, changeWindow, formatWeightChange, weightChange } from '@/lib/weight-change';
 
 /** How far back a weight can be logged. */
 const DAYS = 14;
@@ -209,7 +209,7 @@ function Weighed({ entries, unit, today, onRemove, children }: WeighedProps) {
     ? `${formatDay(one.at, today)} · ${weighed(one.value)}`
     : change === null
       ? undefined
-      : `${formatWeightChange(change, unit)} in ${OVER} days`;
+      : `${formatWeightChange(change, unit)} ${changeOver(changeWindow(entries, OVER), OVER, today)}`;
   return (
     <PageScroll ref={hint} from="top" onContentSizeChange={onContentSizeChange}>
       {children}

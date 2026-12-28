@@ -2,11 +2,14 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import {
+  checkPasted,
   checkProgram,
   checkReview,
   isProgramRequest,
   isReportRequest,
   isReviewRequest,
+  MAX_BESTS,
+  MAX_PASTED_WORKOUTS,
   type ProgramRequest,
   type ReviewRequest,
 } from './ai-protocol';
@@ -175,6 +178,13 @@ describe('review requests', () => {
     assert.equal(isReviewRequest({ ...reviewRequest, schedule: [{ weekday: 1, template: 2 }] }), false);
     assert.equal(isReviewRequest({ ...reviewRequest, muscles: [{ muscle: 'biceps', done: 1, planned: null }] }), false);
   });
+
+  test('takes a lift stalled for eight weeks, trained every day', () => {
+    const bests = (n: number) => ({ ...reviewRequest, stalls: [{ exercise: 0, bests: Array(n).fill(104) }] });
+    assert.equal(isReviewRequest(bests(24)), true);
+    assert.equal(isReviewRequest(bests(56)), true);
+    assert.equal(isReviewRequest(bests(MAX_BESTS + 1)), false);
+  });
 });
 
 describe('checkReview', () => {
@@ -211,7 +221,7 @@ describe('checkReview', () => {
       { changes: [change({ kind: 'add_sets', template: 1, exercise: 1, sets: 1, reason: 'Hamstrings at 7 sets' })] },
       reviewRequest,
     );
-    assert.deepEqual(review?.changes, []);
+    assert.equal(review, null);
     // "1RM" isn't a number it quotes.
     const named = checkReview(
       { changes: [change({ kind: 'swap', template: 0, exercise: 0, to: 2, reason: 'Bench 1RM stuck at 104 kg' })] },
@@ -231,7 +241,14 @@ describe('checkReview', () => {
       change({ kind: 'move_day', from: 2, to: 3 }),
       change({ kind: 'move_day', from: 4, to: 1 }),
     ];
-    assert.deepEqual(checkReview({ changes: bad }, reviewRequest)?.changes, []);
+    for (const one of bad) assert.equal(checkReview({ changes: [one] }, reviewRequest), null, JSON.stringify(one));
+    const good = change({ kind: 'add_sets', template: 1, exercise: 1, sets: 2 });
+    assert.equal(checkReview({ changes: [...bad, good] }, reviewRequest)?.changes.length, 1);
+  });
+
+  test('tells nothing to change from changes that don’t hold up', () => {
+    assert.deepEqual(checkReview({ changes: [] }, reviewRequest), { changes: [] });
+    assert.equal(checkReview({ changes: [change({ kind: 'dance' })] }, reviewRequest), null);
   });
 
   test('keeps three at most, and one change to each exercise', () => {
@@ -256,7 +273,7 @@ describe('checkReview', () => {
   test('adds an exercise only for a muscle short in both what was done and what’s planned', () => {
     const added = change({ kind: 'add_exercise', template: 1, exercise: 1, sets: 3, reps: 12 });
     // Leg curls are already in Lower; Upper hasn't got them, and hamstrings are short.
-    assert.deepEqual(checkReview({ changes: [added] }, reviewRequest)?.changes, []);
+    assert.equal(checkReview({ changes: [added] }, reviewRequest), null);
     const toUpper = { ...added, template: 0 };
     assert.deepEqual(checkReview({ changes: [toUpper] }, reviewRequest)?.changes, [
       {
@@ -270,15 +287,50 @@ describe('checkReview', () => {
     ]);
     // Chest is in range; too many sets; a timed exercise.
     const chest = { ...toUpper, template: 1, exercise: 2, reason: 'Chest' };
-    assert.deepEqual(
-      checkReview({ changes: [chest, { ...toUpper, sets: 5 }, { ...toUpper, exercise: 3 }] }, reviewRequest)?.changes,
-      [],
-    );
+    assert.equal(checkReview({ changes: [chest, { ...toUpper, sets: 5 }, { ...toUpper, exercise: 3 }] }, reviewRequest), null);
   });
 
   test('is null for what isn’t a review', () => {
     assert.equal(checkReview(null, reviewRequest), null);
     assert.equal(checkReview({ changes: 'none' }, reviewRequest), null);
+  });
+});
+
+describe('checkPasted', () => {
+  const set = { count: 3, tag: 'normal', reps: 8, reps_high: null, seconds: null, weight: null, unit: null, percent: null };
+  const bench = { line: 'Bench 3x8', exercise: 0, sets: [set], rest_seconds: null, superset: null, note: null, doubt: null };
+  const workout = (name: string, exercises: unknown[] = [bench]) => ({ name, exercises });
+  const written = (workouts: unknown[], week: { weekday: number; workout: number }[] = []) =>
+    checkPasted({ name: 'Plan', workouts, week }, { unit: 'kg', exercises: reviewRequest.exercises })!;
+
+  test('leaves out a day with nothing to log, and keeps the others on their days', () => {
+    const program = written(
+      [workout('Push'), workout('Rest', []), workout('Pull'), workout('Legs')],
+      [
+        { weekday: 1, workout: 0 },
+        { weekday: 2, workout: 1 },
+        { weekday: 3, workout: 2 },
+        { weekday: 5, workout: 3 },
+      ],
+    );
+    assert.deepEqual(
+      program.week.map((d) => [d.weekday, program.workouts[d.workout].name]),
+      [
+        [1, 'Push'],
+        [3, 'Pull'],
+        [5, 'Legs'],
+      ],
+    );
+    // The phone checks what the server checked, and finds it the same.
+    assert.deepEqual(checkPasted(program, { unit: 'kg', exercises: reviewRequest.exercises }), program);
+  });
+
+  test('says there were more than it keeps, days with nothing to log aside', () => {
+    const seven = Array.from({ length: MAX_PASTED_WORKOUTS }, (_, i) => workout(`Day ${i + 1}`));
+    assert.equal('more' in written([...seven, workout('Rest', [])]), false);
+    const more = written([...seven, workout('Day 8')]);
+    assert.deepEqual([more.workouts.length, more.more], [MAX_PASTED_WORKOUTS, true]);
+    assert.equal(checkPasted(more, { unit: 'kg', exercises: reviewRequest.exercises })?.more, true);
   });
 });
 

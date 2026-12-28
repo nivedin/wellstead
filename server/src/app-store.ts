@@ -2,7 +2,7 @@ import { decodeJwt, importPKCS8, SignJWT } from 'jose';
 
 import { FOREVER, isPlusProduct, LIFETIME } from '../../src/lib/plus-protocol';
 import { ask } from './ask';
-import type { Billing, LookUp, StoreSubscription } from './plus';
+import { TEST_LIFETIME, type Billing, type LookUp, type StoreSubscription } from './plus';
 
 /**
  * Apple's App Store Server API, which the server asks about a purchase itself. What Apple answers over HTTPS
@@ -97,18 +97,20 @@ function subscriptionOf(entry: unknown, bundleId: string): StoreSubscription | n
   };
 }
 
-/** Lifetime as Apple's signed `transaction` describes it. It has no status of its own: only a refund ends it. */
+/** Lifetime as Apple's signed `transaction` describes it. It has no status of its own: only a refund ends it, but for a test one. */
 function lifetimeOf(signed: string, transaction: Record<string, unknown>): StoreSubscription | null {
   const original = transactionId(transaction.originalTransactionId) ?? transactionId(transaction.transactionId);
   if (!original) return null;
+  const environment = environmentOf(transaction);
+  const ends = environment === 'Sandbox' ? millis(transaction.originalPurchaseDate ?? transaction.purchaseDate) + TEST_LIFETIME : FOREVER;
   return {
     store: 'apple',
     id: original,
     product: LIFETIME,
-    environment: environmentOf(transaction),
+    environment,
     accountToken: accountOf(transaction),
     replaces: null,
-    activeUntil: transaction.revocationDate != null ? 0 : FOREVER,
+    activeUntil: transaction.revocationDate != null ? 0 : ends,
     renews: false,
     unacknowledged: false,
     receipt: signed,

@@ -1,4 +1,12 @@
-import type { AiExercise, PastedExercise, PastedProgram, PastedWorkout, Program } from '../lib/ai-protocol';
+import {
+  MAX_EXERCISES,
+  MAX_NAME,
+  type AiExercise,
+  type PastedExercise,
+  type PastedProgram,
+  type PastedWorkout,
+  type Program,
+} from '../lib/ai-protocol';
 
 import { newId } from './id';
 import { writeScheduleDay } from './schedule';
@@ -17,9 +25,11 @@ export async function listProgramExercises(db: Db, equipment: readonly Equipment
   );
 }
 
-/** What a program request says of each exercise: nothing that's the person's but the names they gave their own. */
+/** What a request says of each exercise: nothing that's the person's but the names they gave their own. As much as the server takes. */
 export const toAiExercises = (exercises: Exercise[]): AiExercise[] =>
-  exercises.map(({ name, muscle, equipment, kind }) => ({ name, muscle, equipment, kind }));
+  exercises
+    .slice(0, MAX_EXERCISES)
+    .map(({ name, muscle, equipment, kind }) => ({ name: name.slice(0, MAX_NAME), muscle, equipment, kind }));
 
 /**
  * Writes the program: a folder named for it holding a template for each workout, and the weekly schedule,

@@ -14,6 +14,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { TAP } from '@/components/body/body-view';
 import { usePaper } from '@/components/one/paper';
 import { NAME, type StandFit } from '@/lib/tabs/fit';
 import { dragged, letGo, middlesOf, NAME_GAP, nameAt, nameSeen, rowAt } from '@/lib/tabs/strip';
@@ -166,6 +167,8 @@ export function WorkoutPicker({ offers, of, front, onFront, onOpen, fit, width, 
   };
   const tap = useTapGesture({
     maxDuration: 600,
+    // A finger that moves is on its way to scroll the page.
+    maxDistance: TAP,
     onActivate: (e) => {
       'worklet';
       scheduleOnRN(tapped, e.x, e.y, p.get());

@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 
 import { BackHandler, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
+import { Beside } from '@/components/beside';
 import { Icon } from '@/components/icon';
 import type { MenuAction } from '@/components/menu';
 import { usePaper } from '@/components/one/paper';
@@ -88,7 +89,7 @@ export function Popover({ choices, anchor, side, high, onClose }: Props) {
 
   return (
     <View style={StyleSheet.absoluteFill} accessibilityViewIsModal onAccessibilityEscape={onClose}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
+      <Beside onPress={onClose} />
       {/* What fades is inside what's placed: a view that's coming in stays where it was first, wherever it's put meanwhile. */}
       <View ref={box} collapsable={false} style={[styles.place, { top: y, width, maxHeight: foot - EDGE.top }, across]}>
         <Animated.View entering={fadeIn(140)} exiting={fadeOut(120)} style={styles.shrinks}>

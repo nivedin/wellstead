@@ -1,0 +1,16 @@
+diff --git a/node_modules/react-native-reanimated/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy.cpp b/node_modules/react-native-reanimated/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy.cpp
+index 462434c..3660397 100644
+--- a/node_modules/react-native-reanimated/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy.cpp
++++ b/node_modules/react-native-reanimated/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy.cpp
+@@ -255,7 +255,10 @@ std::optional<MountingTransaction> LayoutAnimationsProxy::pullTransaction(
+     startEnteringAnimation(node, config);
+   }
+   for (const auto &[node, config] : transaction.layout) {
+-    startLayoutAnimation(node, config);
++    // As in 4.9.0 (PR #11582): a view can be removed in the transaction that moved it, and its parent is gone then.
++    if (isLightNodeMapped(node)) {
++      startLayoutAnimation(node, config);
++    }
+   }
+   for (const auto &[node, config] : transaction.exiting) {
+     startExitingAnimation(node, config);

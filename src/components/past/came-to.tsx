@@ -3,7 +3,7 @@ import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { usePaper } from '@/components/one/paper';
-import { Mass, type Reading } from '@/components/page/mass';
+import { Mass, type Gain, type Reading } from '@/components/page/mass';
 import { usePage } from '@/components/page/page';
 import { EDGE, HEADING_SCALE, words } from '@/components/tabs/parts';
 import { Worked } from '@/components/tabs/turntable';
@@ -35,7 +35,7 @@ type Props = {
   /** The number goes up to this as it's first seen. */
   counted?: ComponentProps<typeof Mass>['counted'];
   /** Said under the unit. */
-  gain?: ReactNode;
+  gain?: Gain | null;
   facts: Fact[];
   /** A set is being read: what the workout came to stands back. */
   quiet?: boolean;
@@ -100,9 +100,7 @@ export function CameTo({
         <View style={[styles.under, { minHeight: 24 * grown }]}>{under}</View>
       </View>
 
-      <Mass shown={shown} readings={readings} counted={counted} style={styles.figure}>
-        {!quiet && gain}
-      </Mass>
+      <Mass shown={shown} readings={readings} counted={counted} gain={gain} style={styles.figure} />
 
       <Worked
         as="past"

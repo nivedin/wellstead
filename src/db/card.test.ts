@@ -64,6 +64,8 @@ async function sample() {
   for (const set of bench.sets) await updateSet(db, set.id, { weight_kg: 80, reps: 5 });
   await updateSet(db, plank.sets[0].id, { seconds: 60 });
   await updateWorkoutExercise(db, plank.id, { rest_seconds: 45 });
+  // Planned: its sets are as old as the workout.
+  await db.runAsync('UPDATE workout SET created_at = created_at + 1000 WHERE id = ?', id);
   const workout = await read(db, id);
   return { db, id, workout, sets: workout.exercises.map((e) => e.sets.map((s) => s.id)) };
 }
@@ -92,6 +94,19 @@ describe('cardPlan', () => {
         [LAST, 'All Sets Done', '800 kg', 'Done', '', 'Finish Workout', 'open', 0, 0, true],
       ],
     );
+  });
+
+  it('rests after the last set too when it was added by hand, as another may follow', async () => {
+    const { db, id } = await sample();
+    await db.runAsync('UPDATE workout SET created_at = created_at - 5000 WHERE id = ?', id);
+    assert.deepEqual((await planOf(db, id)).sets.map((s) => s.rest), [90, 90, 45, 90, 0]);
+  });
+
+  it('says only the reps of a set whose weight isn’t known', async () => {
+    const { db, id, sets } = await sample();
+    await updateSet(db, sets[0][1], { weight_kg: null });
+    const plan = await planOf(db, id);
+    assert.deepEqual(plan.sets.slice(0, 2).map(({ load, brief }) => [load, brief]), [['80 kg × 5', '80 × 5'], ['5 reps', '5 reps']]);
   });
 
   it('is written as the file both phones test against', async () => {

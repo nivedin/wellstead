@@ -14,11 +14,19 @@ struct SetAt: Equatable, Hashable {
 
 extension Workout {
   func setAt(_ at: SetAt) -> SetRow { exercises[at.exercise].sets[at.set] }
+
+  /** Whether there's still a set there: the phone's copy may have dropped it since the page was drawn. */
+  func has(_ at: SetAt) -> Bool { exercises.indices.contains(at.exercise) && exercises[at.exercise].sets.indices.contains(at.set) }
 }
 
 extension ExerciseRow {
   /** The unit one exercise's weights are shown, typed and stepped in: its own, else the workout's. */
   func unitIn(_ workout: String) -> String { unit ?? workout }
+
+  /** Whether a set has what it counts, its own or the target's: a time for a timed one, else reps. Without it there's nothing to check. */
+  func canCheck(_ set: SetRow) -> Bool {
+    kind == "duration" ? (set.seconds ?? target?.seconds) != nil : (set.reps ?? target?.reps) != nil
+  }
 }
 
 extension Template {
@@ -63,21 +71,20 @@ extension Template {
 }
 
 extension Workout {
-  /** The order sets are done in: straight through, except that a superset takes turns. */
+  /** The order sets are done in: straight through, except that a superset takes turns, with others between its exercises too. */
   func order() -> [SetAt] {
     var result: [SetAt] = []
-    var index = 0
-    while index < exercises.count {
+    for index in exercises.indices {
       let superset = exercises[index].supersetId
-      var end = index + 1
-      if let superset { while end < exercises.count && exercises[end].supersetId == superset { end += 1 } }
-      let rounds = (index..<end).map { exercises[$0].sets.count }.max() ?? 0
+      // The rest of a superset is done with its first exercise.
+      if let superset, exercises[..<index].contains(where: { $0.supersetId == superset }) { continue }
+      let group = superset == nil ? [index] : exercises.indices.filter { exercises[$0].supersetId == superset }
+      let rounds = group.map { exercises[$0].sets.count }.max() ?? 0
       for round in 0..<rounds {
-        for exercise in index..<end where round < exercises[exercise].sets.count {
+        for exercise in group where round < exercises[exercise].sets.count {
           result.append(SetAt(exercise: exercise, set: round))
         }
       }
-      index = end
     }
     return result
   }
@@ -103,7 +110,7 @@ extension Workout {
 
   /** A set that's gone, as when the phone's copy dropped it, changes nothing. */
   func withSet(_ at: SetAt, now: Millis, _ change: (SetRow) -> SetRow) -> Workout {
-    guard exercises.indices.contains(at.exercise), exercises[at.exercise].sets.indices.contains(at.set) else { return self }
+    guard has(at) else { return self }
     var copy = self
     var set = change(copy.exercises[at.exercise].sets[at.set])
     set.updatedAt = now
@@ -111,15 +118,18 @@ extension Workout {
     return copy
   }
 
-  /** Rest follows a set, or in a superset only the turn of its last exercise. */
+  /** Rest follows a set, or in a superset only the turn of its last exercise. After the last set there's nothing to rest for. */
   private func restAfter(_ at: SetAt) -> Int {
+    guard doneCount < setCount else { return 0 }
     let exercise = exercises[at.exercise]
     guard let superset = exercise.supersetId else { return exercise.restSeconds }
     let last = exercises.lastIndex { $0.supersetId == superset }
     return at.exercise == last ? exercise.restSeconds : 0
   }
 
+  /** Checks a set, with the target's numbers where it has none of its own. One with nothing to log stays as it is. */
   func complete(_ at: SetAt, now: Millis) -> Workout {
+    guard has(at), exercises[at.exercise].canCheck(setAt(at)) else { return self }
     let target = exercises[at.exercise].target
     let done = withSet(at, now: now) { set in
       var set = set
@@ -129,8 +139,10 @@ extension Workout {
       set.completedAt = now
       return set
     }
-    let rest = restAfter(at)
-    return (rest > 0 ? done.withRest(now + Millis(rest) * 1000, seconds: rest, now: now) : done).timingWhatsLeft()
+    let rest = done.restAfter(at)
+    if rest > 0 { return done.withRest(now + Millis(rest) * 1000, seconds: rest, now: now).timingWhatsLeft() }
+    // Lifting again, the rest before it is over.
+    return (restEndsAt == nil ? done : done.withRest(nil, seconds: nil, now: now)).timingWhatsLeft()
   }
 
   /** The set the stopwatch is timing, while it's still there and not done. */
@@ -158,7 +170,7 @@ extension Workout {
 
   /** Starts counting on a timed set that isn't done, in place of any stopwatch already running. */
   func startStopwatch(_ at: SetAt, now: Millis) -> Workout {
-    if exercises[at.exercise].kind != "duration" || setAt(at).done { return self }
+    if !has(at) || exercises[at.exercise].kind != "duration" || setAt(at).done { return self }
     var copy = self
     copy.stopwatch = Stopwatch(setId: setAt(at).id, startedAt: now)
     return copy
@@ -198,6 +210,7 @@ extension Workout {
 
   /** Unchecks a set. A rest still running goes with it if it was the last one checked, which is what started it. */
   func uncomplete(_ at: SetAt, now: Millis) -> Workout {
+    guard has(at) else { return self }
     let latest = exercises.flatMap(\.sets).compactMap(\.completedAt).max()
     let startedRest = (restEndsAt ?? 0) > now && setAt(at).completedAt == latest
     let undone = withSet(at, now: now) { set in

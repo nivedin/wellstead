@@ -116,7 +116,11 @@ export async function report(
     .prepare('UPDATE subscription SET revenuecat_at = ? WHERE original_transaction_id = ? AND account_id = ?')
     .bind(now, subscription.id, accountId)
     .run();
-  if (marked.meta.changes > 0) return;
+  if (marked.meta.changes > 0) {
+    // One it was to let go, whose purchase went to another account, has bought again.
+    await db.prepare('DELETE FROM revenuecat_forget WHERE customer = ?').bind(customer).run();
+    return;
+  }
   await db.prepare('INSERT OR IGNORE INTO revenuecat_forget (customer, since) VALUES (?, ?)').bind(customer, now).run();
   await forgetDeleted(db, config, { fetcher });
 }

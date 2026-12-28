@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { router, usePathname } from 'expo-router';
+import { usePathname } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, StyleSheet, Text } from 'react-native';
@@ -8,9 +8,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useActiveWorkout, useQuery, useSettings } from '@/db/use-query';
 import { fadeIn, fadeOut } from '@/lib/motion';
+import { openWorkout } from '@/lib/open-workout';
 import { clearUndo, offerUndo, takeUndo, undoOffered } from '@/lib/undo';
 import { type Done, runVoiceCommand } from '@/lib/voice-actions';
-import { parseVoiceCommand, type VoiceCommand } from '@/lib/voice-command';
+import { parseVoiceCommands, type VoiceCommand } from '@/lib/voice-command';
 import { hearing } from '@/lib/voice-hearing';
 import { listen, speakBack } from '@/lib/voice-listen';
 import { voiceLevel } from '@/lib/voice-level';
@@ -110,8 +111,8 @@ export function VoiceLogging() {
       }
       if (command.type === 'finish') {
         say('Finish workout?');
-        askToFinish();
-        router.navigate('/workout');
+        askToFinish(workoutId);
+        openWorkout();
         return null;
       }
       const done = await runVoiceCommand(db, workoutId, command, { settings });
@@ -134,7 +135,7 @@ export function VoiceLogging() {
       };
     };
 
-    const heard = hearing(parseVoiceCommand, timed);
+    const heard = hearing(parseVoiceCommands, timed);
     const stopListening = listen({
       heard: (text, final) => {
         lastHeard = text;

@@ -20,6 +20,7 @@ import { useActiveWorkout, useQuery, useSettings, workoutTables } from '@/db/use
 import { listHistory, startWorkout } from '@/db/workouts';
 import { startOfDay } from '@/lib/days';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
+import { openWorkout } from '@/lib/open-workout';
 import { fitStand } from '@/lib/tabs/fit';
 import { frontOf, type Front } from '@/lib/tabs/front';
 import { historyItems, type HistoryItem } from '@/lib/tabs/history';
@@ -98,7 +99,7 @@ export default function WorkoutTab() {
   const newTemplate = () =>
     make({ pathname: '/template/[id]', params: { id: 'new', ...(folder && { folder: folder.id }) } });
   const start = (templateId: string | null) => {
-    if (active) router.push('/workout');
+    if (active) openWorkout();
     else begin((db) => startWorkout(db, templateId));
   };
   const template = offers?.[at]?.template;

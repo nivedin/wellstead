@@ -22,7 +22,7 @@ import { getAccount } from '@/db/sync';
 import type { Exercise, Unit } from '@/db/types';
 import { accountTables, useQuery, useSettings } from '@/db/use-query';
 import { ApiError } from '@/lib/account';
-import { aiBlocked, aiFailed, aiOff, requestPasted } from '@/lib/ai';
+import { aiBlocked, aiFailed, aiFailure, aiOff, requestPasted, type AiFailure } from '@/lib/ai';
 import { MAX_PASTE, type PastedExercise, type PastedProgram } from '@/lib/ai-protocol';
 import { checkNote, detail, dose, shownCopied, writtenName } from '@/lib/copied-text';
 import { weekdayNames } from '@/lib/days';
@@ -31,6 +31,7 @@ import { supersetLabels } from '@/lib/set-format';
 import { fadeIn } from '@/lib/motion';
 import { pastedLines, pastedNames } from '@/lib/paste-text';
 import { noneLeft, offerPlus } from '@/lib/plus';
+import { useAskToStop } from '@/lib/use-ask-to-stop';
 
 /** Weekdays as `Date.getDay` numbers them, Monday first. */
 const week = [1, 2, 3, 4, 5, 6, 0];
@@ -46,20 +47,27 @@ export default function PasteScreen() {
   const paper = usePaper();
   const settings = useSettings();
   const signedIn = useQuery(async (db) => (await getAccount(db)) !== null, [], { tables: accountTables });
-  const [confirm, confirmSheet] = useConfirm();
+  const asking = useConfirm();
+  const [confirm, confirmSheet] = asking;
   const [ask, consentSheet] = useAiConsent();
 
   const [text, setText] = useState('');
+  /** There was more than can be sent: it's read this far. */
+  const [cut, setCut] = useState(false);
   const [editing, setEditing] = useState(false);
   /** While Claude reads: how many exercises it matches against. */
   const [reading, setReading] = useState<number | null>(null);
-  const [failed, setFailed] = useState<'answered' | 'silent' | 'not_program' | null>(null);
+  const [failed, setFailed] = useState<AiFailure | 'not_program' | null>(null);
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [schedule, setSchedule] = useState(false);
+  const isOpen = useAskToStop(reading !== null, asking, { title: 'Stop reading?', cancel: 'Keep Reading' });
 
   if (!settings || signedIn === undefined) return <Shell />;
 
-  const paste = (pasted: string) => setText(pasted.slice(0, MAX_PASTE));
+  const paste = (pasted: string) => {
+    setText(pasted.slice(0, MAX_PASTE));
+    setCut(pasted.length > MAX_PASTE);
+  };
 
   const read = async () => {
     if (await ask('Paste a Program')) await send();
@@ -70,6 +78,7 @@ export default function PasteScreen() {
     setReading(library.length);
     try {
       const program = await requestPasted({ text, unit: settings.unit, exercises: toAiExercises(library) });
+      if (!isOpen()) return;
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setSchedule(false);
       setProposal({
@@ -77,6 +86,7 @@ export default function PasteScreen() {
         chosen: program.workouts.map((w) => w.exercises.map((e) => (e.exercise === null ? null : library[e.exercise]))),
       });
     } catch (error) {
+      if (!isOpen()) return;
       setReading(null);
       if (noneLeft(error)) {
         const say = (title: string, message?: string) =>
@@ -87,7 +97,7 @@ export default function PasteScreen() {
       } else if (aiBlocked(error)) {
         await confirm({ title: aiOff, action: 'OK', destructive: false, cancel: false });
       } else {
-        setFailed(error instanceof ApiError ? 'answered' : 'silent');
+        setFailed(await aiFailure(db, error));
       }
     } finally {
       setReading(null);
@@ -110,6 +120,8 @@ export default function PasteScreen() {
           from="From what you pasted"
           names={pastedNames(text).slice(0, 12)}
         />
+        {confirmSheet}
+        {consentSheet}
       </Shell>
     );
   }
@@ -180,6 +192,7 @@ export default function PasteScreen() {
           <PageScroll>
             <PageHeading title={program.name}>
               <Text style={[words.text, styles.under, { color: paper.dim }]}>
+                {program.more && 'First '}
                 {program.workouts.length} {program.workouts.length === 1 ? 'workout' : 'workouts'}
               </Text>
             </PageHeading>
@@ -211,6 +224,8 @@ export default function PasteScreen() {
             <AiReport kind="paste" title="Report This Program" answer={shownCopied(program, chosen)} style={styles.report} />
           </PageScroll>
         </Animated.View>
+        {confirmSheet}
+        {consentSheet}
       </Shell>
     );
   }
@@ -233,7 +248,13 @@ export default function PasteScreen() {
         <Typing text={text} onChange={paste} focused={editing} onFocused={setEditing} />
       ) : (
         <PageScroll>
-          <PageHeading title={TITLE} />
+          <PageHeading title={TITLE}>
+            {cut && (
+              <Text style={[words.text, styles.under, { color: paper.dim }]}>
+                First {MAX_PASTE.toLocaleString()} characters
+              </Text>
+            )}
+          </PageHeading>
           <Pressable accessibilityRole="button" accessibilityLabel="Edit" onPress={() => setEditing(true)} style={styles.text}>
             {/* One text, laid out as it is while it's typed: nothing moves between reading and changing it. */}
             <Text style={[styles.line, { color: paper.ink }]}>

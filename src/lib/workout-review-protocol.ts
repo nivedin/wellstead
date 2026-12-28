@@ -42,7 +42,10 @@ export type WorkoutReviewRequest = ReviewedTotals & {
 /** How far back a review looks. */
 export const LOOK_BACK = 8;
 export const MAX_REVIEWED = 20;
-const MAX_SETS = 30;
+export const MAX_SETS = 30;
+export const MAX_WORKOUT_NAME = 200;
+/** The longest workout, in minutes: one left open for days reads as this. */
+export const MAX_MINUTES = 10_000;
 
 export const partKinds = ['fact', 'joining', 'next'] as const;
 /** A piece of a sentence: what happened, the words between, or what to do next time. */
@@ -68,7 +71,7 @@ const isSet = (v: unknown): boolean =>
   isObject(v) && isAmount(v.weight, 5000) && isAmount(v.reps, 1000) && isAmount(v.seconds, 86_400);
 const isUnit = (v: unknown): v is Unit => v === 'kg' || v === 'lb';
 const isTotals = (v: Record<string, unknown>) =>
-  isWhole(v.minutes, 0, 10_000) && isWhole(v.sets, 0, 1000) && isWhole(v.volume, 0, 10_000_000);
+  isWhole(v.minutes, 0, MAX_MINUTES) && isWhole(v.sets, 0, 1000) && isWhole(v.volume, 0, 10_000_000);
 
 function isReviewedExercise(v: unknown): boolean {
   return (
@@ -103,7 +106,7 @@ export function isWorkoutReviewRequest(body: unknown): body is WorkoutReviewRequ
     isObject(body) &&
     oneOf(trainingGoals, body.goal) &&
     isUnit(body.unit) &&
-    isText(body.name, 200) &&
+    isText(body.name, MAX_WORKOUT_NAME) &&
     isWhole(body.logged, 0, 1_000_000) &&
     isTotals(body) &&
     Array.isArray(body.exercises) &&

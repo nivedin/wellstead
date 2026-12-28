@@ -1,18 +1,41 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { before, describe, it, mock } from 'node:test';
 
-import { getSettings as settingsOf } from '@/db/settings';
 import { openTestDb } from '@/db/test-db';
-import * as workouts from '@/db/workouts';
+import type { SetValues } from '@/db/types';
 
-import * as voice from './voice-actions';
-import { parseVoiceCommand as parse } from './voice-command';
+// The hold being counted: its set, and how long it's been held.
+let held: { setId: string; seconds: number } | null = null;
+mock.module('./stopwatch', {
+  exports: {
+    stopStopwatch: (setId: string) => {
+      const seconds = held?.setId === setId ? held.seconds : null;
+      if (seconds !== null) held = null;
+      return seconds;
+    },
+  },
+});
 
-async function benchAndRow() {
+let voice: typeof import('./voice-actions');
+let parse: typeof import('./voice-command').parseVoiceCommand;
+let workouts: typeof import('@/db/workouts');
+let drafts: typeof import('./one/drafts');
+let settingsOf: typeof import('@/db/settings').getSettings;
+before(async () => {
+  voice = await import('./voice-actions');
+  parse = (await import('./voice-command')).parseVoiceCommand;
+  workouts = await import('@/db/workouts');
+  drafts = await import('./one/drafts');
+  settingsOf = (await import('@/db/settings')).getSettings;
+});
+
+async function benchAndRow(planned = false) {
   const db = await openTestDb();
   const id = await workouts.startWorkout(db);
   await workouts.addExercisesToWorkout(db, id, ['bench-press-barbell', 'bent-over-row-barbell']);
+  // A plan's sets are written with their workout, and ones added by hand after it began.
+  await db.runAsync(`UPDATE workout SET created_at = created_at ${planned ? '+' : '-'} 1000 WHERE id = ?`, id);
   const settings = await settingsOf(db);
   const say = async (text: string) => {
     const command = parse(text);
@@ -75,6 +98,100 @@ describe('runVoiceCommand', () => {
     assert.equal(await say('Add the quantum flux'), null);
   });
 
+  it('logs with what’s typed on the page, but for what’s said in its place', async () => {
+    const { db, say, read, sets } = await benchAndRow();
+    await workouts.addSet(db, (await read()).exercises[0].id);
+    const own = (await read()).exercises[0].sets;
+    const before = { weight_kg: 80, reps: 8, seconds: null };
+    for (const set of own) await workouts.updateSet(db, set.id, before);
+    /** What the page does with a change to a set while its keys are up. */
+    const typed = (setId: string, change: Partial<SetValues>) =>
+      drafts.holdDraft(setId, async (said = {}) => {
+        drafts.dropDraft(setId);
+        const patch = Object.fromEntries(Object.entries(change).filter(([field]) => !(field in said)));
+        await workouts.changeSet(db, setId, patch, before, true);
+      });
+    typed(own[0].id, { weight_kg: 8 });
+    const logged = await say('Log 82.5 for 6');
+    assert.deepEqual(await sets(0), ['82.5x6✓', '80x8']);
+    await logged!.undo();
+    assert.deepEqual(await sets(0), ['80x8', '80x8']);
+    typed(own[0].id, { weight_kg: 100 });
+    assert.equal((await say('Just log'))?.label, '100 kg × 8');
+    // It's carried down, as Log on the page does.
+    assert.deepEqual(await sets(0), ['100x8✓', '100x8']);
+  });
+
+  it('adds as many sets as are said', async () => {
+    const { say, sets } = await benchAndRow();
+    await say('Log 80 for 8');
+    const added = await say('Add 2 more sets');
+    assert.equal(added?.label, 'Added 2 Sets');
+    assert.deepEqual(await sets(0), ['80x8✓', '80x8', '80x8']);
+    await added!.undo();
+    assert.deepEqual(await sets(0), ['80x8✓']);
+  });
+
+  it('takes what’s being typed in the set it changes, but for what’s said in its place', async () => {
+    const { db, say, read, sets } = await benchAndRow();
+    await say('Log 80 for 8');
+    const own = (await read()).exercises[0].sets[0];
+    drafts.holdDraft(own.id, async (said = {}) => {
+      drafts.dropDraft(own.id);
+      const patch = Object.fromEntries(Object.entries({ weight_kg: 8, reps: 6 }).filter(([field]) => !(field in said)));
+      await workouts.changeSet(db, own.id, patch, own);
+    });
+    const changed = await say('Make it 85');
+    assert.deepEqual(await sets(0), ['85x6✓']);
+    // Its keys closing after that writes nothing over it.
+    await drafts.saveDrafts();
+    assert.deepEqual(await sets(0), ['85x6✓']);
+    await changed!.undo();
+    assert.deepEqual(await sets(0), ['80x6✓']);
+  });
+
+  it('ends a hold being counted when it’s logged, at the time it was held unless one is said', async () => {
+    const db = await openTestDb();
+    const id = await workouts.startWorkout(db);
+    await workouts.addExercisesToWorkout(db, id, ['plank']);
+    const settings = await settingsOf(db);
+    const say = (text: string) => voice.runVoiceCommand(db, id, parse(text) as never, { settings });
+    const set = async (at: number) => (await workouts.getWorkoutDetail(db, id))!.exercises[0].sets[at];
+    held = { setId: (await set(0)).id, seconds: 52 };
+    assert.equal((await say('Log it'))?.label, '0:52');
+    assert.equal((await set(0)).seconds, 52);
+    assert.equal(held, null);
+    await say('Add a set');
+    held = { setId: (await set(1)).id, seconds: 7 };
+    await say('Log 45 seconds');
+    assert.equal((await set(1)).seconds, 45);
+    // Another set's count goes on.
+    await say('Add a set');
+    held = { setId: 'another', seconds: 9 };
+    await say('Log 30 seconds');
+    assert.deepEqual(held, { setId: 'another', seconds: 9 });
+    held = null;
+  });
+
+  it('rests after every set of a workout built as it goes, its last so far as well', async () => {
+    const { say, read } = await benchAndRow();
+    for (const said of ['Log 80 for 8', 'Log 80 for 8', 'Next exercise', 'Log 60 for 10', 'Log 60 for 10']) {
+      await say(said);
+      assert.ok((await read()).rest_ends_at != null, said);
+    }
+  });
+
+  it('starts no rest after a planned workout’s last set, and ends the one before it', async () => {
+    const { say, read } = await benchAndRow(true);
+    await say('Log 80 for 8');
+    assert.ok((await read()).rest_ends_at != null);
+    await say('Next exercise');
+    const last = await say('Log 60 for 10');
+    assert.equal((await read()).rest_ends_at, null);
+    await last!.undo();
+    assert.ok((await read()).rest_ends_at != null);
+  });
+
   it('starts, skips and puts back the rest', async () => {
     const { say, read } = await benchAndRow();
     await say('Log 80 for 8');
@@ -94,6 +211,7 @@ describe('spokenSet', () => {
     assert.equal(spokenSet({ weight_kg: 85, reps: 8, seconds: null }, 'weight_reps', 'kg', null), '85 by 8');
     assert.equal(spokenSet({ weight_kg: 83.91458845, reps: 5, seconds: null }, 'weight_reps', 'kg', 'lb'), '185 pounds by 5');
     assert.equal(spokenSet({ weight_kg: null, reps: 12, seconds: null }, 'bodyweight_reps', 'kg', null), '12 reps');
+    assert.equal(spokenSet({ weight_kg: null, reps: 1, seconds: null }, 'bodyweight_reps', 'kg', null), '1 rep');
     assert.equal(spokenSet({ weight_kg: -20, reps: 8, seconds: null }, 'bodyweight_reps', 'kg', null), 'minus 20 by 8');
     assert.equal(spokenSet({ weight_kg: null, reps: null, seconds: 45 }, 'duration', 'kg', null), '45 seconds');
     assert.equal(spokenTime(120), '2 minutes');

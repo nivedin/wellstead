@@ -7,6 +7,7 @@ import { replaceWorkoutExercise, type WorkoutDetail } from '@/db/workouts';
 import { pickExercises } from './exercise-pick';
 import { sheetParams } from './sheet-route';
 import { playTick } from './sounds';
+import { stopStopwatch } from './stopwatch';
 
 type Entry = WorkoutDetail['exercises'][number];
 type Ask = (question: { title: string; action: string }) => Promise<boolean>;
@@ -33,7 +34,13 @@ export async function replaceExercise(db: Db, workout: WorkoutDetail, entry: Ent
   const logged = entry.sets.filter((s) => s.completed_at != null).length;
   const title = `Replace and clear ${logged} logged ${logged === 1 ? 'set' : 'sets'}?`;
   if (logged > 0 && !(await ask({ title, action: 'Replace' }))) return;
-  pickExercises(([exerciseId]) => exerciseId && replaceWorkoutExercise(db, entry.id, exerciseId), {
+  const replace = async ([exerciseId]: string[]) => {
+    if (!exerciseId) return;
+    // Its sets stay, for the new one: a count of one of them was of the old.
+    for (const set of entry.sets) stopStopwatch(set.id);
+    await replaceWorkoutExercise(db, entry.id, exerciseId);
+  };
+  pickExercises(replace, {
     single: true,
     replacing: entry.exercise_id,
     around: workout.exercises.map((e) => e.exercise_id),

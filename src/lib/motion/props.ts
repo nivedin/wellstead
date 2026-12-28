@@ -444,11 +444,15 @@ function legCurlBench(): PropPart[] {
  * The leg press's sled rides up rails at `LEG_PRESS_ANGLE` degrees; its parts are placed in the sled's
  * own frame: X across, Y out from the footplate towards the seat, Z up the footplate.
  */
-const LEG_PRESS_ANGLE = -37.5;
+const LEG_PRESS_ANGLE = -45;
 const SLED_TURN: Vec3 = [LEG_PRESS_ANGLE, 0, 0];
 const sledPart = (p: Vec3) => inFrame(LEG_PRESS_ANGLE, p);
-/** Where the feet are with the knees bent; the sled travels up the rail, away from the seat. */
-const FEET_LOW: Vec3 = [0, -0.14, 0.55];
+/** The footplate leans back from square to the rails, so the heels stay on it with the knees bent. */
+const FOOTPLATE_ANGLE = LEG_PRESS_ANGLE + 15;
+const footplatePart = (p: Vec3) => inFrame(FOOTPLATE_ANGLE, p);
+const FOOTPLATE_TURN: Vec3 = [FOOTPLATE_ANGLE, 0, 0];
+/** Where the footplate is with the knees bent; the sled travels up the rail, away from the seat. */
+const FEET_LOW: Vec3 = [0, 0.115, 1.01];
 const UP_RAIL: Vec3 = [0, -Math.cos(-LEG_PRESS_ANGLE / DEG), Math.sin(-LEG_PRESS_ANGLE / DEG)];
 /** A point on a rail, `t` up it from under the low feet. */
 function onRail(x: number, t: number): Vec3 {
@@ -456,7 +460,7 @@ function onRail(x: number, t: number): Vec3 {
   return [x, y + UP_RAIL[1] * t, z + UP_RAIL[2] * t];
 }
 
-/** A 45-degree style leg press, in the clip's own space: a reclined seat and back, rails rising to -Y. */
+/** A 45-degree leg press, in the clip's own space: a low seat, its back reclined, rails rising to -Y. */
 function legPress(): PropPart[] {
   const low = onRail(0, -0.22);
   const high = onRail(0, 1.0);
@@ -472,31 +476,31 @@ function legPress(): PropPart[] {
         beam([x, low[1] + 0.03, 0.05], [x, low[1] + 0.03, low[2]], 0.08),
         beam([x, middle[1], 0.05], [x, middle[1], middle[2] - 0.04], 0.07),
         // The seat's posts, and a handle beside it.
-        beam([x * 0.6, 0.36, 0.05], [x * 0.6, 0.4, 0.36]),
-        beam([x * 0.6, 0.98, 0.05], [x * 0.6, 0.86, 0.52]),
-        beam([x, 0.42, 0.38], [x, 0.4, 0.54], 0.04),
-        rod([x, 0.29, 0.585], [x, 0.43, 0.585], 0.017, 'pad', 16),
+        beam([x * 0.6, 0.36, 0.05], [x * 0.6, 0.4, 0.21]),
+        beam([x * 0.6, 0.98, 0.05], [x * 0.6, 0.9, 0.44]),
+        beam([x, 0.42, 0.05], [x, 0.4, 0.39], 0.04),
+        rod([x, 0.29, 0.435], [x, 0.43, 0.435], 0.017, 'pad', 16),
       ];
     }),
     box([0.7, 0.08, 0.06], [0, high[1] - 0.02, 0.03]),
     box([0.7, 0.08, 0.06], [0, 1.0, 0.03]),
     beam([0, high[1] + 0.02, high[2] - 0.08], [0, high[1] + 0.02, high[2]], 0.68, 0.06),
-    beam([0, 0.3, 0.36], [0, 0.56, 0.4], 0.42, 0.05),
-    beam([0, 0.6, 0.47], [0, 1.02, 0.84], 0.42, 0.05),
+    beam([0, 0.3, 0.21], [0, 0.56, 0.25], 0.42, 0.05),
+    beam([0, 0.59, 0.286], [0, 1.074, 0.566], 0.42, 0.05),
     // The seat, its front a little higher, and the back reclined along the spine.
-    cushion([0.5, 0.44, 0.09], [0, 0.42, 0.43], [-14, 0, 0]),
-    cushion([0.5, 0.82, 0.09], [0, 0.785, 0.715], [41, 0, 0]),
+    cushion([0.5, 0.44, 0.09], [0, 0.42, 0.28], [-14, 0, 0]),
+    cushion([0.5, 0.82, 0.09], [0, 0.797, 0.487], [29, 0, 0]),
   ];
 }
 
 /** The leg press's sled, at the feet: a footplate facing the seat, a deck on the rails, a plate each side. */
 function legPressPlate(): PropPart[] {
   return [
-    box([0.78, 0.035, 0.62], sledPart([0, 0, 0.02]), 'frame', SLED_TURN),
-    box([0.78, 0.07, 0.03], sledPart([0, 0.03, -0.3]), 'frame', SLED_TURN),
-    box([0.74, 0.55, 0.05], sledPart([0, -0.29, -0.27]), 'frame', SLED_TURN),
+    box([0.78, 0.035, 0.62], footplatePart([0, 0, 0.02]), 'steel', FOOTPLATE_TURN),
+    box([0.78, 0.07, 0.03], footplatePart([0, 0.03, -0.3]), 'frame', FOOTPLATE_TURN),
+    box([0.74, 0.62, 0.05], sledPart([0, -0.255, -0.27]), 'frame', SLED_TURN),
     ...both((k) => [
-      box([0.06, 0.06, 0.6], sledPart([0.3 * k, -0.05, 0.02]), 'frame', SLED_TURN),
+      box([0.06, 0.06, 0.6], footplatePart([0.3 * k, -0.05, 0.02]), 'frame', FOOTPLATE_TURN),
       box([0.1, 0.5, 0.08], sledPart([0.3 * k, -0.29, -0.335]), 'steel', SLED_TURN),
       box([0.05, 0.14, 0.14], sledPart([0.39 * k, -0.38, -0.17]), 'frame', SLED_TURN),
       cylinder(0.025, 0.3, sledPart([0.56 * k, -0.38, -0.17]), 'steel', 16),

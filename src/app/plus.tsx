@@ -1,5 +1,4 @@
 import * as Haptics from 'expo-haptics';
-import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
@@ -20,6 +19,7 @@ import {
   type StoreProducts,
 } from '@/components/plus';
 import { LIFTER, PlusLifter } from '@/components/plus-lifter';
+import { WhiteStatusBar } from '@/components/white-status-bar';
 import { spacing } from '@/constants/theme';
 import { ApiError, legal } from '@/lib/account';
 import { fadeIn } from '@/lib/motion';
@@ -198,7 +198,7 @@ export default function PlusScreen() {
 
   return (
     <View style={styles.page}>
-      <StatusBar style="light" />
+      <WhiteStatusBar />
       <Animated.ScrollView
         onScroll={onScroll}
         scrollEventThrottle={16}
@@ -255,6 +255,7 @@ export default function PlusScreen() {
           title={storeFailed ? 'Try Again' : chosen === LIFETIME ? 'Buy Lifetime' : 'Subscribe'}
           price={price}
           busy={busy === 'buying'}
+          disabled={busy !== null}
           onPress={storeFailed ? retry : buy}
         />
         <Text style={styles.terms} maxFontSizeMultiplier={1.4}>
@@ -337,7 +338,7 @@ function Welcome({
 
   return (
     <View style={styles.page}>
-      <StatusBar style="light" />
+      <WhiteStatusBar />
       {/* Scrolls only when a large text size makes it taller than the screen. */}
       <ScrollView
         style={styles.fill}

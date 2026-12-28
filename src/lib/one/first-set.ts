@@ -3,7 +3,7 @@ import type { Exercise, SetValues, Unit, WorkoutSet } from '@/db/types';
 import { matchPrevious, type WorkoutDetail } from '@/db/workouts';
 
 import { warmupSets } from '../plates';
-import { formatSetWithUnit, hasValues, setFields } from '../set-format';
+import { formatToDoWithUnit, hasValues, setFields } from '../set-format';
 import { setNow, type Now } from './now';
 import { filledFrom } from './values';
 import { heroOf, heroText, setTitle, spokenValues } from './words';
@@ -49,7 +49,5 @@ export function said(exercise: Exercise, sets: SetValues[], values: SetValues, u
   const { kind } = exercise;
   const hero = heroOf(kind, setFields(exercise, [...sets, values]).includes('weight'));
   const face = hero === 'time' ? { figures: '', word: '', known: true } : heroText(hero, values, exercise, unit);
-  // A weight that isn't known yet isn't one of none.
-  const text = values.weight_kg == null && values.reps != null ? `${values.reps} ${values.reps === 1 ? 'rep' : 'reps'}` : formatSetWithUnit(values, kind, unit);
-  return { face, text: hasValues(values, kind) ? text : null };
+  return { face, text: hasValues(values, kind) ? formatToDoWithUnit(values, kind, unit) : null };
 }

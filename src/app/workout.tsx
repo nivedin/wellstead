@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { useConfirm } from '@/components/confirm';
@@ -24,11 +24,13 @@ import {
 } from '@/db/workouts';
 import { startOfDay } from '@/lib/days';
 import { openFinishPage } from '@/lib/finish-page';
+import { saveDrafts } from '@/lib/one/drafts';
 import { firstSet, type FirstSet } from '@/lib/one/first-set';
+import { useWorkoutPage } from '@/lib/open-workout';
 import { endsBreak, suggestTarget, type Suggestion } from '@/lib/progression';
-import { stopStopwatch } from '@/lib/stopwatch';
+import { useUncovered } from '@/lib/uncovered';
 import { clearUndo } from '@/lib/undo';
-import { finishAskedSince, pauseOf, useVoiceState } from '@/lib/voice-state';
+import { pauseOf, useFinishAsked, useVoiceState } from '@/lib/voice-state';
 
 /**
  * For what comes from earlier workouts: it can't change while this one is open, so it's read once
@@ -43,6 +45,7 @@ export default function WorkoutScreen() {
   const db = useSQLiteContext();
   const params = useLocalSearchParams<{ id?: string; count?: string }>();
   const active = useActiveWorkout();
+  useWorkoutPage(params.id === undefined);
   // Hold on to the id: once finished, the workout is no longer the active one.
   const [id, setId] = useState(params.id);
   if (!id && active?.id) setId(active.id);
@@ -127,7 +130,11 @@ export default function WorkoutScreen() {
   // From the Finish button, or said aloud, which always asks: a mishearing mustn't end a workout.
   const onFinish = async (said = false) => {
     if (!workout || leaving) return;
-    const all = workout.exercises.flatMap((e) => e.sets);
+    // With the keys up, what's typed is of the workout too.
+    await saveDrafts();
+    // As it's stored: a set logged a moment ago, in the same breath or by a watch, may not have reached the page yet.
+    const { exercises } = (await getWorkoutDetail(db, workout.id)) ?? workout;
+    const all = exercises.flatMap((e) => e.sets);
     const done = all.filter((s) => s.completed_at != null).length;
     if (done === 0) return discard();
     if (done < all.length) {
@@ -145,17 +152,9 @@ export default function WorkoutScreen() {
     }
     await openFinishPage(db, workout.id);
   };
-  const voiceState = useVoiceState();
-  const voicePause = pauseOf(voiceState, id);
+  const voicePause = pauseOf(useVoiceState(), id);
   // "Finish workout", said on this page or on another that opened it.
-  const finishSeen = useRef(voiceState.finishAsked);
-  const ready = workout != null && live;
-  useEffect(() => {
-    if (!ready || !finishAskedSince(finishSeen.current)) return;
-    finishSeen.current = voiceState.finishAsked;
-    onFinish(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per "Finish workout"
-  }, [ready, voiceState.finishAsked]);
+  useFinishAsked(workout && live ? workout.id : null, useUncovered(), () => onFinish(true));
 
   // Nothing to show: the workout was deleted, or there's none in progress to open.
   const gone = id !== undefined && found === null;
@@ -169,12 +168,6 @@ export default function WorkoutScreen() {
 
   // An Undo offered here puts back a set on this page only.
   useEffect(() => clearUndo, []);
-
-  // A stopwatch belongs to a set of a workout still running.
-  const ended = found?.ended_at != null;
-  useEffect(() => {
-    if (ended) stopStopwatch();
-  }, [ended]);
 
   // Just started, it counts down to its first set, over its page: that set, undefined until it's known, or null once done.
   const [first, setFirst] = useState<FirstSet | null | undefined>(params.count ? undefined : null);

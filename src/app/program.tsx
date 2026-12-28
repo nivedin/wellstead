@@ -23,14 +23,14 @@ import { getPlannedNames } from '@/db/schedule';
 import { getAccount } from '@/db/sync';
 import { equipments, type Exercise } from '@/db/types';
 import { accountTables, useQuery, useSettings } from '@/db/use-query';
-import { ApiError } from '@/lib/account';
-import { aiBlocked, aiFailed, aiOff, requestProgram } from '@/lib/ai';
+import { aiBlocked, aiFailed, aiFailure, aiOff, requestProgram, type AiFailure } from '@/lib/ai';
 import { MAX_DAYS, MIN_DAYS, type Program } from '@/lib/ai-protocol';
 import { programSentence } from '@/lib/ai-sentences';
 import { weekdayNames } from '@/lib/days';
 import { fadeIn } from '@/lib/motion';
 import { trainingGoalLabel } from '@/lib/labels';
 import { noneLeft, offerPlus, type PlusContext } from '@/lib/plus';
+import { useAskToStop } from '@/lib/use-ask-to-stop';
 
 /** Weekdays as `Date.getDay` numbers them, Monday first. */
 const week = [1, 2, 3, 4, 5, 6, 0];
@@ -43,7 +43,8 @@ export default function ProgramScreen() {
   const signedIn = useQuery(async (db) => (await getAccount(db)) !== null, [], { tables: accountTables });
   /** How many days of their week have a workout. */
   const planned = useQuery(async (db) => (await getPlannedNames(db)).size, [], { tables: ['schedule', 'template'] });
-  const [confirm, confirmSheet] = useConfirm();
+  const asking = useConfirm();
+  const [confirm, confirmSheet] = asking;
   const [ask, consentSheet] = useAiConsent();
 
   const [wanted, setWanted] = useState<Omit<Wanted, 'goal' | 'days'> & Partial<Wanted>>({
@@ -53,8 +54,9 @@ export default function ProgramScreen() {
   /** While Claude builds: the exercises it chooses from, shuffled, for their names to show. */
   const [building, setBuilding] = useState<Exercise[] | null>(null);
   /** Why the last build failed: the server said so, and nothing was used, or it didn't answer. */
-  const [failed, setFailed] = useState<'answered' | 'silent' | null>(null);
+  const [failed, setFailed] = useState<AiFailure | null>(null);
   const [proposal, setProposal] = useState<{ program: Program; exercises: Exercise[] } | null>(null);
+  const isOpen = useAskToStop(building !== null, asking, { title: 'Stop building?', cancel: 'Keep Building' });
 
   if (!settings || signedIn === undefined || planned === undefined) return <Shell />;
   const { goal = settings.training_goal, days = usualDays(planned), experience, equipment } = wanted;
@@ -73,9 +75,11 @@ export default function ProgramScreen() {
         experience,
         exercises: toAiExercises(exercises),
       });
+      if (!isOpen()) return;
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setProposal({ program, exercises });
     } catch (error) {
+      if (!isOpen()) return;
       // Back to the form first: its sheet is where the refusal is said.
       setBuilding(null);
       if (noneLeft(error)) {
@@ -86,7 +90,7 @@ export default function ProgramScreen() {
       } else if (aiBlocked(error)) {
         await confirm({ title: aiOff, action: 'OK', destructive: false, cancel: false });
       } else {
-        setFailed(error instanceof ApiError ? 'answered' : 'silent');
+        setFailed(await aiFailure(db, error));
       }
     } finally {
       setBuilding(null);
@@ -109,6 +113,8 @@ export default function ProgramScreen() {
           from={`From ${building.length} exercises`}
           names={building.slice(0, 12).map((e) => e.name)}
         />
+        {confirmSheet}
+        {consentSheet}
       </Shell>
     );
   }
@@ -161,6 +167,8 @@ export default function ProgramScreen() {
             />
           </PageScroll>
         </Animated.View>
+        {confirmSheet}
+        {consentSheet}
       </Shell>
     );
   }

@@ -55,8 +55,11 @@ export const MIN_DAYS = 2;
 export const MAX_DAYS = 6;
 export const MAX_EXERCISES = 500;
 
-/** The most the server reads of an AI request. */
-export const AI_BYTES = 64 * 1024;
+/** The most of an exercise's or a template's name that's sent. */
+export const MAX_NAME = 100;
+
+/** The most the server reads of an AI request: a long program pasted and a library of exercises, in any script. */
+export const AI_BYTES = 128 * 1024;
 
 export const isText = (v: unknown, max: number): v is string =>
   typeof v === 'string' && v.trim().length > 0 && v.length <= max;
@@ -68,7 +71,7 @@ export const oneOf = <T>(list: readonly T[], v: unknown): v is T => list.include
 export function isAiExercise(v: unknown): v is AiExercise {
   return (
     isObject(v) &&
-    isText(v.name, 100) &&
+    isText(v.name, MAX_NAME) &&
     oneOf(muscles, v.muscle) &&
     oneOf(equipments, v.equipment) &&
     oneOf(kinds, v.kind)
@@ -196,6 +199,10 @@ export type ReviewChange =
 export type Review = { changes: ReviewChange[] };
 
 export const MAX_CHANGES = 3;
+/** The most a week's facts hold: templates, exercises in each, and a stalled lift's sessions, the latest. */
+export const MAX_TEMPLATES = 7;
+export const MAX_TEMPLATE_EXERCISES = 30;
+export const MAX_BESTS = 60;
 /** A template exercise's sets never go past this, or under one. */
 const MOST_SETS = 8;
 /** An exercise added for a short muscle starts with at most this many sets. */
@@ -223,17 +230,17 @@ export function isReviewRequest(body: unknown): body is ReviewRequest {
         (m.planned === null || typeof m.planned === 'number'),
     ) &&
     Array.isArray(body.stalls) &&
-    body.stalls.every((s) => isObject(s) && isExercise(s.exercise) && isNumberList(s.bests, 20)) &&
+    body.stalls.every((s) => isObject(s) && isExercise(s.exercise) && isNumberList(s.bests, MAX_BESTS)) &&
     Array.isArray(body.missed) &&
     body.missed.every((d) => isWhole(d, 0, 6)) &&
     Array.isArray(templates) &&
-    templates.length <= 7 &&
+    templates.length <= MAX_TEMPLATES &&
     templates.every(
       (t) =>
         isObject(t) &&
-        isText(t.name, 100) &&
+        isText(t.name, MAX_NAME) &&
         Array.isArray(t.exercises) &&
-        t.exercises.length <= 30 &&
+        t.exercises.length <= MAX_TEMPLATE_EXERCISES &&
         t.exercises.every(
           (e) =>
             isObject(e) &&
@@ -276,7 +283,7 @@ const numbersIn = (text: string) =>
  * `value` as a review of `request`: the changes that make sense, at most three, each touching a different
  * exercise or day. A change is left out when it names what isn't there, would take sets past sense, swaps
  * to another muscle, or gives a reason quoting a number the facts don't hold. Null when `value` isn't a
- * review at all.
+ * review at all, or none of the changes it makes is left: that's not the same as having none to make.
  */
 export function checkReview(value: unknown, request: ReviewRequest): Review | null {
   if (!isObject(value) || !Array.isArray(value.changes)) return null;
@@ -350,7 +357,7 @@ export function checkReview(value: unknown, request: ReviewRequest): Review | nu
     touched.add(key);
     changes.push({ kind: c.kind, template: c.template, exercise: c.exercise, sets: c.sets, reason });
   }
-  return { changes };
+  return changes.length === 0 && value.changes.length > 0 ? null : { changes };
 }
 
 // Paste a Program. Claude copies a program someone pasted into the app's form, matching each exercise to their
@@ -407,6 +414,8 @@ export type PastedProgram = {
   workouts: PastedWorkout[];
   /** Only when the text names each workout's weekday; 0 is Sunday. */
   week: { weekday: number; workout: number }[];
+  /** There were more workouts than it keeps: these are the first. */
+  more?: true;
 };
 
 /** Whether the server takes `body` as a pasted program. */
@@ -472,8 +481,16 @@ export function checkCopied<E extends PastedExercise, W extends { exercises: E[]
     return null;
   }
   const workouts: W[] = [];
-  for (const w of value.workouts.slice(0, MAX_PASTED_WORKOUTS)) {
+  /** Where each of those written is among those kept: one with nothing to log is left out. */
+  const places = new Map<unknown, number>();
+  let more = value.more === true;
+  for (const [at, w] of value.workouts.entries()) {
     if (!isObject(w) || !Array.isArray(w.exercises)) return null;
+    if (w.exercises.length === 0) continue;
+    if (workouts.length === MAX_PASTED_WORKOUTS) {
+      more = true;
+      break;
+    }
     const exercises: E[] = [];
     for (const e of w.exercises.slice(0, 20)) {
       if (!isObject(e) || !Array.isArray(e.sets)) return null;
@@ -511,16 +528,16 @@ export function checkCopied<E extends PastedExercise, W extends { exercises: E[]
       const joined = (j: number) => e.superset != null && exercises[j]?.superset === e.superset;
       if (!joined(i - 1) && !joined(i + 1)) e.superset = null;
     }
-    if (exercises.length) {
-      workouts.push(finish.workout({ name: words(w.name, 40) ?? `Workout ${workouts.length + 1}`, exercises }, w));
-    }
+    places.set(at, workouts.length);
+    workouts.push(finish.workout({ name: words(w.name, 40) ?? `Workout ${workouts.length + 1}`, exercises }, w));
   }
   const week: PastedProgram['week'] = [];
   for (const d of value.week) {
-    if (!isObject(d) || !isWhole(d.weekday, 0, 6) || !isWhole(d.workout, 0, workouts.length - 1)) continue;
-    if (!week.some((planned) => planned.weekday === d.weekday)) week.push({ weekday: d.weekday, workout: d.workout });
+    const workout = isObject(d) ? places.get(d.workout) : undefined;
+    if (!isObject(d) || !isWhole(d.weekday, 0, 6) || workout === undefined) continue;
+    if (!week.some((planned) => planned.weekday === d.weekday)) week.push({ weekday: d.weekday, workout });
   }
-  return { name: value.name.trim().slice(0, 60), workouts, week };
+  return { name: value.name.trim().slice(0, 60), workouts, week, ...(more && { more }) };
 }
 
 /** Why someone reports an answer from Claude. */

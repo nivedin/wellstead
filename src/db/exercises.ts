@@ -1,3 +1,4 @@
+import { folded } from './exercise-library';
 import { newId } from './id';
 import { patchRow } from './patch';
 import { scoreSql } from './score';
@@ -10,10 +11,15 @@ export type ExerciseFilter = {
   equipment?: Equipment | null;
 };
 
-/** A search without the hyphens and brackets people leave out: "Pull-Up (Assisted)" → "pullup assisted". */
-const plain = (text: string) => text.toLowerCase().replace(/[-()[\]]/g, '');
-/** The same for the `name` column, in SQL. */
-const plainName = ['-', '(', ')', '[', ']'].reduce((sql, mark) => `replace(${sql}, '${mark}', '')`, 'lower(name)');
+/** Without the hyphens and brackets people leave out of a search, or accents: "Pull-Up (Assisted)" → "pullup assisted". */
+const plain = (text: string) => folded(text).replace(/[-()[\]]/g, '');
+/** Each exercise's name so, worked out once: a search asks for all of them at every letter. */
+const plainNames = new Map<string, string>();
+function plainName(name: string): string {
+  let found = plainNames.get(name);
+  if (found === undefined) plainNames.set(name, (found = plain(name)));
+  return found;
+}
 
 /**
  * Exercises by name. A search matches when the name holds each of its words, in any order, so
@@ -23,19 +29,24 @@ export async function listExercises(db: Db, filter: ExerciseFilter = {}): Promis
   const words = plain(filter.search ?? '')
     .split(/\s+/)
     .filter(Boolean);
-  return db.getAllAsync<Exercise>(
+  const all = await db.getAllAsync<Exercise>(
     `SELECT * FROM exercise
      WHERE deleted_at IS NULL
-       ${words.map(() => `AND instr(${plainName}, ?) > 0`).join(' ')}
        AND (? IS NULL OR muscle = ?)
        AND (? IS NULL OR equipment = ?)
      ORDER BY name COLLATE NOCASE`,
-    ...words,
     filter.muscle ?? null,
     filter.muscle ?? null,
     filter.equipment ?? null,
     filter.equipment ?? null,
   );
+  return words.length === 0 ? all : all.filter((e) => words.every((word) => plainName(e.name).includes(word)));
+}
+
+/** Every exercise by id, those deleted too: a template keeps one it had. */
+export async function exercisesById(db: Db): Promise<Map<string, Exercise>> {
+  const all = await db.getAllAsync<Exercise>('SELECT * FROM exercise');
+  return new Map(all.map((e) => [e.id, e]));
 }
 
 /**
@@ -83,12 +94,12 @@ export async function getExercise(db: Db, id: string): Promise<Exercise | null> 
   return db.getFirstAsync<Exercise>('SELECT * FROM exercise WHERE id = ?', id);
 }
 
-/** Case-insensitive exact match, so a custom exercise can't duplicate an existing name. */
+/** The same name but for case and accents, so a custom exercise can't duplicate an existing one. */
 export async function findExerciseByName(db: Db, name: string): Promise<Exercise | null> {
-  return db.getFirstAsync<Exercise>(
-    'SELECT * FROM exercise WHERE deleted_at IS NULL AND name = ? COLLATE NOCASE',
-    name.trim(),
-  );
+  const same = folded(name.trim());
+  const all = await db.getAllAsync<Pick<Exercise, 'id' | 'name'>>('SELECT id, name FROM exercise WHERE deleted_at IS NULL');
+  const found = all.find((e) => folded(e.name.trim()) === same);
+  return found ? getExercise(db, found.id) : null;
 }
 
 export async function createExercise(

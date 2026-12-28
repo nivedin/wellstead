@@ -23,6 +23,11 @@ const OWN: Record<string, Frame> = {
   lateral_raise: { x: 196, y: 398, scale: 0.325 },
   triceps_pushdown: { x: 212, y: 416, scale: 0.31 },
   plank: { x: 196, y: 408, scale: 0.25 },
+  // What they hold is up at arm's length, over the muscles.
+  bench_press_db: { x: 195, y: 448, scale: 0.26 },
+  close_grip_bench: { x: 190, y: 460, scale: 0.26 },
+  chest_fly_db: { x: 160, y: 450, scale: 0.265 },
+  skull_crusher_bb: { x: 165, y: 430, scale: 0.26 },
 };
 
 /** What a picture of a lifter shows, on the stage: the muscles at work and all of it by their middles, and the head. */

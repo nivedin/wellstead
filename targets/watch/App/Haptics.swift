@@ -8,7 +8,7 @@ enum Haptics {
   /** Checking a set, finishing a workout. */
   static func success() { WKInterfaceDevice.current().play(.success) }
 
-  /** Confirming what can't be undone. */
+  /** Confirming what can't be undone, and a check with nothing to log. */
   static func warning() { WKInterfaceDevice.current().play(.failure) }
 
   /** A rest is over, with the app on screen or in a workout session. Otherwise a notification says so (`Alarms`). */

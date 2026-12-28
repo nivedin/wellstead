@@ -12,7 +12,7 @@ import { usePaper } from '@/components/one/paper';
 import { BarButton, Page, usePage } from '@/components/page/page';
 import { SearchField } from '@/components/page/search-field';
 import { EDGE, HEADING_SCALE, words } from '@/components/tabs/parts';
-import { listExercises, listRecentExercises } from '@/db/exercises';
+import { findExerciseByName, listExercises, listRecentExercises } from '@/db/exercises';
 import { getRecommendedExercises } from '@/db/recommend';
 import { equipments, muscles, type Equipment, type Exercise, type Muscle } from '@/db/types';
 import { useQuery } from '@/db/use-query';
@@ -84,11 +84,12 @@ export default function ExercisePicker() {
   const rows = (of: Exercise[], under: string) =>
     of.map((e): Item => ({ type: 'exercise', exercise: e, key: `${under}:${e.id}` }));
   const top = suggested.length ? [titled('Recommended'), ...rows(suggested, 'recommended')] : [];
-  // A search with no exercise of exactly that name offers to make one, after the matches.
-  const create: Item[] =
-    typed && !merging && exercises && !exercises.some((e) => e.name.toLowerCase() === typed.toLowerCase())
-      ? [{ type: 'create', name: typed }]
-      : [];
+  // A search no exercise has for its name offers to make one, after the matches: not one that only the filters hide.
+  const taken = useQuery((db) => (typed ? findExerciseByName(db, typed) : Promise.resolve(null)), [typed], {
+    tables: ['exercise'],
+    keep: true,
+  });
+  const create: Item[] = typed && !merging && exercises && taken === null ? [{ type: 'create', name: typed }] : [];
   const all = rows(rest, 'all');
   const loaded = offered && recent && recommended;
   // Recommended leads; Recent follows only on the unfiltered list.

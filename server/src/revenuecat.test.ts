@@ -140,6 +140,36 @@ describe('report', () => {
     assert.equal(sentAt(), null);
   });
 
+  test('one bought again for another account is that one’s, and the first is let go, until it buys again', async () => {
+    addAccount('b');
+    const [tokenA, tokenB] = [await storeToken(db, 'a'), await storeToken(db, 'b')];
+    const rc = fakeRevenueCat(200, 200, 200);
+    await hold('a', bought({ accountToken: tokenA }));
+    await report(db, config, 'a', bought(), NOW, rc);
+    await hold('b', bought({ accountToken: tokenB }));
+    assert.deepEqual([sentAt(), toForget()], [null, [tokenA]]);
+    await report(db, config, 'b', bought(), NOW + DAY, rc);
+    assert.deepEqual([sentAt(), toForget()], [NOW + DAY, [tokenA]]);
+    assert.equal(JSON.parse(String(rc.calls[1].init.body)).app_user_id, tokenB);
+
+    const other = bought({ id: '2000000000000009', accountToken: tokenA });
+    await hold('a', other);
+    await report(db, config, 'a', other, NOW + 2 * DAY, rc);
+    assert.deepEqual(toForget(), []);
+  });
+
+  test('one that goes to another account leaves the first where it is while that holds another', async () => {
+    addAccount('b');
+    const rc = fakeRevenueCat(200, 200);
+    const other = bought({ id: '2000000000000009' });
+    for (const subscription of [bought(), other]) {
+      await hold('a', subscription);
+      await report(db, config, 'a', subscription, NOW, rc);
+    }
+    await hold('b', bought({ accountToken: await storeToken(db, 'b') }));
+    assert.deepEqual([sentAt(), sentAt(other.id), toForget()], [null, NOW, []]);
+  });
+
   test('sends each purchase once', async () => {
     await hold('a');
     const rc = fakeRevenueCat(200);

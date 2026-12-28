@@ -8,7 +8,7 @@ import { EditFoot, EditKeys } from '@/components/template/edit-foot';
 import { EditList } from '@/components/template/edit-list';
 import { useDraft } from '@/components/template/use-draft';
 import { useTyping } from '@/components/template/use-typing';
-import { listExercises } from '@/db/exercises';
+import { exercisesById } from '@/db/exercises';
 import type { Settings } from '@/db/settings';
 import { deleteTemplate, listFolders, saveTemplate, type TemplateDraft } from '@/db/templates';
 import type { Exercise, TemplateFolder } from '@/db/types';
@@ -22,7 +22,7 @@ export default function TemplateScreen() {
   const { id, folder } = useLocalSearchParams<{ id: string; folder?: string }>();
   const isNew = id === 'new';
   const { draft, dirty, latest, change } = useDraft(id, folder);
-  const exercises = useQuery((db) => listExercises(db), []);
+  const exercises = useQuery(exercisesById, [], { tables: ['exercise'] });
   const folders = useQuery(listFolders, []);
   const settings = useSettings();
   if (!draft || !exercises || !folders || !settings) return <Page over leave="close" title="" />;
@@ -33,7 +33,7 @@ export default function TemplateScreen() {
       dirty={dirty}
       latest={latest}
       change={change}
-      exercises={new Map(exercises.map((e) => [e.id, e]))}
+      exercises={exercises}
       folders={folders}
       settings={settings}
     />

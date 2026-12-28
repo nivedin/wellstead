@@ -1,6 +1,7 @@
 import type { ExerciseKind, Unit, WorkoutSet } from '@/db/types';
 
 import { e1rm, setScore } from './progress';
+import { repsWord } from './set-format';
 import { formatDuration, formatWeight } from './units';
 
 type LoggedSet = Pick<WorkoutSet, 'tag' | 'weight_kg' | 'reps' | 'seconds'>;
@@ -243,7 +244,8 @@ export function setRuns(sets: LoggedSet[], kind: ExerciseKind, unit: Unit): SetR
   }
   return runs.map(({ weight, reps }) => {
     const done = reps.join(', ');
-    if (weight === 0 && kind === 'bodyweight_reps') return { before: done, unit: 'reps', after: '' };
+    if (weight === 0 && kind === 'bodyweight_reps')
+      return { before: done, unit: repsWord(reps.length === 1 ? reps[0] : null), after: '' };
     const sign = kind === 'bodyweight_reps' ? (weight > 0 ? '+' : '−') : weight < 0 ? '−' : '';
     return { before: sign + formatWeight(Math.abs(weight), unit), unit: `${unit} ×`, after: done };
   });

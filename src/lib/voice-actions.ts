@@ -20,8 +20,10 @@ import {
   type WorkoutDetail,
 } from '@/db/workouts';
 
-import { restAfter } from './rest-after';
-import { formatSetWithUnit } from './set-format';
+import { saveDraft } from './one/drafts';
+import { restOnceLogged } from './rest-after';
+import { formatSetWithUnit, repsWord } from './set-format';
+import { stopStopwatch } from './stopwatch';
 import { formatDuration, toDisplayWeight } from './units';
 import type { SpokenSet, VoiceCommand } from './voice-command';
 import { lastChecked, nextEntry, spokenValues, voiceEntry, voiceSet } from './voice-set';
@@ -61,9 +63,16 @@ async function run(
       if (!found) return null;
       const values = command.set ? spokenValues(command.set, found.entry.exercise, unitOf(found.entry)) : {};
       if (!values) return null;
+      // A hold that's being counted is over with this, and is as long as it was held unless a time is said.
+      if (found.set && found.entry.exercise.kind === 'duration' && values.seconds === undefined) {
+        const held = stopStopwatch(found.set.id);
+        if (held !== null) values.seconds = held;
+      }
+      // What's being changed in it on the page is what it's logged with, but for what's said in its place.
+      if (found.set) await saveDraft(found.set.id, values);
       // Past the exercise's sets, one more, as Add Set makes it.
       const addedId = found.set ? null : await addSet(db, found.entry.id);
-      const { entry, set } = addedId ? await readSet(db, workout.id, addedId) : (found as { entry: Entry; set: WorkoutSet });
+      const { entry, set } = await readSet(db, workout.id, addedId ?? found.set!.id);
       const previous = await getPreviousSets(db, entry.exercise_id, workout.id);
       const last = matchPrevious(entry.sets, previous).get(set.id);
       const fill = { weight_kg: last?.weight_kg ?? null, reps: last?.reps ?? null, seconds: last?.seconds ?? null };
@@ -73,7 +82,7 @@ async function run(
         values,
         fill,
         kind: entry.exercise.kind,
-        restSeconds: restAfter(workout, entry, settings.default_rest_seconds),
+        restSeconds: restOnceLogged(workout, { entry, set }, settings.default_rest_seconds),
       });
       if (!log.checked && Object.keys(values).length === 0) {
         if (addedId) await deleteSet(db, addedId);
@@ -101,13 +110,20 @@ async function run(
       if (!found) return null;
       const values = command.set ? spokenValues(command.set, found.entry.exercise, unitOf(found.entry)) : {};
       if (!values) return null;
-      const id = await addSet(db, found.entry.id);
-      if (Object.keys(values).length > 0) await updateSet(db, id, values);
-      const { entry, set } = await readSet(db, workout.id, id);
+      const { count = 1 } = command;
+      const ids: string[] = [];
+      for (let i = 0; i < count; i++) {
+        const id = await addSet(db, found.entry.id);
+        if (Object.keys(values).length > 0) await updateSet(db, id, values);
+        ids.push(id);
+      }
+      const { entry, set } = await readSet(db, workout.id, ids[0]);
       return {
-        label: `Added ${label(entry, set)}`,
-        speech: `Added ${speech(entry, set, command.set)}`,
-        undo: () => deleteSet(db, id),
+        label: count > 1 ? `Added ${count} Sets` : `Added ${label(entry, set)}`,
+        speech: count > 1 ? `Added ${count} sets` : `Added ${speech(entry, set, command.set)}`,
+        undo: async () => {
+          for (const id of ids) await deleteSet(db, id);
+        },
       };
     }
 
@@ -129,12 +145,15 @@ async function run(
     }
 
     case 'change': {
-      const last = lastChecked(workout);
-      if (!last) return null;
-      const values = command.set ? spokenValues(command.set, last.entry.exercise, unitOf(last.entry)) : {};
+      const checked = lastChecked(workout);
+      if (!checked) return null;
+      const values = command.set ? spokenValues(command.set, checked.entry.exercise, unitOf(checked.entry)) : {};
       if (!values) return null;
       const patch = { ...values, ...(command.rpe != null && { rpe: command.rpe }) };
       if (Object.keys(patch).length === 0) return null;
+      // What's being typed in it goes in first, and gives way to what's said.
+      await saveDraft(checked.set.id, values);
+      const last = await readSet(db, workout.id, checked.set.id);
       const before = Object.fromEntries(Object.keys(patch).map((key) => [key, last.set[key as keyof typeof patch]]));
       await updateSet(db, last.set.id, patch);
       const changed = { ...last.set, ...values };
@@ -195,8 +214,8 @@ async function run(
  */
 export function spokenSet(set: SetValues, kind: ExerciseKind, unit: Unit, saidUnit: Unit | null): string {
   if (kind === 'duration') return set.seconds != null ? spokenTime(set.seconds) : '';
-  const reps = `${set.reps ?? 0}`;
-  if (!set.weight_kg) return `${reps} reps`;
+  const reps = set.reps ?? 0;
+  if (!set.weight_kg) return `${reps} ${repsWord(reps)}`;
   const shown = saidUnit ?? unit;
   const weight = toDisplayWeight(Math.abs(set.weight_kg), shown);
   const unitWord = saidUnit && saidUnit !== unit ? (saidUnit === 'kg' ? ' kilos' : ' pounds') : '';
@@ -207,7 +226,7 @@ export function spokenSet(set: SetValues, kind: ExerciseKind, unit: Unit, saidUn
 export function spokenTime(seconds: number): string {
   const minutes = Math.floor(seconds / 60);
   const rest = seconds % 60;
-  if (minutes === 0) return `${rest} seconds`;
+  if (minutes === 0) return `${rest} ${rest === 1 ? 'second' : 'seconds'}`;
   const said = `${minutes} minute${minutes > 1 ? 's' : ''}`;
   return rest === 0 ? said : `${said} ${rest}`;
 }

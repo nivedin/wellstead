@@ -2,7 +2,7 @@ import type { Exercise, ExerciseKind, SetTag, SetValues, Unit } from '@/db/types
 import type { WorkoutDetail } from '@/db/workouts';
 
 import { withoutEquipment } from '../labels';
-import { isAssisted, signedWeight, tagTitles } from '../set-format';
+import { isAssisted, repsWord, signedWeight, tagTitles } from '../set-format';
 import { completedVolume } from '../training';
 import { formatDuration, toDisplayWeight } from '../units';
 
@@ -69,8 +69,6 @@ export function spokenTime(seconds: number): string {
   const said = [minutes > 0 && `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`, (rest > 0 || minutes === 0) && `${rest} ${rest === 1 ? 'second' : 'seconds'}`];
   return said.filter(Boolean).join(' ');
 }
-
-export const repsWord = (reps: number | null) => (reps === 1 ? 'rep' : 'reps');
 
 /** A change with its sign, a real minus and no trailing zeros: "+2.5", "−1". */
 const signed = (by: number) => `${by > 0 ? '+' : '−'}${Math.abs(by)}`;

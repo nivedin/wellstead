@@ -37,6 +37,8 @@ test('a step goes to the next number the equipment has', () => {
   assert.deepEqual(stepBy('weight', values(-20, 8), 1, 'kg', assisted), { weight_kg: -25 });
   assert.deepEqual(stepBy('weight', values(-5, 8), -1, 'kg', assisted), { weight_kg: 0 });
   assert.equal(stepBy('weight', values(0, 8), -1, 'kg', assisted), null);
+  const kettlebell: Lift = { name: 'Kettlebell Swing', kind: 'weight_reps', equipment: 'kettlebell' };
+  assert.deepEqual(stepBy('weight', values(16, 8), 1, 'kg', kettlebell), { weight_kg: 20 });
   const lb = stepBy('weight', values(62.5, 8), 1, 'lb', bench)!.weight_kg!;
   assert.ok(Math.abs(lb / 0.45359237 - 140) < 1e-6);
 });

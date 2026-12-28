@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
+import { Beside } from '@/components/beside';
 import { Icon, type IconName } from '@/components/icon';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
 import { fadeIn, fadeOut } from '@/lib/motion';
@@ -37,7 +38,7 @@ export function Popover({ groups, top, onClose }: Props) {
 
   return (
     <View style={StyleSheet.absoluteFill} accessibilityViewIsModal onAccessibilityEscape={onClose}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
+      <Beside onPress={onClose} />
       <Animated.View entering={fadeIn(140)} exiting={fadeOut(120)} style={[styles.place, { top }]}>
         <Animated.View
           accessibilityRole="menu"

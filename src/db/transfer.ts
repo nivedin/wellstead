@@ -1,6 +1,6 @@
 import { inferKind, toHevyCsv, type ImportedWorkout, type ParsedFile } from '@/lib/workout-csv';
 
-import { nameKey } from './exercise-library';
+import { folded, nameKey } from './exercise-library';
 import { newId } from './id';
 import { transaction } from './transaction';
 import { equipments, type Db, type Equipment, type Exercise, type ExerciseKind, type WorkoutSet } from './types';
@@ -27,7 +27,7 @@ export type ImportPlan = {
   unmatched: Unmatched[];
 };
 
-const words = (name: string) => new Set(name.toLowerCase().match(/[a-z0-9]+/g) ?? []);
+const words = (name: string) => new Set(folded(name).match(/[\p{L}\p{M}\p{N}]+/gu) ?? []);
 
 function similarity(a: Set<string>, b: Set<string>): number {
   let shared = 0;

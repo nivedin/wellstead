@@ -10,7 +10,7 @@ import type { Exercise, SetValues, Unit, WorkoutSet } from '@/db/types';
 import { MAX_TEXT_SCALE, type FieldKind } from '@/lib/keypad';
 import { fadeIn, fadeOut } from '@/lib/motion';
 import { filledFrom } from '@/lib/one/values';
-import { formatSet, formatSetWithUnit, hasValues, tagTitles } from '@/lib/set-format';
+import { formatSet, formatSetWithUnit, formatToDoWithUnit, hasValues, tagTitles } from '@/lib/set-format';
 import { ROW } from '@/lib/table/place';
 import type { Typing } from '@/lib/table/words';
 
@@ -172,7 +172,7 @@ export function SetRow({ set, label, name, exercise, weighed, unit, previous, re
               <Pressable
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: set.completed_at != null }}
-                accessibilityLabel={hasValues(values, kind) ? `${name}, ${formatSetWithUnit(values, kind, unit)}` : name}
+                accessibilityLabel={hasValues(values, kind) ? `${name}, ${(done ? formatSetWithUnit : formatToDoWithUnit)(values, kind, unit)}` : name}
                 onPress={() => hands.current.check(set.id)}
                 style={({ pressed }) => [styles.check, { opacity: pressed ? 0.5 : 1 }]}>
                 <Mark done={done} inHand={inHand !== null} />

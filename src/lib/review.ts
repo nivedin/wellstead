@@ -2,6 +2,10 @@ import type { Equipment, ExerciseKind, Muscle, TrainingGoal, Unit } from '@/db/t
 
 import {
   mainMuscles,
+  MAX_BESTS,
+  MAX_NAME,
+  MAX_TEMPLATE_EXERCISES,
+  MAX_TEMPLATES,
   setRange,
   type AiExercise,
   type MainMuscle,
@@ -98,15 +102,19 @@ export function reviewWeek(input: ReviewInput): WeekReview {
     let i = exerciseIds.indexOf(e.id);
     if (i < 0) {
       i = exerciseIds.push(e.id) - 1;
-      exercises.push({ name: e.name, muscle: e.muscle, equipment: e.equipment, kind: e.kind });
+      exercises.push({ name: e.name.slice(0, MAX_NAME), muscle: e.muscle, equipment: e.equipment, kind: e.kind });
     }
     return i;
   };
-  const templates = input.templates.map((t) => ({
-    name: t.name,
+  // As much as the server takes.
+  const sent = input.templates
+    .slice(0, MAX_TEMPLATES)
+    .map((t) => ({ ...t, exercises: t.exercises.slice(0, MAX_TEMPLATE_EXERCISES) }));
+  const templates = sent.map((t) => ({
+    name: t.name.slice(0, MAX_NAME),
     exercises: t.exercises.map((e) => ({ exercise: indexOf(e), sets: e.sets, reps: e.reps })),
   }));
-  const planExercises = new Map(input.templates.flatMap((t) => t.exercises.map((e) => [e.id, e] as const)));
+  const planExercises = new Map(sent.flatMap((t) => t.exercises.map((e) => [e.id, e] as const)));
 
   const weekEnd = addDays(input.weekStart, 7);
   const stalled: ReviewExercise[] = [];
@@ -125,7 +133,7 @@ export function reviewWeek(input: ReviewInput): WeekReview {
     stalls.push({
       exercise: indexOf(exercise),
       // Rounded once, from the exact weight: 100 kg is 220 lb, not 220.5 rounded up.
-      bests: sessions.map((kg) => Math.round(kg / fromDisplayWeight(1, input.unit))),
+      bests: sessions.slice(-MAX_BESTS).map((kg) => Math.round(kg / fromDisplayWeight(1, input.unit))),
     });
   }
 
@@ -158,7 +166,7 @@ export function reviewWeek(input: ReviewInput): WeekReview {
   const weekBefore = trainedOn(addDays(input.weekStart, -7));
   const missed = [...input.schedule.keys()].filter((d) => !thisWeek.has(d) && !weekBefore.has(d)).sort();
 
-  const templateIds = input.templates.map((t) => t.id);
+  const templateIds = sent.map((t) => t.id);
   const schedule = [...input.schedule]
     .filter(([, id]) => templateIds.includes(id))
     .map(([weekday, id]) => ({ weekday, template: templateIds.indexOf(id) }))

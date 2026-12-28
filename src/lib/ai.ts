@@ -1,5 +1,6 @@
 
-import { ApiError, callAsAccount } from './account';
+import type { Db } from '../db/types';
+import { ApiError, callAsAccount, requestSync } from './account';
 import {
   checkPasted,
   checkProgram,
@@ -12,6 +13,7 @@ import {
   type Review,
   type ReviewRequest,
 } from './ai-protocol';
+import { inFront, putAway } from './in-front';
 import { checkPhoto, type PhotoProblem, type PhotoProgram, type PhotoRequest } from './photo-protocol';
 import { checkWorkoutReview, type WorkoutReview, type WorkoutReviewRequest } from './workout-review-protocol';
 
@@ -26,23 +28,40 @@ const AI_TIMEOUT = 150_000;
 export const aiReads =
   'Anthropic’s AI reads your workouts, your exercises, and any text or photo you give it. Never your name or email.';
 
+/**
+ * Asks as `callAsAccount` does, and once more when the app was put away meanwhile and no answer came: iOS cuts a
+ * request off then. The server counts the same one once.
+ */
+async function askAi(path: string, request: unknown): Promise<unknown> {
+  const away = putAway();
+  try {
+    return await callAsAccount<unknown>(path, request, AI_TIMEOUT);
+  } catch (error) {
+    if (error instanceof ApiError || !away.was()) throw error;
+    await inFront();
+    return await callAsAccount<unknown>(path, request, AI_TIMEOUT);
+  } finally {
+    away.done();
+  }
+}
+
 /** A program from the server; throws as `callAsAccount` does, and when what came back isn't one. */
 export async function requestProgram(request: ProgramRequest): Promise<Program> {
-  const program = checkProgram(await callAsAccount<unknown>('/ai/program', request, AI_TIMEOUT), request);
+  const program = checkProgram(await askAi('/ai/program', request), request);
   if (!program) throw new Error('Not a program');
   return program;
 }
 
 /** The week's changes from the server, checked again here; throws as `requestProgram` does. */
 export async function requestReview(request: ReviewRequest): Promise<Review> {
-  const review = checkReview(await callAsAccount<unknown>('/ai/review', request, AI_TIMEOUT), request);
+  const review = checkReview(await askAi('/ai/review', request), request);
   if (!review) throw new Error('Not a review');
   return review;
 }
 
 /** A pasted program in the app's form from the server, checked again here; throws as `requestProgram` does. */
 export async function requestPasted(request: PasteRequest): Promise<PastedProgram> {
-  const pasted = checkPasted(await callAsAccount<unknown>('/ai/paste', request, AI_TIMEOUT), request);
+  const pasted = checkPasted(await askAi('/ai/paste', request), request);
   if (!pasted?.workouts.length) throw new Error('Not a program');
   return pasted;
 }
@@ -50,7 +69,7 @@ export async function requestPasted(request: PasteRequest): Promise<PastedProgra
 /** The workouts in a photo, checked again here, or why there are none; throws as `requestProgram` does. */
 export async function requestPhoto(request: PhotoRequest): Promise<PhotoProgram | PhotoProblem> {
   try {
-    const read = checkPhoto(await callAsAccount<unknown>('/ai/photo', request, AI_TIMEOUT), request);
+    const read = checkPhoto(await askAi('/ai/photo', request), request);
     if (!read) throw new Error('Not a workout');
     return read;
   } catch (error) {
@@ -61,7 +80,7 @@ export async function requestPhoto(request: PhotoRequest): Promise<PhotoProgram 
 
 /** A review of one workout, checked again here; throws as `requestProgram` does. */
 export async function requestWorkoutReview(request: WorkoutReviewRequest): Promise<WorkoutReview> {
-  const review = checkWorkoutReview(await callAsAccount<unknown>('/ai/workout', request, AI_TIMEOUT), request);
+  const review = checkWorkoutReview(await askAi('/ai/workout', request), request);
   if (!review) throw new Error('Not a review');
   return review;
 }
@@ -79,6 +98,18 @@ export const aiFailed = {
   answered: 'The AI had a problem. This try didn’t count.',
   silent: 'No answer came back. Check your internet.',
 };
+export type AiFailure = keyof typeof aiFailed;
+
+/**
+ * Which of those an error is. Null when this phone was signed out from another: that's found out here, as syncing does,
+ * and the page then asks to sign in.
+ */
+export async function aiFailure(db: Db, error: unknown): Promise<AiFailure | null> {
+  if (!(error instanceof ApiError)) return 'silent';
+  if (error.status !== 401) return 'answered';
+  await requestSync(db);
+  return null;
+}
 
 /** Whether the server refused because Claude is turned off for this account. */
 export const aiBlocked = (error: unknown): boolean => error instanceof ApiError && error.code === 'blocked';

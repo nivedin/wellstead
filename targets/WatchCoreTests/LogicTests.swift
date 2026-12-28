@@ -86,6 +86,15 @@ final class LogicTests: XCTestCase {
     XCTAssertEqual([at(0, 0), at(1, 0), at(0, 1), at(2, 0)], w.order())
   }
 
+  func testASupersetTakesTurnsWithAnotherExerciseBetween() {
+    let w = workout(
+      exercise("a", [aSet("1"), aSet("2")], "s"),
+      exercise("b", [aSet("3")]),
+      exercise("c", [aSet("4"), aSet("5")], "s")
+    )
+    XCTAssertEqual([at(0, 0), at(2, 0), at(0, 1), at(2, 1), at(1, 0)], w.order())
+  }
+
   func testNextPageSkipsDoneSets() {
     let w = workout(exercise("a", [aSet("1", 1, done: true), aSet("2")]))
     XCTAssertEqual(1, w.nextPage())
@@ -105,7 +114,7 @@ final class LogicTests: XCTestCase {
   }
 
   func testCompletingASetStartsItsRest() {
-    let w = workout(exercise("a", [aSet("1")]), updatedAt: 1).complete(at(0, 0), now: 1000)
+    let w = workout(exercise("a", [aSet("1"), aSet("2")]), updatedAt: 1).complete(at(0, 0), now: 1000)
     XCTAssertTrue(w.exercises[0].sets[0].done)
     XCTAssertEqual(91_000, w.restEndsAt)
     XCTAssertEqual(90, w.restSeconds)
@@ -120,13 +129,37 @@ final class LogicTests: XCTestCase {
     XCTAssertEqual(8, w.exercises[0].sets[0].reps)
   }
 
+  func testASetWithNothingToLogStaysUnchecked() {
+    let empty = SetRow(id: "1", tag: "normal", weightKg: 60, reps: nil, seconds: nil, completedAt: nil, updatedAt: 0)
+    let lift = workout(exercise("a", [empty, aSet("2")]))
+    XCTAssertEqual(lift, lift.complete(at(0, 0), now: 1000))
+    XCTAssertFalse(lift.exercises[0].canCheck(empty))
+    // A timed one needs its time, whatever else it has.
+    let hold = workout(exercise("a", [aSet("1"), aSet("2")]).with { $0.kind = "duration" })
+    XCTAssertEqual(hold, hold.complete(at(0, 0), now: 1000))
+    let timed = hold.withSet(at(0, 0), now: 500) { $0.with { $0.seconds = 45 } }
+    XCTAssertTrue(timed.complete(at(0, 0), now: 1000).exercises[0].sets[0].done)
+  }
+
+  func testTheLastSetStartsNoRestAndEndsTheOneBefore() {
+    let w = workout(exercise("a", [aSet("1"), aSet("2")])).complete(at(0, 0), now: 1000)
+    XCTAssertEqual(91_000, w.restEndsAt)
+    let last = w.complete(at(0, 1), now: 2000)
+    XCTAssertTrue(last.exercises[0].sets[1].done)
+    XCTAssertNil(last.restEndsAt)
+    XCTAssertNil(last.restSeconds)
+    XCTAssertEqual(2000, last.updatedAt)
+  }
+
   func testASetThatIsGoneChangesNothing() {
     let w = workout(exercise("a", [aSet("1")]))
     XCTAssertEqual(w, w.withSet(at(0, 1), now: 1000) { $0.with { $0.reps = 1 } })
     XCTAssertEqual(w, w.withSet(at(1, 0), now: 1000) { $0.with { $0.reps = 1 } })
-    let completed = w.complete(at(0, 1), now: 1000)
-    XCTAssertEqual(w.exercises, completed.exercises)
-    XCTAssertEqual(91_000, completed.restEndsAt)
+    for gone in [at(0, 1), at(1, 0)] {
+      XCTAssertEqual(w, w.complete(gone, now: 1000))
+      XCTAssertEqual(w, w.uncomplete(gone, now: 1000))
+      XCTAssertEqual(w, w.startStopwatch(gone, now: 1000))
+    }
   }
 
   func testATargetMatchesASetHoldingIt() {
@@ -398,7 +431,7 @@ final class LogicTests: XCTestCase {
   }
 
   func testUncheckingTheSetThatStartedARestEndsIt() {
-    let w = workout(exercise("a", [aSet("1"), aSet("2")]))
+    let w = workout(exercise("a", [aSet("1"), aSet("2"), aSet("3")]))
       .complete(at(0, 0), now: 1000)
       .complete(at(0, 1), now: 2000)
     XCTAssertEqual(92_000, w.restEndsAt)
@@ -413,7 +446,7 @@ final class LogicTests: XCTestCase {
   }
 
   func testUncheckingAfterRestIsOverLeavesItAlone() {
-    let w = workout(exercise("a", [aSet("1")])).complete(at(0, 0), now: 1000)
+    let w = workout(exercise("a", [aSet("1"), aSet("2")])).complete(at(0, 0), now: 1000)
     XCTAssertEqual(91_000, w.uncomplete(at(0, 0), now: 95_000).restEndsAt)
   }
 

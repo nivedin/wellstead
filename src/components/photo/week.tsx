@@ -33,7 +33,11 @@ export function FoundWeek({ program, workouts, days, schedule, onSchedule, onOpe
   const shown = schedule || program.week.length > 0;
   return (
     <View>
-      <PageHeading title={program.name} />
+      <PageHeading title={program.name}>
+        {program.more && (
+          <Text style={[words.text, styles.under, { color: paper.dim }]}>First {program.workouts.length} workouts</Text>
+        )}
+      </PageHeading>
       <View style={styles.list}>
         {program.workouts.map((workout, w) => {
           const exercises = workouts[w];
@@ -90,6 +94,7 @@ export function FoundWeek({ program, workouts, days, schedule, onSchedule, onOpe
 }
 
 const styles = StyleSheet.create({
+  under: { marginTop: 4 },
   list: { marginTop: 18, paddingHorizontal: EDGE, gap: 14 },
   row: { minHeight: 104, flexDirection: 'row', alignItems: 'center', gap: 12 },
   picture: { width: 108, height: 104, marginLeft: -12, overflow: 'hidden' },

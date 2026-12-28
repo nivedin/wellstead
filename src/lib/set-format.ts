@@ -50,6 +50,8 @@ export function hasValues(set: Pick<WorkoutSet, 'reps' | 'seconds'>, kind: Exerc
   return kind === 'duration' ? set.seconds != null : set.reps != null;
 }
 
+export const repsWord = (reps: number | null) => (reps === 1 ? 'rep' : 'reps');
+
 /** "80 × 5", "+10 × 8", "−20 × 8", "8 reps", "1:30" */
 export function formatSet(
   set: Pick<WorkoutSet, 'weight_kg' | 'reps' | 'seconds'>,
@@ -58,7 +60,7 @@ export function formatSet(
 ): string {
   if (kind === 'duration') return set.seconds != null ? formatDuration(set.seconds) : '';
   const reps = set.reps ?? 0;
-  if (set.weight_kg == null || set.weight_kg === 0) return kind === 'bodyweight_reps' ? `${reps} reps` : `0 × ${reps}`;
+  if (set.weight_kg == null || set.weight_kg === 0) return kind === 'bodyweight_reps' ? `${reps} ${repsWord(reps)}` : `0 × ${reps}`;
   return `${signedWeight(set.weight_kg, unit, kind === 'bodyweight_reps')} × ${reps}`;
 }
 
@@ -72,6 +74,16 @@ export function formatSetWithUnit(
   // A weight exercise logged with none still reads as a weight: "0 kg × 8".
   return kind === 'weight_reps' || set.weight_kg ? text.replace(' × ', ` ${unit} × `) : text;
 }
+
+/** A weight nobody's given yet isn't one of none: a set still to be done says its reps alone. */
+const kindToDo = (set: Pick<WorkoutSet, 'weight_kg'>, kind: ExerciseKind): ExerciseKind =>
+  kind === 'weight_reps' && set.weight_kg == null ? 'bodyweight_reps' : kind;
+
+/** `formatSet` for a set that's still to be done: "10 reps" with its weight not known yet. */
+export const formatToDo: typeof formatSet = (set, kind, unit) => formatSet(set, kindToDo(set, kind), unit);
+
+/** `formatSetWithUnit` for one: "60 kg × 8", "10 reps". */
+export const formatToDoWithUnit: typeof formatSet = (set, kind, unit) => formatSetWithUnit(set, kindToDo(set, kind), unit);
 
 /** Labels for a list of sets: warm-ups "W", drop sets "D", failure "F", the rest numbered. */
 export function setLabels(sets: { tag: SetTag }[]): string[] {

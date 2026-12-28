@@ -128,6 +128,7 @@ describe('account', async () => {
     finishSignIn,
     googleEmailToRevoke,
     linkIdentity,
+    onNewSession,
     proverFor,
     removable,
     requestSync,
@@ -194,6 +195,28 @@ describe('account', async () => {
     await signOut(db);
     await endLeftSessions();
     assert.equal(kept.size, 0);
+  });
+
+  it('says when another session takes this one’s place, or none does, and only once it has', async () => {
+    const heard: (string | undefined)[] = [];
+    const stop = onNewSession(() => heard.push(kept.get('session_token')));
+    const db = await signedInAs('sixteen', appleOnly);
+    apple.answer = { user: 'apple-1' };
+    server.answer = () => json(signedIn('seventeen'));
+    await switchAccount(db, 'apple');
+    await requestSync(db);
+    assert.deepEqual(heard, ['seventeen']);
+    // Ended from another phone: heard at the next sync.
+    server.sessions.clear();
+    await requestSync(db);
+    assert.deepEqual(heard, ['seventeen', undefined]);
+    const pending = await signIn(db, 'apple');
+    await finishSignIn(db, pending!);
+    await signOut(db, { discard: true });
+    assert.deepEqual(heard, ['seventeen', undefined, 'seventeen', undefined]);
+    stop();
+    await endLeftSessions();
+    kept.clear();
   });
 
   it('doesn’t sign in over an account', async () => {

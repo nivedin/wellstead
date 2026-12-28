@@ -59,9 +59,3 @@ export const useRunning = (): Running | null =>
     },
     () => running,
   );
-
-/** When this set's count started, or null while it isn't the one counting. */
-export function useStopwatch(setId: string): number | null {
-  const current = useRunning();
-  return current?.setId === setId ? current.startedAt : null;
-}

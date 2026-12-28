@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
 
 import { useActiveWorkout } from '@/db/use-query';
+import { openWorkout } from '@/lib/open-workout';
 import { formatDuration } from '@/lib/units';
 import { useNow } from '@/lib/use-now';
 
@@ -21,7 +21,7 @@ export function BarRest() {
       label={`Rest ${left}, Resume ${active.name}`}
       onPress={() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        router.push('/workout');
+        openWorkout();
       }}
     />
   );

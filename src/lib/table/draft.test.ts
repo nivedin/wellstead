@@ -5,7 +5,7 @@ import type { SetTag, SetValues } from '@/db/types';
 import type { WorkoutDetail } from '@/db/workouts';
 
 import { withChange } from './draft';
-import { tableNow } from './hand';
+import { setInHand } from './hand';
 
 const set = (id: string, weight_kg: number | null, reps: number | null, tag: SetTag = 'normal', completed_at: number | null = null) =>
   ({ id, tag, weight_kg, reps, seconds: null, completed_at }) satisfies SetValues & Record<string, unknown>;
@@ -40,7 +40,7 @@ test('nothing changed is nothing to carry', () => {
 
 test('the set being timed is the one to do now', () => {
   const workout = { exercises: [{ id: 'x', superset_id: null, sets: [set('a', null, null), set('b', null, null)] }] } as unknown as WorkoutDetail;
-  assert.equal(tableNow(workout, null, null)!.set.id, 'a');
-  assert.equal(tableNow(workout, null, 'b')!.set.id, 'b');
-  assert.equal(tableNow(workout, null, 'gone')!.set.id, 'a');
+  assert.equal(setInHand(workout, null, null)!.set.id, 'a');
+  assert.equal(setInHand(workout, null, 'b')!.set.id, 'b');
+  assert.equal(setInHand(workout, null, 'gone')!.set.id, 'a');
 });

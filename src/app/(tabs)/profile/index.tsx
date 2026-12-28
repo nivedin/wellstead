@@ -24,7 +24,7 @@ import { addDays, startOfDay, startOfWeek } from '@/lib/days';
 import { fadeIn } from '@/lib/motion';
 import { muscleProgress } from '@/lib/muscle-progress';
 import { fitSelf } from '@/lib/tabs/fit';
-import { countByMonth, daysTrained, plannedAhead, startOfMonth, workoutsByDay, yearMonths } from '@/lib/training';
+import { countByMonth, plannedAhead, startOfMonth, weekWorkouts, workoutsByDay, yearMonths } from '@/lib/training';
 import { useNow } from '@/lib/use-now';
 import { useTabRoom, useWindowInsets } from '@/lib/window-insets';
 
@@ -72,7 +72,7 @@ export default function ProfileTab() {
       log && planned
         ? {
             workouts: log.length,
-            trained: daysTrained(log, startOfWeek(today)).size,
+            week: weekWorkouts(log, startOfWeek(today)).length,
             planned: planned.size,
             hours: log.reduce((sum, e) => sum + (e.ended_at - e.started_at), 0) / 3_600_000,
           }
@@ -97,7 +97,11 @@ export default function ProfileTab() {
 
   return (
     <View style={[styles.page, { backgroundColor: paper.page }]} onLayout={onLayout}>
-      <Animated.ScrollView contentContainerStyle={{ paddingBottom: pagePadding }} scrollEventThrottle={16} onScroll={onScroll}>
+      <Animated.ScrollView
+        contentContainerStyle={{ paddingBottom: pagePadding }}
+        showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={onScroll}>
         <SelfHero fit={fit} full={full} week={week} totals={totals} opened={opened} />
         <TabHead title={settings.name || 'Profile'} top={insets.top}>
           <HeadButton icon={{ ios: 'gearshape', android: 'settings' }} label="Settings" onPress={() => router.push('/settings')} />

@@ -13,3 +13,12 @@ export const inFront = () =>
       resolve();
     });
   });
+
+/** Whether the app is put away from here on, until it's `done` being asked. */
+export function putAway() {
+  let was = false;
+  const listening = AppState.addEventListener('change', (state) => {
+    if (state === 'background') was = true;
+  });
+  return { was: () => was, done: () => listening.remove() };
+}

@@ -42,7 +42,7 @@
     // one for them. Its Google Play app's goes in REVENUECAT_PLAY_APP; until then Android's purchases wait.
     "REVENUECAT_APP_STORE_APP": "appl_MHNUJqDtJwXeRDxLePCyAipcCYd"
   },
-  // What RevenueCat hasn't taken yet, and accounts it has still to delete.
+  // What RevenueCat hasn't taken yet, accounts it has still to delete, and what tells yesterday's AI requests apart.
   "triggers": { "crons": ["17 3 * * *"] }
   // Secrets, set with `npx wrangler secret put <name>` (locally in .dev.vars), from the Sign in with Apple key:
   // APPLE_TEAM_ID, APPLE_KEY_ID and APPLE_PRIVATE_KEY (the .p8 file's text). Without them Apple sign-in still

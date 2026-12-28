@@ -8,6 +8,7 @@ import { exerciseLibrary } from './exercise-library';
 import {
   createExercise,
   deleteExercise,
+  exercisesById,
   findExerciseByName,
   getExercise,
   getExerciseHistory,
@@ -40,6 +41,8 @@ import {
   addExercisesToWorkout,
   addSet,
   adjustRest,
+  isToHold,
+  restOver,
   carryDown,
   changeSet,
   completeSet,
@@ -249,10 +252,29 @@ describe('migrations', () => {
     await db.runAsync("INSERT INTO health_by_watch (workout_id) VALUES ('w')");
     await db.execAsync('DROP TRIGGER workout_soft_delete_review; DROP TABLE workout_review; PRAGMA user_version = 17;');
     await migrate(db);
-    assert.equal((await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version'))!.user_version, 19);
+    assert.equal((await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version'))!.user_version, 20);
     await db.runAsync("INSERT INTO workout_review (workout_id, data, created_at) VALUES ('w', '{}', 1)");
     assert.equal((await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM protein'))!.n, 1);
     assert.equal((await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM health_by_watch'))!.n, 1);
+  });
+
+  it('drops the half reps an import once kept, and leaves the rest as it was', async () => {
+    const db = await openTestDb();
+    const id = await startWorkout(db);
+    await addExercisesToWorkout(db, id, ['squat-barbell']);
+    const we = (await getWorkoutDetail(db, id))!.exercises[0];
+    await addSet(db, we.id);
+    const read = async () => (await getWorkoutDetail(db, id))!.exercises[0].sets;
+    for (const [i, set] of (await read()).entries()) {
+      await db.runAsync('UPDATE workout_set SET weight_kg = 62.5, reps = ? WHERE id = ?', [7.5, 7][i], set.id);
+    }
+    const [half, whole] = await read();
+    await db.execAsync('PRAGMA user_version = 19;');
+    await migrate(db);
+    const sets = await read();
+    assert.deepEqual(sets.map((s) => [s.weight_kg, s.reps]), [[62.5, 7], [62.5, 7]]);
+    assert.ok(sets[0].updated_at > half.updated_at);
+    assert.equal(sets[1].updated_at, whole.updated_at);
   });
 
   it('gives every library exercise a unique id', () => {
@@ -424,6 +446,27 @@ describe('exercises', () => {
     assert.equal((await search('  ')).length, exerciseLibrary.length);
     // A wildcard is only a character.
     assert.deepEqual(await search('%'), []);
+  });
+
+  it('searches without regard to accents or case, in any script', async () => {
+    const db = await openTestDb();
+    for (const name of ['Écarté Couché', 'Überkopfdrücken', 'Жим Лёжа'])
+      await createExercise(db, { name, kind: 'weight_reps', equipment: 'barbell', muscle: 'chest' });
+    const found = async (search: string) => (await listExercises(db, { search })).map((e) => e.name);
+    for (const search of ['Écarté', 'écarté', 'ecarte', 'COUCHE']) assert.deepEqual(await found(search), ['Écarté Couché'], search);
+    assert.deepEqual(await found('uberkopf'), ['Überkopfdrücken']);
+    assert.deepEqual(await found('жим лежа'), ['Жим Лёжа']);
+    // The same name, however it's typed, isn't free.
+    assert.equal((await findExerciseByName(db, ' жим лёжа '))?.name, 'Жим Лёжа');
+    assert.equal(await findExerciseByName(db, 'Жим'), null);
+  });
+
+  it('keeps a deleted custom exercise to name it where it is still used', async () => {
+    const db = await openTestDb();
+    const id = await createExercise(db, { name: 'Belt Squat', kind: 'weight_reps', equipment: 'machine', muscle: 'quads' });
+    await deleteExercise(db, id);
+    assert.ok(!(await listExercises(db)).some((e) => e.id === id));
+    assert.equal((await exercisesById(db)).get(id)?.name, 'Belt Squat');
   });
 
   it('creates and deletes custom exercises, never built-ins', async () => {
@@ -1150,6 +1193,9 @@ describe('workouts', () => {
     let w = (await getActiveWorkout(db))!;
     assert.equal(w.rest_seconds, 105);
     assert.equal(w.rest_ends_at, started + 15_000);
+    // Its own end ends it, and not one another phone or a watch has started since.
+    await restOver(db, id, started);
+    assert.ok((await getActiveWorkout(db))!.rest_ends_at != null);
     assert.equal(await adjustRest(db, id, -200), null);
     w = (await getActiveWorkout(db))!;
     assert.equal(w.rest_ends_at, null);
@@ -1228,6 +1274,42 @@ describe('workouts', () => {
     // A value taken away goes too.
     await changeSet(db, sets[1].id, { reps: null }, { weight_kg: 42.5, reps: 8, seconds: null });
     assert.deepEqual((await getWorkoutDetail(db, id))!.exercises[0].sets.map((s) => s.reps), [8, null, null]);
+  });
+
+  it('a change begun before the set was logged elsewhere comes to nothing', async () => {
+    const db = await openTestDb();
+    const id = await startWorkout(db);
+    await addExercisesToWorkout(db, id, ['squat-barbell']);
+    await addSet(db, (await getWorkoutDetail(db, id))!.exercises[0].id);
+    const read = async () => (await getWorkoutDetail(db, id))!.exercises[0].sets;
+    const before = { weight_kg: 80, reps: 8, seconds: null };
+    for (const set of await read()) await updateSet(db, set.id, before);
+    const [first] = await read();
+    // Logged on a watch, with the 8 of 82.5 typed here.
+    await updateSet(db, first.id, { weight_kg: 82.5 });
+    await completeSet(db, first.id);
+    await changeSet(db, first.id, { weight_kg: 8 }, before, true);
+    assert.deepEqual((await read()).map((s) => s.weight_kg), [82.5, 80]);
+    // Changed once it's logged, it's put right.
+    await changeSet(db, first.id, { weight_kg: 85 }, { ...before, weight_kg: 82.5 });
+    assert.deepEqual((await read()).map((s) => s.weight_kg), [85, 80]);
+  });
+
+  it('a set is one to hold only while it’s there to do', async () => {
+    const db = await openTestDb();
+    const id = await startWorkout(db);
+    await addExercisesToWorkout(db, id, ['plank', 'squat-barbell', 'plank']);
+    const [plank, squat, other] = (await getWorkoutDetail(db, id))!.exercises.map((e) => ({ id: e.id, set: e.sets[0].id }));
+    assert.equal(await isToHold(db, plank.set), true);
+    assert.equal(await isToHold(db, squat.set), false);
+    await completeSet(db, plank.set, { weight_kg: null, reps: null, seconds: 45 });
+    assert.equal(await isToHold(db, plank.set), false);
+    await removeWorkoutExercise(db, other.id);
+    assert.equal(await isToHold(db, other.set), false);
+    await uncompleteSet(db, plank.set);
+    assert.equal(await isToHold(db, plank.set), true);
+    await finishWorkout(db, id);
+    assert.equal(await isToHold(db, plank.set), false);
   });
 
   it('two quick rest adjustments each build on the other', async () => {

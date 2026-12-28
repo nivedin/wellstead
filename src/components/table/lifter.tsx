@@ -21,20 +21,25 @@ import { FIGURE, REP_FRAMES } from '@/lib/table/lifter';
 
 import * as art from './art';
 
+/** The middle of the exercise's ••• over the picture, how far round it stays clear, and how far on all of it shows. */
+const DOTS = { x: 129, y: 41, wide: 11, high: 7, soft: 0.6 };
+
 /**
  * A lifter standing still, and the moments of a rep, side by side: `at` is how far into it they are, from 0 on. They
- * go soft towards the edges, as they're cut from a larger picture.
+ * go soft towards the edges, as they're cut from a larger picture, and with `dots` near the •••.
  */
 const moving = make(`uniform shader still;
 uniform shader rep;
-uniform float at;${TINT}
+uniform float at;
+uniform float dots;${TINT}
 half4 main(float2 p) {
   float i = floor(at);
   float past = at - i;
   half4 c = i < 1.0 ? still.eval(p) : rep.eval(p + float2((i - 1.0) * ${FIGURE.width}.0, 0.0));
   if (past > 0.0) c = mix(c, rep.eval(p + float2(i * ${FIGURE.width}.0, 0.0)), past);
   float2 middle = float2(${FIGURE.width / 2}.0, ${FIGURE.height / 2}.0);
-  return tinted(c) * clamp((1.0 - length((p - middle) / middle)) / 0.4, 0.0, 1.0);
+  float off = clamp((length((p - float2(${DOTS.x}.0, ${DOTS.y}.0)) / float2(${DOTS.wide}.0, ${DOTS.high}.0)) - 1.0) / ${DOTS.soft}, 0.0, 1.0);
+  return tinted(c) * clamp((1.0 - length((p - middle) / middle)) / 0.4, 0.0, 1.0) * mix(1.0, off, dots);
 }`);
 
 const BOX = { x: 0, y: 0, ...FIGURE };
@@ -51,11 +56,13 @@ type Props = {
   ready: boolean;
   /** How many sets have been logged here since the page opened: with each, the lifter does a rep. */
   reps: number;
+  /** The exercise's ••• is over its right edge, and what reaches that far fades out before it. */
+  dots?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
 /** The lifter beside an exercise's name, the muscles it works lit; one without a clip is the body standing. */
-export function Lifter({ exercise, dark, accent, ready, reps, style }: Props) {
+export function Lifter({ exercise, dark, accent, ready, reps, dots = false, style }: Props) {
   const clip = exerciseClip(exercise.name)?.id;
   const still = useReducedMotion();
   const done = useSharedValue(0);
@@ -77,7 +84,7 @@ export function Lifter({ exercise, dark, accent, ready, reps, style }: Props) {
   return (
     <Canvas pointerEvents="none" colorSpace="srgb" style={[FIGURE, style]}>
       {clip ? (
-        <Rep clip={clip} dark={dark} accent={accent} ready={ready} done={done} />
+        <Rep clip={clip} dark={dark} accent={accent} ready={ready} dots={dots} done={done} />
       ) : (
         <Standing figure={lookOf(exercise, false) as Figure} glow={exerciseGlow(exercise)} dark={dark} accent={accent} heat={heat} />
       )}
@@ -85,9 +92,9 @@ export function Lifter({ exercise, dark, accent, ready, reps, style }: Props) {
   );
 }
 
-type RepProps = Pick<Props, 'dark' | 'accent' | 'ready'> & { clip: string; done: ReturnType<typeof useSharedValue<number>> };
+type RepProps = Pick<Props, 'dark' | 'accent' | 'ready' | 'dots'> & { clip: string; done: ReturnType<typeof useSharedValue<number>> };
 
-function Rep({ clip, dark, accent, ready, done }: RepProps) {
+function Rep({ clip, dark, accent, ready, dots, done }: RepProps) {
   const side = dark ? art.dark : art.light;
   // Kept once it's had its turn: the last set's rep is done as the turn passes on.
   const [had, setHad] = useState(ready);
@@ -99,7 +106,7 @@ function Rep({ clip, dark, accent, ready, done }: RepProps) {
   const moves = rep !== undefined;
   const uniforms = useDerivedValue(() => {
     beat.get();
-    return { ...tint, at: moves ? done.get() * REP_FRAMES : 0 };
+    return { ...tint, at: moves ? done.get() * REP_FRAMES : 0, dots: dots ? 1 : 0 };
   });
   if (!still) return null;
   return (

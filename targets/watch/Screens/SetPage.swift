@@ -96,7 +96,7 @@ struct SetPage: View {
       HStack(spacing: compact ? 4 : 6) {
         RoundButton(symbol: "chevron.backward", label: "Previous Set", enabled: index > 0) { move(index - 1) }
         CheckButton(state: stopwatch != nil ? .stop : set.done ? .undo : .check, active: active, wide: compact ? 56 : 66) {
-          check(set, at: at, stopwatch: stopwatch)
+          check(set, of: exercise, at: at, stopwatch: stopwatch)
         }
         RoundButton(symbol: "chevron.forward", label: "Next Set", enabled: index < order.count - 1) { move(index + 1) }
       }
@@ -145,8 +145,14 @@ struct SetPage: View {
     onMove(to)
   }
 
-  private func check(_ set: SetRow, at: SetAt, stopwatch: Stopwatch?) {
+  private func check(_ set: SetRow, of exercise: ExerciseRow, at: SetAt, stopwatch: Stopwatch?) {
     let now = millis(Date())
+    if !set.done, stopwatch == nil, !exercise.canCheck(set) {
+      // Nothing to log yet: the crown goes to what's missing.
+      Haptics.warning()
+      chosen = Choice(setId: set.id, field: exercise.kind == "duration" ? .seconds : .reps)
+      return
+    }
     // Stopped before its first second, the stopwatch goes and the set isn't checked.
     let checks = !set.done && stopwatch?.elapsed(now) != 0
     if checks { Haptics.success() } else { Haptics.tap() }

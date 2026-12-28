@@ -123,7 +123,7 @@ function Board({
     });
   const table = useTable({ workout, settings, previous, targets, live, onFinish, onAdd: add });
   const { mode, hand, does } = table;
-  const empty = mode === 'empty';
+  const empty = workout.exercises.length === 0;
   const away = writing || dragging || mode === 'idle';
   const { covered, gone, shown, scroller, scrolled, onScroll, onContentSizeChange, content, place, elsewhere } = useMoves({
     frame,
@@ -149,6 +149,8 @@ function Board({
   const board = useRef<ComponentRef<typeof View>>(null);
   const openMenu = (of: 'set' | 'exercise', id: string, { top, bottom }: Anchor) => {
     Haptics.selectionAsync();
+    // What it does goes by what's stored.
+    does.finish();
     const from = board.current?.getBoundingClientRect().top ?? 0;
     setMenu({ of, id, at: { top: top - from, bottom: bottom - from } });
   };

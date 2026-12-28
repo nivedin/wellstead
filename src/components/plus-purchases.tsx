@@ -5,7 +5,7 @@ import { accountTables, useQuery } from '@/db/use-query';
 import { watchPurchases } from '@/lib/plus';
 
 /**
- * Hands the server App Store purchases made away from the paywall while signed in. Signed out, they wait unfinished,
+ * Hands the server the store's purchases made away from the paywall while signed in. Signed out, they wait unfinished,
  * and come once someone signs in.
  */
 export function PlusPurchases() {

@@ -5,6 +5,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, jwtVerify, SignJWT, type
 
 import { FOREVER } from '../../src/lib/plus-protocol';
 import { fromPlay, lifetimeOf, notifiedToken, PACKAGE, playBilling, playConfig, subscriptionOf } from './play';
+import { TEST_LIFETIME } from './plus';
 import {
   accessToken,
   answer,
@@ -147,10 +148,13 @@ describe('lifetimeOf', () => {
   test('a licence tester’s purchase is the sandbox’s, and one not yet acknowledged says so', () => {
     const body = lifetimeV2(TOKEN, {
       testPurchaseContext: { fopType: 'TEST' },
+      purchaseCompletionTime: '2026-12-15T12:00:00.123Z',
       acknowledgementState: 'ACKNOWLEDGEMENT_STATE_PENDING',
     });
     const found = lifetimeOf(body, PURCHASE);
     assert.deepEqual([found?.environment, found?.unacknowledged], ['Sandbox', true]);
+    // Nobody paid for it, so it isn't for good.
+    assert.equal(found?.activeUntil, Date.parse('2026-12-15T12:00:00.123Z') + TEST_LIFETIME);
   });
 
   test('refunded, it gives nothing, whether or not Google took it back', () => {

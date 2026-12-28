@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
 
+import { TAP } from '@/components/body/body-view';
 import type { Fit } from '@/lib/one/scenes';
 
 /** The stretch of the stage that answers for the number, and how far down it the number itself reaches. */
@@ -44,6 +45,7 @@ export function NumberArea({ fit, label, value, onTap, onStep }: Props) {
   });
   const tap = useTapGesture({
     runOnJS: true,
+    maxDistance: TAP,
     enabled: onTap !== undefined,
     onActivate: (e) => onTap?.(e.y < (NUMBER - TOP) * fit.k),
   });

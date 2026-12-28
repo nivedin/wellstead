@@ -4,6 +4,7 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { describe, it } from 'node:test';
 
 import { clear, parseSync, schema, sync as serverSync, type Sql } from '../../server/src/store';
+import { addDays, startOfDay, startOfWeek } from '../lib/days';
 import {
   BATCH_CHARS,
   PULL_LIMIT,
@@ -16,8 +17,10 @@ import {
 } from '../lib/sync-protocol';
 import { getExercise, updateExercise } from './exercises';
 import { applyWatchHeart } from './heart';
-import { getSettings, updateSetting } from './settings';
+import { getSettings, setUnit, updateSetting } from './settings';
 import { listBodyWeight, logBodyWeight } from './body-weight';
+import { migrate } from './migrations';
+import { logProtein, proteinOn } from './protein';
 import { getSchedule, setScheduleDay } from './schedule';
 import {
   countUnsent,
@@ -25,6 +28,7 @@ import {
   endAccount,
   fetchAll,
   getAccount,
+  keepOneWeek,
   localSummary,
   replaceWithAccount,
   restoreFromAccount,
@@ -33,7 +37,8 @@ import {
   sync,
   type Send,
 } from './sync';
-import { newTemplateDraft, saveTemplate } from './templates';
+import { getStreak } from './streak';
+import { deleteTemplate, newTemplateDraft, saveTemplate } from './templates';
 import { openTestDb } from './test-db';
 import { settled, transaction, writing } from './transaction';
 import { listWater, logWater } from './water';
@@ -685,6 +690,195 @@ describe('sync, when things go wrong', () => {
     await sync(a, server.send);
     for (const phone of [a, b]) assert.equal((await localSummary(phone)).workouts, 2);
     assert.equal(server.rowCount('workout'), 2);
+  });
+
+  /** `phone` joins the account as Both does, and what it brings goes to `others`. */
+  async function joinWithBoth(phone: Awaited<ReturnType<typeof openTestDb>>, send: Send, others: (typeof phone)[]) {
+    const { rows } = await fetchAll(send);
+    await dropCopies(phone, rows);
+    await keepOneWeek(phone, rows);
+    await startAccount(phone, profile, { sendAll: true });
+    await sync(phone, send);
+    for (const other of others) await sync(other, send);
+  }
+  /** Plans `week`, a template by weekday, as if `daysAgo`. */
+  async function planned(phone: Awaited<ReturnType<typeof openTestDb>>, week: Record<number, string>, daysAgo: number) {
+    for (const [day, template] of Object.entries(week)) await setScheduleDay(phone, Number(day), template);
+    const at = Date.now() - daysAgo * 86_400_000;
+    await phone.runAsync('UPDATE schedule SET created_at = ?', at);
+  }
+
+  it('keeps one week whole when both sides have one: the one first planned longest ago, whichever phone has it', async () => {
+    const used = { 1: 'push', 3: 'pull', 5: 'legs' };
+    const starter = { 1: 'upper', 2: 'lower', 4: 'upper' };
+    for (const [first, second] of [
+      [used, starter],
+      [starter, used],
+    ]) {
+      const server = testServer();
+      const [a, b] = [await openTestDb(), await openTestDb()];
+      await planned(a, first, first === used ? 90 : 0);
+      await planned(b, second, second === used ? 90 : 0);
+      await startAccount(a, profile, { sendAll: true });
+      await sync(a, server.send);
+      await joinWithBoth(b, server.send, [a]);
+      for (const phone of [a, b]) {
+        assert.deepEqual(Object.fromEntries(await getSchedule(phone)), used);
+        assert.equal(await countUnsent(phone), 0);
+      }
+    }
+  });
+
+  it('counts a plan whose templates have all been deleted as none, on either side', async () => {
+    const week = { 1: 'push', 3: 'pull', 5: 'legs' };
+    for (const mine of [true, false]) {
+      const server = testServer();
+      const [a, b] = [await openTestDb(), await openTestDb()];
+      const [old, now] = mine ? [b, a] : [a, b];
+      const gone = { ...newTemplateDraft(), name: 'Old' };
+      await saveTemplate(old, gone);
+      await planned(old, { 2: gone.id, 4: gone.id }, 90);
+      await deleteTemplate(old, gone.id);
+      await planned(now, week, 20);
+      await startAccount(a, profile, { sendAll: true });
+      await sync(a, server.send);
+      await joinWithBoth(b, server.send, [a]);
+      for (const phone of [a, b]) assert.deepEqual(Object.fromEntries(await getSchedule(phone)), week);
+    }
+  });
+
+  it('keeps the streak of the phone whose week stays: the other was never asked of it', async () => {
+    const server = testServer();
+    const [a, b] = [await openTestDb(), await openTestDb()];
+    const now = new Date(2026, 11, 28, 20).getTime();
+    const monday = startOfWeek(startOfDay(now));
+    const plan = async (phone: typeof a, name: string, days: number[], weeks: number) => {
+      const draft = { ...newTemplateDraft(), name };
+      await saveTemplate(phone, draft);
+      for (const day of days) await setScheduleDay(phone, day, draft.id);
+      await phone.runAsync('UPDATE schedule SET created_at = ?', addDays(monday, -7 * weeks));
+    };
+    await plan(b, 'Full Body', [1, 3, 5], 6);
+    for (let week = 6; week >= 1; week--) {
+      for (const day of [0, 2, 4]) {
+        const { id } = await workoutWithSet(b);
+        const at = addDays(monday, day - 7 * week) + 18 * 3600_000;
+        await b.runAsync('UPDATE workout SET started_at = ?, ended_at = ? WHERE id = ?', at, at + 3600_000, id);
+      }
+    }
+    await plan(a, 'Upper', [2, 4, 6], 3);
+    // Changed since, so the account has days planned before as well.
+    await setScheduleDay(a, 6, null);
+    await startAccount(a, profile, { sendAll: true });
+    await sync(a, server.send);
+    assert.equal((await getStreak(b, now)).weeks, 6);
+    await joinWithBoth(b, server.send, [a]);
+    for (const phone of [a, b]) assert.equal((await getStreak(phone, now)).weeks, 6);
+  });
+
+  it('takes the half of a rep off a set that comes with one, as from a phone not updated yet', async () => {
+    const server = testServer();
+    const [a, b] = [await openTestDb(), await openTestDb()];
+    const { id } = await workoutWithSet(a);
+    await a.runAsync('UPDATE workout_set SET reps = 7.5, seconds = 62.5, weight_kg = 62.5');
+    await startAccount(a, profile, { sendAll: true });
+    await sync(a, server.send);
+    await restoreFromAccount(b, profile);
+    await sync(b, server.send);
+    const [set] = (await getWorkoutDetail(b, id))!.exercises[0].sets;
+    assert.deepEqual([set.reps, set.seconds, set.weight_kg], [7, 62, 62.5]);
+  });
+
+  it('leaves the week to each day’s later change on a phone that was in the account before', async () => {
+    const server = testServer();
+    const [a, b] = [await openTestDb(), await openTestDb()];
+    await planned(a, { 1: 'push', 3: 'pull' }, 90);
+    await startAccount(a, profile, { sendAll: true });
+    await sync(a, server.send);
+    await restoreFromAccount(b, profile);
+    await sync(b, server.send);
+    // Signed out from another phone, which leaves its data, and changed since.
+    await endAccount(b, { keepData: true });
+    await tick();
+    await setScheduleDay(b, 3, 'rows');
+    await joinWithBoth(b, server.send, [a]);
+    for (const phone of [a, b]) assert.deepEqual(Object.fromEntries(await getSchedule(phone)), { 1: 'push', 3: 'rows' });
+  });
+
+  it('never puts an account’s settings back to what a new phone assumes', async () => {
+    const server = testServer();
+    const [a, b] = [await openTestDb(), await openTestDb()];
+    await setUnit(a, 'lb');
+    for (const [key, value] of [['default_rest_seconds', 180], ['step_goal', 14000], ['water_goal_ml', 4000], ['water_reminders', false]] as const) {
+      await updateSetting(a, key, value);
+    }
+    await a.runAsync('UPDATE setting SET updated_at = 5');
+    const own = await getSettings(a);
+    await startAccount(a, profile, { sendAll: true });
+    await sync(a, server.send);
+    await setScheduleDay(b, 1, 'upper');
+    await joinWithBoth(b, server.send, [a]);
+    for (const phone of [a, b]) assert.deepEqual(await getSettings(phone), own);
+  });
+
+  it('keeps a setting put back to what’s assumed and not sent yet when the app is updated', async () => {
+    const server = testServer();
+    const a = await openTestDb();
+    await setUnit(a, 'lb');
+    await updateSetting(a, 'default_rest_seconds', 180);
+    await startAccount(a, profile, { sendAll: true });
+    await sync(a, server.send);
+    await setUnit(a, 'kg');
+    await updateSetting(a, 'default_rest_seconds', 90);
+    await a.execAsync('PRAGMA user_version = 19;');
+    await migrate(a);
+    await sync(a, server.send);
+    const { unit, default_rest_seconds } = await getSettings(a);
+    assert.deepEqual([unit, default_rest_seconds], ['kg', 90]);
+  });
+
+  it('brings a phone what was logged while its version had no table for it', async () => {
+    const server = testServer();
+    const [a, b] = [await openTestDb(), await openTestDb()];
+    await startAccount(a, profile, { sendAll: true });
+    await startAccount(b, profile, { sendAll: true });
+    // As 1.2.0 leaves it: read past, and not kept.
+    await b.execAsync('DROP TABLE protein; PRAGMA user_version = 16;');
+    await logProtein(a, 40);
+    await sync(a, server.send);
+    await sync(b, async (request) => {
+      const response = await server.send(request);
+      return { ...response, changes: response.changes.filter((row) => row.tbl !== 'protein') };
+    });
+    await b.execAsync('DROP TRIGGER workout_soft_delete_review; DROP TABLE workout_review; DROP TABLE health_by_watch;');
+    await migrate(b);
+    await sync(b, server.send);
+    const today = new Date().setHours(0, 0, 0, 0);
+    assert.equal(await proteinOn(b, today), 40);
+  });
+
+  it('switches the foreign key checks only for rows coming in, as that cuts short what’s being read', async () => {
+    const server = testServer();
+    const [a, b] = [await openTestDb(), await openTestDb()];
+    await startAccount(a, profile, { sendAll: true });
+    await startAccount(b, profile, { sendAll: true });
+    await sync(b, server.send);
+    await sync(a, server.send);
+    const switched: string[] = [];
+    const { execAsync } = a;
+    a.execAsync = async (sql: string) => {
+      if (sql.includes('foreign_keys')) switched.push(sql);
+      return execAsync(sql);
+    };
+    await logWater(a, 250);
+    await sync(a, server.send);
+    assert.deepEqual(switched, []);
+    assert.equal(await countUnsent(a), 0);
+    await logWater(b, 330);
+    await sync(b, server.send);
+    await sync(a, server.send);
+    assert.equal(switched.length, 2);
+    assert.equal((await listWater(a, new Date().setHours(0, 0, 0, 0))).length, 2);
   });
 
   it('runs one transaction at a time, so none undoes another', async () => {

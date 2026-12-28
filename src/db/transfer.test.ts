@@ -64,6 +64,33 @@ describe('import and export', () => {
     assert.equal(bench[0].sets.length, 2);
   });
 
+  it('keeps exercises named in any script apart, and finds them again', async () => {
+    const db = await openTestDb();
+    const [header] = file.split('\n');
+    const names = ['Жим лёжа', 'Приседания', 'बेंच प्रेस', 'स्क्वाट', 'ベンチプレス', 'Élévation latérale'];
+    const rows = names.map((name, i) => `Push,"28 Jun 2024, 18:05","28 Jun 2024, 19:10",,${name},,,0,normal,${20 + i},5,,,`);
+    const csv = [header, ...rows, ''].join('\n');
+    const plan = await planImport(db, parseWorkoutCsv(csv)!);
+    assert.deepEqual(
+      plan.unmatched.map((u) => u.name),
+      names,
+    );
+    await runImport(db, plan, new Map());
+    // On another phone's file the accents or the case may differ; it's the same exercise.
+    const other = csv.replaceAll('18:05', '20:05').replace('Élévation latérale', 'elevation laterale');
+    const again = await planImport(db, parseWorkoutCsv(other)!);
+    assert.deepEqual(again.unmatched, []);
+    assert.equal(new Set(again.matched.values()).size, names.length);
+  });
+
+  it('reads its own file back to the same weights, pounds too', async () => {
+    const db = await openTestDb();
+    const pounds = file.replaceAll('weight_kg', 'weight_lbs').replace('normal,100,5', 'normal,135,5');
+    await runImport(db, await planImport(db, parseWorkoutCsv(pounds)!), new Map());
+    const back = parseWorkoutCsv(await exportCsv(db))!;
+    assert.equal(back.workouts[0].exercises[0].sets[0].weight_kg, 135 * 0.45359237);
+  });
+
   it('exports what it imported', async () => {
     const db = await openTestDb();
     await runImport(db, await planImport(db, parseWorkoutCsv(file)!), new Map());
