@@ -77,6 +77,9 @@ const clipFor: Record<string, string> = {
   'Lying Leg Curl (Machine)': 'lying_leg_curl',
   'Leg Press (Machine)': 'leg_press',
   'Squat (Smith Machine)': 'smith_squat',
+  // Kettlebell and band
+  'Kettlebell Swing': 'kettlebell_swing',
+  'Band Pull-Apart': 'band_pull_apart',
 };
 
 const byKey = new Map(Object.entries(clipFor).map(([name, id]) => [nameKey(name), id]));

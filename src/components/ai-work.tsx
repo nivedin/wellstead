@@ -69,12 +69,11 @@ export function Working({ label, lines, from, names = [] }: WorkingProps) {
 }
 
 /** Claude didn't get there: what was wanted, and why it isn't here. */
-export function Stopped({ note, parts }: { note?: string; parts: Part[] }) {
+export function Stopped({ parts }: { parts: Part[] }) {
   const { heading } = usePage();
   useAtTop();
   return (
     <Animated.View entering={fadeIn(260)} style={[styles.fill, styles.said, { paddingTop: heading }]}>
-      {note && <Note text={note} />}
       <Sentence parts={parts} size={34} />
     </Animated.View>
   );

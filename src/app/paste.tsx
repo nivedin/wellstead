@@ -22,7 +22,7 @@ import { getAccount } from '@/db/sync';
 import type { Exercise, Unit } from '@/db/types';
 import { accountTables, useQuery, useSettings } from '@/db/use-query';
 import { ApiError } from '@/lib/account';
-import { aiBlocked, aiOff, requestPasted } from '@/lib/ai';
+import { aiBlocked, aiFailed, aiOff, requestPasted } from '@/lib/ai';
 import { MAX_PASTE, type PastedExercise, type PastedProgram } from '@/lib/ai-protocol';
 import { checkNote, detail, dose, shownCopied, writtenName } from '@/lib/copied-text';
 import { weekdayNames } from '@/lib/days';
@@ -125,14 +125,10 @@ export default function PasteScreen() {
           )
         }>
         <Stopped
-          note={failed === 'silent' ? undefined : 'Nothing was used'}
           parts={
             failed === 'not_program'
-              ? [{ text: 'No program in that text.', strong: true }]
-              : [
-                  { text: 'Couldn’t read your program. ', strong: true },
-                  { text: failed === 'answered' ? 'Claude didn’t give one back.' : 'Claude didn’t answer in time.' },
-                ]
+              ? [{ text: 'No program in that text. ', strong: true }, { text: 'This try didn’t count.' }]
+              : [{ text: 'Couldn’t read your program. ', strong: true }, { text: aiFailed[failed] }]
           }
         />
         {confirmSheet}

@@ -46,6 +46,8 @@ A picture that only counts isn't an answer. The days someone trains were first a
 
 A number that's turned stands behind someone on a plinth whose edge is its dial: a weight, a height, grams, a time at night. The protein page is the same picture, so what was learned once is known there.
 
+A form is the same. Build My Program was a list with four menus, and the owner found it plain: now what's chosen is seen in what one lifter does, who puts down what they hold and goes on to the next. A few things to choose one of stand side by side on a track, and what's under the chosen one goes along it with the finger. Things to have or not are pills: there or not, and in the accent only the one in the lifter's hands.
+
 ## The pages that open
 
 A past workout is what it came to, as large as it goes, with the body that did it in front. An exercise is its rep, done over and over, then what's come of it. Water, steps and weight, plain figures on Today, have their object back on a page of their own: a bottle that fills, stairs that light, someone on the scales. Everything else that opens is a list, and gets the discipline, not a scene.

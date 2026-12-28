@@ -37,7 +37,7 @@ import {
 } from '@/db/workout-review';
 import { getWorkoutDetail, type WorkoutDetail } from '@/db/workouts';
 import { ApiError } from '@/lib/account';
-import { aiBlocked, aiOff, requestWorkoutReview } from '@/lib/ai';
+import { aiBlocked, aiFailed, aiOff, requestWorkoutReview } from '@/lib/ai';
 import { withoutEquipment } from '@/lib/labels';
 import { fadeIn, fadeOut } from '@/lib/motion';
 import { noneLeft, offerPlus } from '@/lib/plus';
@@ -253,14 +253,7 @@ function Review({ workout, facts, work, kept, settings, signedIn, allowed }: Pro
     else if (button === 'signIn') router.push('/settings');
     else start();
   };
-  const note =
-    kept === null && reading !== null
-      ? doing
-      : failed && kept === null
-        ? failed === 'silent'
-          ? 'Couldn’t reach Claude'
-          : 'Claude didn’t finish. Nothing was used.'
-        : null;
+  const note = kept === null && reading !== null ? doing : failed && kept === null ? aiFailed[failed] : null;
 
   // While it's written the foot is empty, but there: what's under it doesn't jump as the button comes.
   const foot = writing ? (
@@ -373,9 +366,7 @@ function Review({ workout, facts, work, kept, settings, signedIn, allowed }: Pro
                       width={width - 2 * EDGE}
                     />
                   </View>
-                  <Text style={[words.text, styles.claude, { color: paper.dim }]}>
-                    Written by Claude. It can be wrong.
-                  </Text>
+                  <Text style={[words.text, styles.byline, { color: paper.dim }]}>Written by AI. It can be wrong.</Text>
                 </Animated.View>
               )}
             </Animated.View>
@@ -461,7 +452,7 @@ const styles = StyleSheet.create({
   inset: { paddingHorizontal: EDGE },
   changes: { marginTop: -8 },
   detail: { marginTop: 64, paddingHorizontal: EDGE },
-  claude: { marginTop: 32, paddingHorizontal: EDGE },
+  byline: { marginTop: 32, paddingHorizontal: EDGE },
   note: { textAlign: 'center', marginBottom: 16 },
   /** Where the button would be. */
   alone: { height: GO, lineHeight: GO, marginBottom: 0 },

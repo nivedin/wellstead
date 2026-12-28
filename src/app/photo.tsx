@@ -29,7 +29,7 @@ import { getAccount } from '@/db/sync';
 import type { Exercise } from '@/db/types';
 import { accountTables, useActiveWorkout, useQuery, useSettings } from '@/db/use-query';
 import { ApiError } from '@/lib/account';
-import { aiBlocked, aiOff, requestPhoto } from '@/lib/ai';
+import { aiBlocked, aiFailed, aiOff, requestPhoto } from '@/lib/ai';
 import { shownCopied, writtenName } from '@/lib/copied-text';
 import { pickExercises } from '@/lib/exercise-pick';
 import { fadeIn, fadeOut } from '@/lib/motion';
@@ -52,8 +52,7 @@ type Problem = PhotoProblem | 'answered' | 'silent';
 const problems: Record<Problem, string> = {
   unreadable: 'Too hard to read',
   not_program: 'No workout in this photo',
-  answered: 'Claude didn’t finish. Nothing was used.',
-  silent: 'Couldn’t reach Claude',
+  ...aiFailed,
 };
 
 /** From a Photo: a gym's board, a page or a screenshot, which Claude reads into workouts to start or save. */
