@@ -13,7 +13,7 @@ import type { Choice } from '@/components/table/popover';
 import { EDGE, words } from '@/components/tabs/parts';
 import { useWindowInsets } from '@/lib/window-insets';
 import { fadeIn, fadeOut, riseIn } from '@/lib/motion';
-import { fitStep, OVER, pageOf } from '@/lib/onboarding/fit';
+import { fitPlinth, OVER, pageOf } from '@/lib/onboarding/fit';
 import { perPoint, type Dial } from '@/lib/onboarding/plinth';
 import type { Fit } from '@/lib/one/scenes';
 
@@ -28,7 +28,7 @@ export function useStageFit(): { fit: Fit; go: number; under: number } {
   const { bottom } = useWindowInsets();
   const { top, tall } = usePage();
   const page = pageOf(width, tall, { top, bottom });
-  return { fit: fitStep('protein', page, page.go), go: page.go, under: page.under };
+  return { fit: fitPlinth(page), go: page.go, under: page.under };
 }
 
 type DialProps = {

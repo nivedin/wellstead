@@ -131,6 +131,12 @@ export function setProgress(exercises: Entry[]): { done: number; total: number }
 /** The most letters a greeting has beside the date before it's too small, or cut short. */
 const GREETING = 26;
 
+export function helloAt(hour: number): string {
+  if (hour >= 5 && hour < 12) return 'Good morning';
+  if (hour >= 12 && hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
 /** What a page says hello with: the whole name, or its first word when that would be too long. */
 export function greetingFor(hello: string, name: string): { hello: string; name: string } {
   const [first, ...rest] = name.trim().split(/\s+/);
@@ -179,6 +185,17 @@ export function workoutSize(exercises: number, sets: number, seconds: number | n
   if (seconds != null && seconds > 0) return `${count} · ${formatHoursMinutes(seconds)}`;
   return sets > 0 ? `${count} · ${sets} ${sets === 1 ? 'set' : 'sets'}` : count;
 }
+
+/** Why someone's very first workout is there to start. */
+export const FIRST_WORKOUT = 'Your first workout';
+
+/** A workout to start, as Today's first screen has it: its exercises, how much there is to do, and what that trains. */
+export const toDo = (exercises: { name: string; muscle: Muscle; sets: number }[], seconds: number | null) => ({
+  first: exercises.length > 0 ? exercises.map(({ name }) => withoutEquipment(name)) : undefined,
+  size: workoutSize(exercises.length, exercises.reduce((sum, { sets }) => sum + sets, 0), seconds),
+  worked: plannedWork(exercises),
+  exercises,
+});
 
 /** A finished workout's big number and the word beside it: the weight lifted or, with none, its minutes. */
 export function doneTotal(volumeKg: number, minutes: number, unit: Unit): { figures: string; word: string } {

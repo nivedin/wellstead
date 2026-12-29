@@ -29,6 +29,8 @@ export type CardPlan = {
   /** The sets still to do, in the order they come, and after them what the card says once they're done. */
   sets: CardSet[];
   rest: { from: number; to: number; quiet: boolean } | null;
+  /** No rest's end is told, one that's begun on the card neither. */
+  quiet: boolean;
   /** When the first of the sets, a timed one, began. */
   heldFrom: number | null;
   look: CardLook;
@@ -115,8 +117,9 @@ type Given = {
   unit: Unit;
   defaultRest: number;
   accent: AccentId;
-  /** The end of a rest whose end isn't this phone's to tell. */
+  /** The end of a rest whose end isn't this phone's to tell; and whether it's to tell of any. */
   quietRest: number | null;
+  restAlerts: boolean;
   /** An exercise's picture, or the whole workout's with none. */
   picture: (exercise: Exercise | null) => Drawn;
 };
@@ -130,6 +133,7 @@ export function cardPlan({
   defaultRest,
   accent,
   quietRest,
+  restAlerts,
   picture,
 }: Given): CardPlan {
   const order = setsAhead(workout, focus);
@@ -182,6 +186,7 @@ export function cardPlan({
     of: all.length,
     sets: [...sets, { ...lastOf(workout, ahead.map((now) => ({ ...now.set, ...fillOf(now) })), unit), picture: picture(null) }],
     rest: to == null ? null : { from: to - (seconds ?? 0) * 1000, to, quiet: to === quietRest },
+    quiet: !restAlerts,
     heldFrom: held ? running.startedAt : null,
     look: cardLook(accent),
   };

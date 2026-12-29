@@ -36,6 +36,7 @@ mock.module(require.resolve('react-native-nitro-google-signin'), {
     isSuccessResponse: () => false,
   },
 });
+mock.module('react-native', { exports: { AppState: {} } });
 mock.module('expo-crypto', {
   exports: {
     CryptoDigestAlgorithm: { SHA256: 'SHA-256' },

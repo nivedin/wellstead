@@ -1,6 +1,9 @@
 import type { TrainingGoal } from '@/db/enums';
+import { exerciseLibrary } from '@/db/exercise-library';
 
 import { isCompound } from '../muscle-work';
+import { FIRST_WORKOUT, templateMuscles, toDo } from '../today';
+import type { Hero } from '../use-today';
 
 /** How long someone has lifted, and what they train with. */
 export type Years = 'new' | 'some' | 'long';
@@ -15,16 +18,19 @@ export type PlanFor = {
   days: number[];
 };
 
+/** What they're to be told: that a rest is over, and when what's on tomorrow and whether they reached their protein, as the settings have a time: empty for never. */
+export type Tells = { rest: boolean; tomorrow: string; protein: string };
+
 /** Everything onboarding asks: null for what was skipped. */
 export type Answers = Omit<PlanFor, 'days'> & {
   days: number[] | null;
   name: string;
-  /** What they weigh, how tall they are, and their daily protein in grams. */
+  /** What they weigh, how tall they are, and their daily protein in grams. A weight that's `known` is as Health has it. */
   kg: number | null;
+  known: boolean;
   cm: number | null;
   grams: number | null;
-  /** When to ask about it at night, as the `protein_reminder` setting has it: empty for never. */
-  asks: string;
+  tells: Tells | null;
 };
 
 export type PlannedTemplate = {
@@ -75,7 +81,16 @@ const exercises: Record<'new' | Gear, Partial<Record<Day, string[]>>> = {
 /** Held for time rather than done for reps. */
 const HOLDS = new Set(['Plank', 'Wall Sit']);
 const HOLD_SECONDS = 30;
-const SETS: Record<Years, number> = { new: 2, some: 3, long: 3 };
+/** How many sets of each exercise a plan has. */
+export const setsOf: Record<Years, number> = { new: 2, some: 3, long: 3 };
+
+/** How many of the library's exercises there are for what they train with: what needs nothing is for everyone. */
+const has = (...equipment: string[]) => exerciseLibrary.filter((exercise) => equipment.includes(exercise.equipment)).length;
+export const exercisesFor: Record<Gear, number> = {
+  gym: exerciseLibrary.length,
+  dumbbells: has('dumbbell', 'bodyweight'),
+  none: has('bodyweight'),
+};
 
 /** The whole body up to three days a week, halves of it on four, and a split on more. */
 function daysOf(count: number, gear: Gear | null): Day[] {
@@ -117,7 +132,7 @@ export function planFor({ goal, years, gear, days }: PlanFor, today: number): Pl
       name,
       exercises: from[name]!.map((exercise) => ({
         name: exercise,
-        sets: SETS[years ?? 'new'],
+        sets: setsOf[years ?? 'new'],
         reps: HOLDS.has(exercise) ? null : goal === 'strength' && gear !== 'none' && isCompound(exercise) ? 5 : 10,
         seconds: HOLDS.has(exercise) ? HOLD_SECONDS : null,
       })),
@@ -125,3 +140,26 @@ export function planFor({ goal, years, gear, days }: PlanFor, today: number): Pl
     schedule: ahead.map((weekday, i) => ({ weekday, template: turns[i] })),
   };
 }
+
+const muscles = new Map(exerciseLibrary.map(({ name, muscle }) => [name, muscle]));
+
+/** What Today opens with for someone new, before their plan is kept: its first workout, the same as Today has it after. */
+export function firstToday({ templates, schedule }: Plan) {
+  const { name, exercises } = templates[schedule[0].template];
+  const known = exercises.flatMap(({ name, sets }) => {
+    const muscle = muscles.get(name);
+    return muscle ? [{ name, muscle, sets }] : [];
+  });
+  return { state: 'first', name, reason: FIRST_WORKOUT, ...toDo(known, null) } satisfies Hero;
+}
+
+/** What a planned workout is for, the most first: "Chest, Shoulders, Triceps". */
+export const trainsOf = ({ exercises }: PlannedTemplate) =>
+  templateMuscles(
+    exercises.flatMap(({ name, sets }) => {
+      const muscle = muscles.get(name);
+      return muscle ? [{ template_id: '', muscle, sets }] : [];
+    }),
+    '',
+    4,
+  );

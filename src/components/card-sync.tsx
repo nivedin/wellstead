@@ -3,7 +3,9 @@ import { useEffect, useReducer } from 'react';
 import { AppState } from 'react-native';
 
 import { applyCardTap } from '@/db/card';
+import { getSettings, updateSetting } from '@/db/settings';
 import type { Db } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { useActiveWorkout, useQuery, useSettings, workoutTables } from '@/db/use-query';
 import { getPreviousSets, getWorkoutDetail } from '@/db/workouts';
 import { cardTaps, onCardTap, showCard, watchRestEnd } from '@/lib/card-link';
@@ -24,6 +26,7 @@ async function writeDown(db: Db, tap: CardTap) {
 
 /** Keeps the workout under way on the Lock Screen, and writes down what's tapped there, while the app runs. */
 export function CardSync() {
+  const db = useDb();
   const active = useActiveWorkout();
   const settings = useSettings();
   const running = useRunning();
@@ -66,6 +69,7 @@ export function CardSync() {
             defaultRest: settings.default_rest_seconds,
             accent: settings.accent,
             quietRest: watchRestEnd(),
+            restAlerts: settings.rest_alerts,
             picture: (exercise) => drawnOf(exercise ? liftShown(exercise) : whole, settings.accent),
           }),
         );
@@ -75,16 +79,18 @@ export function CardSync() {
   }, [plan, written, fronts]);
 
   // The phone tells of a rest's end, and asks to the first time there's one.
-  const resting = workout?.rest_ends_at != null;
+  const resting = workout?.rest_ends_at != null && settings?.rest_alerts;
   useEffect(() => {
     if (!resting || AppState.currentState !== 'active') return;
     const ask = async () => {
-      if ((await Notifications.getPermissionsAsync()).granted) return;
-      if (await timerAlertsAllowed()) showAgain();
+      const { alarms_due: due } = await getSettings(db);
+      if (due) await updateSetting(db, 'alarms_due', false);
+      else if ((await Notifications.getPermissionsAsync()).granted) return;
+      if (await timerAlertsAllowed(due)) showAgain();
     };
     // They may be unavailable: the rest in the app goes on without.
     ask().catch(() => {});
-  }, [resting]);
+  }, [resting, db]);
 
   return null;
 }

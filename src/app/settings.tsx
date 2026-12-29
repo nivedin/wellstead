@@ -24,7 +24,7 @@ import type { Unit } from '@/db/types';
 import { useDb } from '@/db/use-db';
 import { useSettings } from '@/db/use-query';
 import { startOfDay } from '@/lib/days';
-import { askForExactAlarms, useExactAlarmsAllowed } from '@/lib/exact-alarms';
+import { askForExactAlarms, timerAlertsAllowed, useExactAlarmsAllowed } from '@/lib/exact-alarms';
 import { turnOnHealthWrite } from '@/lib/health-write';
 import { rate, shareApp, version, writeToUs } from '@/lib/links';
 import { pickWorkoutFile } from '@/lib/pick-workout-file';
@@ -33,7 +33,7 @@ import { stepsSource } from '@/lib/steps';
 import { useNow } from '@/lib/use-now';
 import { useSteps } from '@/lib/use-steps';
 import { prepareVoice, voiceAvailable } from '@/lib/voice-listen';
-import { turnOnWaterReminders, useRemindersAllowed } from '@/lib/water-reminders';
+import { askToRemind, turnOnWaterReminders, useRemindersAllowed } from '@/lib/water-reminders';
 
 export default function SettingsScreen() {
   const db = useDb();
@@ -167,6 +167,15 @@ export default function SettingsScreen() {
         </FormCard>
 
         <FormCard title="Reminders">
+          <FormSwitch
+            icon={{ ios: 'timer', android: 'timer', filled: true }}
+            label="Rest Over"
+            value={settings.rest_alerts && remindersAllowed !== false}
+            onChange={async (on) => {
+              await updateSetting(db, 'rest_alerts', on);
+              if (on) await askToRemind(async () => void (await timerAlertsAllowed(true)));
+            }}
+          />
           <ReminderRows settings={settings} />
           {settings.protein_goal > 0 && (
             <ProteinRow

@@ -9,34 +9,40 @@ const live = 'deleted_at IS NULL';
 
 /** Records the day's weight, replacing any already logged that day. */
 export async function logBodyWeight(db: Db, kg: number, at = Date.now()): Promise<string> {
-  const now = Date.now();
-  const day = startOfDay(at);
   let id = '';
   await transaction(db, async () => {
-    // More than one only when two phones each logged the day before they synced.
-    const existing = await db.getAllAsync<{ id: string }>(
-      `SELECT id FROM body_weight WHERE ${live} AND logged_at >= ? AND logged_at < ? ORDER BY logged_at DESC`,
-      day,
-      addDays(day, 1),
-    );
-    for (const extra of existing.slice(1)) {
-      await db.runAsync('UPDATE body_weight SET deleted_at = ?, updated_at = ? WHERE id = ?', now, now, extra.id);
-    }
-    if (existing.length > 0) {
-      id = existing[0].id;
-      await db.runAsync('UPDATE body_weight SET kg = ?, logged_at = ?, updated_at = ? WHERE id = ?', kg, at, now, id);
-      return;
-    }
-    id = newId();
-    await db.runAsync(
-      'INSERT INTO body_weight (id, kg, logged_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
-      id,
-      kg,
-      at,
-      now,
-      now,
-    );
+    id = await writeBodyWeight(db, kg, at);
   });
+  return id;
+}
+
+/** The write itself, for use inside a transaction. Anywhere else, `logBodyWeight`. */
+export async function writeBodyWeight(db: Db, kg: number, at: number): Promise<string> {
+  const now = Date.now();
+  const day = startOfDay(at);
+  // More than one only when two phones each logged the day before they synced.
+  const existing = await db.getAllAsync<{ id: string }>(
+    `SELECT id FROM body_weight WHERE ${live} AND logged_at >= ? AND logged_at < ? ORDER BY logged_at DESC`,
+    day,
+    addDays(day, 1),
+  );
+  for (const extra of existing.slice(1)) {
+    await db.runAsync('UPDATE body_weight SET deleted_at = ?, updated_at = ? WHERE id = ?', now, now, extra.id);
+  }
+  if (existing.length > 0) {
+    const [{ id }] = existing;
+    await db.runAsync('UPDATE body_weight SET kg = ?, logged_at = ?, updated_at = ? WHERE id = ?', kg, at, now, id);
+    return id;
+  }
+  const id = newId();
+  await db.runAsync(
+    'INSERT INTO body_weight (id, kg, logged_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+    id,
+    kg,
+    at,
+    now,
+    now,
+  );
   return id;
 }
 

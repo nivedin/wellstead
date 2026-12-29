@@ -4,12 +4,10 @@ import { describe, it } from 'node:test';
 
 import { exerciseLibrary } from '@/db/exercise-library';
 import { trainingGoals } from '@/db/enums';
-import { bodyMuscles, facingOf } from '@/lib/muscle-progress';
 
-import { trainedBy } from './first';
-import { daysFor, planFor, weekOf, type Gear, type Years } from './plan';
+import { daysFor, exercisesFor, planFor, trainsOf, weekOf, type Gear, type Years } from './plan';
 import { dialAt, headAt, onEdge, restAt, SHOWN, snapped, tallFor } from './plinth';
-import { after, before, stepsFor, steps } from './steps';
+import { after, before, stepsFor, type Step } from './steps';
 
 describe('the first plan', () => {
   const all = { goal: 'muscle', years: 'some', gear: 'gym' } as const;
@@ -62,20 +60,6 @@ describe('the first plan', () => {
     }
   });
 
-  it('shows every workout from a side with muscles it lights', () => {
-    for (const years of ['new', 'some', 'long'] as Years[]) {
-      for (const gear of ['gym', 'dumbbells', 'none'] as Gear[]) {
-        for (const days of [[0], [0, 1, 2, 3], [0, 1, 2, 3, 4]]) {
-          for (const planned of planFor({ goal: null, years, gear, days }, 0).templates) {
-            const { glow, behind } = trainedBy(planned);
-            const seen = bodyMuscles.map((muscle, i) => (facingOf(muscle) > 0 === behind ? glow[i] : 0));
-            assert.ok(Math.max(...seen) > 0.65, `${years} ${gear} ${planned.name}: ${seen}`);
-          }
-        }
-      }
-    }
-  });
-
   it('only has exercises the library has, five a day, none twice', () => {
     const library = new Set(exerciseLibrary.map((e) => e.name));
     for (const years of [null, 'new', 'some', 'long'] as (Years | null)[]) {
@@ -109,6 +93,18 @@ describe('the first plan', () => {
     assert.deepEqual([plank.reps, plank.seconds], [null, 30]);
   });
 
+  it('knows how many exercises there are for each', () => {
+    assert.equal(exercisesFor.gym, exerciseLibrary.length);
+    assert.ok(exercisesFor.none > 30 && exercisesFor.dumbbells > exercisesFor.none && exercisesFor.gym > exercisesFor.dumbbells);
+  });
+
+  it('says what a workout is for, the most first', () => {
+    const [push, pull, legs] = planFor({ ...all, days: [0, 1, 2, 4, 5] }, 1).templates.map(trainsOf);
+    assert.ok(push?.startsWith('Chest') || push?.startsWith('Shoulders'), push);
+    assert.ok(pull && !pull.includes('Chest'), pull);
+    assert.ok(legs && legs.split(', ').length <= 4, legs);
+  });
+
   it('gives a day for each way of training when none was said', () => {
     const usual = [null, 'new', 'some', 'long'].map((years) => daysFor({ days: null, years: years as Years | null }).length);
     assert.deepEqual(usual, [3, 3, 4, 5]);
@@ -116,33 +112,40 @@ describe('the first plan', () => {
   });
 });
 
-describe('the questions', () => {
-  const everything = { named: false, weighed: true, saved: false };
+describe('the pages', () => {
+  const everything = { healthy: true, weighed: true, saved: false, named: false };
+  const through = (known: typeof everything) => {
+    const pages: Step[] = ['welcome'];
+    while (pages.at(-1) !== 'today') pages.push(after(pages.at(-1)!, known));
+    return pages;
+  };
 
-  it('are all asked, in order, there and back', () => {
-    assert.deepEqual(stepsFor(everything), [...steps]);
-    let step = after(null, everything);
-    const there = [];
-    while (step) {
-      there.push(step);
-      step = after(step, everything);
-    }
-    assert.deepEqual(there, [...steps]);
-    assert.equal(before('name', everything), null);
-    assert.equal(before('goal', everything), 'name');
+  it('are all come to, in order, there and back', () => {
+    const pages = through(everything);
+    assert.deepEqual(pages, ['welcome', 'goal', 'years', 'gear', 'days', 'health', 'weight', 'height', 'protein', 'daily', 'tells', 'color', 'save', 'name', 'today']);
+    assert.deepEqual(stepsFor(everything), pages);
+    for (let i = 1; i < pages.length; i++) assert.equal(before(pages[i], everything), pages[i - 1]);
+    assert.equal(before('welcome', everything), 'welcome');
+    assert.equal(after('today', everything), 'today');
   });
 
   it('leave out what needs a weight when it was skipped, both ways', () => {
     const known = { ...everything, weighed: false };
-    assert.equal(after('weight', known), 'every');
-    assert.equal(before('every', known), 'weight');
+    assert.equal(after('weight', known), 'daily');
+    assert.equal(before('daily', known), 'weight');
   });
 
-  it('leave out the name Apple gave and saving when it is done', () => {
-    const known = { named: true, weighed: true, saved: true };
-    assert.equal(after(null, known), 'goal');
-    assert.equal(before('goal', known), null);
-    assert.equal(after('color', known), null);
+  it('leave out the name an account gave, saving when it’s done, and Health where there is none', () => {
+    const known = { healthy: false, named: true, weighed: true, saved: true };
+    assert.equal(after('color', known), 'today');
+    assert.equal(after('days', known), 'weight');
+    assert.equal(before('weight', known), 'days');
+  });
+
+  it('go on from the two only an account leads to', () => {
+    assert.equal(after('signin', everything), 'goal');
+    assert.equal(before('signin', everything), 'welcome');
+    assert.equal(after('back', everything), 'name');
   });
 });
 

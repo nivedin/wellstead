@@ -48,6 +48,7 @@ async function planOf(db: Db, id: string, more: Partial<Parameters<typeof cardPl
     defaultRest: 90,
     accent: 'burgundy',
     quietRest: null,
+    restAlerts: true,
     picture: () => ({ name: '', from: 0 }),
     ...more,
   });
@@ -133,6 +134,8 @@ describe('cardPlan', () => {
     assert.equal(plan.sets[0].id, sets[0][1]);
     assert.equal(plan.sets[0].fresh, false);
     assert.equal((await planOf(db, id, { quietRest: ends })).rest?.quiet, true);
+    // Turned off, none is told, whoever begins it.
+    assert.deepEqual([plan.quiet, (await planOf(db, id, { restAlerts: false })).quiet], [false, true]);
   });
 
   it('says what comes straight after in a superset, as the app does, and rests after the round', async () => {

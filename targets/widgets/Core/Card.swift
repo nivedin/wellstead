@@ -17,6 +17,8 @@ struct CardPlan: Codable, Equatable {
   /** When the first of the sets, a timed one, began. */
   let heldFrom: Millis?
   let look: CardLook
+  /** No rest's end is told, one that's begun here neither. */
+  var quiet: Bool?
 }
 
 struct CardSet: Codable, Hashable {
@@ -176,6 +178,7 @@ extension CardPlan {
     let set = sets[state.at]
     switch state.phase {
     case .set: return nil
+    case .rest where quiet == true: return nil
     case .rest: return CardAlert(id: CardAlert.restOver, title: "Rest over", body: [set.lift, set.load].filter { !$0.isEmpty }.joined(separator: " · "), picture: set.picture, at: state.to)
     case .held: return CardAlert(id: CardAlert.held, title: set.lift, body: set.load, picture: set.picture, at: state.to)
     }

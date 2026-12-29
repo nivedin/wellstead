@@ -54,7 +54,8 @@ export default function IntervalScreen() {
     const now = Date.now();
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setStartedAt(now);
-    scheduleIntervalAlerts(plan, now);
+    scheduleIntervalAlerts(plan, now, settings.alarms_due);
+    if (settings.alarms_due) updateSetting(db, 'alarms_due', false);
   };
   const close = () => setDial({ ...dial, open: false });
 

@@ -1,10 +1,10 @@
-"""Makes the pictures of onboarding and protein from their renders: `assets/onboarding`, and where each sits,
+"""Makes the pictures of protein, body weight and the widgets from their renders: `assets/onboarding`, and where each sits,
 `src/components/onboarding/art.ts`.
 
     python3 scripts/one/onboarding.py <renders dir>
 
-The renders are 2 pixels to a point, by night in `dark` and by day in `light`; the week's are `render.py`'s sets `week` and
-`week-day`. Needs numpy, ffmpeg and cwebp; Blender's own Python has numpy.
+The renders are 2 pixels to a point, by night in `dark` and by day in `light`; the widgets' are `render.py`'s sets
+`week` and `week-day`. Needs numpy, ffmpeg and cwebp; Blender's own Python has numpy.
 """
 import os
 import shutil
@@ -23,23 +23,14 @@ OUT = f'{APP}/assets/onboarding'
 DONE = tempfile.mkdtemp()
 
 FINE = ['-q', '88', '-alpha_q', '92', '-m', '6', '-sharp_yuv']
-MOVING = ['-q', '80', '-alpha_q', '90', '-m', '6', '-sharp_yuv']
 EXACT = ['-lossless', '-m', '6']
 # How large a gap between muscles is, in pixels: less where they stand smaller than Today's lifter does.
 gap = lambda metre: round(1500 * (metre / 300) ** 2)
 
-# Pictures drawn in one another's place share one frame. Each with its points to a metre, and where its own stage is on
-# the screen's: x, y and by how much it's drawn smaller.
-WHOLE, GOAL = (0, 0, 1), (-23.4, 29.2, 0.78)
-# The week's body was taken larger than it's shown, to be sharp: here it's 524 points tall, on its feet at 724.
+# The widgets' body was taken larger than it's shown, to be sharp: here it's 524 points tall, on its feet at 724.
 WEEK = (97.7, 168, 0.6216)
-GROUPS = [
-    *[([f'goal-{g}'], 222, GOAL) for g in ('none', 'muscle', 'strength', 'lean', 'fit')],
-    (['body-0', 'body-1', 'body-2'], 222, WHOLE),
-    (['plinth'], None, WHOLE), (['rod'], None, WHOLE),
-    (['far-0', 'far-1'], 196, WHOLE), (['bells-1'], 196, WHOLE), (['floor-1'], 246, WHOLE),
-    *[([f'{w}-{end}'], None, WHOLE) for w in ('one', 'more') for end in ('near', 'far')],
-]
+# Pictures drawn in one another's place share one frame. Each with its points to a metre.
+GROUPS = [(['body-0', 'body-1', 'body-2'], 222), (['plinth'], None), (['rod'], None)]
 
 
 def read(name):
@@ -72,15 +63,15 @@ shutil.rmtree(OUT, ignore_errors=True)
 weight, table = 0, {'dark': {}, 'light': {}, 'mask': {}}
 at = lambda box, left, top, k: [round(float(v), 2) for v in (left + box[0] / 2 * k, top + box[1] / 2 * k, (box[2] - box[0]) / 2 * k, (box[3] - box[1]) / 2 * k)]
 for side in ('dark', 'light'):
-    for group, metre, (left, top, k) in GROUPS:
+    for group, metre in GROUPS:
         pictures = {name: cleaned(read(f'{side}/{name}'), side, metre) for name in group}
         wide = max(im.shape[1] for im in pictures.values())
         box = around([bounds(im, side == 'light') for im in pictures.values()], wide)
         for name, im in pictures.items():
             weight += write(im, f'{side}/{name}', box, FINE)
-            table[side][name] = at(box, left, top, k)
+            table[side][name] = at(box, 0, 0, 1)
 
-# The week's body, from each side and as it turns between them: in one frame by night and by day, with where its muscles are.
+# The widgets' body, from each side: in one frame by night and by day, with where its muscles are.
 left, top, k = WEEK
 for facing in ('front', 'back'):
     pictures = {(side, i): cleaned(read(f'{side}/week-{facing}-{i}'), side, 474) for side in ('dark', 'light') for i in (0, 1)}
@@ -91,19 +82,12 @@ for facing in ('front', 'back'):
     for i in range(4):
         weight += write(read(f'mask/week-{facing}-{i}'), f'mask/week-{facing}-where-{i}', box, EXACT, 0.5)
         table['mask'][f'week-{facing}-where-{i}'] = at(box, left, top, k)
-for side in ('dark', 'light'):
-    for i in range(1, 16):
-        name = f'week-turn/{i:02d}'
-        im = cleaned(read(f'{side}/{name}'), side, 274)
-        box = around([bounds(im, side == 'light')], 360, 1040)
-        weight += write(im, f'{side}/{name}', box, MOVING)
-        table[side][name] = at(box, 97.2, top, k * 900 / 520)
 
 entry = lambda side, name: f"at(require('../../../assets/onboarding/{side}/{name}.webp'), {', '.join('%g' % v for v in table[side][name])})"
 lines = [
     '/**',
-    ' * The pictures of onboarding and protein, and where each sits on the 390 × 844 stage: x, y, width and height. Written',
-    ' * by `scripts/one/onboarding.py`; what they light is burgundy, for `tintOf` to turn.',
+    ' * The pictures of protein, body weight and the widgets, and where each sits on the 390 × 844 stage: x, y, width and',
+    ' * height. Written by `scripts/one/onboarding.py`; what they light is burgundy, for `tintOf` to turn.',
     ' */',
     'const at = (source: number, x: number, y: number, width: number, height: number) => ({ source, x, y, width, height });',
     '',

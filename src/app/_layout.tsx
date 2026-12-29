@@ -9,15 +9,6 @@ import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import Animated, {
-  Easing,
-  ReduceMotion,
-  useAnimatedStyle,
-  useFrameCallback,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
 
 import { aboutClient } from '@/components/about-client';
 import { AccountSync } from '@/components/account-sync';
@@ -28,11 +19,11 @@ import { screenListeners, useGliding } from '@/components/glide/glide';
 import { GlideLayer } from '@/components/glide/layer';
 import { HealthSync } from '@/components/health-sync';
 import { HoldEnd } from '@/components/hold-end';
-import { Arrival, arrive, landed, useArriving } from '@/components/onboarding/arrival';
+import { useArriving } from '@/components/onboarding/arrival';
+import { Onboarding } from '@/components/onboarding/onboarding';
 import { PlusPurchases } from '@/components/plus-purchases';
 import { Reminders } from '@/components/reminders';
 import { RestEnd } from '@/components/rest-bar';
-import { covers } from '@/components/tabs/seen';
 import { VoiceHeard, VoiceLogging } from '@/components/voice-logging';
 import { WatchSync } from '@/components/watch-sync';
 import { WidgetSync } from '@/components/widget-sync';
@@ -104,7 +95,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 
 /**
  * Holds the splash until the accent is known, so the app never opens in the wrong colour. Onboarding
- * holds it a little longer, and lifts it itself: its first screen opens out of the splash's mark.
+ * holds it a little longer, and lifts it itself: its first page is made of the splash's mark.
  */
 function Accented() {
   const settings = useSettings();
@@ -139,81 +130,23 @@ function Accented() {
   );
 }
 
-/** The way home stays covered till Today is drawn under it: till frames have come on time for so long. It never waits longer than the last. */
-const ON_TIME = 34;
-const EVEN = 200;
-const LONGEST = 2000;
-
 /**
- * The stack, and the way home from onboarding. Onboarding's last picture comes closer, and Today's fades in over it
- * here; the tabs take onboarding's place underneath, and it fades off them.
+ * The stack, and onboarding over it. Its last page is Today's own first screen: the tabs take the onboarding route's place
+ * unseen underneath, and it fades off them. Signed out, which clears the phone, it's back over them all.
  */
 function Home({ onboarded }: { onboarded: boolean }) {
   const [home, setHome] = useState(onboarded);
-  const [lifting, setLifting] = useState(false);
-  const arriving = useArriving();
-  const cover = useSharedValue(0);
-  // Signed out, which clears the phone: straight back to onboarding.
-  if (!onboarded && home) setHome(false);
-  const covering = onboarded && !home;
-
-  useEffect(() => {
-    if (!covering) return;
-    const swap = () => {
-      setHome(true);
-      setLifting(true);
-    };
-    // Fades, with Reduce Motion too: nothing moves.
-    cover.set(withTiming(1, { duration: 420, easing: Easing.inOut(Easing.quad), reduceMotion: ReduceMotion.Never }, () => scheduleOnRN(swap)));
-  }, [covering, cover]);
-
-  const lifted = () => {
-    setLifting(false);
-    arrive(null);
-  };
-  /** How long frames have come on time, in ms, and then that it's on its way. */
-  const even = useSharedValue(0);
-  // Its fade would jump over whatever holds a frame up.
-  const lift = useFrameCallback(({ timeSincePreviousFrame, timeSinceFirstFrame }) => {
-    const before = even.get();
-    if (before === Infinity) return;
-    const gap = timeSincePreviousFrame ?? ON_TIME;
-    const now = landed.get() && gap < ON_TIME ? before + gap : 0;
-    const goes = now > EVEN || timeSinceFirstFrame > LONGEST;
-    even.set(goes ? Infinity : now);
-    if (!goes) return;
-    cover.set(
-      withTiming(0, { duration: 450, easing: Easing.inOut(Easing.cubic), reduceMotion: ReduceMotion.Never }, () =>
-        scheduleOnRN(lifted),
-      ),
-    );
-  }, false);
-  useEffect(() => {
-    if (!lifting) return;
-    even.set(0);
-    lift.setActive(true);
-    return () => lift.setActive(false);
-  }, [lifting, lift, even]);
-
-  const coverStyle = useAnimatedStyle(() => covers(cover.get()));
-
+  const [over, setOver] = useState(!onboarded);
+  if (!onboarded && home) {
+    setHome(false);
+    setOver(true);
+  }
   return (
     <>
       {/* SQLiteProvider never re-renders its children, so the stack reads the scheme itself. */}
       <RootStack onboarded={home} />
       <GlideLayer />
-      {/* There, unseen, from when onboarding sets off, so it's drawn by the time it's wanted. */}
-      {arriving && (!home || lifting) && (
-        <Animated.View
-          // As one: Android would fade the page and the picture on it each on its own, and the picture would pale.
-          needsOffscreenAlphaCompositing
-          pointerEvents={covering || lifting ? 'auto' : 'none'}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={[StyleSheet.absoluteFill, coverStyle]}>
-          <Arrival shot={arriving} />
-        </Animated.View>
-      )}
+      {over && <Onboarding onHome={() => setHome(true)} onGone={() => setOver(false)} />}
     </>
   );
 }
@@ -229,6 +162,7 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
   // What glides over the pages is the transition: they change at once under it.
   const gliding = useGliding();
   const under = gliding ? ({ animation: 'none' } as const) : undefined;
+  const arriving = useArriving();
   const pushed = { ...page, ...under };
 
   useEffect(() => {
@@ -269,11 +203,11 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
             options={{
               headerShown: false,
               presentation: 'card',
-              // Under the splash screen it's there at once: Android would have it slide in, and be seen to.
-              animation: splashUp() ? 'none' : 'default',
+              // Under the splash screen it's there at once. Signed out, what they were on goes out to it as onboarding comes in.
+              animation: splashUp() ? 'none' : 'fade',
               gestureEnabled: false,
-              // Over the splash it holds, and its first screen, which is always dark. iOS takes the style from the screen.
-              statusBarStyle: process.env.EXPO_OS === 'ios' ? 'light' : undefined,
+              // All of what's over it is dark, but for Today at its end. iOS takes the style from the screen.
+              statusBarStyle: process.env.EXPO_OS === 'ios' ? (arriving ? 'auto' : 'light') : undefined,
             }}
           />
         </Stack.Protected>
@@ -281,7 +215,7 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
         <Stack.Screen name="+not-found" options={{ headerShown: false, presentation: 'card', animation: 'none' }} />
         {/* Everything else waits, or the router would land on the first screen it could find. */}
         <Stack.Protected guard={onboarded}>
-          {/* It takes onboarding's place unseen, under the picture that `Home` holds over them both. */}
+          {/* It takes onboarding's place unseen, under what `Home` still has over them both. */}
           <Stack.Screen name="(tabs)" options={{ headerShown: false, presentation: 'card', animation: 'none' }} />
           {/* Pages, or sheets when opened over the workout's sheet on iOS: see `src/lib/sheet-route.ts`. */}
           <Stack.Screen

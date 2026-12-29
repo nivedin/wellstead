@@ -19,13 +19,14 @@ internal fun JSONObject.longOrNull(key: String): Long? = if (isNull(key)) null e
 
 /** What the card does with a tap, from the cases the iPhone's runs too: `fixtures/workout-card/`. */
 class CardTest {
-  private fun plan(rest: CardRest? = null, heldFrom: Long? = null, skip: Int = 0): CardPlan {
+  private fun plan(rest: CardRest? = null, heldFrom: Long? = null, skip: Int = 0, quiet: Boolean = false): CardPlan {
     val json = fixture("workout-card/plan.json")
     val sets = json.getJSONArray("sets")
     repeat(skip) { sets.remove(0) }
     json.put("done", json.getInt("done") + skip)
     json.put("rest", rest?.let { JSONObject().put("from", it.from).put("to", it.to).put("quiet", it.quiet) } ?: JSONObject.NULL)
     json.put("heldFrom", heldFrom ?: JSONObject.NULL)
+    json.put("quiet", quiet)
     return CardPlan(json)
   }
 
@@ -38,7 +39,7 @@ class CardTest {
     for (case in cases) {
       val name = case.getString("name")
       val now = case.getLong("now")
-      val plan = plan(rest(case.optJSONObject("rest")), case.longOrNull("heldFrom"), case.optInt("skip"))
+      val plan = plan(rest(case.optJSONObject("rest")), case.longOrNull("heldFrom"), case.optInt("skip"), case.optBoolean("quiet"))
       var state = plan.opening(now)
       assertEquals(name, CardState.from(case.getJSONObject("opening")), state)
       if (case.optBoolean("silent")) assertNull(name, plan.alert(state, now))

@@ -36,6 +36,7 @@ import { stancesOf, type Stance } from './tabs/stance';
 import {
   allDone,
   doneTotal,
+  FIRST_WORKOUT,
   lastSets,
   planEquipment,
   plannedWork,
@@ -47,9 +48,9 @@ import {
   sinceLastTime,
   targetGain,
   templateMuscles,
+  toDo,
   todaySections,
   todayState,
-  workoutSize,
   type TodaySection,
 } from './today';
 import { upNext } from './up-next';
@@ -325,7 +326,7 @@ export function useToday(now: number, today: number, paused: boolean) {
     return {
       state,
       name: nextName ?? 'Empty Workout',
-      reason: state === 'first' ? 'Your first workout' : target?.why === 'Ease back' && state === 'back' ? 'Lighter loads to ease back in' : (pick?.reason ?? (musclesIn(toStart) || undefined)),
+      reason: state === 'first' ? FIRST_WORKOUT : target?.why === 'Ease back' && state === 'back' ? 'Lighter loads to ease back in' : (pick?.reason ?? (musclesIn(toStart) || undefined)),
       lift:
         lift && target
           ? {
@@ -334,14 +335,7 @@ export function useToday(now: number, today: number, paused: boolean) {
               gain: targetGain(target, sessions!.get(lift.id)![0].sets, liftUnit),
             }
           : undefined,
-      first: toStart.length > 0 ? toStart.map((exercise) => withoutEquipment(exercise.name)) : undefined,
-      size: workoutSize(
-        toStart.length,
-        toStart.reduce((sum, exercise) => sum + exercise.sets, 0),
-        seconds,
-      ),
-      worked: plannedWork(toStart),
-      exercises: toStart,
+      ...toDo(toStart, seconds),
     };
   })();
 
