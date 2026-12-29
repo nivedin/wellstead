@@ -97,6 +97,8 @@ export type Flight = {
   change: () => unknown;
   /** It's changing: the page that comes can be there any time now. */
   changing: boolean;
+  /** The page that comes was there, and drawn, before this one gave way to it. */
+  under: boolean;
   /** The other page is there, and where everything is on it is known. */
   lands: boolean;
   /** 1 while what glides is what's seen, and not the pages' own. */
@@ -250,7 +252,7 @@ export function glide({ from: name, carry, change, to: goes }: How): void {
     from: frontsOf(from, pieces.map(({ own }) => own), pieces.some((piece) => piece.from.look.of === 'body')),
     to: frontsThere(to, pieces),
   };
-  tell({ id: ++flights, pieces, fronts, from, to, back, wants: back ? undefined : goes, change, changing: false, lands: false, on: makeMutable(0) });
+  tell({ id: ++flights, pieces, fronts, from, to, back, wants: back ? undefined : goes, change, changing: false, under: false, lands: false, on: makeMutable(0) });
 }
 
 /** Opens a page as one movement with the one in view: its name, and the main button, unless there's more that goes on to it. */
@@ -298,7 +300,7 @@ export async function setOff(id: number) {
   hide(flight.to, flight);
   flight.to?.away.set(1);
   up = false;
-  tell({ ...flight, changing: true });
+  tell({ ...flight, changing: true, under: !!flight.from?.own && isThere(flight.to) });
   setTimeout(() => land(id), LONGEST[flight.back ? 'back' : 'new']);
   let went = false;
   try {
@@ -342,13 +344,14 @@ const isThere = (page: Paged | null): page is Paged => !!page?.ready && page.hel
 function settle() {
   if (!flight?.changing || flight.lands || !isThere(flight.to) || !(flight.to.focused || flight.to === flight.from)) return;
   if (!up && flight.to.route !== flight.from?.route) return;
-  const { id, to } = flight;
+  const { id, to, under } = flight;
   const wait = (frames: number) => {
     if (flight?.id !== id || flight.to !== to || !isThere(to)) return;
     if (frames === 0) land(id);
     else requestAnimationFrame(() => wait(frames - 1));
   };
-  wait(THERE);
+  // One that was under it is seen as soon as that's gone.
+  wait(under ? 1 : THERE);
 }
 
 function land(id: number) {

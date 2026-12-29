@@ -5,11 +5,12 @@ import {
   processUniforms,
   Skia,
   TileMode,
-  type SkImage,
+  type SkPaint,
   type SkRuntimeEffect,
 } from '@shopify/react-native-skia';
 import { Asset } from 'expo-asset';
 import { Directory, File, Paths } from 'expo-file-system';
+import { createWorkletRuntime, runOnRuntimeAsync, type WorkletRuntime } from 'react-native-worklets';
 
 import { glowParts, LIT, make, TINT } from '@/components/one/body';
 import { loadPictures, masks, sideOf, type Picture, type Side } from '@/components/one/pictures';
@@ -128,10 +129,8 @@ function planOf(print: Print, { dark, accent }: PrintLook): Plan {
   };
 }
 
-/** Draws a plan. It's done without the graphics chip, so it asks nothing of what's on the screen meanwhile. */
-export function drawn({ effect, uniforms, size, area }: Omit<Plan, 'box' | 'on' | 'sides'>, pictures: Picture[]): SkImage {
-  const surface = Skia.Surface.Make(size.width, size.height);
-  if (!surface) throw new Error('No room for a picture');
+/** What's laid over all of a picture to draw it. */
+function paintOf({ effect, uniforms, size, area }: Omit<Plan, 'box' | 'on' | 'sides'>, pictures: Picture[]): SkPaint {
   const paint = Skia.Paint();
   const { x, y, width, height } = area ?? pictures[0].to;
   const [across, down] = [size.width / width, size.height / height];
@@ -152,9 +151,35 @@ export function drawn({ effect, uniforms, size, area }: Omit<Plan, 'box' | 'on' 
       ),
     ),
   );
-  surface.getCanvas().drawPaint(paint);
-  surface.flush();
-  return surface.makeImageSnapshot();
+  return paint;
+}
+
+/** Drawing one takes a phone longer than many frames, so it's done on a thread of its own. */
+let apart: WorkletRuntime | null = null;
+
+/** Draws a plan, as a WebP file's bytes. It asks nothing of the graphics chip, nor of the thread the app runs on. */
+export async function drawn(plan: Omit<Plan, 'box' | 'on' | 'sides'>, pictures: Picture[], quality: number): Promise<Uint8Array> {
+  apart ??= createWorkletRuntime({ name: 'pictures' });
+  const { width, height } = plan.size;
+  const bytes = await runOnRuntimeAsync(
+    apart,
+    (paint: SkPaint, format: ImageFormat) => {
+      'worklet';
+      const surface = Skia.Surface.Make(width, height);
+      if (!surface) return null;
+      surface.getCanvas().drawPaint(paint);
+      surface.flush();
+      const image = surface.makeImageSnapshot();
+      const encoded = image.encodeToBytes(format, quality);
+      image.dispose();
+      surface.dispose();
+      return encoded;
+    },
+    paintOf(plan, pictures),
+    ImageFormat.WEBP,
+  );
+  if (!bytes) throw new Error('No room for a picture');
+  return bytes;
 }
 
 /** Changed when a print would come out another way than the ones already kept on the phone, or goes by another key. */
@@ -248,9 +273,9 @@ const stills = new Map<string, Still>();
 export const read = async ({ sides }: Pick<Plan, 'sides'>) => (await Promise.all(sides.map(({ side, names }) => loadPictures(side, names)))).flat();
 
 /** Writes a print where it goes, whole or not at all. */
-function save(image: SkImage, file: File): string {
+function save(bytes: Uint8Array, file: File): string {
   const part = new File(openFolder(), `${file.name}.part`);
-  part.writeSync(image.encodeToBytes(ImageFormat.WEBP, 92));
+  part.writeSync(bytes);
   part.moveSync(file, { overwrite: true });
   return file.uri;
 }
@@ -282,7 +307,7 @@ export function wantStill(print: Print, look: PrintLook, tell: (still: Still) =>
       const plan = planOf(print, look);
       const { box, on } = plan;
       const file = fileOf(key, plan);
-      const uri = file.exists ? file.uri : save(drawn(plan, await read(plan)), file);
+      const uri = file.exists ? file.uri : save(await drawn(plan, await read(plan), 92), file);
       const still = { box, on, uri };
       stills.set(key, still);
       return still;

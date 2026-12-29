@@ -10,6 +10,7 @@ import { masks } from '@/components/one/pictures';
 import * as tabs from '@/components/tabs/art';
 import { drawn, pause, read, short, type Plan } from '@/components/tabs/prints';
 import type { AccentId } from '@/constants/accents';
+import { atRest } from '@/lib/at-rest';
 import { tintOf } from '@/lib/one/recolor';
 import { startOf, type Drawn, type Note, type Shown } from '@/lib/shown';
 
@@ -147,12 +148,12 @@ async function draw(shown: Shown | Note, dark: boolean, accent: AccentId, file: 
   } else if (shown.of === 'bar' || shown.of === 'day') {
     const [what, width, height] =
       shown.of === 'bar' ? ([shown.load, 504, 381] as const) : ([{ day: shown.plate, lit: shown.today, dark }, 132, 132] as const);
-    const still = new File(await barStill(what, barLookOf(accent), width, height));
+    const still = new File(await barStill.later(what, barLookOf(accent), width, height));
     if (part.exists) part.delete();
     still.copySync(part);
   } else {
     const plan = planOf(shown, dark, accent);
-    part.writeSync(drawn(plan, await read(plan)).encodeToBytes(ImageFormat.WEBP, 90));
+    part.writeSync(await drawn(plan, await read(plan), 90));
   }
   part.moveSync(file, { overwrite: true });
 }
@@ -165,18 +166,21 @@ const MOST = 120;
 let queue: Promise<unknown> = Promise.resolve();
 
 /**
- * Draws those there aren't yet, one at a time with a pause between, so that nothing on screen waits for them. One that
- * fails holds up none of the others, and is told of at the end.
+ * Draws those there aren't yet, one at a time with a pause between, so that nothing on screen waits for them, and for
+ * as long as they're `wanted`. One that fails holds up none of the others, and is told of at the end.
  */
-async function drawAll(wanted: (Shown | Note)[], accent: AccentId): Promise<void> {
+async function drawAll(all: (Shown | Note)[], accent: AccentId, wanted = () => true): Promise<void> {
   const failed: unknown[] = [];
-  for (const shown of wanted) {
+  for (const shown of all) {
     const name = nameOf(shown, accent);
     if (isThere(name)) continue;
     try {
       for (const { dark, file } of filesOf(name)) {
         if (file.exists) continue;
         await pause();
+        await atRest();
+        // Another colour was chosen meanwhile, or another workout.
+        if (!wanted()) return;
         // A phone keeps what draws them for the app in front.
         if (AppState.currentState === 'background') throw new Error('The app is in the background');
         await draw(shown, dark, accent, file);
@@ -212,7 +216,7 @@ export function usePictures(wanted: Shown[], accent: AccentId | undefined) {
     const ask = () => {
       if (pictures.every((shown) => isThere(nameOf(shown, accent)))) return;
       queue = queue
-        .then(() => drawAll(pictures, accent))
+        .then(() => drawAll(pictures, accent, () => current))
         .catch((error) => console.warn('Could not draw a picture for outside the app', error))
         .then(() => current && again());
     };

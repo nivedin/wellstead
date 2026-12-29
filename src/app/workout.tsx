@@ -18,6 +18,7 @@ import { clientOf } from '@/db/owner';
 import { useDb } from '@/db/use-db';
 import { useActiveWorkout, useQuery, useSettings } from '@/db/use-query';
 import { addWarmupSets, deleteWorkout, finishWorkout, getWorkoutDetail } from '@/db/workouts';
+import { atRest } from '@/lib/at-rest';
 import { openFinishPage } from '@/lib/finish-page';
 import { saveDrafts } from '@/lib/one/drafts';
 import { firstSet, type FirstSet } from '@/lib/one/first-set';
@@ -220,7 +221,8 @@ function Workout({ read, size }: Props) {
           onStop={async () => workout && deleteWorkout(db, workout.id)}
           onDone={() => {
             setFirst(null);
-            router.setParams({ count: undefined });
+            // The whole app hears of that: not while the page comes.
+            atRest().then(() => router.setParams({ count: undefined }));
           }}
         />
       )}

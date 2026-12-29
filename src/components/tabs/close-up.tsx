@@ -62,7 +62,7 @@ half4 main(float2 p) {
 }`);
 
 /** Where a picture comes in and goes out, from its own corner. By day it's gone sooner, clear of the dark letters. */
-const ACROSS = [8, 179];
+const ACROSS = [8, 100];
 const DOWN = { dark: [0, 78, 269, 414], light: [0, 78, 168, 336] };
 /** The legs end before the page does; everything else runs on past it. */
 const ENDS: Partial<Record<Near, readonly [number, number]>> = { legs: [324, 343] };

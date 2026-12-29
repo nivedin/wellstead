@@ -48,13 +48,8 @@ function useStill(key: string, look: BarLook, size: Size | undefined): string | 
   const { width, height } = size ?? { width: 0, height: 0 };
   useEffect(() => {
     if (width === 0) return;
-    let current = true;
-    drawBar(JSON.parse(key), look, { width, height })
-      .then((made) => current && setUri(made))
-      .catch(() => {});
-    return () => {
-      current = false;
-    };
+    // In another colour before this one's drawn, it isn't wanted any more.
+    return barStill.want(setUri, JSON.parse(key), look, ...inPixels({ width, height }));
   }, [key, look, width, height]);
   return uri;
 }
@@ -73,8 +68,8 @@ export function BarPicture({ what, width, height, first, style }: Props) {
   const key = JSON.stringify(what);
   const early = useStill(key, look, first);
   const uri = useStill(key, look, { width, height });
-  // One that's drawn already is there at once: it may be what glides from one page to another.
-  const [fades] = useState(uri === null);
+  // One that's drawn already is there at once: it may be what glides from one page to another. Another fades in over it.
+  const [atOnce] = useState(uri);
   return (
     <View style={[{ width, height }, style]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {(uri ?? early) && (
@@ -83,7 +78,7 @@ export function BarPicture({ what, width, height, first, style }: Props) {
           placeholder={early ? { uri: early } : null}
           placeholderContentFit="contain"
           style={{ width, height }}
-          transition={fades ? 200 : 0}
+          transition={uri !== null && uri === atOnce ? 0 : 200}
         />
       )}
     </View>

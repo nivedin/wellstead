@@ -85,4 +85,42 @@ describe('a list of drawn pictures', () => {
     turn('active');
     assert.equal(await next, 'dark Tue');
   });
+
+  it('has those on screen before those for outside the app, and none that no one waits for any more', async () => {
+    const drawn: string[] = [];
+    const still = stillsOf(async () => (day: string) => {
+      drawn.push(day);
+      return {} as WebGLFramebuffer;
+    });
+    const seen: string[] = [];
+    const see = () => seen.push(shown);
+    const outside = week.map((day) => still.later(day));
+    const back = still.want(see, 'red');
+    still.want(see, 'red');
+    const none = still.want(see, 'amber');
+    still.want(see, 'green');
+    none();
+    back();
+    await Promise.all(outside);
+    assert.deepEqual(drawn, ['red', 'green', ...week]);
+    assert.equal(seen.length, 2);
+    // Outside the app too, one that's on screen by now goes first; and one that's drawn is told of at once.
+    const late = [still.later('Thu'), still.later('Fri'), still.later('Sat')];
+    still.want(see, 'Sat');
+    still.want(see, 'green');
+    assert.equal(seen.length, 3);
+    await Promise.all(late);
+    assert.deepEqual(drawn.slice(5), ['Sat', 'Thu', 'Fri']);
+  });
+
+  it('tries one again that failed', async () => {
+    let fails = true;
+    const still = stillsOf(async () => (_day: string) => {
+      if (fails) throw new Error('no picture');
+      return {} as WebGLFramebuffer;
+    });
+    await assert.rejects(still('Mon'));
+    fails = false;
+    assert.equal(await still('Mon'), shown);
+  });
 });

@@ -35,13 +35,7 @@ export function BodyFigure({ worked, width, height, look: given, style }: Props)
       faded: false,
     }));
     const scale = PixelRatio.get() * SUPERSAMPLE;
-    let current = true;
-    bodyStill(look, muscles, facingWorked(shares), Math.round(width * scale), Math.round(height * scale))
-      .then((made) => current && setUri(made))
-      .catch(() => {});
-    return () => {
-      current = false;
-    };
+    return bodyStill.want(setUri, look, muscles, facingWorked(shares), Math.round(width * scale), Math.round(height * scale));
   }, [key, look, width, height]);
 
   return (

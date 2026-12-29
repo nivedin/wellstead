@@ -22,7 +22,7 @@ PLACED = {
     'arm': (14, 62),
     'core': (52, 58),
     'legs': (44, 50),
-    'legsback': (16, 50),
+    'legsback': (110, 50),
     'calves': (30, 50),
     'whole': (44, 58),
     'wholeback': (44, 58),
