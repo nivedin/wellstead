@@ -2,6 +2,7 @@ import { useRef, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
+import { Glides } from '@/components/glide/glide';
 import { Icon } from '@/components/icon';
 import { GoButton } from '@/components/one/controls';
 import { usePaper } from '@/components/one/paper';
@@ -17,7 +18,7 @@ import { useNow } from '@/lib/use-now';
 
 import type { From } from './menu';
 import { EDGE, RoundButton, useRoom, words } from './parts';
-import { HeadButton, TabHead } from './tab-head';
+import { HeadButton, MeButton, TabHead } from './tab-head';
 import { WorkoutPicker } from './workout-picker';
 
 /** From the status bar's foot: the folders, then where a finger can move the names from. */
@@ -54,7 +55,6 @@ type Props = {
   inView: boolean;
   onAdd: (from: From) => void;
   onSchedule: () => void;
-  onSettings: () => void;
   /** Starts the chosen one, makes a new one, or goes on with the one in progress. */
   onStart: () => void;
   onOpen: () => void;
@@ -92,13 +92,14 @@ export function WorkoutTop({ offers, of, front, onFront, onNames, fit, width, to
           width={width}
           top={top + FOLDERS + FOLDER}
           opened={opened}
+          goes={!running || running.name === offer.name}
         />
       )}
 
       <TabHead title="Workout" top={top}>
         <HeadButton ref={add} icon={{ ios: 'plus', android: 'add' }} label="New" onPress={() => props.onAdd(add)} />
         <HeadButton icon={{ ios: 'calendar', android: 'calendar_month' }} label="Weekly Schedule" onPress={props.onSchedule} />
-        <HeadButton icon={{ ios: 'gearshape', android: 'settings' }} label="Settings" onPress={props.onSettings} />
+        <MeButton />
       </TabHead>
 
       <View pointerEvents="box-none" style={[styles.folders, { top: top + FOLDERS }]}>
@@ -150,23 +151,25 @@ export function WorkoutTop({ offers, of, front, onFront, onNames, fit, width, to
             </Text>
           </Pressable>
           <View style={styles.act}>
-            <View style={styles.go}>
-              {running ? (
-                <Resume workout={running} counts={inView} onPress={onStart} />
-              ) : (
+            {running ? (
+              <Resume workout={running} counts={inView} onPress={onStart} />
+            ) : (
+              <Glides as="go" style={styles.go}>
                 <GoButton
                   kind={offer.template ? 'start' : 'create'}
                   title={!offer.template ? offer.name : fits(start, BESIDE) ? start : 'Start'}
                   onPress={onStart}
                 />
-              )}
-            </View>
+              </Glides>
+            )}
             {offer.template && !running && (
-              <RoundButton
-                icon={{ ios: 'list.bullet', android: 'format_list_bulleted' }}
-                label="Exercises, Edit and Duplicate"
-                onPress={onOpen}
-              />
+              <Glides as="round">
+                <RoundButton
+                  icon={{ ios: 'list.bullet', android: 'format_list_bulleted' }}
+                  label="Exercises, Edit and Duplicate"
+                  onPress={onOpen}
+                />
+              </Glides>
             )}
           </View>
           {!running && (
@@ -197,9 +200,16 @@ function useFits() {
 function Resume({ workout, counts, onPress }: { workout: Workout; counts: boolean; onPress: () => void }) {
   const now = useNow(counts);
   const fits = useFits();
-  const clock = formatDuration((now - workout.started_at) / 1000);
   const title = `Resume ${workout.name}`;
-  return <GoButton kind="resume" title={fits(`${title}  ${clock}`, 0) ? title : 'Resume'} detail={clock} onPress={onPress} />;
+  const at = (time: number) => {
+    const clock = formatDuration((time - workout.started_at) / 1000);
+    return { kind: 'resume' as const, title: fits(`${title}  ${clock}`, 0) ? title : 'Resume', detail: clock, onPress };
+  };
+  return (
+    <Glides as="go" look={() => ({ of: 'button', props: at(Date.now()) })} style={styles.go}>
+      <GoButton {...at(now)} />
+    </Glides>
+  );
 }
 
 /** The light that falls on the page behind the body. */

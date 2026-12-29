@@ -86,6 +86,8 @@ export const PAST: View = {
 export const WHOLE: View = { eye: [0, -4.6, 1.04], look: [0, 0, 0.9], metre: 332, middle: 310, width: 300, height: 668 };
 /** Where the camera goes from there: up, in metres, and in closer; and whether it sees the body from the hips down. */
 export type Framing = { up: number; closer: number; hips: boolean };
+/** As the view itself has it. */
+export const ALL: Framing = { up: 0, closer: 1, hips: false };
 
 /** How far the camera is from what it looks at. */
 export const awayIn = ({ eye, look }: View) => Math.hypot(look[0] - eye[0], look[1] - eye[1], look[2] - eye[2]);
@@ -163,6 +165,23 @@ const unit = (a: Three): Three => {
   const length = Math.hypot(...a);
   return [a[0] / length, a[1] / length, a[2] / length];
 };
+const dot = (a: Three, b: Three) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** The camera's own three ways, and how many points a metre is a metre from it. */
+function through({ eye, look, metre }: View) {
+  const ahead = unit(less(look, eye));
+  const right = unit(cross(ahead, [0, 0, 1]));
+  return { ahead, right, above: cross(right, ahead), focal: metre * Math.hypot(...less(look, eye)) };
+}
+
+/** Where a place on the body is in a view of it, and how many points a metre is there, with the body turned so far. */
+export function placeIn(view: View, { up, closer }: Framing, turn: number, [x, y, z]: Readonly<Three>) {
+  const [c, s] = [Math.cos(turn), Math.sin(turn)];
+  const { ahead, right, above, focal } = through(view);
+  const from = less([x * c - y * s, x * s + y * c, z - up], view.eye);
+  const metre = (focal * closer) / dot(from, ahead);
+  return { x: view.width / 2 + dot(from, right) * metre, y: view.middle - dot(from, above) * metre, metre };
+}
 /** How far back the core is drawn, so it doesn't come through the muscles over it. */
 export const SUNK = 0.022;
 /** How far round a finger reaches, in points. */
@@ -186,14 +205,11 @@ export function muscleAt(
   turn: number,
   x: number,
   y: number,
-  { eye, look, metre, middle, width }: View = PROFILE,
+  view: View = PROFILE,
 ): number {
   const [c, s] = [Math.cos(turn), Math.sin(turn)];
-  // The camera's own three ways.
-  const ahead = unit(less(look, eye));
-  const right = unit(cross(ahead, [0, 0, 1]));
-  const up = cross(right, ahead);
-  const focal = metre * Math.hypot(...less(look, eye));
+  const { eye, middle, width } = view;
+  const { ahead, right, above, focal } = through(view);
   const over = new Float32Array(points);
   const down = new Float32Array(points);
   const deep = new Float32Array(points);
@@ -203,7 +219,7 @@ export function muscleAt(
     const [dx, dy, dz] = [px * c - py * s - eye[0], px * s + py * c - eye[1], position[i * 4 + 2] * k - eye[2]];
     const far = dx * ahead[0] + dy * ahead[1] + dz * ahead[2];
     over[i] = width / 2 + (focal * (dx * right[0] + dy * right[1] + dz * right[2])) / far - x;
-    down[i] = middle - (focal * (dx * up[0] + dy * up[1] + dz * up[2])) / far - y;
+    down[i] = middle - (focal * (dx * above[0] + dy * above[1] + dz * above[2])) / far - y;
     deep[i] = far;
   }
 

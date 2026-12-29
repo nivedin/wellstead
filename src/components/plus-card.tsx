@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
-import { FormRow } from '@/components/form';
+import { FormCard, FormRow } from '@/components/form';
 import { GrainyGradient } from '@/components/grainy-gradient';
 import { Icon } from '@/components/icon';
 import { Eyebrow, ink, planTitle, plusFeatures } from '@/components/plus';
+import { EDGE, HEADING_SCALE } from '@/components/tabs/parts';
 import { fadeIn } from '@/lib/motion';
 import { openPlus, recheckPlus, usePlus } from '@/lib/plus';
 import { LIFETIME, PLUS_MONTHLY, REVIEWS_MONTHLY, type PlusStatus } from '@/lib/plus-protocol';
@@ -39,6 +40,7 @@ function Member({ status }: { status: PlusStatus }) {
   const lifetimePrice = useLifetimePrice(!forLife);
   // The subscription there is to manage here: the plan itself, or one that still renews beside Lifetime.
   const managed = forLife ? status.renewing : plus;
+  const manages = canBuy && managed?.store === storeName;
   // Counted apart, so whichever is nearer its end.
   const few = [
     { left: status.reviews_left, of: REVIEWS_MONTHLY, words: status.reviews_left === 1 ? 'AI Review' : 'AI Reviews' },
@@ -85,7 +87,9 @@ function Member({ status }: { status: PlusStatus }) {
             </>
           ) : (
             <>
-              <Text style={styles.invite}>Your programming, handled.</Text>
+              <Text maxFontSizeMultiplier={HEADING_SCALE} style={styles.invite}>
+                Your programming, handled.
+              </Text>
               <View style={styles.tries}>
                 {plusFeatures.map(({ kind, name }) => (
                   <View key={kind} style={styles.try}>
@@ -99,18 +103,29 @@ function Member({ status }: { status: PlusStatus }) {
           )}
         </View>
       </View>
-      {lifetimePrice && (
-        <FormRow page label="Get Lifetime" value={lifetimePrice} onPress={() => openPlus({ from: 'settings' })} />
-      )}
-      {canBuy && managed?.store === storeName && (
-        <FormRow
-          page
-          label="Manage Subscription"
-          onPress={async () => {
-            await manageSubscriptions(managed.product).catch(() => {});
-            await recheckPlus();
-          }}
-        />
+      {(lifetimePrice || manages) && (
+        <FormCard style={styles.rows}>
+          {lifetimePrice && (
+            <FormRow
+              page
+              icon={{ ios: 'infinity', android: 'all_inclusive' }}
+              label="Get Lifetime"
+              value={lifetimePrice}
+              onPress={() => openPlus({ from: 'settings' })}
+            />
+          )}
+          {manages && (
+            <FormRow
+              page
+              icon={{ ios: 'creditcard.fill', android: 'credit_card' }}
+              label="Manage Subscription"
+              onPress={async () => {
+                await manageSubscriptions(managed.product).catch(() => {});
+                await recheckPlus();
+              }}
+            />
+          )}
+        </FormCard>
       )}
     </>
   );
@@ -148,7 +163,9 @@ function Invite({ status }: { status: PlusStatus }) {
                 <Icon ios="chevron.right" android="chevron_right" size={13} weight="bold" color={ink.white} />
               </View>
             </View>
-            <Text style={styles.invite}>Your programming, handled.</Text>
+            <Text maxFontSizeMultiplier={HEADING_SCALE} style={styles.invite}>
+              Your programming, handled.
+            </Text>
             <View style={styles.tries}>
               {plusFeatures.map(({ kind, name }) => {
                 const free = status.free[kind];
@@ -169,8 +186,9 @@ function Invite({ status }: { status: PlusStatus }) {
 }
 
 const styles = StyleSheet.create({
-  block: { marginTop: 24, paddingHorizontal: 20, gap: 8 },
-  card: { borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden', minHeight: 150 },
+  block: { marginTop: 24 },
+  card: { marginHorizontal: EDGE, borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden', minHeight: 150 },
+  rows: { marginTop: 12 },
   inside: { padding: 18, gap: 10 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 28 },
   count: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 6 },

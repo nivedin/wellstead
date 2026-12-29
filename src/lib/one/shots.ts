@@ -2,7 +2,6 @@ import { exerciseClip } from '../exercise-clips';
 import type { Band } from '../motion/framing';
 import type { Vec3 } from '../motion/pose';
 import { lifts } from './lifts';
-import { isLift, type Look } from './scenes';
 
 /** What an exercise's picture needs said beyond the rule: how far into the rep it's held, where it's seen from, what fills the stage. */
 export type Shot = {
@@ -71,12 +70,6 @@ export const stands = {
   legsback: { foot: 290, most: 196, clock: 150 },
   plank: { foot: 322, most: 200, clock: 162 },
 };
-
-/** The same for what an exercise shows, whichever that is. */
-export function standOf(look: Look, name: string): { foot: number; most: number } {
-  if (look === 'drawn') return numberOf(name);
-  return isLift(look) ? lifts[look] : stands[look];
-}
 
 /** Where the number stands behind an exercise's picture, and the largest it's drawn. */
 export function numberOf(name: string): { foot: number; most: number } {

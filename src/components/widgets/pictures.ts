@@ -5,11 +5,12 @@ import { AppState } from 'react-native';
 
 import { barLookOf, barStill } from '@/components/bar/bar-picture';
 import * as people from '@/components/onboarding/art';
-import { glowParts, LIT, make, TINT, tintOf } from '@/components/one/body';
+import { glowParts, LIT, make, TINT } from '@/components/one/body';
 import { masks } from '@/components/one/pictures';
 import * as tabs from '@/components/tabs/art';
 import { drawn, pause, read, short, type Plan } from '@/components/tabs/prints';
 import type { AccentId } from '@/constants/accents';
+import { tintOf } from '@/lib/one/recolor';
 import { startOf, type Drawn, type Note, type Shown } from '@/lib/shown';
 
 import { drawNote } from './notes';

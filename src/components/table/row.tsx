@@ -74,9 +74,10 @@ export function SetRow({ set, label, name, exercise, weighed, unit, previous, re
     .filter(Boolean)
     .join(', ');
   const number = useRef<ComponentRef<typeof View>>(null);
-  const cell = (field: FieldKind) => (
+  const cell = (field: FieldKind, first = false) => (
     <Value
       field={field}
+      as={first && inHand ? 'value' : null}
       text={shown(field, values, unit, exercise, inHand?.typing ?? null)}
       spoken={spoken(field, values, unit)}
       color={color}
@@ -137,11 +138,11 @@ export function SetRow({ set, label, name, exercise, weighed, unit, previous, re
             </Text>
           </Pressable>
           {kind === 'duration' ? (
-            cell('time')
+            cell('time', true)
           ) : (
             <>
-              {weighed && cell('weight')}
-              {cell('reps')}
+              {weighed && cell('weight', true)}
+              {cell('reps', !weighed)}
             </>
           )}
           <View style={styles.end}>

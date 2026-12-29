@@ -1,14 +1,14 @@
 import * as Haptics from 'expo-haptics';
-import { Image } from 'expo-image';
 import { useNetworkState } from 'expo-network';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { AppleButton } from '@/components/apple-button';
+import { AppleButton, AppleMark } from '@/components/apple-button';
+import { Avatar } from '@/components/avatar';
 import { Question, useConfirm } from '@/components/confirm';
-import { FormError, FormGroup, FormRow } from '@/components/form';
-import { GoogleButton } from '@/components/google-button';
+import { FormCard, FormError, FormLine, FormRow, Labelled, type Mark } from '@/components/form';
+import { GoogleButton, GoogleMark } from '@/components/google-button';
 import { Icon } from '@/components/icon';
 import { LegalNotice } from '@/components/legal';
 import { usePaper } from '@/components/one/paper';
@@ -16,7 +16,7 @@ import { Sheet, SheetButton, SheetGroup, SheetRow } from '@/components/sheet';
 import { EDGE, words } from '@/components/tabs/parts';
 import { useColors } from '@/constants/theme';
 import { countUnsent, getAccount, localSummary, type Account } from '@/db/sync';
-import { accountTables, useQuery } from '@/db/use-query';
+import { accountTables, useQuery, useSettings } from '@/db/use-query';
 import {
   abandonSignIn,
   addable,
@@ -44,24 +44,19 @@ import { canBuy, storeName } from '@/lib/store';
 import { hasData, type DataSummary, type Identity, type Provider } from '@/lib/sync-protocol';
 import { useNow } from '@/lib/use-now';
 
-type Busy = 'signing-in' | 'restoring' | 'signing-out' | 'deleting';
+type Busy = 'signing-in' | 'restoring';
 
 const busyTitles: Record<Busy, string> = {
   'signing-in': 'Signing In…',
   restoring: 'Restoring…',
-  'signing-out': 'Signing Out…',
-  deleting: 'Deleting…',
 };
 
-/** How each way into an account is named in Settings, as Apple's guidelines word Apple's. */
-const identityTitles: Record<Provider, string> = {
-  apple: 'Sign in with Apple',
-  google: 'Sign in with Google',
-};
+/** Whose each way into an account is. Apple's is called Sign in with Apple, whole. */
+const owners: Record<Provider, string> = { apple: 'Apple', google: 'Google' };
 
 /**
- * Settings' account groups: the sign-in buttons, or who's signed in, the last sync and Sign Out,
- * then the ways into the account and the buttons to add another.
+ * The top of Settings: the sign-in buttons, or who's signed in, when that was last synced, and the ways into the
+ * account, with one to add another.
  */
 export function AccountRows() {
   const db = useSQLiteContext();
@@ -77,7 +72,6 @@ export function AccountRows() {
   const [choiceOpen, setChoiceOpen] = useState(false);
   const chosen = useRef<Keep | null>(null);
   const [confirm, confirmSheet] = useConfirm();
-  const [askWhere, signOutSheet] = useSignOutSheet();
   const signedIn = !!account;
 
   // Another phone may have added or removed a way in since.
@@ -152,34 +146,14 @@ export function AccountRows() {
     run('restoring', () => finishSignIn(db, pending, keep!));
   };
 
-  // Sends what's waiting first, so the one question asked is the right one.
-  const leave = () =>
-    run(
-      'signing-out',
-      async () => {
-        await requestSync(db);
-        const unsent = await countUnsent(db);
-        const title = unsent === 0 ? 'Sign out?' : `Lose ${unsent} unsynced ${unsent === 1 ? 'change' : 'changes'}?`;
-        const where = await askWhere(title);
-        if (where) await signOut(db, { discard: true, everywhere: where === 'everywhere' });
-      },
-      'Couldn’t sign out. Try again.',
-    );
-
   return (
     <View>
       {account ? (
-        <FormGroup style={styles.first}>
+        <FormCard style={styles.first}>
           <Profile account={account} />
-          <SyncRow account={account} />
-          <FormRow
-            label={busy ? busyTitles[busy] : 'Sign Out'}
-            busy={busy !== undefined}
-            disabled={busy !== undefined}
-            onPress={leave}
-          />
+          <IdentityRows account={account} busy={busy && via ? { via, title: busyTitles[busy] } : undefined} onInUse={switchTo} />
           {failed && <FormError text={failed} />}
-        </FormGroup>
+        </FormCard>
       ) : (
         <View style={styles.signIn}>
           <SignInButtons
@@ -205,7 +179,6 @@ export function AccountRows() {
           </View>
         </View>
       )}
-      {account && <IdentityRows account={account} disabled={busy !== undefined} onInUse={switchTo} />}
 
       <Sheet visible={choiceOpen} onClose={() => setChoiceOpen(false)} onClosed={afterChoice} title="Keep Which Data?">
         {choosing && (
@@ -231,30 +204,19 @@ export function AccountRows() {
         )}
       </Sheet>
       {confirmSheet}
-      {signOutSheet}
     </View>
   );
 }
 
 /**
- * Apple's and Google's own buttons, for each this phone signs in with and `only` allows. Apple's is
+ * Apple's and Google's own buttons, for each this phone signs in with. Apple's is
  * as tall as Google's, which grows with the text size. `busy` is the one that's waiting.
  */
-function SignInButtons({
-  busy,
-  only = signInProviders,
-  onPress,
-}: {
-  busy?: Provider;
-  only?: Provider[];
-  onPress: (provider: Provider) => void;
-}) {
+function SignInButtons({ busy, onPress }: { busy?: Provider; onPress: (provider: Provider) => void }) {
   const [googleHeight, setGoogleHeight] = useState(0);
-  const shown = signInProviders.filter((provider) => only.includes(provider));
-  if (shown.length === 0) return null;
   return (
     <View style={styles.buttons}>
-      {shown.map((provider) =>
+      {signInProviders.map((provider) =>
         provider === 'apple' ? (
           <AppleButton
             key={provider}
@@ -279,33 +241,30 @@ function SignInButtons({
 /** The least height of a sign-in button, before a larger text size grows Google's. */
 const MIN_BUTTON = 56;
 
-/**
- * The ways into the account, each with its email, and buttons to add the ones it hasn't got.
- * Shown where there's something to see: an Apple identity, whose relay address someone may need to
- * find, two of them, or one to add. A Google-only account on Android shows nothing.
- */
+/** The ways into the account, each with its mark and its email, and one to add each it hasn't got. */
 function IdentityRows({
   account,
-  disabled,
+  busy,
   onInUse,
 }: {
   account: Account;
-  disabled: boolean;
+  /** What's being done about one of them already, and how that's said. */
+  busy?: { via: Provider; title: string };
   onInUse: (provider: Provider) => void;
 }) {
   const db = useSQLiteContext();
-  const c = useColors();
   const paper = usePaper();
   const [changing, setChanging] = useState<{ provider: Provider; removing: boolean }>();
   const [failed, setFailed] = useState<string>();
   const [confirm, confirmSheet] = useConfirm();
   const { identities } = account;
-  const linked = new Set(identities.map((identity) => identity.provider));
-  const toAdd = addable(identities, signInProviders);
-  if (!linked.has('apple') && identities.length < 2 && toAdd.length === 0) return null;
+  const marks: Record<Provider, Mark> = {
+    apple: <AppleMark size={20} color={paper.ink} />,
+    google: <GoogleMark size={18} />,
+  };
 
   const add = async (provider: Provider) => {
-    if (disabled || changing) return;
+    if (busy || changing) return;
     setFailed(undefined);
     setChanging({ provider, removing: false });
     let inUse = false;
@@ -320,13 +279,12 @@ function IdentityRows({
     if (inUse) onInUse(provider);
   };
 
-  const remove = async (identity: Identity) => {
-    const title = `Remove ${identityTitles[identity.provider]}?`;
-    if (!(await confirm({ title, action: 'Remove' }))) return;
+  const remove = async ({ provider }: Identity) => {
+    if (!(await confirm({ title: `Remove Sign in with ${owners[provider]}?`, action: 'Remove' }))) return;
     setFailed(undefined);
-    setChanging({ provider: identity.provider, removing: true });
+    setChanging({ provider, removing: true });
     try {
-      await unlinkIdentity(db, identity.provider);
+      await unlinkIdentity(db, provider);
     } catch (error) {
       setFailed(signInError(error, 'Couldn’t remove. Try again.'));
     } finally {
@@ -335,47 +293,58 @@ function IdentityRows({
   };
 
   return (
-    <View>
-      {identities.length > 0 && (
-        <FormGroup style={styles.next}>
-          {identities.map((identity) => {
-            const removing = changing?.removing && changing.provider === identity.provider;
-            const canRemove = removable(identities, identity, signInProviders);
-            return (
-              <Pressable
-                key={identity.provider}
-                accessibilityRole={canRemove ? 'button' : undefined}
-                disabled={!canRemove || disabled || changing !== undefined}
-                onPress={() => remove(identity)}
-                style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-                {/* The title stays whole, and a long relay address is cut short instead. */}
-                <Text style={[words.text, { color: removing ? c.destructive : paper.ink }]}>
-                  {removing ? 'Removing…' : identityTitles[identity.provider]}
-                </Text>
-                {removing ? (
-                  <ActivityIndicator color={paper.dim} style={styles.end} />
-                ) : (
-                  <Text style={[words.text, styles.address, { color: paper.dim }]} numberOfLines={1}>
-                    {identity.email}
-                  </Text>
-                )}
-              </Pressable>
-            );
-          })}
-          {failed && <FormError text={failed} />}
-        </FormGroup>
-      )}
-      {toAdd.length > 0 && (
-        <View style={styles.adds}>
-          <SignInButtons
-            only={toAdd}
-            busy={changing && !changing.removing ? changing.provider : undefined}
-            onPress={add}
-          />
-        </View>
-      )}
+    <>
+      {identities.map((identity) => {
+        const { provider, email } = identity;
+        const removing = changing?.removing && changing.provider === provider;
+        return (
+          <FormLine key={provider} icon={marks[provider]}>
+            <Labelled label={`Signed in with ${owners[provider]}`} detail={email} color={paper.ink} />
+            {removing ? (
+              <ActivityIndicator color={paper.dim} />
+            ) : (
+              removable(identities, identity, signInProviders) && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove Sign in with ${owners[provider]}`}
+                  disabled={busy !== undefined || changing !== undefined}
+                  hitSlop={12}
+                  onPress={() => remove(identity)}
+                  style={({ pressed }) => pressed && styles.pressed}>
+                  <Text style={[words.text, { color: paper.dim }]}>Remove</Text>
+                </Pressable>
+              )
+            )}
+          </FormLine>
+        );
+      })}
+      {addable(identities, signInProviders).map((provider) => {
+        const waits = busy?.via === provider || (changing && !changing.removing && changing.provider === provider);
+        return (
+          <Pressable
+            key={provider}
+            accessibilityRole="button"
+            accessibilityState={{ busy: waits }}
+            disabled={busy !== undefined || changing !== undefined}
+            onPress={() => add(provider)}
+            style={({ pressed }) => pressed && styles.pressed}>
+            <FormLine icon={marks[provider]}>
+              <Labelled
+                label={busy?.via === provider ? busy.title : `Add Sign in with ${owners[provider]}`}
+                color={paper.ink}
+              />
+              {waits ? (
+                <ActivityIndicator color={paper.dim} />
+              ) : (
+                <Icon ios="plus" android="add" size={17} weight="semibold" color={paper.faint} />
+              )}
+            </FormLine>
+          </Pressable>
+        );
+      })}
+      {failed && <FormError text={failed} />}
       {confirmSheet}
-    </View>
+    </>
   );
 }
 
@@ -419,82 +388,99 @@ function useSignOutSheet(): [(title: string) => Promise<Where | null>, ReactElem
   return [ask, element];
 }
 
+/** Who's signed in, and how what's on this phone stands with the account. */
 function Profile({ account }: { account: Account }) {
-  const c = useColors();
   const paper = usePaper();
-  const initial = (account.name || account.email)[0]?.toUpperCase();
+  const settings = useSettings();
+  const now = useNow(true, 30_000);
+  const { syncing, failed } = useSyncState();
+  const online = useNetworkState().isInternetReachable !== false;
+  const unsent = useQuery(countUnsent, [], { tables: accountTables }) ?? 0;
+  const waiting = unsent > 0 && `${unsent} ${unsent === 1 ? 'change' : 'changes'} waiting`;
+  const synced = syncing
+    ? 'Syncing…'
+    : !online
+      ? ['Offline', waiting].filter(Boolean).join(' · ')
+      : failed
+        ? waiting || 'Couldn’t sync'
+        : account.synced_at === null
+          ? 'Not synced yet'
+          : `Synced ${ago(account.synced_at, now)}`;
   return (
-    <View style={[styles.row, styles.profile]}>
-      {account.photo ? (
-        <Image
-          source={{ uri: account.photo }}
-          // The circle is there from the start, and the photo fades into it.
-          style={[styles.avatar, { backgroundColor: paper.quiet }]}
-          transition={150}
-          cachePolicy="disk"
-        />
-      ) : (
-        <View style={[styles.avatar, { backgroundColor: c.accentTint }]}>
-          {initial ? (
-            <Text allowFontScaling={false} style={[styles.initial, { color: c.accent }]}>
-              {initial}
-            </Text>
-          ) : (
-            <Icon ios="person.fill" android="person" filled size={26} color={c.accent} />
-          )}
-        </View>
-      )}
+    <View accessible style={styles.profile}>
+      <Avatar size={52} />
       <View style={styles.who}>
         <Text style={[styles.name, { color: paper.ink }]} numberOfLines={1}>
-          {account.name || account.email || 'Signed In'}
+          {settings?.name || account.name || account.email || 'Signed In'}
         </Text>
-        {account.name !== '' && (
-          <Text style={[words.small, { color: paper.dim }]} numberOfLines={1}>
-            {account.email}
-          </Text>
-        )}
+        <Text style={[words.small, { color: paper.dim }]}>{synced}</Text>
       </View>
     </View>
   );
 }
 
-function SyncRow({ account }: { account: Account }) {
-  const paper = usePaper();
-  const now = useNow(true, 30_000);
-  const { syncing, failed } = useSyncState();
-  const online = useNetworkState().isInternetReachable !== false;
-  const unsent = useQuery(countUnsent, [], { tables: accountTables }) ?? 0;
-  const waiting = `${unsent} ${unsent === 1 ? 'change' : 'changes'} waiting`;
-  const value = syncing
-    ? 'Syncing…'
-    : !online
-      ? unsent > 0
-        ? `Offline · ${waiting}`
-        : 'Offline'
-      : failed
-        ? unsent > 0
-          ? waiting
-          : 'Couldn’t sync'
-        : account.synced_at === null
-          ? 'Not yet'
-          : `Synced ${ago(account.synced_at, now)}`;
+/** The end of Settings: signing out, in red with the account that's left, and under that deleting it. */
+export function LeaveRows() {
+  const account = useQuery(getAccount, [], { tables: accountTables });
+  if (!account) return null;
   return (
-    <View style={styles.row}>
-      <Text style={[words.text, { color: paper.ink }]}>Sync</Text>
-      <Text style={[words.text, styles.address, { color: paper.dim }]}>{value}</Text>
-    </View>
+    <>
+      <SignOutRow account={account} />
+      <DeleteAccount />
+    </>
   );
 }
 
-/** Settings' last group, kept away from the everyday rows. */
-export function DeleteAccountRow() {
+function SignOutRow({ account }: { account: Account }) {
   const db = useSQLiteContext();
-  const account = useQuery(getAccount, [], { tables: accountTables });
+  const [leaving, setLeaving] = useState(false);
+  const [failed, setFailed] = useState<string>();
+  const [askWhere, signOutSheet] = useSignOutSheet();
+
+  // Sends what's waiting first, so the one question asked is the right one.
+  const leave = async () => {
+    setFailed(undefined);
+    setLeaving(true);
+    try {
+      await requestSync(db);
+      const unsent = await countUnsent(db);
+      const title = unsent === 0 ? 'Sign out?' : `Lose ${unsent} unsynced ${unsent === 1 ? 'change' : 'changes'}?`;
+      const where = await askWhere(title);
+      if (where) await signOut(db, { discard: true, everywhere: where === 'everywhere' });
+    } catch (error) {
+      setFailed(signInError(error, 'Couldn’t sign out. Try again.'));
+    } finally {
+      setLeaving(false);
+    }
+  };
+
+  return (
+    <>
+      <FormCard style={styles.leaves}>
+        <FormRow
+          destructive
+          icon={{ ios: 'rectangle.portrait.and.arrow.right', android: 'logout' }}
+          label={leaving ? 'Signing Out…' : 'Sign Out'}
+          detail={account.email}
+          busy={leaving}
+          disabled={leaving}
+          onPress={leave}
+        />
+        {failed && <FormError text={failed} />}
+      </FormCard>
+      {signOutSheet}
+    </>
+  );
+}
+
+/** Kept away from the everyday rows, and quieter than what's far more often meant. */
+function DeleteAccount() {
+  const db = useSQLiteContext();
+  const c = useColors();
   const [deleting, setDeleting] = useState(false);
   const [failed, setFailed] = useState<string>();
   const [confirm, confirmSheet] = useConfirm();
   const plus = usePlus();
-  if (!account) return null;
 
   const remove = async () => {
     // What the account holds goes with it, though this phone keeps its own copy.
@@ -520,17 +506,20 @@ export function DeleteAccountRow() {
   };
 
   return (
-    <View>
-      <FormGroup style={styles.last}>
-        <FormRow
-          destructive
-          label={deleting ? 'Deleting…' : 'Delete Account'}
-          busy={deleting}
-          disabled={deleting}
-          onPress={remove}
-        />
-        {failed && <FormError text={failed} />}
-      </FormGroup>
+    <View style={styles.last}>
+      <Pressable
+        accessibilityRole="button"
+        disabled={deleting}
+        onPress={remove}
+        style={({ pressed }) => [styles.delete, pressed && styles.pressed]}>
+        {deleting && <ActivityIndicator color={c.destructive} />}
+        <Text style={[words.text, { color: c.destructive }]}>{deleting ? 'Deleting…' : 'Delete Account'}</Text>
+      </Pressable>
+      {failed && (
+        <Text accessibilityLiveRegion="polite" style={[words.small, { color: c.destructive }]}>
+          {failed}
+        </Text>
+      )}
       {confirmSheet}
     </View>
   );
@@ -561,24 +550,19 @@ function ago(at: number, now: number): string {
 }
 
 const styles = StyleSheet.create({
-  first: { marginTop: 14 },
-  next: { marginTop: 20 },
-  last: { marginTop: 20 },
+  first: { marginTop: 22 },
+  leaves: { marginTop: 32 },
+  last: { marginTop: 10, paddingHorizontal: EDGE, alignItems: 'center' },
+  delete: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingHorizontal: 20 },
   signIn: { marginTop: 24, paddingHorizontal: EDGE },
-  adds: { marginTop: 12, paddingHorizontal: EDGE },
   buttons: { gap: 12 },
   google: { minHeight: MIN_BUTTON },
   failed: { marginTop: 12, textAlign: 'center' },
   legal: { marginTop: 14 },
   agreed: { opacity: 0 },
   doing: { ...StyleSheet.absoluteFill, textAlign: 'center' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 8 },
   pressed: { opacity: 0.55 },
-  address: { flex: 1, textAlign: 'right' },
-  end: { marginLeft: 'auto' },
-  profile: { gap: 14, paddingVertical: 12 },
-  avatar: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
-  initial: { fontSize: 24, fontWeight: '700' },
-  who: { flex: 1, gap: 2 },
-  name: { fontSize: 22, lineHeight: 28, fontWeight: '700', letterSpacing: -0.6 },
+  profile: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 },
+  who: { flex: 1, gap: 1 },
+  name: { fontSize: 20, lineHeight: 26, fontWeight: '700', letterSpacing: -0.44 },
 });

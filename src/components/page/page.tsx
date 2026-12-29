@@ -1,4 +1,4 @@
-import { router, useIsFocused } from 'expo-router';
+import { useIsFocused } from 'expo-router';
 import {
   createContext,
   use,
@@ -19,7 +19,9 @@ import {
   TextInput,
   useWindowDimensions,
   View,
+  type ColorValue,
   type StyleProp,
+  type TextProps,
   type ViewStyle,
 } from 'react-native';
 import Animated, {
@@ -33,6 +35,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 
+import { Away, glideBack, GlidePage, Glides, glidesBack } from '@/components/glide/glide';
 import { Icon, type IconName } from '@/components/icon';
 import { usePaper } from '@/components/one/paper';
 import { Popover, type Choice, type Side } from '@/components/table/popover';
@@ -43,13 +46,14 @@ import { useWorkoutBarPadding, WorkoutBar } from '@/components/workout-bar';
 import { useColors } from '@/constants/theme';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
 import { useSheetParams } from '@/lib/sheet-route';
-import { tabBar, useWindowInsets } from '@/lib/window-insets';
+import { useBackOut } from '@/lib/use-back';
+import { useWindowInsets } from '@/lib/window-insets';
 
 const IOS = process.env.EXPO_OS === 'ios';
 
 /** How high a page's bar is, and how far under the status bar its heading starts. */
-const BAR = 48;
-const HEADING = 51;
+export const BAR = 48;
+export const HEADING = 51;
 /** On a sheet there's no status bar to clear. */
 const SHEET_TOP = 8;
 /** It starts about so far under that. */
@@ -82,7 +86,7 @@ type Shared = {
   top: number;
   bar: number;
   heading: number;
-  /** What the phone, or the tab bar, takes of its foot; how far from the end what's at the foot stands, and where that starts; and the room there is. */
+  /** What the phone takes of its foot; how far from the end what's at the foot stands, and where that starts; and the room there is. */
   bottom: number;
   rests: number;
   footed: number;
@@ -122,8 +126,9 @@ type Props = {
   typed?: boolean;
   /** What numbers on it are typed with, which places itself over the button at the foot. */
   keys?: ReactNode;
-  /** It's in a tab, whose bar floats over the end of it on iOS. */
-  tabbed?: boolean;
+  /** The workout in progress floats over the end of it, as over the tabs. Any page there has a rest's own controls. */
+  running?: boolean;
+  /** Nothing while it's still being read. */
   children?: ReactNode;
 };
 
@@ -140,7 +145,7 @@ export function Page({
   foot,
   typed,
   keys,
-  tabbed = false,
+  running = false,
   children,
 }: Props) {
   const paper = usePaper();
@@ -152,11 +157,10 @@ export function Page({
   const sheeted = over && IOS;
   const top = sheeted ? SHEET_TOP : insets.top;
   const tall = height - (sheeted ? insets.top + SHEET_GAP : 0);
-  const running = useWorkoutBarPadding();
-  // On Android a tab's page ends where the tab bar starts.
-  const bottom = !tabbed ? insets.bottom : IOS ? tabBar(insets.bottom) : 0;
+  const floats = useWorkoutBarPadding();
+  const { bottom } = insets;
   const [footed, setFooted] = useState(0);
-  const end = foot ? footed + OVER_FOOT : bottom + END + running;
+  const end = foot ? footed + OVER_FOOT : bottom + END + floats;
   const rests = Math.max(bottom + 6, EDGE);
   const kept = under ? UNDER + UNDER_GAP : 0;
   const types = typed !== undefined;
@@ -174,6 +178,7 @@ export function Page({
   const [menu, setMenu] = useState<{ actions: Actions; anchor: Anchor; side: Side } | null>(null);
   const focused = useIsFocused();
   if (!focused && menu) setMenu(null);
+  useBackOut(() => leave !== null && !onLeave && glidesBack() && glideBack());
 
   const shared = useMemo(
     () => ({
@@ -198,46 +203,49 @@ export function Page({
 
   return (
     <Context value={shared}>
-      <View
-        ref={page}
-        style={[styles.page, { backgroundColor: paper.page }]}
-        onLayout={(e) => setLaid(e.nativeEvent.layout.height)}>
-        {children}
-        <Bar
-          title={title}
-          titled={titled}
-          along={along}
-          leave={leave === undefined ? (over ? 'down' : 'back') : leave}
-          onLeave={onLeave}
-          under={under}>
-          {actions}
-        </Bar>
-        {foot &&
-          (types ? (
-            <OverKeys rises={typed} rests={rests} onHeight={setFooted}>
-              {foot}
-            </OverKeys>
-          ) : (
-            <Foot rests={rests} onHeight={setFooted}>
-              {foot}
-            </Foot>
-          ))}
-        {/* In a place of its own that stays as it is, for the keys to come and go in. */}
-        <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-          {keys}
+      {/* Without anything on it, it's still being read. */}
+      <GlidePage sheet={sheeted} ready={children != null} style={styles.whole}>
+        <View
+          ref={page}
+          style={[styles.page, { backgroundColor: paper.page }]}
+          onLayout={(e) => setLaid(e.nativeEvent.layout.height)}>
+          {children}
+          <Bar
+            title={title}
+            titled={titled}
+            along={along}
+            leave={leave === undefined ? (over ? 'down' : 'back') : leave}
+            onLeave={onLeave}
+            under={under}>
+            {actions}
+          </Bar>
+          {foot &&
+            (types ? (
+              <OverKeys rises={typed} rests={rests} onHeight={setFooted}>
+                {foot}
+              </OverKeys>
+            ) : (
+              <Foot rests={rests} onHeight={setFooted}>
+                {foot}
+              </Foot>
+            ))}
+          {/* In a place of its own that stays as it is, for the keys to come and go in. */}
+          <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+            {keys}
+          </View>
+          {/* Over the tabs or the workout it covers their rest bar, so it has its own. */}
+          {!foot && <WorkoutBar tabBarHeight={running ? bottom : undefined} />}
+          {menu && (
+            <Popover
+              choices={menu.actions}
+              anchor={menu.anchor}
+              side={menu.side}
+              high={laid}
+              onClose={() => setMenu(null)}
+            />
+          )}
         </View>
-        {/* Over the tabs or the workout it covers their rest bar, so it has its own. */}
-        {!tabbed && !foot && <WorkoutBar />}
-        {menu && (
-          <Popover
-            choices={menu.actions}
-            anchor={menu.anchor}
-            side={menu.side}
-            high={laid - (tabbed ? bottom : 0)}
-            onClose={() => setMenu(null)}
-          />
-        )}
-      </View>
+      </GlidePage>
     </Context>
   );
 }
@@ -267,7 +275,7 @@ function Bar({ title, titled, along, leave, onLeave, under, children }: BarProps
         <View style={{ height: 26, experimental_backgroundImage: `linear-gradient(${paper.page}, ${paper.page}00)` }} />
       </Animated.View>
       <View pointerEvents="box-none" style={[styles.bar, { top }]}>
-        {leave && <BarButton {...ways[leave]} onPress={onLeave ?? (() => router.back())} />}
+        {leave && <BarButton {...ways[leave]} onPress={onLeave ?? glideBack} />}
         {along ? (
           <View style={styles.along}>{along}</View>
         ) : (
@@ -367,6 +375,9 @@ type ScrollProps = Omit<ComponentProps<typeof Animated.ScrollView>, 'onScroll' |
   style?: StyleProp<ViewStyle>;
 };
 
+/** What's on a page comes up this far as the name on it glides there. */
+const COMES = 16;
+
 /** Everything on a page, one thing under another. */
 export function PageScroll({ from = 'heading', more = 0, children, ...props }: ScrollProps) {
   const { heading, end } = usePage();
@@ -377,8 +388,11 @@ export function PageScroll({ from = 'heading', more = 0, children, ...props }: S
       {...props}
       onScroll={onScroll}
       scrollEventThrottle={16}
-      contentContainerStyle={{ paddingTop: from === 'heading' ? heading : 0, paddingBottom: end + more }}>
-      {children}
+      contentContainerStyle={{ paddingBottom: end + more }}>
+      {/* It has the room at the top itself: what's placed on the page is placed from there. */}
+      <Away by={COMES} style={{ paddingTop: from === 'heading' ? heading : 0 }}>
+        {children}
+      </Away>
     </Animated.ScrollView>
   );
 }
@@ -417,19 +431,25 @@ type HeadingProps = {
   style?: StyleProp<ViewStyle>;
 };
 
+/** How large a page's name is. */
+export const TITLE = { size: 34, line: 40, track: -1.1 };
+
+/** A page's name on its own. */
+export const pageTitle = (title: string, color: ColorValue, onLayout?: TextProps['onLayout']) => (
+  <Text accessibilityRole="header" maxFontSizeMultiplier={HEADING_SCALE} onLayout={onLayout} style={[styles.title, { color }]}>
+    {title}
+  </Text>
+);
+
 /** A page's name, large, and what's said under it. */
 export function PageHeading({ title, children, at, style }: HeadingProps) {
   const paper = usePaper();
   const { heading, headed } = usePage();
   return (
     <View style={[styles.heading, style]}>
-      <Text
-        accessibilityRole="header"
-        maxFontSizeMultiplier={HEADING_SCALE}
-        onLayout={(e) => headed.set((at ?? heading) + e.nativeEvent.layout.height)}
-        style={[styles.title, { color: paper.ink }]}>
-        {title}
-      </Text>
+      <Glides as="name">
+        {pageTitle(title, paper.ink, (e) => headed.set((at ?? heading) + e.nativeEvent.layout.height))}
+      </Glides>
       {children}
     </View>
   );
@@ -513,6 +533,7 @@ function OverKeys({ rises, rests, ...foot }: FootProps & { rises: boolean }) {
 }
 
 const styles = StyleSheet.create({
+  whole: { flex: 1 },
   page: { flex: 1, overflow: 'hidden' },
   veil: { position: 'absolute', top: 0, left: 0, right: 0 },
   bar: { position: 'absolute', left: 8, right: 8, height: BAR, flexDirection: 'row', alignItems: 'center' },
@@ -527,7 +548,7 @@ const styles = StyleSheet.create({
   word: { height: BAR, paddingHorizontal: 12, justifyContent: 'center' },
   figures: { fontVariant: ['tabular-nums'] },
   heading: { paddingHorizontal: EDGE },
-  title: { fontSize: 34, lineHeight: 40, fontWeight: '700', letterSpacing: -1.1 },
+  title: { fontSize: TITLE.size, lineHeight: TITLE.line, fontWeight: '700', letterSpacing: TITLE.track },
   name: { paddingHorizontal: EDGE, paddingVertical: 0, includeFontPadding: false, textAlignVertical: 'top' },
   foot: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: FADE - 2, paddingHorizontal: EDGE },
 });

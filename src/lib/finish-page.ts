@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 
+import { glide, type Look, type Piece } from '@/components/glide/glide';
 import { getWorkoutRecap, type WorkoutRecap } from '@/db/recap';
 import { getWorkoutWork } from '@/db/recommend';
 import { getPlannedNames } from '@/db/schedule';
@@ -43,20 +44,27 @@ export async function getFinishPage(db: Db, id: string): Promise<FinishPage | nu
   };
 }
 
+const DONE: Look = { of: 'button', props: { kind: 'done', title: 'Done', onPress: () => {} } };
+
 let read: { id: string; page: FinishPage | null; settings: Settings } | undefined;
 
 /**
  * Opens a finished workout's page over the workout's, which leaves with it: iOS closes a replaced sheet
- * before it opens the next, and Today would show between. Read first, so the page opens full, not blank.
+ * before it opens the next, and Today would show between. Read first, so the page opens full, not blank. Its `name`
+ * goes on to it, and so does the main button.
  */
-export async function openFinishPage(db: Db, id: string) {
+export async function openFinishPage(db: Db, id: string, name: Piece) {
   try {
     read = { id, page: await getFinishPage(db, id), settings: await getSettings(db) };
   } catch (error) {
     // The page reads it again.
     console.error(error);
   }
-  router.push({ pathname: '/workout-finish', params: { id } });
+  glide({
+    from: 'workout',
+    carry: { name, go: { look: DONE } },
+    change: () => router.push({ pathname: '/workout-finish', params: { id } }),
+  });
 }
 
 /** What was read before the page opened, to show until its own queries answer. */

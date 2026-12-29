@@ -1,6 +1,6 @@
 /**
  * One at a Time's pictures and where each sits on the 390 × 844 stage: x, y, width and height. Written by
- * `scripts/one/export.py`; the muscles are burgundy, for `accentMatrix` to turn.
+ * `scripts/one/export.py`; the muscles are burgundy, for `tintOf` to turn.
  */
 const at = (source: number, x: number, y: number, width: number, height: number) => ({ source, x, y, width, height });
 

@@ -7,7 +7,6 @@ import Animated, { useReducedMotion } from 'react-native-reanimated';
 
 import { TAP } from '@/components/body/body-view';
 import { LiveLifter, type Made } from '@/components/exercise/live-lifter';
-import { tintOf } from '@/components/one/body';
 import { usePaper } from '@/components/one/paper';
 import type { Live } from '@/components/one/studio/live';
 import { PrintView } from '@/components/tabs/print';
@@ -19,6 +18,7 @@ import { exerciseClip } from '@/lib/exercise-clips';
 import { fadeIn, fadeOut } from '@/lib/motion';
 import { repSeconds } from '@/lib/motion/clips';
 import { loaded, reload, slideTime, type Slide } from '@/lib/one/iron';
+import { tintOf } from '@/lib/one/recolor';
 import { aheadOf, heftFor, liftFor, platesFor, type Gear, type Lift } from '@/lib/program-lifts';
 import { useTurning } from '@/lib/use-turning';
 

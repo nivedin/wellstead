@@ -5,8 +5,9 @@ import { lastSecondsByTemplate } from '@/db/workouts';
 
 import { daysAgo } from './days';
 import { withoutEquipment } from './labels';
+import { nearOf, type Near } from './tabs/near';
 import { standOf, type Stand } from './tabs/stand';
-import { workoutSize } from './today';
+import { plannedWork, workoutSize } from './today';
 import { upNext } from './up-next';
 import { useUpNextInputs } from './use-up-next';
 
@@ -15,8 +16,9 @@ export type Offer = {
   /** Null for New Template. */
   template: TemplateSummary | null;
   name: string;
-  /** How the body stands for it. */
+  /** How the body stands for it, and the part of it that's near once it's started. */
   stand: Stand;
+  near: Near | null;
   /** Its exercises, how much it is, and when it was last done. */
   holds: string[];
   size?: string;
@@ -32,7 +34,7 @@ export type Offers = {
   occasion: string;
 };
 
-const blank: Offer = { template: null, name: 'New Template', stand: standOf([]), holds: [] };
+const blank: Offer = { template: null, name: 'New Template', stand: standOf([]), near: null, holds: [] };
 
 /** Every template there is to start, in the user's own order: undefined until all of it is read. */
 export function useOffers(now: number, today: number, paused: boolean): Offers | undefined {
@@ -51,6 +53,7 @@ export function useOffers(now: number, today: number, paused: boolean): Offers |
       template,
       name: template.name,
       stand: standOf(own),
+      near: nearOf(plannedWork(own)),
       holds,
       size: workoutSize(
         holds.length,

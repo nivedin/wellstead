@@ -3,15 +3,12 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { cubicBezier, useAnimatedStyle, useReducedMotion, useSharedValue } from 'react-native-reanimated';
 
-import { BarPicture } from '@/components/bar/bar-picture';
-import type { DayPlate } from '@/components/bar/bar-scene';
 import { BrandMark } from '@/components/brand-mark';
 import { Icon, type IconName } from '@/components/icon';
 import { useRepeat } from '@/components/one/controls';
 import { usePaper } from '@/components/one/paper';
 import { PressScale } from '@/components/press-scale';
-import { accents, type AccentId } from '@/constants/accents';
-import { AccentProvider, useColors } from '@/constants/theme';
+import { useColors } from '@/constants/theme';
 import { fadeIn, fadeOut, riseIn } from '@/lib/motion';
 import { GO, SIDE, type WeekFit } from '@/lib/onboarding/fit';
 
@@ -234,52 +231,6 @@ export function Week({ fit: { top, row, name: size, day, end }, week, lit, onTur
   );
 }
 
-const COLOR = 40;
-
-/** One plate turning into another. */
-function Plate({ size, off, on, chosen }: { size: number; off: DayPlate; on: DayPlate; chosen: boolean }) {
-  return (
-    <View style={{ width: size, height: size }}>
-      <Animated.View style={[StyleSheet.absoluteFill, fade(!chosen, 220)]}>
-        <BarPicture what={off} width={size} height={size} />
-      </Animated.View>
-      <Animated.View style={[StyleSheet.absoluteFill, fade(chosen, 220)]}>
-        <BarPicture what={on} width={size} height={size} />
-      </Animated.View>
-    </View>
-  );
-}
-
-const colors = Object.keys(accents) as AccentId[];
-
-/** The accents, each a plate in its own. */
-export function Colors({ top, value, onChange }: { top: number; value: AccentId; onChange: (id: AccentId) => void }) {
-  const paper = usePaper();
-  const { width } = useWindowDimensions();
-  const size = Math.min(COLOR, Math.floor((width - 2 * SIDE - 4 * (colors.length - 1)) / colors.length));
-  return (
-    <Rises style={[styles.strip, { top }]}>
-      {colors.map((id) => (
-        <AccentProvider key={id} value={id}>
-          <PressScale
-            accessibilityRole="radio"
-            accessibilityLabel={accents[id].name}
-            accessibilityState={{ checked: id === value }}
-            scale={0.92}
-            hitSlop={{ top: 12, bottom: 12, left: 2, right: 2 }}
-            onPress={() => {
-              if (id === value) return;
-              Haptics.selectionAsync();
-              onChange(id);
-            }}>
-            <Plate size={size} chosen={id === value} off={{ day: 'plain', lit: false, dark: paper.dark }} on={{ day: 'done', lit: false, dark: paper.dark }} />
-          </PressScale>
-        </AccentProvider>
-      ))}
-    </Rises>
-  );
-}
-
 const less: IconName = { ios: 'minus', android: 'remove' };
 const more: IconName = { ios: 'plus', android: 'add' };
 
@@ -382,7 +333,6 @@ const styles = StyleSheet.create({
   weekday: { justifyContent: 'center', paddingLeft: SIDE },
   weekdayName: { letterSpacing: -0.2 },
   workout: { position: 'absolute', top: 0, bottom: 0, justifyContent: 'center' },
-  strip: { position: 'absolute', left: SIDE, right: SIDE, flexDirection: 'row', justifyContent: 'space-between' },
   daily: { height: 112 },
   dailyName: { fontSize: 17, lineHeight: 22, letterSpacing: -0.2 },
   figure: { marginTop: 2, fontSize: 64, lineHeight: 74, fontWeight: '700', letterSpacing: -2.9, fontVariant: ['tabular-nums'] },

@@ -1,20 +1,24 @@
+import type { ReactNode } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import Animated, { useAnimatedStyle, useReducedMotion, type SharedValue } from 'react-native-reanimated';
+import Animated, { type SharedValue } from 'react-native-reanimated';
 
+import { Away, Glides } from '@/components/glide/glide';
 import { Icon } from '@/components/icon';
 import { GoButton } from '@/components/one/controls';
 import { usePaper } from '@/components/one/paper';
 import { useAccent, useColors } from '@/constants/theme';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
 import { fadeIn } from '@/lib/motion';
-import type { TodayFit } from '@/lib/tabs/fit';
-import { shotOf } from '@/lib/tabs/shot';
+import { heavyWidth } from '@/lib/system-font';
+import { lettersFoot, type TodayFit } from '@/lib/tabs/fit';
+import { bigOf, litOf } from '@/lib/tabs/near';
 import { firstNames } from '@/lib/today';
-import { formatDuration } from '@/lib/units';
+import { formatDuration, formatHoursMinutes } from '@/lib/units';
 import type { Hero } from '@/lib/use-today';
 
+import { CloseUp } from './close-up';
 import { EDGE, PR, RoundButton, useRoom, words } from './parts';
-import { seen, TodayStage } from './today-stage';
+import { ME, MeButton } from './tab-head';
 
 /** The one button, by what the day holds. */
 const does: Record<Hero['state'], { title: string; calm?: boolean; swaps?: boolean }> = {
@@ -27,8 +31,9 @@ const does: Record<Hero['state'], { title: string; calm?: boolean; swaps?: boole
 };
 
 type Props = {
-  greeting: string;
-  date: string;
+  greeting: Greeting;
+  /** When it began. */
+  today: number;
   /** Undefined until it's known: the page stands without it meanwhile. */
   hero: Hero | undefined;
   fit: TodayFit;
@@ -38,70 +43,64 @@ type Props = {
   scrolled: SharedValue<number>;
   /** It's in view, so its clock counts. */
   inView: boolean;
+  /** Its picture is there already as it comes: onboarding ended on it. */
+  there: boolean;
   onButton: () => void;
   onSwap: () => void;
 };
 
-/** Today's first screen: what the day holds, held up on a bar, and the one thing to do about it. */
-export function TodayHero({ greeting, date, hero, fit, top, scrolled, inView, onButton, onSwap }: Props) {
+/** Today's first screen: the day in giant letters over the part of the body it's for, and the one thing to do about it. */
+export function TodayHero({ greeting, today, hero, fit, top, scrolled, inView, there, onButton, onSwap }: Props) {
   const paper = usePaper();
   const accent = useAccent();
-  const still = useReducedMotion();
-  // It stays a little behind as the page goes, and dims.
-  const stage = useAnimatedStyle(() => {
-    const y = Math.max(0, scrolled.get());
-    return { ...seen(1 - y / 520), transform: [{ translateY: still ? 0 : y * 0.36 }] };
-  });
+  const { width, fontScale } = useWindowDimensions();
+  const room = useRoom(width - 2 * EDGE, 17);
   const act = hero && does[hero.state];
+  const lines = hero ? said(hero, room).filter(Boolean) : [];
+  const foot = lettersFoot(fit, lines.length, Math.min(MAX_TEXT_SCALE, fontScale));
 
   return (
     <View style={{ height: fit.height }}>
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, stage]}>
-        {hero && (
-          <TodayStage
-            fit={fit.fit}
+      {hero && (
+        <>
+          <CloseUp
+            lit={litOf(hero)}
+            big={bigOf(hero)}
             dark={paper.dark}
             accent={accent}
-            shot={shotOf(hero)}
-            share={hero.state === 'progress' ? hero.share : 0}
-            ticking={inView}
+            fit={fit.fit}
+            foot={foot}
+            inView={inView}
+            there={there}
+            scrolled={scrolled}
           />
-        )}
-      </Animated.View>
-      {hero && <View accessible accessibilityLabel={stands(hero)} style={[styles.stands, { top: fit.fit.y + 130 * fit.fit.k, height: 300 * fit.fit.k }]} />}
+          <View accessible accessibilityLabel={stands(hero)} style={[styles.stands, { top: top + 71, height: foot - top - 71 }]} />
+        </>
+      )}
 
-      <View style={[styles.header, { top: top + 1 }]}>
-        <Text
-          accessibilityRole="header"
-          numberOfLines={1}
-          // iOS takes no least size, and would make a long one tiny: that's cut short.
-          adjustsFontSizeToFit={greeting.length <= 32}
-          minimumFontScale={0.8}
-          maxFontSizeMultiplier={MAX_TEXT_SCALE}
-          style={[styles.greeting, { color: paper.ink }]}>
-          {greeting}
-        </Text>
-        <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} numberOfLines={1} style={[words.text, { color: paper.dim }]}>
-          {date}
-        </Text>
-      </View>
+      <Away by={-8} style={[styles.header, { top: top + 1 }]}>
+        <Hello {...greeting} today={today} />
+        <MeButton />
+      </Away>
 
       {hero && (
         <Animated.View key={`${hero.state} ${hero.state === 'rest' ? '' : hero.name}`} entering={fadeIn(320)} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
           <Under hero={hero} top={top + 47} />
           <View pointerEvents="none" style={[styles.foot, { bottom: fit.height - fit.foot }]}>
-            <Said hero={hero} />
+            {lines}
           </View>
         </Animated.View>
       )}
 
       {hero && act && (
         <Animated.View entering={fadeIn(320)} style={[styles.act, { top: fit.buttons }]}>
-          <View style={styles.go}>
+          <Glides as="go" style={styles.go}>
             <GoButton kind={act.title} title={act.title} hushed={act.calm} onPress={onButton} />
-          </View>
+          </Glides>
           {act.swaps && (
-            <RoundButton icon={{ ios: 'arrow.triangle.2.circlepath', android: 'sync' }} label="Choose Another" onPress={onSwap} />
+            <Glides as="round">
+              <RoundButton icon={{ ios: 'arrow.triangle.2.circlepath', android: 'sync' }} label="Choose Another" onPress={onSwap} />
+            </Glides>
           )}
         </Animated.View>
       )}
@@ -109,7 +108,47 @@ export function TodayHero({ greeting, date, hero, fit, top, scrolled, inView, on
   );
 }
 
-/** The picture in words, for a screen reader: what stands on the bar or behind the lifter. */
+type Greeting = { hello: string; name: string };
+/** The greeting, how small it's made for a long name before that's cut short, and what's between it and the date. */
+const HELLO = { size: 20, line: 26, track: -0.44, least: 0.8, apart: 12 };
+
+/** The greeting and the date, which leaves the weekday out where a name needs the room. */
+function Hello({ hello, name, today }: Greeting & { today: number }) {
+  const paper = usePaper();
+  const { width, fontScale } = useWindowDimensions();
+  const text = Math.min(MAX_TEXT_SCALE, fontScale);
+  const room = width - EDGE - ME - HELLO.apart;
+  const greeting = [hello, name].filter(Boolean).join(' ');
+  const wide = (heavyWidth(greeting, HELLO.size) + HELLO.track * greeting.length) * text;
+  const day = (weekday?: 'short') => new Date(today).toLocaleDateString(undefined, { weekday, day: 'numeric', month: 'short' });
+  // It isn't heavy, so it's narrower than that.
+  const left = (date: string) => room - 0.94 * heavyWidth(date, 17) * text;
+  const date = left(day('short')) >= wide ? day('short') : day();
+  const size = HELLO.size * Math.min(1, Math.max(HELLO.least, left(date) / wide));
+  const style = [styles.greeting, { fontSize: size, color: paper.ink }];
+  return (
+    <>
+      <View accessible accessibilityRole="header" accessibilityLabel={greeting} style={[styles.hello, { gap: size * 0.23 }]}>
+        <Text numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={style}>
+          {hello}
+        </Text>
+        {name !== '' && (
+          // It goes on to Profile, whose name that is.
+          <Glides as="who" style={styles.shrink}>
+            <Text numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={style}>
+              {name}
+            </Text>
+          </Glides>
+        )}
+      </View>
+      <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} numberOfLines={1} style={[words.text, { color: paper.dim }]}>
+        {date}
+      </Text>
+    </>
+  );
+}
+
+/** The giant letters, for a screen reader. */
 function stands(hero: Hero): string {
   switch (hero.state) {
     case 'progress':
@@ -132,106 +171,125 @@ function Under({ hero, top }: { hero: Hero; top: number }) {
   const text = running || done ? hero.name : hero.reason;
   if (!text) return null;
   return (
-    <View pointerEvents="none" style={[styles.under, { top }]}>
+    <Away by={-8} pointerEvents="none" style={[styles.under, { top }]}>
       {running && (
         <View style={[styles.live, { backgroundColor: c.accent, boxShadow: `0 0 10px 1px ${c.accent}` }]} />
       )}
       {done && <Icon ios="checkmark" android="check" size={16} weight="bold" color={paper.ink} />}
-      <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} numberOfLines={1} style={[words.text, styles.shrink, { color: paper.dim }]}>
-        {text}
+      <Glides as={running || done ? 'name' : null} style={styles.shrink}>
+        <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} numberOfLines={1} style={[words.text, { color: paper.dim }]}>
+          {text}
+        </Text>
+      </Glides>
+    </Away>
+  );
+}
+
+/** The lines over the button: as many as there's something to say in. A line so wide has `room` for so many letters. */
+function said(hero: Hero, room: number): ReactNode[] {
+  switch (hero.state) {
+    case 'progress':
+      return [hero.now && <Lift key="now" {...hero.now} />, hero.sets && <Line key="sets" strong={!hero.now}>{hero.sets}</Line>];
+    case 'done': {
+      // Where nothing was lifted, the time is in the giant letters.
+      const time = hero.total.word !== 'min' && formatHoursMinutes(hero.minutes * 60);
+      return [
+        hero.best && (
+          <Lift key="best" still name={hero.best.name} value={hero.best.set}>
+            <PR />
+          </Lift>
+        ),
+        <Line key="came" strong={!hero.best}>
+          {[time, `${hero.sets} ${hero.sets === 1 ? 'set' : 'sets'}`].filter(Boolean).join(' · ')}
+        </Line>,
+      ];
+    }
+    case 'rest':
+      return [
+        hero.next && (
+          <View key="next" style={styles.lift}>
+            <Line strong>{hero.next.name}</Line>
+            <Line>{hero.next.when}</Line>
+          </View>
+        ),
+        hero.next?.trains && <Line key="trains">{hero.next.trains}</Line>,
+      ];
+    default:
+      return [
+        hero.lift ? (
+          <Lift key="lift" name={hero.lift.name} value={hero.lift.value}>
+            {hero.lift.gain && <Gain>{hero.lift.gain}</Gain>}
+          </Lift>
+        ) : (
+          hero.first && <Line key="first" strong>{firstNames(hero.first, 3, room)}</Line>
+        ),
+        hero.size && <Line key="size" as="size">{hero.size}</Line>,
+      ];
+  }
+}
+
+/** `as` what it goes on to the workout's own page, if it does. */
+export function Line({ strong = false, as, children }: { strong?: boolean; as?: string; children: string }) {
+  const paper = usePaper();
+  return (
+    <Glides as={as ?? null} style={styles.shrink}>
+      <Text
+        maxFontSizeMultiplier={MAX_TEXT_SCALE}
+        numberOfLines={1}
+        style={[words.text, strong && words.strong, { color: strong ? paper.ink : paper.dim }]}>
+        {children}
       </Text>
+    </Glides>
+  );
+}
+
+type LiftProps = {
+  name: string;
+  value: string | null;
+  /** It's only looked back at: a workout's page has no such line. */
+  still?: boolean;
+  children?: ReactNode;
+};
+
+/** An exercise and its set. Without room for both the name is cut short, never the figures. */
+export function Lift({ name, value, still = false, children }: LiftProps) {
+  const paper = usePaper();
+  return (
+    <View style={styles.lift}>
+      <Line strong as={still ? undefined : 'lift'}>
+        {name}
+      </Line>
+      {value && (
+        <Glides as={still ? null : 'value'}>
+          <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[words.text, words.strong, { color: paper.ink }]}>
+            {value}
+          </Text>
+        </Glides>
+      )}
+      {children}
     </View>
   );
 }
 
-/** The two lines over the button. */
-function Said({ hero }: { hero: Hero }) {
-  const paper = usePaper();
+function Gain({ children }: { children: string }) {
   const c = useColors();
-  const room = useRoom(useWindowDimensions().width - 2 * EDGE, 17);
-  const line = (text: string | undefined, strong = false) => (
-    <Text
-      maxFontSizeMultiplier={MAX_TEXT_SCALE}
-      numberOfLines={1}
-      style={[words.text, strong && words.strong, { color: strong ? paper.ink : paper.dim }]}>
-      {text ?? ' '}
-    </Text>
-  );
-
-  if (hero.state === 'done') {
-    const count = (value: number, unit: string) => (
-      <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[words.text, { color: paper.dim }]}>
-        <Text style={[styles.count, { color: paper.ink }]}>{value.toLocaleString()}</Text> {unit}
-      </Text>
-    );
-    return (
-      <View style={styles.done}>
-        <View style={styles.counts}>
-          {hero.total.word !== 'min' && count(hero.minutes, 'min')}
-          {count(hero.sets, hero.sets === 1 ? 'set' : 'sets')}
-        </View>
-        {hero.best && (
-          <View style={styles.best}>
-            <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} numberOfLines={1} style={[words.text, styles.shrink, { color: paper.ink }]}>
-              {hero.best.name} {hero.best.set}
-            </Text>
-            <PR />
-          </View>
-        )}
-      </View>
-    );
-  }
-
-  if (hero.state === 'progress') {
-    return (
-      <>
-        {line(hero.now ? [hero.now.name, hero.now.value].filter(Boolean).join('  ') : undefined, true)}
-        {line(hero.sets)}
-      </>
-    );
-  }
-
-  if (hero.state === 'rest') {
-    return (
-      <>
-        <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} numberOfLines={1} style={[words.text, { color: paper.dim }]}>
-          <Text style={[words.strong, { color: paper.ink }]}>{hero.next?.name ?? ' '}</Text>
-          {hero.next && `  ${hero.next.when}`}
-        </Text>
-        {line(hero.next?.trains)}
-      </>
-    );
-  }
-
   return (
-    <>
-      {hero.lift ? (
-        <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} numberOfLines={1} style={[words.text, words.strong, { color: paper.ink }]}>
-          {hero.lift.name}
-          {'  '}
-          {hero.lift.value}
-          {hero.lift.gain && <Text style={{ color: c.accent }}>{`  ${hero.lift.gain}`}</Text>}
-        </Text>
-      ) : (
-        line(hero.first && firstNames(hero.first, 3, room), true)
-      )}
-      {line(hero.size)}
-    </>
+    <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[words.text, words.strong, { color: c.accent }]}>
+      {children}
+    </Text>
   );
 }
 
 const styles = StyleSheet.create({
   stands: { position: 'absolute', left: EDGE, right: EDGE },
-  header: { position: 'absolute', left: EDGE, right: EDGE, height: 48, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  greeting: { flex: 1, fontSize: 20, lineHeight: 26, fontWeight: '700', letterSpacing: -0.44 },
+  header: { position: 'absolute', left: EDGE, right: 0, height: 48, flexDirection: 'row', alignItems: 'center' },
+  hello: { flex: 1, flexDirection: 'row', marginRight: HELLO.apart },
+  greeting: { lineHeight: HELLO.line, fontWeight: '700', letterSpacing: HELLO.track },
   under: { position: 'absolute', left: EDGE, right: EDGE, flexDirection: 'row', alignItems: 'center', gap: 7 },
   live: { width: 8, height: 8, borderRadius: 4 },
   shrink: { flexShrink: 1 },
   foot: { position: 'absolute', left: EDGE, right: EDGE },
   act: { position: 'absolute', left: EDGE, right: EDGE, flexDirection: 'row', gap: 12 },
   go: { flex: 1 },
-  done: { alignItems: 'center', gap: 4 },
-  counts: { flexDirection: 'row', justifyContent: 'center', gap: 34 },
-  count: { fontSize: 46, lineHeight: 48, fontWeight: '700', letterSpacing: -1.6 },
-  best: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 8 },
+  lift: { flexDirection: 'row', alignItems: 'center', gap: 9 },
 });

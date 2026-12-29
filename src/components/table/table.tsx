@@ -16,6 +16,7 @@ import { BodyFigure } from '@/components/body/body-figure';
 import type { useConfirm } from '@/components/confirm';
 import { Picks } from '@/components/empty-workout';
 import { timelineFrame } from '@/components/exercise-timeline';
+import { Away, GlidePage } from '@/components/glide/glide';
 import { usePaper } from '@/components/one/paper';
 import { PressScale } from '@/components/press-scale';
 import { ReorderArea } from '@/components/reorder';
@@ -80,7 +81,9 @@ export function WorkoutTable(props: Props) {
   // On a sheet there's no status bar to clear.
   const top = Platform.OS === 'ios' && size && size.height < tall ? 5 : insets.top;
   return (
-    <View
+    <GlidePage
+      name="workout"
+      ready={size !== null}
       style={[styles.page, { backgroundColor: paper.page }]}
       onLayout={({ nativeEvent: { layout } }) => {
         const { width, height } = layout;
@@ -89,7 +92,7 @@ export function WorkoutTable(props: Props) {
       }}>
       <Stack.Screen options={{ headerShown: false }} />
       {size && <Board {...props} frame={frameOf({ ...size, top, bottom: insets.bottom })} />}
-    </View>
+    </GlidePage>
   );
 }
 
@@ -196,96 +199,98 @@ function Board({
 
   return (
     <View ref={board} style={styles.fill}>
-      <Animated.View style={[styles.table, { top: frame.list }, seen]}>
-        <ReorderArea
-          items={workout.exercises.map((e) => ({ id: e.id, title: e.exercise.name, badge: labels.get(e.id) }))}
-          onMove={(id, to) => moveWorkoutExercise(db, id, to)}
-          onDragging={setDragging}>
-          <Animated.ScrollView
-            ref={scroller}
-            onScroll={onScroll}
-            scrollEventThrottle={16}
-            onContentSizeChange={onContentSizeChange}
-            contentInsetAdjustmentBehavior="never"
-            automaticallyAdjustKeyboardInsets
-            keyboardDismissMode="interactive"
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}>
-            <Pressable
-              accessible={false}
-              onPress={() => {
-                Keyboard.dismiss();
-                does.finish();
-              }}>
-              <View
-                ref={content}
-                style={[
-                  styles.content,
-                  { paddingBottom: long - roomFor(frame, false) + (live ? 0 : 48) },
-                  empty && { minHeight: long, paddingBottom: frame.height - frame.go + FALL },
-                ]}>
-                <SavedInput
-                  value={workout.notes}
-                  placeholder="Notes"
-                  placeholderTextColor={paper.faint}
-                  multiline
-                  scrollEnabled={false}
-                  selectionColor={c.accent}
-                  maxFontSizeMultiplier={MAX_TEXT_SCALE}
-                  onSave={(notes) => updateWorkout(db, workout.id, { notes })}
-                  style={[styles.notes, { color: paper.dim }]}
-                />
-                {/* What's already there when the page opens doesn't animate in; only what's added later. */}
-                <LayoutAnimationConfig skipEntering>
-                  {empty && (
-                    <Animated.View exiting={fadeOut(160)} style={styles.empty}>
-                      <BodyFigure worked={[]} width={112} height={204} />
-                      <Picks workoutId={workout.id} surface={paper.quiet} text={paper.ink} />
-                    </Animated.View>
-                  )}
-                  {workout.exercises.map((entry, index) => {
-                    const mine = hand?.entry.id === entry.id;
-                    return (
-                      <Exercise
-                        key={entry.id}
-                        entry={entry}
-                        sets={mine ? table.sets : entry.sets}
-                        index={index}
-                        unit={entry.exercise.unit ?? settings.unit}
-                        accent={settings.accent}
-                        supersetLabel={labels.get(entry.id)}
-                        time={times.get(entry.id)}
-                        frame={span}
-                        previous={previous?.get(entry.exercise_id) ?? NONE}
-                        earlierBest={earlierBest?.get(entry.exercise_id) ?? null}
-                        rest={entry.rest_seconds ?? entry.exercise.rest_seconds ?? settings.default_rest_seconds}
-                        live={live}
-                        now={mine}
-                        all={!live || hand === null}
-                        inHand={mine ? inHand : null}
-                        reps={table.reps[entry.id] ?? 0}
-                        noted={hasNote(entry)}
-                        timed={timed[entry.id] ?? false}
-                        hands={hands}
-                        place={place}
-                      />
-                    );
-                  })}
-                </LayoutAnimationConfig>
-                <Animated.View layout={slide} style={styles.tail}>
-                  {!empty && (
-                    <Tail title="Add Exercises" color={paper.ink} background={paper.quiet} onPress={add} />
-                  )}
-                  {live && <Tail title="Discard Workout" color={c.destructive} onPress={onDiscard} />}
-                </Animated.View>
-              </View>
-            </Pressable>
-            <Animated.View style={[styles.guard, { height: long }, guard]}>
-              <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={does.finish} />
-            </Animated.View>
-          </Animated.ScrollView>
-        </ReorderArea>
-      </Animated.View>
+      <Away by={22} style={[styles.table, { top: frame.list }]}>
+        <Animated.View style={[styles.fill, seen]}>
+          <ReorderArea
+            items={workout.exercises.map((e) => ({ id: e.id, title: e.exercise.name, badge: labels.get(e.id) }))}
+            onMove={(id, to) => moveWorkoutExercise(db, id, to)}
+            onDragging={setDragging}>
+            <Animated.ScrollView
+              ref={scroller}
+              onScroll={onScroll}
+              scrollEventThrottle={16}
+              onContentSizeChange={onContentSizeChange}
+              contentInsetAdjustmentBehavior="never"
+              automaticallyAdjustKeyboardInsets
+              keyboardDismissMode="interactive"
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}>
+              <Pressable
+                accessible={false}
+                onPress={() => {
+                  Keyboard.dismiss();
+                  does.finish();
+                }}>
+                <View
+                  ref={content}
+                  style={[
+                    styles.content,
+                    { paddingBottom: long - roomFor(frame, false) + (live ? 0 : 48) },
+                    empty && { minHeight: long, paddingBottom: frame.height - frame.go + FALL },
+                  ]}>
+                  <SavedInput
+                    value={workout.notes}
+                    placeholder="Notes"
+                    placeholderTextColor={paper.faint}
+                    multiline
+                    scrollEnabled={false}
+                    selectionColor={c.accent}
+                    maxFontSizeMultiplier={MAX_TEXT_SCALE}
+                    onSave={(notes) => updateWorkout(db, workout.id, { notes })}
+                    style={[styles.notes, { color: paper.dim }]}
+                  />
+                  {/* What's already there when the page opens doesn't animate in; only what's added later. */}
+                  <LayoutAnimationConfig skipEntering>
+                    {empty && (
+                      <Animated.View exiting={fadeOut(160)} style={styles.empty}>
+                        <BodyFigure worked={[]} width={112} height={204} />
+                        <Picks workoutId={workout.id} surface={paper.quiet} text={paper.ink} />
+                      </Animated.View>
+                    )}
+                    {workout.exercises.map((entry, index) => {
+                      const mine = hand?.entry.id === entry.id;
+                      return (
+                        <Exercise
+                          key={entry.id}
+                          entry={entry}
+                          sets={mine ? table.sets : entry.sets}
+                          index={index}
+                          unit={entry.exercise.unit ?? settings.unit}
+                          accent={settings.accent}
+                          supersetLabel={labels.get(entry.id)}
+                          time={times.get(entry.id)}
+                          frame={span}
+                          previous={previous?.get(entry.exercise_id) ?? NONE}
+                          earlierBest={earlierBest?.get(entry.exercise_id) ?? null}
+                          rest={entry.rest_seconds ?? entry.exercise.rest_seconds ?? settings.default_rest_seconds}
+                          live={live}
+                          now={mine}
+                          all={!live || hand === null}
+                          inHand={mine ? inHand : null}
+                          reps={table.reps[entry.id] ?? 0}
+                          noted={hasNote(entry)}
+                          timed={timed[entry.id] ?? false}
+                          hands={hands}
+                          place={place}
+                        />
+                      );
+                    })}
+                  </LayoutAnimationConfig>
+                  <Animated.View layout={slide} style={styles.tail}>
+                    {!empty && (
+                      <Tail title="Add Exercises" color={paper.ink} background={paper.quiet} onPress={add} />
+                    )}
+                    {live && <Tail title="Discard Workout" color={c.destructive} onPress={onDiscard} />}
+                  </Animated.View>
+                </View>
+              </Pressable>
+              <Animated.View style={[styles.guard, { height: long }, guard]}>
+                <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={does.finish} />
+              </Animated.View>
+            </Animated.ScrollView>
+          </ReorderArea>
+        </Animated.View>
+      </Away>
 
       <View pointerEvents="none" style={[styles.first, { top: frame.list, experimental_backgroundImage: `linear-gradient(rgb(${page}), rgba(${page}, 0))` }]} />
       <View pointerEvents="none" style={[styles.clip, { top: frame.list }]}>
@@ -317,7 +322,9 @@ function Board({
         }}
         onFinish={onFinish}
       />
-      <Dock frame={frame} table={table} elsewhere={elsewhere} gone={gone} away={away} />
+      <Away by={30} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+        <Dock frame={frame} table={table} elsewhere={elsewhere} gone={gone} away={away} />
+      </Away>
       <UndoButton frame={frame} covered={covered} gone={gone} />
 
       {menu && about && (

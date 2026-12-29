@@ -62,7 +62,7 @@ export function Thread({ of, points, width, height, least, up, dots, from, read,
   const tone = up ? c.accent : dark ? '#FFFFFF' : '#34343C';
   const strong = up ? 1 : dark ? 0.62 : 0.78;
   const shade = (share: number) => tone + Math.round(share * strong * 255).toString(16).padStart(2, '0');
-  const bright = up ? (dark ? c.accentPale : c.gradient.left) : ink;
+  const bright = up ? (dark ? c.accentPale : c.accentEnd) : ink;
 
   // It fades as it's drawn. On iOS a drawing in a view that's gone holds the whole app up for as much as a second.
   const shown = useSharedValue(1);
@@ -130,7 +130,7 @@ export function Thread({ of, points, width, height, least, up, dots, from, read,
           <Canvas style={[styles.canvas, { width: width + 2 * PAST, height }]}>
             <Group opacity={shown} transform={[{ translateX: PAST }]}>
               <Path path={line.path} style="stroke" strokeWidth={2.5} strokeCap="round">
-                <LinearGradient start={vec(0, 0)} end={vec(width, 0)} colors={[shade(0.28), shade(1)]} />
+                <LinearGradient start={vec(0, 0)} end={vec(width, 0)} colors={[shade(0.28), up ? c.accentEnd : shade(1)]} />
               </Path>
               {dots &&
                 line.at.slice(0, -1).map(({ x, y }, i) => (

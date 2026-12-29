@@ -15,7 +15,6 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { tintOf } from '@/components/one/body';
 import { usePaper } from '@/components/one/paper';
 import type { Live } from '@/components/one/studio/live';
 import { usePage } from '@/components/page/page';
@@ -28,6 +27,7 @@ import { MAX_TEXT_SCALE } from '@/lib/keypad';
 import type { Clip } from '@/lib/motion/clips';
 import { loaded } from '@/lib/one/iron';
 import { stepAt } from '@/lib/one/live';
+import { tintOf } from '@/lib/one/recolor';
 import { useTurning } from '@/lib/use-turning';
 
 import { LiveLifter } from './live-lifter';

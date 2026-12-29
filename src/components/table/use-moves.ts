@@ -15,6 +15,7 @@ import {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { useHeld } from '@/components/glide/glide';
 import type { WorkoutDetail } from '@/db/workouts';
 import { covers, HEADS, outOfSight, roomFor, roomOver, standAt, type Frame, type Onto } from '@/lib/table/place';
 
@@ -52,6 +53,8 @@ export function useMoves({ frame, workout, table, away, still }: Props) {
 
   // ---- The table under a finger
 
+  /** The set in hand is where it stands: what glides to it can come. */
+  const inPlace = useHeld();
   const scroller = useAnimatedRef<Animated.ScrollView>();
   const scrolled = useSharedValue(0);
   const glide = useSharedValue(0);
@@ -152,6 +155,7 @@ export function useMoves({ frame, workout, table, away, still }: Props) {
     if (placed.current) return;
     placed.current = true;
     stand(group === null ? 'next' : 'turn', { once: true });
+    inPlace();
     shown.set(withTiming(1, { duration: 180, ...fade }));
   };
 

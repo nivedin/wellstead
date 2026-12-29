@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { withoutEquipment } from '@/lib/labels';
 import { shapeBars, statsLine, type ShapeBar } from '@/lib/share-cards';
 
-import { CardText, cardDate, EDGE, INK, inter, Label, Lockup, titleSize, type CardData } from './card-parts';
+import { CardName, CardText, cardDate, EDGE, INK, inter, Label, Lockup, type CardData } from './card-parts';
 
 const WIDTH = 304;
 const TALLEST = 236;
@@ -37,15 +37,12 @@ export function ShapeCard({ data }: { data: CardData }) {
     const own = placed.filter((b) => b.group === group);
     return (own[0].x + own[own.length - 1].x + width) / 2;
   });
-  const size = titleSize(summary.name, 44);
   const named = exercises.slice(0, groups > NAMED ? NAMED - 1 : NAMED);
 
   return (
     <View style={styles.card}>
       <Label>{cardDate(summary.started_at)}</Label>
-      <CardText style={[inter('800'), styles.name, { fontSize: size, lineHeight: size * 1.05 }]} numberOfLines={2}>
-        {summary.name}
-      </CardText>
+      <CardName name={summary.name} largest={44} line={1.05} style={styles.name} />
       <CardText style={[inter('500'), styles.meta]}>{statsLine(summary, unit)}</CardText>
 
       <View style={styles.chart}>

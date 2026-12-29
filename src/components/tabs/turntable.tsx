@@ -7,18 +7,18 @@ import { useReducedMotion } from 'react-native-reanimated';
 
 import { readTurntableModel } from '@/components/body/body-model';
 import { LiveBody, LiveStage, TAP } from '@/components/body/body-view';
-import { tintOf } from '@/components/one/body';
 import { usePaper } from '@/components/one/paper';
 import { useAccent } from '@/constants/theme';
+import { tintOf } from '@/lib/one/recolor';
 import type { Stand } from '@/lib/tabs/stand';
-import { PAST, PROFILE, WHOLE, WORKOUT, type Framing, type View as Seen } from '@/lib/tabs/turntable';
+import { ALL, PAST, PROFILE, WHOLE, WORKOUT, type Framing, type View as Seen } from '@/lib/tabs/turntable';
 import { useNear } from '@/lib/use-near';
 import { useTurning } from '@/lib/use-turning';
 
 import type { TurntableScene } from './turntable-scene';
 
 /** Where it turns from as it's first seen. */
-const ARRIVES = (-68 * Math.PI) / 180;
+export const ARRIVES = (-68 * Math.PI) / 180;
 
 const through = (view: Seen) => async () => {
   const [{ createTurntable }, data] = await Promise.all([import('./turntable-scene'), readTurntableModel()]);
@@ -40,12 +40,15 @@ type Props = {
   facing: { radians: number } | null;
   onPick: (id: number) => void;
   onTurn: () => void;
+  /** Where it turns from as it's first seen, if it does. */
+  arriveFrom?: number;
+  onReady?: () => void;
   style: ViewStyle;
 };
 
 /** The body on its turntable. A swipe turns it, and a tap finds the muscle that's there. */
 export const Turntable = ({ glows, ...props }: Props) => (
-  <LiveBody load={onProfile} look={useLook()} muscles={glows} arriveFrom={ARRIVES} {...props} />
+  <LiveBody load={onProfile} look={useLook()} muscles={glows} {...props} />
 );
 
 /** The body closer up, standing for a workout: it turns to what that trains, and the camera goes there. */
@@ -75,7 +78,6 @@ export function Standing({ stand, onOpen }: { stand: Stand; onOpen: (scene: Turn
   );
 }
 
-const ALL: Framing = { up: 0, closer: 1, hips: false };
 /** How far round it is as it's first seen, where it comes round to what's worked. */
 const TURNS_IN = 0.7;
 
@@ -92,6 +94,8 @@ type WorkedProps = {
   /** Told whether its back faces you, each time that changes. */
   onSide?: (back: boolean) => void;
   onTap?: () => void;
+  /** It's drawn. */
+  onReady?: () => void;
   /** Told the muscle that's tapped, as `bodyMuscles` lists them from 1: 0 is none. Only where the camera stays. */
   onPick?: (muscle: number) => void;
   /** What it shows, aloud. */
@@ -108,6 +112,7 @@ export function Worked({
   arrives = false,
   onSide,
   onTap,
+  onReady,
   onPick,
   label,
   style,
@@ -158,6 +163,7 @@ export function Worked({
               // Once: it's drawn anew when its page has been away.
               if (!came) scene.current?.turnTo(facing.radians);
               setCame(true);
+              onReady?.();
             }}
             onOpen={(body) => {
               body.frame(framing, true);

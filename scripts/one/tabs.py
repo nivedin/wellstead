@@ -21,9 +21,8 @@ RENDERS = sys.argv[1]
 OUT = f'{APP}/assets/tabs'
 DONE = tempfile.mkdtemp()
 
-# Today's lifter under the bar, and the bar itself: it goes over them, so its plates and its heat can change.
+# Onboarding's lifter under the bar, and the bar itself, which goes over them.
 UNDER = ['front', 'back', 'legs', 'whole', 'wholeback']
-BARS = ['loaded', 'light', 'bare', 'hot']
 # Someone standing for a workout, small, wherever others can be chosen on Today.
 LINE = ['hips-front', 'hips-back', 'stand-front', 'stand-back']
 # The page has faded to nothing by here, in the pictures' pixels.
@@ -38,14 +37,6 @@ def read(name):
     return np.frombuffer(raw, np.uint8).reshape(tall, wide, 4)
 
 
-def on_black(im):
-    """Light alone, to be added to what's there."""
-    out = im.astype(np.float32)
-    out[..., :3] *= out[..., 3:] / 255
-    out[..., 3] = 255
-    return out.round().astype(np.uint8)
-
-
 def write(im, name, box, how, scale=1.0):
     x0, y0, x1, y1 = box
     png = f'{DONE}/picture.png'
@@ -58,7 +49,6 @@ def write(im, name, box, how, scale=1.0):
 
 
 FINE = ['-q', '88', '-alpha_q', '92', '-m', '6', '-sharp_yuv']
-LIGHT = ['-q', '80', '-noalpha', '-m', '6', '-sharp_yuv']
 EXACT = ['-lossless', '-m', '6']
 
 shutil.rmtree(OUT, ignore_errors=True)
@@ -87,17 +77,13 @@ def body(name, sides, foot=None):
 
 
 for figure in UNDER:
-    box = body(f'under-{figure}', ('dark', 'light'), FOOT)
-    # What the hot bar alone lights, by night.
-    weight += write(on_black(read(f'dark/under-{figure}-hot')), f'dark/under-{figure}-hot', box, LIGHT)
-    table['dark'][f'under-{figure}-hot'] = place(box)
+    body(f'under-{figure}', ('dark', 'light'), FOOT)
     for side in ('dark', 'light'):
-        bars = {kind: read(f'{side}/bar-{figure}-{kind}') for kind in BARS}
-        wide = max(im.shape[1] for im in bars.values())
-        box = around([bounds(im, side == 'light') for im in bars.values()], wide)
-        for kind, im in bars.items():
-            weight += write(im, f'{side}/bar-{figure}-{kind}', box, FINE)
-            table[side][f'bar-{figure}-{kind}'] = place(box, (wide - WIDE) // 2)
+        im = read(f'{side}/bar-{figure}-bare')
+        wide = im.shape[1]
+        box = around([bounds(im, side == 'light')], wide)
+        weight += write(im, f'{side}/bar-{figure}-bare', box, FINE)
+        table[side][f'bar-{figure}-bare'] = place(box, (wide - WIDE) // 2)
 
 for pose in LINE:
     body(f'line-{pose}', ('dark', 'light'))
@@ -114,8 +100,8 @@ for side in ('dark', 'light'):
 
 lines = [
     '/**',
-    " * The tabs' pictures and where each sits: Today's on the 390 × 844 stage, the small ones' in a 250 × 410 box. x, y,",
-    ' * width and height. Written by `scripts/one/tabs.py`; the muscles are burgundy, for `accentMatrix` to turn.',
+    " * The tabs' pictures and where each sits: onboarding's on the 390 × 844 stage, the small ones' in a 250 × 410 box. x, y,",
+    ' * width and height. Written by `scripts/one/tabs.py`; the muscles are burgundy, for `tintOf` to turn.',
     ' */',
     'const at = (source: number, x: number, y: number, width: number, height: number) => ({ source, x, y, width, height });',
     '',

@@ -13,7 +13,7 @@ import {
   type SharedValue,
 } from 'react-native-reanimated';
 
-import { glowParts, Layer, LIT, make, TINT, tintOf } from '@/components/one/body';
+import { glowParts, Layer, LIT, make, TINT } from '@/components/one/body';
 import type { Picture } from '@/components/one/pictures';
 import { Sheet, useBeat } from '@/components/one/scene';
 import type { AccentId } from '@/constants/accents';
@@ -21,6 +21,7 @@ import type { TrainingGoal } from '@/db/enums';
 import type { Fit, Glow } from '@/lib/one/scenes';
 import type { Trained } from '@/lib/onboarding/first';
 import type { Gear, Years } from '@/lib/onboarding/plan';
+import { tintOf } from '@/lib/one/recolor';
 
 import { useArt } from './pictures';
 

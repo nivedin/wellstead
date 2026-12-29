@@ -10,6 +10,7 @@ import { bandShift, directionOf, type Band } from '@/lib/motion/framing';
 import { BONE_COUNT, rigBones } from '@/lib/motion/solver';
 import { slideTime, type Slide } from '@/lib/one/iron';
 import { BAND, createPace, FOV, LEVELS, liveReach, orbitFrom, orbitsOf, toZ } from '@/lib/one/live';
+import type { Tint } from '@/lib/one/recolor';
 
 import { createBench } from './bench';
 import {
@@ -81,7 +82,7 @@ const smooth = (t: number) => t * t * (3 - 2 * t);
 /** How quickly what's in their hands grows, per second. */
 const GROWS = 11;
 
-export type LiveLook = { dark: boolean; tint: { red: number[]; green: number[]; blue: number[] } };
+export type LiveLook = { dark: boolean; tint: Tint };
 /**
  * The picture's height in points, and the rows of it, from its foot up, where it goes into the page: from none to all, and
  * back; and how much of it is kept clear round the lifter.
@@ -132,7 +133,7 @@ export function createLive(
   } = bench.GL;
   const UNIT = { shade: 0, ink: 1, film: 2 };
 
-  const shared = ['view', 'room', 'lamps', 'shade', 'taps', 'red', 'green', 'blue'];
+  const shared = ['view', 'room', 'lamps', 'shade', 'taps', 'tintHigh', 'tintLow'];
   const programs = {
     body: bench.program(bodyVertex(BONE_COUNT, TINTS, false), liveBody),
     things: bench.program(thingVertex(false), liveThings),
@@ -209,7 +210,7 @@ export function createLive(
   const sight = new Float32Array(16);
   const room = new Float32Array(16);
   const lamps = new Float32Array(LAMPS * LAMP * 4);
-  let look: LiveLook = { dark: true, tint: { red: [1, 0, 0], green: [0, 1, 0], blue: [0, 0, 1] } };
+  let look: LiveLook = { dark: true, tint: { tintHigh: [0, 0, 0], tintLow: [0, 0, 0] } };
   /** What the lifter's muscles were last coloured for: which light, which lift, and whether they were there by then. */
   let dressed: { dark: boolean; shoot: Shoot; there: boolean } | null = null;
 
@@ -443,7 +444,7 @@ export function createLive(
       send(name, 'room', room);
       send(name, 'lamps', lamps);
       gl.uniform1i(at.taps, taps);
-      for (const row of ['red', 'green', 'blue'] as const) gl.uniform3fv(at[row], look.tint[row]);
+      for (const row of ['tintHigh', 'tintLow'] as const) gl.uniform3fv(at[row], look.tint[row]);
       gl.bindVertexArray(name === 'body' ? bodyArray : things.array);
       if (name === 'body') gl.drawElements(TRIANGLES, body.count, UNSIGNED_SHORT, 0);
       else if (all.points.all > 0) gl.drawElements(TRIANGLES, all.points.all, UNSIGNED_INT, 0);

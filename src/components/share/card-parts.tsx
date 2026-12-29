@@ -121,8 +121,23 @@ export function Figure({
   );
 }
 
-/** A workout's name as big as it fits: long names come down a size and may take two lines. */
-export function titleSize(name: string, largest: number): number {
+/** Android cuts a "y" at the foot of a line this close to the next: this much of the size is kept for it, and takes no room on the card. */
+const UNDER = 0.16;
+
+/** A workout's name, as large as it fits, on lines so many times that apart. */
+export function CardName({ name, largest, line, style }: { name: string; largest: number; line: number; style: TextStyle }) {
+  const size = titleSize(name, largest);
+  return (
+    <CardText
+      style={[inter('800'), style, { fontSize: size, lineHeight: size * line, paddingBottom: size * UNDER, marginBottom: -size * UNDER }]}
+      numberOfLines={2}>
+      {name}
+    </CardText>
+  );
+}
+
+/** Long names come down a size and may take two lines. */
+function titleSize(name: string, largest: number): number {
   const length = name.trim().length;
   if (length <= 10) return largest;
   return Math.max(Math.round(largest * 0.62), Math.round(largest * Math.min(1, 12 / length)));

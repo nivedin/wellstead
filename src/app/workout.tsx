@@ -6,6 +6,8 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { useConfirm } from '@/components/confirm';
+import { glide, useGliding } from '@/components/glide/glide';
+import { useHeading } from '@/components/glide/to-page';
 import { OneAtATime } from '@/components/one/one-at-a-time';
 import { usePaper } from '@/components/one/paper';
 import { Count } from '@/components/start/count';
@@ -29,6 +31,7 @@ import { firstSet, type FirstSet } from '@/lib/one/first-set';
 import { useWorkoutPage } from '@/lib/open-workout';
 import { endsBreak, suggestTarget, type Suggestion } from '@/lib/progression';
 import { useUncovered } from '@/lib/uncovered';
+import { useBackOut } from '@/lib/use-back';
 import { clearUndo } from '@/lib/undo';
 import { pauseOf, useFinishAsked, useVoiceState } from '@/lib/voice-state';
 
@@ -45,7 +48,9 @@ export default function WorkoutScreen() {
   const db = useSQLiteContext();
   const params = useLocalSearchParams<{ id?: string; count?: string }>();
   const active = useActiveWorkout();
-  useWorkoutPage(params.id === undefined);
+  // Just started, it counts down to its first set, over its page: that set, undefined until it's known, or null once done.
+  const [first, setFirst] = useState<FirstSet | null | undefined>(params.count ? undefined : null);
+  useWorkoutPage(params.id === undefined, first !== null);
   // Hold on to the id: once finished, the workout is no longer the active one.
   const [id, setId] = useState(params.id);
   if (!id && active?.id) setId(active.id);
@@ -121,6 +126,8 @@ export default function WorkoutScreen() {
     past,
   );
   const [confirm, confirmSheet] = useConfirm();
+  const heading = useHeading();
+  const gliding = useGliding();
 
   const discard = async () => {
     if (!workout || !(await confirm({ title: 'Discard workout?', action: 'Discard' }))) return;
@@ -150,7 +157,7 @@ export default function WorkoutScreen() {
       setLeaving(false);
       throw error;
     }
-    await openFinishPage(db, workout.id);
+    await openFinishPage(db, workout.id, heading(workout.name));
   };
   const voicePause = pauseOf(useVoiceState(), id);
   // "Finish workout", said on this page or on another that opened it.
@@ -166,13 +173,23 @@ export default function WorkoutScreen() {
     else router.replace('/');
   }, [gone, none, leaving]);
 
+  /** Back to the page it was opened from, where it goes on. */
+  const minimize = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    glide({
+      from: 'workout',
+      to: 'back',
+      carry: { name: true, clock: true, lift: true, value: true, go: true },
+      change: () => router.back(),
+    });
+  };
+  useBackOut(minimize, live && first === null);
+
   // An Undo offered here puts back a set on this page only.
   useEffect(() => clearUndo, []);
 
-  // Just started, it counts down to its first set, over its page: that set, undefined until it's known, or null once done.
-  const [first, setFirst] = useState<FirstSet | null | undefined>(params.count ? undefined : null);
   const recalled = workout && previous && workout.exercises.every((e) => previous.has(e.exercise_id));
-  if (first === undefined && recalled && settings) setFirst(firstSet(workout, previous, settings.unit, settings.workout_view));
+  if (first === undefined && recalled && settings) setFirst(firstSet(workout, previous, settings.unit));
   // Made once it's counting, so the count is there at once.
   const [counting, setCounting] = useState(false);
   const paper = usePaper();
@@ -196,6 +213,7 @@ export default function WorkoutScreen() {
             targets={targets}
             confirm={confirm}
             onFinish={onFinish}
+            onMinimize={minimize}
             voicePause={voicePause}
           />
         ) : (
@@ -208,10 +226,7 @@ export default function WorkoutScreen() {
             live={live}
             confirm={confirm}
             voicePause={voicePause}
-            onClose={() => {
-              if (live) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              router.back();
-            }}
+            onClose={live ? minimize : () => router.back()}
             onFinish={() => onFinish()}
             onDiscard={discard}
           />
@@ -219,19 +234,21 @@ export default function WorkoutScreen() {
       </View>
       {first !== null && (
         <Count
+          workout={workout ?? null}
+          targets={targets}
           first={first}
           unit={settings?.unit ?? 'kg'}
           onBegin={() => setCounting(true)}
           onWarmUp={async () => first && addWarmupSets(db, first.now.entry.id, first.warmups)}
-          onStop={() => workout && deleteWorkout(db, workout.id)}
+          onStop={async () => workout && deleteWorkout(db, workout.id)}
           onDone={() => {
             setFirst(null);
             router.setParams({ count: undefined });
           }}
         />
       )}
-      {/* It leaves along with the finish page over it, which fades. */}
-      {leaving && <Stack.Screen options={{ animation: 'fade' }} />}
+      {/* It leaves along with the finish page over it: that fades, unless what's on it glides. */}
+      {leaving && <Stack.Screen options={{ animation: gliding ? 'none' : 'fade' }} />}
       {confirmSheet}
     </>
   );

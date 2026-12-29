@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, withTiming, type SharedValue } from 'react-native-reanimated';
 
+import { Glides } from '@/components/glide/glide';
 import { GO, GoButton, StepButton } from '@/components/one/controls';
 import { usePaper } from '@/components/one/paper';
 import { Undo } from '@/components/undo';
@@ -12,15 +13,13 @@ import { fadeIn, fadeOut, riseIn } from '@/lib/motion';
 import { useSeconds } from '@/lib/one/use-seconds';
 import { setName, setTitle, spokenTime } from '@/lib/one/words';
 import { formatToDoWithUnit, hasValues } from '@/lib/set-format';
-import { LINE, type Frame } from '@/lib/table/place';
+import { BESIDE, LINE, type Frame } from '@/lib/table/place';
 import { formatDuration } from '@/lib/units';
 
 import { Clock } from './clock';
 import { TypingKeys } from './keys';
 import { REST_STEP, type Corner, type Table } from './use-table';
 
-/** What − and + on each side of the main button take of its width. */
-const BESIDE = 76;
 /** The page's margin. */
 const SIDE = 20;
 
@@ -76,7 +75,7 @@ export function Dock({ frame, table, elsewhere, gone, away }: DockProps) {
       </View>
       <View pointerEvents="box-none" style={[styles.dock, { top: frame.go }]}>
         <Animated.View style={[styles.main, inset]}>
-          <Main table={table} elsewhere={elsewhere} />
+          <Glides as="go">{mainOf(table, elsewhere)}</Glides>
         </Animated.View>
         {beside && (
           <Animated.View key="less" entering={fadeIn(200)} exiting={fadeOut(120)} style={styles.less}>
@@ -85,7 +84,9 @@ export function Dock({ frame, table, elsewhere, gone, away }: DockProps) {
         )}
         {beside && (
           <Animated.View key="more" entering={fadeIn(200)} exiting={fadeOut(120)} style={styles.more}>
-            <StepButton {...stepFor(table, 1)} onStep={() => does.step(1)} />
+            <Glides as="round">
+              <StepButton {...stepFor(table, 1)} onStep={() => does.step(1)} />
+            </Glides>
           </Animated.View>
         )}
       </View>
@@ -122,7 +123,7 @@ export function stepWords(chosen: FieldKind | 'rest', by: number, unit: Unit, wa
 }
 
 /** The one main button, which says what it does; and with the set out of sight, what it would log. */
-function Main({ table, elsewhere }: Pick<DockProps, 'table' | 'elsewhere'>) {
+function mainOf(table: Table, elsewhere: boolean) {
   const { mode, hand, values, unit, does } = table;
   if (mode === 'rest') return <GoButton title="Skip Rest" kind="rest" hushed onPress={does.go} />;
   const plain = mode === 'empty' ? 'Add Exercises' : mode === 'end' ? 'Finish Workout' : mode === 'hold' ? 'Stop and Log' : null;

@@ -11,12 +11,14 @@ import {
 import { Asset } from 'expo-asset';
 import { Directory, File, Paths } from 'expo-file-system';
 
-import { glowParts, LIT, make, TINT, tintOf } from '@/components/one/body';
+import { glowParts, LIT, make, TINT } from '@/components/one/body';
 import { loadPictures, masks, sideOf, type Picture, type Side } from '@/components/one/pictures';
 import * as lifters from '@/components/table/art';
 import type { AccentId } from '@/constants/accents';
 import type { Muscle } from '@/db/types';
+import { atRest } from '@/lib/at-rest';
 import { exerciseClip } from '@/lib/exercise-clips';
+import { tintOf } from '@/lib/one/recolor';
 import { exerciseGlow, lookOf, type Figure, type Glow } from '@/lib/one/scenes';
 import { BOX, type Pose } from '@/lib/tabs/stance';
 import { FIGURE, standingLarge } from '@/lib/table/lifter';
@@ -210,6 +212,7 @@ async function grant() {
   making = true;
   while (wishes.size > 0) {
     await pause();
+    await atRest();
     const next = wishes.entries().next().value;
     if (!next) break;
     const [key, mine] = next;

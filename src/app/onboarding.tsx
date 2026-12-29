@@ -20,16 +20,16 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { AccentPicker } from '@/components/accent-picker';
 import { useConfirm } from '@/components/confirm';
 import { stepGoals } from '@/components/goal-rows';
 import { Icon } from '@/components/icon';
-import { arrive, useTodayFit } from '@/components/onboarding/arrival';
+import { arrive } from '@/components/onboarding/arrival';
 import {
   Answers as Options,
   Back,
   Bars,
   Bell,
-  Colors,
   Daily,
   Other,
   Question,
@@ -41,6 +41,7 @@ import {
   Week,
   type Answer,
 } from '@/components/onboarding/controls';
+import { picturesOf } from '@/components/onboarding/lifter';
 import { NamedScene } from '@/components/onboarding/named';
 import { unpackAll, useKept } from '@/components/onboarding/pictures';
 import { Plinth, plinthPictures } from '@/components/onboarding/plinth';
@@ -53,8 +54,8 @@ import { GoButton, StepButton } from '@/components/one/controls';
 import { Keys } from '@/components/one/pad';
 import { Night, usePaper } from '@/components/one/paper';
 import { loadPictures, warm } from '@/components/one/pictures';
+import { seen } from '@/components/tabs/seen';
 import { TabSheet } from '@/components/tabs/tab-sheet';
-import { picturesOf } from '@/components/tabs/today-stage';
 import { hour12 } from '@/components/time-sheet';
 import { startingKg, weightRange } from '@/components/weight-log';
 import { Welcome } from '@/components/welcome/welcome';
@@ -78,7 +79,6 @@ import { PROTEIN_GOAL, proteinSum } from '@/lib/protein';
 import { weeklySets } from '@/lib/recommend';
 import { reminderSetting } from '@/lib/reminder-times';
 import { hasData, type DataSummary, type Provider } from '@/lib/sync-protocol';
-import { fades } from '@/lib/tabs/under';
 import { fromDisplayWater, fromDisplayWeight, toDisplayWater, toDisplayWeight, waterGoals, waterUnit } from '@/lib/units';
 import { remindersAllowed } from '@/lib/water-reminders';
 
@@ -161,8 +161,10 @@ const times: Steps = { step: 15, least: DIALS.night.least, most: DIALS.night.mos
 const startingTime = 21 * 60 + 30;
 
 const ease = Easing.bezier(0.23, 1, 0.32, 1);
-/** How long the last picture takes to where Today has it. */
-const HOMEWARD = 400;
+/** On the way to Today the last picture comes closer, as Today's is, from the middle of who's in it, and goes out as that comes in. */
+const CLOSER = { ms: 900, by: 1.4, about: { x: 195, y: 330 }, goes: [0.12, 0.72] };
+/** Today's comes in over it once the words are gone. */
+const WORDS_GO = 240;
 /** How long the light takes up someone's body as their protein is worked out. */
 const FILLS = 1150;
 /** How long a page takes to be there, whatever it follows. */
@@ -291,14 +293,14 @@ function Onboarding({ settings, signedIn }: { settings: Settings; signedIn: bool
   const goHome = async (shot: Held, work: () => Promise<unknown>) => {
     setGoing(true);
     arrive(shot);
-    if (!still) home.set(withTiming(1, { duration: HOMEWARD, easing: ease }));
+    if (!still) home.set(withTiming(1, { duration: CLOSER.ms, easing: Easing.inOut(Easing.quad) }));
     try {
-      await Promise.all([work(), new Promise((done) => setTimeout(done, HOMEWARD + 40))]);
+      await Promise.all([work(), new Promise((done) => setTimeout(done, WORDS_GO))]);
       await updateSetting(db, 'onboarded', true);
     } catch (error) {
       // Still here, to try again.
       arrive(null);
-      home.set(withTiming(0, { duration: HOMEWARD, easing: ease }));
+      home.set(withTiming(0, { duration: 400, easing: ease }));
       setGoing(false);
       throw error;
     }
@@ -520,7 +522,6 @@ function Onboarding({ settings, signedIn }: { settings: Settings; signedIn: bool
 
   const row = useRow();
   const textScale = useTextScale();
-  const today = useTodayFit();
   const home = useSharedValue(0);
 
   // What the next pictures are drawn from is unpacked while this one's looked at.
@@ -534,7 +535,7 @@ function Onboarding({ settings, signedIn }: { settings: Settings; signedIn: bool
     if (!warmed) return;
     let cool: (() => void)[] = [];
     // Once what's here has settled: this takes a moment of its own.
-    const timer = setTimeout(() => (cool = picturesOf(warmed, 'bare', dark).map(({ side, names }) => warm(side, names))), at === null ? 5000 : 900);
+    const timer = setTimeout(() => (cool = picturesOf(warmed, dark).map(({ side, names }) => warm(side, names))), at === null ? 5000 : 900);
     return () => {
       clearTimeout(timer);
       setTimeout(() => cool.forEach((undo) => undo()), 4000);
@@ -549,12 +550,6 @@ function Onboarding({ settings, signedIn }: { settings: Settings; signedIn: bool
 
   const planFade = useSharedValue<readonly [number, number]>([400, 500]);
   const typedFade = useSharedValue<readonly [number, number]>([300, 410]);
-  const goes = fades[first.view];
-  const homeFade = useDerivedValue(() => {
-    const t = home.get();
-    const [from, to] = planFade.get();
-    return [from + (goes[0] - from) * t, to + (goes[1] - to) * t] as const;
-  });
 
   const screen = size && pageOf(size.width, size.height, insets);
   const typing = size && pageOf(size.width, size.height, insets, keys);
@@ -565,15 +560,12 @@ function Onboarding({ settings, signedIn }: { settings: Settings; signedIn: bool
     return fitStep(step, on, footOf(step, on, step === 'goal' ? goals.length : 3, row));
   };
 
-  // The last picture goes to where Today has it.
   const last = screen && fitOf(kind === 'back' ? 'back' : 'color');
+  const about = last && `${last.x + CLOSER.about.x * last.k}px ${last.y + CLOSER.about.y * last.k}px`;
   const homeward = useAnimatedStyle(() => {
-    if (!last) return {};
-    const t = home.get();
-    const k = today.k / last.k;
-    return {
-      transform: [{ translateX: (today.x - last.x * k) * t }, { translateY: (today.y - last.y * k) * t }, { scale: 1 + (k - 1) * t }],
-    };
+    const on = home.get();
+    const [from, to] = CLOSER.goes;
+    return { ...seen((to - on) / (to - from)), transform: [{ scale: 1 + (CLOSER.by - 1) * on }] };
   });
 
   const picture = (step: Pictured) => {
@@ -603,8 +595,8 @@ function Onboarding({ settings, signedIn }: { settings: Settings; signedIn: bool
       case 'back': {
         const { view, glow, name } = step === 'back' ? plainShot('Welcome Back') : first;
         return (
-          <Animated.View style={[StyleSheet.absoluteFill, styles.corner, homeward]}>
-            <NamedScene {...shared} view={view} glow={glow} alive={step !== 'back'} fade={homeFade} text={name} />
+          <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: about ?? undefined }, homeward]}>
+            <NamedScene {...shared} view={view} glow={glow} alive={step !== 'back'} fade={planFade} text={name} />
           </Animated.View>
         );
       }
@@ -825,17 +817,11 @@ function Onboarding({ settings, signedIn }: { settings: Settings; signedIn: bool
         };
         const setGrams = (way: 1 | -1) => () => set({ grams: nudge(protein, way, grams) });
         return (
-          <>
-            <Rises style={[styles.every, { top, gap }]}>
-              {answers.grams !== null && <Daily name="Protein" figure={String(answers.grams)} unit="g" onLess={setGrams(-1)} onMore={setGrams(1)} />}
-              <Daily name="Water" figure={waterNow.toLocaleString()} unit={water} onLess={setWater(-1)} onMore={setWater(1)} />
-              <Daily name="Steps" figure={settings.step_goal.toLocaleString()} onLess={setSteps(-1)} onMore={setSteps(1)} />
-            </Rises>
-            {/* Drawn ahead of the page that shows them, as each plate takes a moment. */}
-            <Ahead>
-              <Colors top={0} value={accent} onChange={() => {}} />
-            </Ahead>
-          </>
+          <Rises style={[styles.every, { top, gap }]}>
+            {answers.grams !== null && <Daily name="Protein" figure={String(answers.grams)} unit="g" onLess={setGrams(-1)} onMore={setGrams(1)} />}
+            <Daily name="Water" figure={waterNow.toLocaleString()} unit={water} onLess={setWater(-1)} onMore={setWater(1)} />
+            <Daily name="Steps" figure={settings.step_goal.toLocaleString()} onLess={setSteps(-1)} onMore={setSteps(1)} />
+          </Rises>
         );
       }
       case 'color':
@@ -848,7 +834,9 @@ function Onboarding({ settings, signedIn }: { settings: Settings; signedIn: bool
               style={[styles.colorName, { top: screen.go - OVER.named, color: paper.ink }]}>
               {accents[accent].name}
             </Animated.Text>
-            <Colors top={screen.go - OVER.colors} value={accent} onChange={(id) => updateSetting(db, 'accent', id)} />
+            <Rises style={[styles.colors, { top: screen.go - OVER.colors }]}>
+              <AccentPicker value={accent} onChange={(id) => updateSetting(db, 'accent', id)} />
+            </Rises>
           </>
         );
       case 'save':
@@ -924,7 +912,7 @@ function Onboarding({ settings, signedIn }: { settings: Settings; signedIn: bool
             load={() =>
               needs[k]
                 ? unpackAll(dark, needs[k])
-                : Promise.all(picturesOf(k === 'plan' ? first.view : 'front', 'bare', dark).map(({ side, names }) => loadPictures(side, names)))
+                : Promise.all(picturesOf(k === 'plan' ? first.view : 'front', dark).map(({ side, names }) => loadPictures(side, names)))
             }
             onGone={() => setCleared(path.id)}>
             {picture(step)}
@@ -1005,18 +993,8 @@ function Onboarding({ settings, signedIn }: { settings: Settings; signedIn: bool
   );
 }
 
-/** Out of sight: what's in it is only made ready. */
-function Ahead({ children }: { children: React.ReactNode }) {
-  return (
-    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.ahead}>
-      {children}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   page: { flex: 1, overflow: 'hidden' },
-  corner: { transformOrigin: '0% 0%' },
   pressed: { opacity: 0.55 },
   // Not to be seen, as the name stands on the bar: Android would take 'transparent' for no colour at all, and draw it black.
   input: { position: 'absolute', color: '#00000001', backgroundColor: 'transparent', fontSize: 40, textAlign: 'center', padding: 0 },
@@ -1029,6 +1007,7 @@ const styles = StyleSheet.create({
   strong: { fontWeight: '600' },
   every: { position: 'absolute', left: SIDE, right: SIDE },
   colorName: { position: 'absolute', left: 0, right: 0, textAlign: 'center', fontSize: 17, lineHeight: 22, fontWeight: '600', letterSpacing: -0.2 },
+  colors: { position: 'absolute', left: SIDE, right: SIDE },
   save: { position: 'absolute', left: SIDE, right: SIDE },
   later: { position: 'absolute', right: 8 },
   laterTouch: { height: 44, paddingHorizontal: 12, justifyContent: 'center' },
@@ -1040,5 +1019,4 @@ const styles = StyleSheet.create({
   main: { flex: 1 },
   sheet: { paddingTop: 22 },
   // Not none at all: iOS stops for a second when a canvas is drawn where it can't be seen.
-  ahead: { position: 'absolute', left: 0, right: 0, top: 0, height: 80, opacity: 0.004 },
 });

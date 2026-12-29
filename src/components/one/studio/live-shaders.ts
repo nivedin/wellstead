@@ -1,3 +1,5 @@
+import { tintCode } from '@/lib/one/recolor';
+
 import { GLOSS, HEAD, KIND, LAMP, NEUTRAL } from './shaders';
 
 /** The live lifter's lamps, and the tiles of its shadows: two each way. */
@@ -14,9 +16,7 @@ uniform vec4 room[4];
 uniform vec4 lamps[${LAMPS * LAMP}];
 uniform sampler2D shade;
 uniform int taps;
-uniform vec3 red;
-uniform vec3 green;
-uniform vec3 blue;
+${tintCode('vec3')}
 
 float turned() {
   return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853;
@@ -123,10 +123,7 @@ float shows() {
 void put(vec3 c, float a) {
   c = max(neutral(c * room[2].w), 0.0);
   c = mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-  // The pictures' burgundy, turned to the accent.
-  float leans = clamp((c.r - max(c.g, c.b)) / max(c.r, 0.001) * 20.0, 0.0, 1.0);
-  c = mix(c, vec3(dot(red, c), dot(green, c), dot(blue, c)), leans);
-  o = vec4(clamp(c, 0.0, 1.0), 1.0) * a * shows();
+  o = vec4(clamp(inAccent(c, 1.0), 0.0, 1.0), 1.0) * a * shows();
 }`;
 
 export const liveBody = `${HEAD}

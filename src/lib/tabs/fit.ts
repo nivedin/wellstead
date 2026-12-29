@@ -24,7 +24,7 @@ export type TodayFit = {
   height: number;
 };
 
-/** Fits Today's first screen: `room` is how much of the page is in view over the tab bar, `top` the status bar's height. */
+/** Fits Today's first screen: `room` is how much of the page is in view over the tab bar, `top` the status bar's height. Its picture runs on past the right side. */
 export function fitToday(width: number, room: number, top: number): TodayFit {
   const wide = width / STAGE.width;
   const tall = (room - CLEAR - BUTTON - GAP - top - TITLE) / (FOOT - HEAD);
@@ -32,8 +32,15 @@ export function fitToday(width: number, room: number, top: number): TodayFit {
   const y = top + TITLE - HEAD * k;
   const foot = y + FOOT * k;
   const buttons = foot + GAP;
-  return { fit: { k, x: (width - STAGE.width * k) / 2, y }, foot, buttons, height: buttons + BUTTON + GAP };
+  return { fit: { k, x: width - STAGE.width * k, y }, foot, buttons, height: buttons + BUTTON + GAP };
 }
+
+/** A line under the letters, and what's between those and the first one. */
+const LINE = 24;
+const OVER_LINES = 42;
+
+/** Where the giant letters' foot is, over so many lines, which are `text` times as large as drawn. */
+export const lettersFoot = ({ foot, fit }: TodayFit, lines: number, text: number) => foot - lines * LINE * text - OVER_LINES * fit.k;
 
 /** Between one part of Workout or Profile and the next: the first screen ends as far down as takes the next one out of view. */
 export const APART = 72;

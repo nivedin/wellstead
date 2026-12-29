@@ -20,7 +20,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { GoButton } from '@/components/one/controls';
 import { Night } from '@/components/one/paper';
 import { fadeTo } from '@/components/one/scene';
-import { seen } from '@/components/tabs/today-stage';
+import { seen } from '@/components/tabs/seen';
 import { liftSplash, splash, splashUp } from '@/lib/splash';
 import { fitWelcome, words } from '@/lib/welcome/fit';
 import { LIGHT, OPENED, PULL_AT, said } from '@/lib/welcome/opening';

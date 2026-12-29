@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
 
 import type { useConfirm } from '@/components/confirm';
+import type { Carry } from '@/components/glide/glide';
 import type { MenuProps } from '@/components/menu';
 import { saveWorkoutAsTemplate } from '@/db/templates';
 import type { Db } from '@/db/types';
 import { copyWorkout, deleteWorkout } from '@/db/workouts';
-import { startedPage } from '@/lib/use-begin';
+import { startAndOpen } from '@/lib/use-begin';
 
 type About = {
   db: Db;
@@ -13,10 +14,12 @@ type About = {
   /** False while another workout is in progress: only one runs at a time. */
   canCopy: boolean;
   confirm: ReturnType<typeof useConfirm>[0];
+  /** What of its page goes on to that of its copy. */
+  carry?: Carry;
 };
 
 /** What can be done with a finished workout. */
-export const workoutActions = ({ db, workoutId, canCopy, confirm }: About): MenuProps['actions'] => [
+export const workoutActions = ({ db, workoutId, canCopy, confirm, carry }: About): MenuProps['actions'] => [
   {
     title: 'Share Workout',
     icon: { ios: 'square.and.arrow.up', android: 'share' },
@@ -33,9 +36,7 @@ export const workoutActions = ({ db, workoutId, canCopy, confirm }: About): Menu
   canCopy && {
     title: 'Copy Workout',
     icon: { ios: 'doc.on.doc', android: 'content_copy' },
-    onPress: async () => {
-      if (await copyWorkout(db, workoutId)) router.push(await startedPage(db));
-    },
+    onPress: () => startAndOpen(db, (db) => copyWorkout(db, workoutId), carry),
   },
   {
     title: 'Edit Workout',

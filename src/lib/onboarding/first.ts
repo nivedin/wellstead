@@ -1,15 +1,15 @@
 import { exerciseLibrary } from '@/db/exercise-library';
 
 import type { Glow } from '../one/scenes';
-import type { Shot } from '../tabs/shot';
-import { underOf, workGlow } from '../tabs/under';
+import { nearOf, type Near } from '../tabs/near';
+import { underOf, workGlow, type Under } from '../tabs/under';
 import { plannedWork } from '../today';
 import type { Plan, PlannedTemplate } from './plan';
 
 const muscles = new Map(exerciseLibrary.map(({ name, muscle }) => [name, muscle]));
 
-/** A bar held up with words on it. */
-export type Held = Extract<Shot, { kind: 'under' }>;
+/** Words on a bar that someone holds up, and the part of them Today comes up close to. */
+export type Held = { name: string; view: Under; near: Near; glow: Glow };
 
 const workOf = ({ exercises }: PlannedTemplate) =>
   exercises.flatMap((e) => {
@@ -17,16 +17,16 @@ const workOf = ({ exercises }: PlannedTemplate) =>
     return muscle ? [{ name: e.name, muscle, sets: e.sets }] : [];
   });
 
-/** What Today's picture will be of the first workout in a plan, before there's a Today. */
+/** The first workout in a plan, held up. */
 export function firstShot({ templates, schedule }: Plan): Held {
   const first = templates[schedule[0]?.template ?? 0];
   const work = workOf(first);
   const worked = plannedWork(work);
-  return { kind: 'under', view: underOf(worked), glow: workGlow(worked, work), load: 'bare', name: first.name };
+  return { name: first.name, view: underOf(worked), near: nearOf(worked), glow: workGlow(worked, work) };
 }
 
 /** The same with nothing trained, for words that aren't a workout's. */
-export const plainShot = (name: string): Held => ({ kind: 'under', view: 'front', glow: Array.from({ length: 12 }, () => 0), load: 'bare', name });
+export const plainShot = (name: string): Held => ({ name, view: 'front', near: 'whole', glow: Array.from({ length: 12 }, () => 0) });
 
 /** The workouts seen from behind, where what they're for is. */
 const behind = ['Pull Day', 'Leg Day', 'Lower Body'];

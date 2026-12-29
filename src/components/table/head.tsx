@@ -12,6 +12,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { useDurationSheet } from '@/components/duration-sheet';
+import { Glides } from '@/components/glide/glide';
 import { HeartGlyph, HeartLine } from '@/components/heart-line';
 import { Icon } from '@/components/icon';
 import { usePaper } from '@/components/one/paper';
@@ -58,9 +59,11 @@ export function Head({ frame, workout, settings, live, inHand, voicePause, onClo
     <View style={[styles.head, { height: frame.list, backgroundColor: paper.page }]}>
       <View style={[styles.bar, { top: frame.head }]}>
         {live ? (
-          <Tool label="Minimize" onPress={onClose}>
-            <Icon ios="chevron.down" android="keyboard_arrow_down" size={android ? 28 : 21} weight="semibold" color={paper.ink} />
-          </Tool>
+          <Glides as="out">
+            <Tool label="Minimize" onPress={onClose}>
+              <Icon ios="chevron.down" android="keyboard_arrow_down" size={android ? 28 : 21} weight="semibold" color={paper.ink} />
+            </Tool>
+          </Glides>
         ) : android ? (
           <Tool label="Back" onPress={onClose}>
             <Icon ios="chevron.left" android="arrow_back" size={24} color={paper.ink} />
@@ -133,7 +136,7 @@ function Name({ workout }: { workout: WorkoutDetail }) {
         accessibilityLabel="Workout name"
         maxFontSizeMultiplier={MAX_TEXT_SCALE}
         selectionColor={c.accent}
-        style={[styles.name, styles.nameText, { color: paper.ink }]}
+        style={[styles.name, styles.nameText, process.env.EXPO_OS === 'ios' && styles.typed, { color: paper.ink }]}
       />
     );
   }
@@ -144,9 +147,11 @@ function Name({ workout }: { workout: WorkoutDetail }) {
       accessibilityValue={{ text: workout.name }}
       onPress={() => setEditing(true)}
       style={({ pressed }) => [styles.name, { opacity: pressed ? 0.6 : 1 }]}>
-      <Text numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.nameText, { color: paper.ink }]}>
-        {workout.name}
-      </Text>
+      <Glides as="name">
+        <Text numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.nameText, { color: paper.ink }]}>
+          {workout.name}
+        </Text>
+      </Glides>
     </Pressable>
   );
 }
@@ -181,7 +186,7 @@ function Vitals({ frame, workout, settings, live }: VitalsProps) {
   return (
     <View style={[styles.vitals, { top: frame.strip }]}>
       {live ? (
-        <Vital value={time} label="Time" style={wide(82)} />
+        <Vital value={time} label="Time" as="clock" style={wide(82)} />
       ) : (
         <Pressable
           accessibilityRole="button"
@@ -202,7 +207,9 @@ function Vitals({ frame, workout, settings, live }: VitalsProps) {
         ) : (
           worked.length > 0 && (
             <Animated.View key="body" entering={fadeIn(200)} exiting={fadeOut(200)} style={styles.last}>
-              <Whole worked={worked} settings={settings} />
+              <Glides as={live ? 'body' : null} style={styles.whole}>
+                <Whole worked={worked} settings={settings} />
+              </Glides>
             </Animated.View>
           )
         )}
@@ -212,19 +219,30 @@ function Vitals({ frame, workout, settings, live }: VitalsProps) {
   );
 }
 
-function Vital({ value, unit, label, style }: { value: string; unit?: string; label: string; style?: object }) {
+type VitalProps = {
+  value: string;
+  unit?: string;
+  label: string;
+  /** What it is on another page too: see `Glides`. */
+  as?: string;
+  style?: object;
+};
+
+function Vital({ value, unit, label, as, style }: VitalProps) {
   const paper = usePaper();
   return (
     <View accessible accessibilityLabel={`${label}, ${value}${unit ? ` ${unit}` : ''}`} style={[styles.vital, style]}>
-      <Text
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        minimumFontScale={0.7}
-        maxFontSizeMultiplier={1.15}
-        style={[styles.value, { color: paper.ink }]}>
-        {value}
-        {unit && <Text style={[styles.unit, { color: paper.dim }]}>{` ${unit}`}</Text>}
-      </Text>
+      <Glides as={as ?? null}>
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.7}
+          maxFontSizeMultiplier={1.15}
+          style={[styles.value, { color: paper.ink }]}>
+          {value}
+          {unit && <Text style={[styles.unit, { color: paper.dim }]}>{` ${unit}`}</Text>}
+        </Text>
+      </Glides>
       <Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={[styles.label, { color: paper.dim }]}>
         {label}
       </Text>
@@ -299,7 +317,7 @@ function Whole({ worked, settings }: { worked: WorkedMuscle[]; settings: Setting
   const { dark } = usePaper();
   const heat = useSharedValue(1);
   return (
-    <Canvas pointerEvents="none" colorSpace="srgb" style={styles.whole}>
+    <Canvas pointerEvents="none" colorSpace="srgb" style={StyleSheet.absoluteFill}>
       <Group layer>
         <Group transform={[{ translateX: (WHOLE.width - FIGURE.width * WHOLE.scale) / 2 }, { scale: WHOLE.scale }]}>
           <Standing
@@ -366,7 +384,9 @@ const styles = StyleSheet.create({
   button: { width: 44, height: 48, alignItems: 'center', justifyContent: 'center' },
   tool: { opacity: 0.8 },
   name: { flex: 1, height: 48, justifyContent: 'center' },
-  nameText: { fontSize: 20, fontWeight: '700', letterSpacing: -0.44, padding: 0 },
+  nameText: { fontSize: 20, lineHeight: 26, fontWeight: '700', letterSpacing: -0.44, padding: 0 },
+  // An iPhone has all of a line's own room over what's typed, which would set it lower.
+  typed: { lineHeight: undefined },
   finish: { minHeight: 36, marginLeft: 8, paddingHorizontal: 16, borderRadius: 18, borderCurve: 'continuous', justifyContent: 'center' },
   finishText: { fontSize: 17, fontWeight: '600', letterSpacing: -0.17 },
   vitals: { position: 'absolute', left: 20, right: 20, height: 44, flexDirection: 'row' },

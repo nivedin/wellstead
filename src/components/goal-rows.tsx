@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 
-import { FormRow } from '@/components/form';
+import { FormRow, type Mark } from '@/components/form';
 import { Menu, type MenuAction } from '@/components/menu';
 import { updateSetting, type Settings } from '@/db/settings';
 import { trainingGoals, type Db } from '@/db/types';
@@ -44,20 +44,25 @@ export function GoalRows({ settings }: { settings: Settings }) {
           selected: settings.training_goal === goal,
           onPress: () => updateSetting(db, 'training_goal', goal),
         }))}>
-        <FormRow label="Training" value={trainingGoalLabel[settings.training_goal]} />
+        <FormRow icon={{ ios: 'dumbbell.fill', android: 'fitness_center' }} label="Training" value={trainingGoalLabel[settings.training_goal]} />
       </Menu>
-      <ProteinRow label="Protein" value={settings.protein_goal > 0 ? `${settings.protein_goal} g` : 'Off'} sets="goal" />
+      <ProteinRow
+        icon={{ ios: 'fork.knife', android: 'restaurant' }}
+        label="Protein"
+        value={settings.protein_goal > 0 ? `${settings.protein_goal} g` : 'Off'}
+        sets="goal"
+      />
       <Menu fill title="Water Goal" actions={waterGoalChoices(db, settings)}>
-        <FormRow label="Water" value={waterGoalTitle(settings)} />
+        <FormRow icon={{ ios: 'drop.fill', android: 'water_drop', filled: true }} label="Water" value={waterGoalTitle(settings)} />
       </Menu>
       <Menu fill title="Step Goal" actions={stepGoalChoices(db, settings)}>
-        <FormRow label="Steps" value={settings.step_goal.toLocaleString()} />
+        <FormRow icon={{ ios: 'figure.walk', android: 'directions_walk' }} label="Steps" value={settings.step_goal.toLocaleString()} />
       </Menu>
     </>
   );
 }
 
 /** A row that's set on protein's own page. */
-export function ProteinRow({ label, value, sets }: { label: string; value: string; sets: 'goal' | 'time' }) {
-  return <FormRow page label={label} value={value} onPress={() => router.push({ pathname: '/protein', params: { mode: sets } })} />;
+export function ProteinRow({ sets, ...row }: { icon?: Mark; label: string; value: string; sets: 'goal' | 'time' }) {
+  return <FormRow page {...row} onPress={() => router.push({ pathname: '/protein', params: { mode: sets } })} />;
 }

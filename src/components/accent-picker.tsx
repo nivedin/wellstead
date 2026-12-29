@@ -1,22 +1,24 @@
 import * as Haptics from 'expo-haptics';
-import { StyleSheet, useColorScheme, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
-import { Icon } from '@/components/icon';
+import { usePaper } from '@/components/one/paper';
 import { PressScale } from '@/components/press-scale';
-import { accents, type AccentId } from '@/constants/accents';
-import { useColors } from '@/constants/theme';
-import { fadeIn } from '@/lib/motion';
+import { accents, brightOf, type AccentId } from '@/constants/accents';
+import { recolored } from '@/lib/one/recolor';
+import { fadeIn, fadeOut } from '@/lib/motion';
 
 const ids = Object.keys(accents) as AccentId[];
 
-/** One swatch per accent, in a row as wide as the page's words. */
-export function AccentPicker({ value, onChange }: { value: AccentId; onChange: (id: AccentId) => void }) {
-  const c = useColors();
-  const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
+/** A swatch, lit from its top left as the year's days are. */
+const swatch = (id: AccentId, dark: boolean) =>
+  `radial-gradient(circle at 34% 28%, ${recolored(dark ? '#FFB3C3' : '#F7A3B7', id, 1)}, ${brightOf(id)} 34%, ${accents[id].gradient.left} 88%)`;
 
+/** Every accent, six to a row. */
+export function AccentPicker({ value, onChange }: { value: AccentId; onChange: (id: AccentId) => void }) {
+  const paper = usePaper();
   return (
-    <View accessibilityRole="radiogroup" style={styles.row}>
+    <View accessibilityRole="radiogroup" accessibilityLabel="Accent Color" style={styles.swatches}>
       {ids.map((id) => {
         const selected = id === value;
         return (
@@ -32,13 +34,10 @@ export function AccentPicker({ value, onChange }: { value: AccentId; onChange: (
               onChange(id);
             }}
             style={styles.cell}>
-            <View style={[styles.swatch, { backgroundColor: accents[id][scheme] }]}>
-              {selected && (
-                <Animated.View entering={fadeIn(150)}>
-                  <Icon ios="checkmark" android="check" size={17} weight="bold" color={c.onPageAccent} />
-                </Animated.View>
-              )}
-            </View>
+            <View style={[styles.swatch, { experimental_backgroundImage: swatch(id, paper.dark) }]} />
+            {selected && (
+              <Animated.View entering={fadeIn(200)} exiting={fadeOut(200)} style={[styles.ring, { borderColor: paper.ink }]} />
+            )}
           </PressScale>
         );
       })}
@@ -46,9 +45,12 @@ export function AccentPicker({ value, onChange }: { value: AccentId; onChange: (
   );
 }
 
+const SWATCH = 34;
+const RING = SWATCH + 11;
+
 const styles = StyleSheet.create({
-  // The first and the last stand at the page's edges, though each can be touched past them.
-  row: { flexDirection: 'row', justifyContent: 'space-between', marginHorizontal: -4 },
-  cell: { flex: 1, maxWidth: 42, height: 46, alignItems: 'center', justifyContent: 'center' },
-  swatch: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  swatches: { flexDirection: 'row', flexWrap: 'wrap' },
+  cell: { width: `${100 / 6}%`, height: 50, alignItems: 'center', justifyContent: 'center' },
+  swatch: { width: SWATCH, height: SWATCH, borderRadius: SWATCH / 2 },
+  ring: { position: 'absolute', width: RING, height: RING, borderRadius: RING / 2, borderWidth: 2.5 },
 });

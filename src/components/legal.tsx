@@ -41,8 +41,18 @@ export function LegalNotice({
 export function LegalRows() {
   return (
     <>
-      <FormRow page role="link" label="Privacy Policy" onPress={() => Linking.openURL(legal.privacy)} />
-      <FormRow page role="link" label="Terms" onPress={() => Linking.openURL(legal.terms)} />
+      <FormRow
+        role="link"
+        icon={{ ios: 'hand.raised.fill', android: 'shield', filled: true }}
+        label="Privacy Policy"
+        onPress={() => Linking.openURL(legal.privacy)}
+      />
+      <FormRow
+        role="link"
+        icon={{ ios: 'doc.text.fill', android: 'description', filled: true }}
+        label="Terms"
+        onPress={() => Linking.openURL(legal.terms)}
+      />
     </>
   );
 }

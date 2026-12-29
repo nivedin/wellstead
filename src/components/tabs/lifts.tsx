@@ -1,9 +1,10 @@
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
+import { Glides } from '@/components/glide/glide';
+import { useRowTo } from '@/components/glide/to-page';
 import { Icon } from '@/components/icon';
 import { usePaper } from '@/components/one/paper';
 import { useColors } from '@/constants/theme';
@@ -40,6 +41,8 @@ export function Lifts({ lifts, unit: own, today, width }: Props) {
   const look = usePrintLook();
   const [chosen, setChosen] = useState(lifts[0].exercise_id);
   const [read, setRead] = useState<number | null>(null);
+  // Only the chosen one opens its page.
+  const { as, open } = useRowTo('chosen lift');
   const lift = lifts.find((l) => l.exercise_id === chosen) ?? lifts[0];
   const short = lifts.map((l) => withoutEquipment(l.name));
   // Two lifts of one name, like a barbell and a dumbbell bench, keep their equipment.
@@ -64,7 +67,7 @@ export function Lifts({ lifts, unit: own, today, width }: Props) {
   const k = Math.min(1.25, (width + 40) / 390);
 
   const choose = (one: Lift) => {
-    if (one === lift) return router.push({ pathname: '/exercise/[id]', params: { id: one.exercise_id } });
+    if (one === lift) return open({ pathname: '/exercise/[id]', params: { id: one.exercise_id } }, withoutEquipment(one.name));
     Haptics.selectionAsync();
     setRead(null);
     setChosen(one.exercise_id);
@@ -98,14 +101,16 @@ export function Lifts({ lifts, unit: own, today, width }: Props) {
               style={({ pressed }) => [styles.lift, { maxWidth: width * BESIDE }, pressed && styles.pressed]}>
               <Animated.View style={{ opacity: is ? 1 : 0.6, transitionProperty: 'opacity', transitionDuration: 250 }}>
                 <View style={styles.named}>
-                  <Text
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.8}
-                    maxFontSizeMultiplier={HEADING_SCALE}
-                    style={[words.text, styles.name, is && words.strong, { color: paper.ink }]}>
-                    {names[i]}
-                  </Text>
+                  <Glides as={is ? as : null} style={styles.shrink}>
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.8}
+                      maxFontSizeMultiplier={HEADING_SCALE}
+                      style={[words.text, styles.name, is && words.strong, { color: paper.ink }]}>
+                      {names[i]}
+                    </Text>
+                  </Glides>
                   <View style={!is && styles.closed}>
                     <Icon ios="chevron.right" android="chevron_right" size={14} weight="semibold" color={paper.dim} />
                   </View>
@@ -168,7 +173,8 @@ const styles = StyleSheet.create({
   lift: { alignSelf: 'flex-start', minHeight: 76, paddingBottom: 18 },
   pressed: { opacity: 0.6 },
   named: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  name: { flexShrink: 1, lineHeight: 22 },
+  shrink: { flexShrink: 1 },
+  name: { lineHeight: 22 },
   closed: { opacity: 0 },
   figures: { flexDirection: 'row', alignItems: 'baseline', gap: 9 },
   figure: { fontSize: 32, lineHeight: 36, fontWeight: '700', letterSpacing: -1.12 },

@@ -83,7 +83,7 @@ at = lambda side, name: f"at(require('../../../assets/stage/{side}/{name}.webp')
 lines = [
     '/**',
     ' * The pictures of the day\'s own pages, and where each sits on the 390 × 844 stage: x, y, width and height. Written',
-    ' * by `scripts/one/stage.py`; what they light is burgundy, for `accentMatrix` to turn.',
+    ' * by `scripts/one/stage.py`; what they light is burgundy, for `tintOf` to turn.',
     ' */',
     'const at = (source: number, x: number, y: number, width: number, height: number) => ({ source, x, y, width, height });',
     '',

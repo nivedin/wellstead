@@ -115,7 +115,7 @@ Each has a page of its own: a large ring for today, your average and days at goa
   <img src="docs/images/body-weight.png" width="260" alt="The Body Weight page with a 90-day line">
 </p>
 
-The third tab is your long view, worked out from finished workouts.
+Your long view, one tap from the top of either tab, worked out from finished workouts.
 
 - **Stats:** total workouts, your week streak, hours trained, and a chart of duration, volume or reps by week.
 - **Calendar:** every month, with each workout day marked, your streak and your rest days.
@@ -129,7 +129,7 @@ The third tab is your long view, worked out from finished workouts.
   <img src="docs/images/accent-settings.png" width="300" alt="Settings with eight accent swatches">
 </p>
 
-Pick from eight accents in Settings: Burgundy, Ember, Amber, Forest, Teal, Ocean, Indigo and Plum. The choice applies at once to everything: buttons, tabs, charts and gradients.
+Pick from eighteen accents in Settings: twelve plain ones round the colour wheel, and six that run from one colour to another. The choice applies at once to everything that's lit: muscles, tabs, charts and widgets.
 
 ## Your data stays yours
 

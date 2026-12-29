@@ -4,6 +4,8 @@ import { StyleSheet, Text } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Glides } from '@/components/glide/glide';
+import { useToWorkout } from '@/components/glide/to-workout';
 import { usePaper } from '@/components/one/paper';
 import { PressScale } from '@/components/press-scale';
 import { FootLine, RestControls } from '@/components/rest-bar';
@@ -13,6 +15,7 @@ import { useActiveWorkout, useQuery } from '@/db/use-query';
 import { getShareDone } from '@/db/workouts';
 import { fadeIn, fadeOut, riseIn } from '@/lib/motion';
 import { openWorkout } from '@/lib/open-workout';
+import { useShownWorkout } from '@/lib/starting';
 import { formatDuration } from '@/lib/units';
 import { useNow } from '@/lib/use-now';
 
@@ -60,11 +63,12 @@ export function useWorkoutBarPadding() {
  * at the foot of a page opened over the workout too, which gives no `tabBarHeight`.
  */
 export function WorkoutBar({ tabBarHeight }: { tabBarHeight?: number }) {
-  const active = useActiveWorkout();
+  const active = useShownWorkout();
   const stepAside = useSyncExternalStore(subscribe, () => showing.size > 0);
   const insets = useSafeAreaInsets();
   const paper = usePaper();
   const still = useReducedMotion();
+  const toWorkout = useToWorkout();
   const pressed = useSharedValue(0);
   const sink = useAnimatedStyle(() => ({ transform: [{ scale: 1 - 0.03 * pressed.get() }] }));
 
@@ -75,7 +79,7 @@ export function WorkoutBar({ tabBarHeight }: { tabBarHeight?: number }) {
 
   const open = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    openWorkout();
+    openWorkout(toWorkout.fromBar(active.name));
   };
   return (
     <Animated.View
@@ -110,9 +114,11 @@ function Running({ workout, pressed, onOpen }: { workout: Workout; pressed: Shar
       pressed={pressed}
       scale={1}
       style={styles.running}>
-      <Text style={[styles.text, styles.name, { color: paper.ink }]} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>
-        {workout.name}
-      </Text>
+      <Glides as="bar name" style={styles.name}>
+        <Text style={[styles.text, { color: paper.ink }]} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>
+          {workout.name}
+        </Text>
+      </Glides>
       <Text style={[styles.text, styles.clock, { color: paper.dim }]} maxFontSizeMultiplier={MAX_SCALE}>
         {formatDuration((now - workout.started_at) / 1000)}
       </Text>

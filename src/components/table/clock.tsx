@@ -90,8 +90,8 @@ export function Clock({ rest, hold, width }: Props) {
         {formatDuration(seconds)}
       </Text>
       <View style={[styles.line, { backgroundColor: paper.off }]}>
-        <Animated.View style={[styles.line, styles.left, { backgroundColor: c.accent }, line]} />
-        <Animated.View style={[styles.end, { backgroundColor: c.accent, boxShadow: `0 0 12px 2px ${c.accent}A6` }, end]} />
+        <Animated.View style={[styles.line, styles.left, { experimental_backgroundImage: `linear-gradient(90deg, ${c.accent}, ${c.accentEnd})` }, line]} />
+        <Animated.View style={[styles.end, { backgroundColor: c.accentEnd, boxShadow: `0 0 12px 2px ${c.accentEnd}A6` }, end]} />
       </View>
     </Animated.View>
   );

@@ -47,7 +47,7 @@ describe('on any other', () => {
         ['goal', 4, 528],
         ['years', 3, 576],
         ['weight', 0, 740],
-        ['save', 0, 664],
+        ['save', 0, 544],
         ['back', 0, 548],
       ] as const) {
         const on = step === 'name' ? types : rests;

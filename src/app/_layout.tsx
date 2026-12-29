@@ -9,19 +9,28 @@ import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, {
+  Easing,
+  ReduceMotion,
+  useAnimatedStyle,
+  useFrameCallback,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { AccountSync } from '@/components/account-sync';
 import { CardSync } from '@/components/card-sync';
 import { Density } from '@/components/density';
+import { screenListeners, useGliding } from '@/components/glide/glide';
+import { GlideLayer } from '@/components/glide/layer';
 import { HealthSync } from '@/components/health-sync';
 import { HoldEnd } from '@/components/hold-end';
-import { Arrival, arrive, useArriving } from '@/components/onboarding/arrival';
+import { Arrival, arrive, landed, useArriving } from '@/components/onboarding/arrival';
 import { PlusPurchases } from '@/components/plus-purchases';
 import { Reminders } from '@/components/reminders';
 import { RestEnd } from '@/components/rest-bar';
-import { covers } from '@/components/tabs/today-stage';
+import { covers } from '@/components/tabs/seen';
 import { VoiceHeard, VoiceLogging } from '@/components/voice-logging';
 import { WatchSync } from '@/components/watch-sync';
 import { WidgetSync } from '@/components/widget-sync';
@@ -124,12 +133,14 @@ function Accented() {
   );
 }
 
-/** How long the way home stays covered once the tabs are under it: they take a moment to fill. */
-const COVERED = 300;
+/** The way home stays covered till Today is drawn under it: till frames have come on time for so long. It never waits longer than the last. */
+const ON_TIME = 34;
+const EVEN = 200;
+const LONGEST = 2000;
 
 /**
- * The stack, and the way home from onboarding. Onboarding's last picture goes to where Today has it; the same
- * fades in over it here, the tabs take onboarding's place underneath, and it fades off them.
+ * The stack, and the way home from onboarding. Onboarding's last picture comes closer, and Today's fades in over it
+ * here; the tabs take onboarding's place underneath, and it fades off them.
  */
 function Home({ onboarded }: { onboarded: boolean }) {
   const [home, setHome] = useState(onboarded);
@@ -147,24 +158,36 @@ function Home({ onboarded }: { onboarded: boolean }) {
       setLifting(true);
     };
     // Fades, with Reduce Motion too: nothing moves.
-    cover.set(withTiming(1, { duration: 150, reduceMotion: ReduceMotion.Never }, () => scheduleOnRN(swap)));
+    cover.set(withTiming(1, { duration: 420, easing: Easing.inOut(Easing.quad), reduceMotion: ReduceMotion.Never }, () => scheduleOnRN(swap)));
   }, [covering, cover]);
 
+  const lifted = () => {
+    setLifting(false);
+    arrive(null);
+  };
+  /** How long frames have come on time, in ms, and then that it's on its way. */
+  const even = useSharedValue(0);
+  // Its fade would jump over whatever holds a frame up.
+  const lift = useFrameCallback(({ timeSincePreviousFrame, timeSinceFirstFrame }) => {
+    const before = even.get();
+    if (before === Infinity) return;
+    const gap = timeSincePreviousFrame ?? ON_TIME;
+    const now = landed.get() && gap < ON_TIME ? before + gap : 0;
+    const goes = now > EVEN || timeSinceFirstFrame > LONGEST;
+    even.set(goes ? Infinity : now);
+    if (!goes) return;
+    cover.set(
+      withTiming(0, { duration: 450, easing: Easing.inOut(Easing.cubic), reduceMotion: ReduceMotion.Never }, () =>
+        scheduleOnRN(lifted),
+      ),
+    );
+  }, false);
   useEffect(() => {
     if (!lifting) return;
-    const lifted = () => {
-      setLifting(false);
-      arrive(null);
-    };
-    const lift = setTimeout(() => {
-      cover.set(
-        withTiming(0, { duration: 450, easing: Easing.inOut(Easing.cubic), reduceMotion: ReduceMotion.Never }, () =>
-          scheduleOnRN(lifted),
-        ),
-      );
-    }, COVERED);
-    return () => clearTimeout(lift);
-  }, [lifting, cover]);
+    even.set(0);
+    lift.setActive(true);
+    return () => lift.setActive(false);
+  }, [lifting, lift, even]);
 
   const coverStyle = useAnimatedStyle(() => covers(cover.get()));
 
@@ -172,6 +195,7 @@ function Home({ onboarded }: { onboarded: boolean }) {
     <>
       {/* SQLiteProvider never re-renders its children, so the stack reads the scheme itself. */}
       <RootStack onboarded={home} />
+      <GlideLayer />
       {/* There, unseen, from when onboarding sets off, so it's drawn by the time it's wanted. */}
       {arriving && (!home || lifting) && (
         <Animated.View
@@ -196,6 +220,10 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   const c = hex[scheme];
   const { accent } = useColors();
+  // What glides over the pages is the transition: they change at once under it.
+  const gliding = useGliding();
+  const under = gliding ? ({ animation: 'none' } as const) : undefined;
+  const pushed = { ...page, ...under };
 
   useEffect(() => {
     // The window shows through as one screen fades into another: Android's has the splash's colour, iOS's is black.
@@ -216,6 +244,7 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
         },
       }}>
       <Stack
+        screenListeners={screenListeners}
         screenOptions={{
           presentation: 'modal',
           // iOS has its native sheet, whose animation can't be changed.
@@ -252,16 +281,20 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
             name="exercise/[id]"
             options={({ route }) => ({
               ...opened(route),
+              ...under,
               // Back from anywhere on the page, as iOS 26 has it, would take the chart's and the body's drags.
               fullScreenGestureEnabled: false,
             })}
           />
           <Stack.Screen
             name="history/[id]"
-            options={({ route }) => ({ ...opened(route), fullScreenGestureEnabled: false })}
+            options={({ route }) => ({ ...opened(route), ...under, fullScreenGestureEnabled: false })}
           />
-          <Stack.Screen name="exercise-sessions/[id]" options={({ route }) => opened(route)} />
-          <Stack.Screen name="streak" options={({ route }) => opened(route)} />
+          <Stack.Screen name="exercise-sessions/[id]" options={({ route }) => ({ ...opened(route), ...under })} />
+          <Stack.Screen name="streak" options={({ route }) => ({ ...opened(route), ...under })} />
+          {/* The drags of its body and its lines are along the page too. */}
+          <Stack.Screen name="profile/index" options={{ ...pushed, fullScreenGestureEnabled: false }} />
+          <Stack.Screen name="profile/calendar" options={pushed} />
           <Stack.Screen name="interval" options={bare} />
           <Stack.Screen
             name="workout-finish"
@@ -270,6 +303,7 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
               presentation: 'fullScreenModal',
               animation: 'fade',
               gestureEnabled: false,
+              ...under,
             }}
           />
           {/* Follows it, over it, when the workout finished the week. */}
@@ -343,6 +377,7 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
                 // A start comes out of the dark. Minimizing tucks the page down into the bar it opened from.
                 animation: count ? 'fade' : process.env.EXPO_OS === 'android' ? 'slide_from_bottom' : 'default',
                 ...(!id && { presentation: 'fullScreenModal' }),
+                ...under,
               };
             }}
           />

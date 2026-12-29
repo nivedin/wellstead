@@ -1,6 +1,9 @@
-import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { BarPicture } from '@/components/bar/bar-picture';
+import { UNDER, useStreakTop } from '@/components/bar/streak-top';
+import { Glides } from '@/components/glide/glide';
+import { useToWorkout } from '@/components/glide/to-workout';
 import { Icon } from '@/components/icon';
 import { GoButton } from '@/components/one/controls';
 import { usePaper } from '@/components/one/paper';
@@ -10,10 +13,11 @@ import { useColors } from '@/constants/theme';
 import { getSchedule } from '@/db/schedule';
 import { getStreak, getWeekWorkouts, streakTables } from '@/db/streak';
 import { listTemplates } from '@/db/templates';
-import { useActiveWorkout, useQuery } from '@/db/use-query';
+import { useQuery } from '@/db/use-query';
 import { addDays, startOfDay, startOfWeek, weekdayName } from '@/lib/days';
 import { openWorkout } from '@/lib/open-workout';
-import { barLoad, milestonePlates, streakHeadline, weekRows, type Streak } from '@/lib/streak';
+import { useShownWorkout } from '@/lib/starting';
+import { milestonePlates, streakHeadline, weekRows, type Streak } from '@/lib/streak';
 import { startPick, useBegin } from '@/lib/use-begin';
 import { useNow } from '@/lib/use-now';
 import { useUpNext } from '@/lib/use-up-next';
@@ -27,9 +31,10 @@ export default function StreakScreen() {
   const workouts = useQuery((db) => getWeekWorkouts(db, monday), [monday], { tables: streakTables });
   const schedule = useQuery(getSchedule, [], { tables: ['schedule'] });
   const templates = useQuery(listTemplates, [], { tables: ['template', 'template_exercise', 'template_set'] });
-  const active = useActiveWorkout();
+  const active = useShownWorkout();
   const pick = useUpNext(now, today);
   const begin = useBegin();
+  const toWorkout = useToWorkout();
 
   if (!streak || !workouts || !schedule || !templates || active === undefined || pick === undefined)
     return <Page title="" />;
@@ -42,35 +47,38 @@ export default function StreakScreen() {
   // One a day is the plan; after it, Today has the rest.
   const trained = workouts.some((w) => startOfDay(w.at) === today);
   const next = active ? (
-    <GoButton kind="on" title="Continue Workout" onPress={openWorkout} />
+    <GoButton
+      kind="on"
+      title="Continue Workout"
+      onPress={() => openWorkout(toWorkout.resumes({ name: active.name, startedAt: active.started_at }))}
+    />
   ) : trained ? undefined : (
     <GoButton
       kind="start"
       title={`Start ${pick?.template?.name ?? pick?.plan?.name ?? 'Workout'}`}
-      onPress={() => begin(startPick(pick))}
+      onPress={() => begin(startPick(pick), pick ? toWorkout.unnamed() : toWorkout.empties())}
     />
   );
   return (
-    <Page title={`${number} ${unit}`} foot={next}>
+    <Page title={`${number} ${unit}`} foot={next && <Glides as="go">{next}</Glides>}>
       <Kept streak={streak} rows={weekRows(workouts, planned, today, streak.complete)} />
     </Page>
   );
 }
 
 const MEDAL = 116;
-/** The bar's picture starts so far up under the page's bar. */
-const UNDER = 14;
 
 function Kept({ streak, rows }: { streak: Streak; rows: ReturnType<typeof weekRows> }) {
   const c = useColors();
   const paper = usePaper();
-  const { width } = useWindowDimensions();
   const { bar, headed } = usePage();
   const { number, unit, line } = streakHeadline(streak);
-  const tall = Math.min(width * 0.95, 420);
+  const { bar: picture, number: figure } = useStreakTop(streak);
   return (
     <PageScroll from="top" showsVerticalScrollIndicator={false}>
-      <BarPicture what={barLoad(streak)} width={width} height={tall} style={{ marginTop: bar - UNDER }} />
+      <Glides as="plates" style={{ marginTop: bar - UNDER }}>
+        {picture}
+      </Glides>
       <View
         accessible
         accessibilityRole="header"
@@ -78,9 +86,7 @@ function Kept({ streak, rows }: { streak: Streak; rows: ReturnType<typeof weekRo
         onLayout={({ nativeEvent: { layout } }) => headed.set(layout.y + layout.height)}
         style={styles.headline}>
         <View style={styles.count}>
-          <Text allowFontScaling={false} style={[styles.number, { color: paper.ink }]}>
-            {number}
-          </Text>
+          <Glides as="weeks">{figure}</Glides>
           <Text allowFontScaling={false} style={[styles.unit, { color: paper.ink }]}>
             {unit}
           </Text>
@@ -147,7 +153,6 @@ function Kept({ streak, rows }: { streak: Streak; rows: ReturnType<typeof weekRo
 const styles = StyleSheet.create({
   headline: { paddingHorizontal: EDGE },
   count: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
-  number: { fontSize: 128, lineHeight: 132, fontWeight: '700', letterSpacing: -5, fontVariant: ['tabular-nums'] },
   unit: { fontSize: 34, fontWeight: '700', letterSpacing: -0.5 },
   line: { fontSize: 20, lineHeight: 26, fontWeight: '600' },
   day: { flexDirection: 'row', alignItems: 'center', gap: 12 },

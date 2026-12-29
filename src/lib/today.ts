@@ -132,11 +132,12 @@ export function setProgress(exercises: Entry[]): { done: number; total: number }
 const GREETING = 26;
 
 /** What a page says hello with: the whole name, or its first word when that would be too long. */
-export function greetingFor(hello: string, name: string): string {
+export function greetingFor(hello: string, name: string): { hello: string; name: string } {
   const [first, ...rest] = name.trim().split(/\s+/);
-  if (!first) return hello;
-  const whole = `${hello}, ${[first, ...rest].join(' ')}`;
-  return whole.length <= GREETING ? whole : `${hello}, ${first}`;
+  if (!first) return { hello, name: '' };
+  const whole = [first, ...rest].join(' ');
+  const said = `${hello},`;
+  return { hello: said, name: `${said} ${whole}`.length <= GREETING ? whole : first };
 }
 
 /** Every one of an exercise's sets is done. */

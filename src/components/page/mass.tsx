@@ -1,5 +1,6 @@
-import { StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View, type ColorValue, type StyleProp, type ViewStyle } from 'react-native';
 
+import { Glides, useLanded } from '@/components/glide/glide';
 import { usePaper } from '@/components/one/paper';
 import { EDGE, words } from '@/components/tabs/parts';
 import { useColors } from '@/constants/theme';
@@ -10,7 +11,7 @@ import { useCountUp } from '@/lib/use-count-up';
 const FIGURE = 120;
 const TIGHT = 0.05;
 /** The number stands this far from the left, as its first digit has some room of its own. */
-const LEFT = 16;
+export const LEFT = 16;
 /** Between it and its unit, which has the far side. */
 const APART = 12;
 const UNIT = 22;
@@ -35,6 +36,20 @@ function sizeFor(all: Reading[], gain: string, width: number): number {
   );
 }
 
+/** The number as it's written on a page so wide: how large, how high its line and its row are, and how far the one is over the other. */
+export function massIn(readings: Reading[], gain: string, width: number) {
+  const size = Math.round(sizeFor(readings, gain, width));
+  // Its line is the font's own height, which both platforms place alike; the row has the number's.
+  return { size, line: Math.round(size * 1.2), height: Math.round(size * 0.83), over: Math.round(size * 0.185) };
+}
+
+/** The number on its own. */
+export const massText = (figure: string, { size, line }: { size: number; line: number }, color: ColorValue) => (
+  <Text allowFontScaling={false} numberOfLines={1} style={[styles.figure, { fontSize: size, lineHeight: line, letterSpacing: -TIGHT * size, color }]}>
+    {figure}
+  </Text>
+);
+
 type Props = {
   shown: Reading;
   /** Everything the number comes to say. */
@@ -51,30 +66,16 @@ export function Mass({ shown, readings = [shown], counted, gain, style }: Props)
   const c = useColors();
   const paper = usePaper();
   const { width } = useWindowDimensions();
-  const size = Math.round(sizeFor(readings, gain?.text ?? '', width));
-  const value = useCountUp(counted?.to);
-  // Its line is the font's own height, which both platforms place alike; the row has the number's.
-  const high = Math.round(size * 1.2);
+  const its = massIn(readings, gain?.text ?? '', width);
+  const value = useCountUp(counted?.to, useLanded());
   return (
     <View
-      style={[styles.row, { height: Math.round(size * 0.83) }, style]}
+      style={[styles.row, { height: its.height }, style]}
       accessible
       accessibilityLabel={[`${shown.figure} ${shown.unit}`, gain?.text].filter(Boolean).join(', ')}>
-      <Text
-        allowFontScaling={false}
-        numberOfLines={1}
-        style={[
-          styles.figure,
-          {
-            fontSize: size,
-            lineHeight: high,
-            marginTop: -Math.round(size * 0.185),
-            letterSpacing: -TIGHT * size,
-            color: paper.ink,
-          },
-        ]}>
-        {counted && value !== undefined ? counted.say(value) : shown.figure}
-      </Text>
+      <Glides as="total" style={{ marginTop: -its.over }}>
+        {massText(counted && value !== undefined ? counted.say(value) : shown.figure, its, paper.ink)}
+      </Glides>
       <View style={styles.unit}>
         <Text allowFontScaling={false} style={[styles.unitText, { color: paper.dim }]}>
           {shown.unit}

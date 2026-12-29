@@ -2,7 +2,7 @@ import { Color } from 'expo-router';
 import { createContext, useContext } from 'react';
 import { useColorScheme, type ColorValue } from 'react-native';
 
-import { accents, type AccentId } from './accents';
+import { accents, brightOf, type Accent, type AccentId } from './accents';
 
 const ios = process.env.EXPO_OS === 'ios';
 
@@ -95,16 +95,20 @@ const lighten = (color: string, share: number) =>
     .join('');
 
 const withAccent = (id: AccentId) => {
-  const { light: onLight, dark: onDark, gradient } = accents[id];
+  const { light: onLight, dark: onDark, gradient, blends }: Accent = accents[id];
+  const bright = brightOf(id);
   return {
     light: {
       ...light,
       accent: onLight,
       accentFill: onLight,
-      accentBright: onDark,
+      /** The accent at its brightest: a blend's other colour. */
+      accentBright: bright,
       accentTint: tint(onLight, 0.12),
       /** Lighter than `accent` and apart from it: a mark past where it should stop. */
-      accentPale: onDark,
+      accentPale: bright,
+      /** Where a line in the accent ends, a little brighter: a blend's other colour. */
+      accentEnd: blends ? bright : gradient.left,
       /** Accent text on `accentTint`. In dark mode the tint lifts the background, so the text lifts with it to stay readable. */
       onTint: onLight,
       gradient,
@@ -113,9 +117,10 @@ const withAccent = (id: AccentId) => {
       ...dark,
       accent: onDark,
       accentFill: onLight,
-      accentBright: onDark,
+      accentBright: bright,
       accentTint: tint(onDark, 0.18),
-      accentPale: lighten(onDark, 0.55),
+      accentPale: lighten(bright, blends ? 0.35 : 0.55),
+      accentEnd: bright,
       onTint: lighten(onDark, 0.25),
       gradient,
     },

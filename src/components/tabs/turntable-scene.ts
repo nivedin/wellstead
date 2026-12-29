@@ -17,6 +17,7 @@ import { canvasOf, createSmoothing } from '@/components/body/body-scene';
 import { clearStills } from '@/components/body/stills';
 import { freeNow, isThere, nextFrame } from '@/lib/gl';
 import { isInFront } from '@/lib/in-front';
+import { tintCode, type Tint } from '@/lib/one/recolor';
 import {
   awayIn,
   FOURS,
@@ -39,7 +40,7 @@ import {
 } from '@/lib/tabs/turntable';
 
 /** The page's theme, and the rows of the matrix that turns the pictures' burgundy to the accent. */
-export type TurntableLook = { dark: boolean; tint: { red: number[]; green: number[]; blue: number[] } };
+export type TurntableLook = { dark: boolean; tint: Tint };
 
 /** How quickly a flick dies away, and how much of the way a turn or a muscle's light goes, per second. */
 const FRICTION = 3.2;
@@ -123,7 +124,6 @@ uniform vec3 lamps[4];
 uniform vec3 aims[4];
 uniform vec4 powers[4];
 uniform vec2 spreads[4];
-uniform vec3 red, green, blue;
 uniform vec4 fades;
 uniform vec3 hips;
 in vec3 vAt;
@@ -135,6 +135,7 @@ flat in int vPart;
 in float vGlow;
 out vec4 outColor;
 const float PI = 3.14159265;
+${tintCode('vec3')}
 
 float ggx(float nh, float nl, float nv, float a) {
   float a2 = a * a;
@@ -248,10 +249,7 @@ void main() {
   }
   vec3 c = max(neutral(sum * (day ? 1.0 : 1.42)), 0.0);
   c = mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-  // The pictures' burgundy, turned to the accent.
-  float leans = clamp((c.r - max(c.g, c.b)) / max(c.r, 0.001) * 20.0, 0.0, 1.0);
-  c = mix(c, vec3(dot(red, c), dot(green, c), dot(blue, c)), leans);
-  outColor = vec4(clamp(c, 0.0, 1.0), 1.0) * shown;
+  outColor = vec4(clamp(inAccent(c, 1.0), 0.0, 1.0), 1.0) * shown;
 }`;
 
 const linear = (hex: string) => new Vector3(...new Color(hex).toArray());
@@ -287,9 +285,8 @@ export function createTurntable(gl: ExpoWebGLRenderingContext, data: ArrayBuffer
     aims: { value: [new Vector3(), new Vector3(), new Vector3(), new Vector3()] },
     powers: { value: new Array<number>(16).fill(0) },
     spreads: { value: new Array<number>(8).fill(1) },
-    red: { value: [1, 0, 0] },
-    green: { value: [0, 1, 0] },
-    blue: { value: [0, 0, 1] },
+    tintHigh: { value: [0, 0, 0] },
+    tintLow: { value: [0, 0, 0] },
     fades: { value: fades ? [0, fades.head / view.height, fades.foot / view.height, 1] : [-2, -1, 2, 3] },
     hips: { value: hips },
   };
@@ -432,9 +429,8 @@ export function createTurntable(gl: ExpoWebGLRenderingContext, data: ArrayBuffer
         uniforms.skin.value = skin;
         uniforms.turned.value[3] = dark ? 0 : 1;
       }
-      uniforms.red.value = look.tint.red;
-      uniforms.green.value = look.tint.green;
-      uniforms.blue.value = look.tint.blue;
+      uniforms.tintHigh.value = look.tint.tintHigh;
+      uniforms.tintLow.value = look.tint.tintLow;
       muscles.forEach((share, i) => (heading[i + 1] = share));
       if (atOnce) glow.set(heading);
       draw();

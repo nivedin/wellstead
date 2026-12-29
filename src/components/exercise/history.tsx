@@ -1,6 +1,7 @@
-import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { Glides } from '@/components/glide/glide';
+import { useRowTo } from '@/components/glide/to-page';
 import { Icon } from '@/components/icon';
 import { usePaper } from '@/components/one/paper';
 import { DayRow } from '@/components/page/day-row';
@@ -14,13 +15,13 @@ import { formatHoursMinutes, toDisplayWeight } from '@/lib/units';
 
 export const shortDay = (ms: number) => formatDay(ms, Date.now());
 
-/** How many workouts the page shows before All Sessions. */
+/** How many workouts the page shows before the way to all of them. */
 const SHOWN = 4;
+export const ALL = 'All Sessions';
 type RowProps = { session: StatSession; kind: ExerciseKind; unit: Unit; record: boolean };
 
 /** What was done of it in a workout, by its day. It opens the workout. */
 export function SessionRow({ session, kind, unit, record }: RowProps) {
-  const sheet = useSheetParams();
   const runs = setRuns(session.sets, kind, unit);
   return (
     <DayRow
@@ -40,7 +41,7 @@ export function SessionRow({ session, kind, unit, record }: RowProps) {
         );
       })}
       detail={[session.workout_name, otherYear(session.at)].filter(Boolean).join(' · ')}
-      onPress={() => router.push({ pathname: '/history/[id]', params: { id: session.workout_id, ...sheet } })}>
+      workout={{ id: session.workout_id, name: session.workout_name, in: 'detail' }}>
       {record && <PR />}
     </DayRow>
   );
@@ -60,6 +61,7 @@ type HistoryProps = {
 export function History({ exerciseId, sessions, records, kind, unit }: HistoryProps) {
   const paper = usePaper();
   const sheet = useSheetParams();
+  const all = useRowTo(`sessions ${exerciseId}`);
   return (
     <Section wide title="History">
       <View style={styles.rows}>
@@ -70,10 +72,12 @@ export function History({ exerciseId, sessions, records, kind, unit }: HistoryPr
       {sessions.length > SHOWN && (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`All Sessions, ${sessions.length}`}
-          onPress={() => router.push({ pathname: '/exercise-sessions/[id]', params: { id: exerciseId, ...sheet } })}
+          accessibilityLabel={`${ALL}, ${sessions.length}`}
+          onPress={() => all.open({ pathname: '/exercise-sessions/[id]', params: { id: exerciseId, ...sheet } }, ALL)}
           style={({ pressed }) => [styles.all, pressed && styles.pressed]}>
-          <Text style={[words.text, words.strong, { color: paper.ink }]}>All Sessions</Text>
+          <Glides as={all.as}>
+            <Text style={[words.text, words.strong, { color: paper.ink }]}>{ALL}</Text>
+          </Glides>
           <Text style={[words.text, styles.many, { color: paper.dim }]}>{sessions.length}</Text>
           <Icon ios="chevron.right" android="chevron_right" size={15} weight="semibold" color={paper.faint} />
         </Pressable>

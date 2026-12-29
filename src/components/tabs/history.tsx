@@ -1,7 +1,8 @@
-import { router } from 'expo-router';
 import { useRef, type ComponentRef } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
+import { Glides } from '@/components/glide/glide';
+import { useRowTo } from '@/components/glide/to-page';
 import { Icon } from '@/components/icon';
 import { usePaper } from '@/components/one/paper';
 import type { Unit } from '@/db/types';
@@ -53,6 +54,7 @@ export function HistoryRow({ workout, unit, onMenu }: Props) {
   const day = DAY * Math.min(MAX_TEXT_SCALE, Math.max(1, fontScale));
   const room = useRoom(width - 2 * EDGE - day - MORE, 15);
   const { name, exercises, record_count: bests, volume_kg: volume, started_at: at } = workout;
+  const { as, open } = useRowTo(`history ${workout.id}`);
   const date = new Date(at);
   const line = [
     formatHoursMinutes(((workout.ended_at ?? at) - at) / 1000),
@@ -70,7 +72,7 @@ export function HistoryRow({ workout, unit, onMenu }: Props) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={[name, bests > 0 && `${bests} ${bests === 1 ? 'record' : 'records'}`, said, line, did].filter(Boolean).join(', ')}
-        onPress={() => router.push({ pathname: '/train/history/[id]', params: { id: workout.id } })}
+        onPress={() => open({ pathname: '/history/[id]', params: { id: workout.id } }, name)}
         style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
         <View style={{ width: day }}>
           <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.day, { color: paper.ink }]}>
@@ -82,9 +84,11 @@ export function HistoryRow({ workout, unit, onMenu }: Props) {
         </View>
         <View style={styles.what}>
           <View style={styles.named}>
-            <Text numberOfLines={large ? 2 : 1} style={[words.text, words.strong, styles.shrink, { color: paper.ink }]}>
-              {name}
-            </Text>
+            <Glides as={as} style={styles.shrink}>
+              <Text numberOfLines={large ? 2 : 1} style={[words.text, words.strong, { color: paper.ink }]}>
+                {name}
+              </Text>
+            </Glides>
             {bests > 0 && <PR>{`${bests} ${bests === 1 ? 'PR' : 'PRs'}`}</PR>}
           </View>
           <Text numberOfLines={large ? 3 : 1} style={[words.text, { color: paper.dim }]}>

@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { LinearTransition, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 
 import { ExerciseTimeline, type TimelineFrame } from '@/components/exercise-timeline';
+import { Glides } from '@/components/glide/glide';
 import { Icon } from '@/components/icon';
 import { usePaper } from '@/components/one/paper';
 import { PressScale } from '@/components/press-scale';
@@ -130,14 +131,16 @@ export function Exercise({
       </Dimmed>
       <ReorderHandle index={index}>
         <Pressable accessibilityRole="button" accessibilityLabel={`${supersetLabel ? `${supersetLabel}, ` : ''}${exercise.name}`} onPress={open} style={styles.title}>
-          <Text
-            numberOfLines={3}
-            maxFontSizeMultiplier={MAX_TEXT_SCALE}
-            style={[styles.name, { color: bright ? paper.ink : paper.dim }]}>
-            {supersetLabel && <Text style={{ color: c.accent }}>{`${supersetLabel}  `}</Text>}
-            {name}
-            {equipment && <Text style={[styles.equipment, { color: bright ? paper.dim : paper.faint }]}>{`  ${equipment}`}</Text>}
-          </Text>
+          <Glides as={now ? 'lift' : null}>
+            <Text
+              numberOfLines={3}
+              maxFontSizeMultiplier={MAX_TEXT_SCALE}
+              style={[styles.name, { color: bright ? paper.ink : paper.dim }]}>
+              {supersetLabel && <Text style={{ color: c.accent }}>{`${supersetLabel}  `}</Text>}
+              {name}
+              {equipment && <Text style={[styles.equipment, { color: bright ? paper.dim : paper.faint }]}>{`  ${equipment}`}</Text>}
+            </Text>
+          </Glides>
         </Pressable>
       </ReorderHandle>
       <Pressable

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { PixelRatio, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { stillsOf } from '@/components/body/stills';
-import { accents, type AccentId } from '@/constants/accents';
+import { accents, brightOf, type AccentId } from '@/constants/accents';
 import { useColors } from '@/constants/theme';
 
 import type { BarLoad, BarLook, DayPlate } from './bar-scene';
@@ -30,39 +30,62 @@ export function useBarLook(): BarLook {
 export const barLookOf = (accent: AccentId): BarLook => ({
   paint: accents[accent].light,
   bright: accents[accent].gradient.left,
-  behind: accents[accent].dark,
+  behind: brightOf(accent),
 });
 
 /** The bar beside a row's words. A short streak's plate fills the height, so a row is at least as tall. */
 export const ROW_BAR = { width: 148, height: 112 };
 
-type Props = {
-  /** The streak's plates, one milestone's, or a day's. */
-  what: Pictured;
-  width: number;
-  height: number;
-  style?: StyleProp<ViewStyle>;
-};
+type Size = { width: number; height: number };
 
-/** The bar as a picture. What it shows is said by the words beside it. */
-export function BarPicture({ what, width, height, style }: Props) {
-  const look = useBarLook();
-  const [uri, setUri] = useState<string | null>(null);
-  const key = JSON.stringify(what);
+const inPixels = ({ width, height }: Size) =>
+  [PixelRatio.getPixelSizeForLayoutSize(width), PixelRatio.getPixelSizeForLayoutSize(height)] as const;
+/** A picture of it so large. It's drawn once, however often it's asked for. */
+export const drawBar = (what: Pictured, look: BarLook, size: Size) => barStill(what, look, ...inPixels(size));
 
+function useStill(key: string, look: BarLook, size: Size | undefined): string | null {
+  const [uri, setUri] = useState(() => (size && barStill.there(JSON.parse(key), look, ...inPixels(size))) ?? null);
+  const { width, height } = size ?? { width: 0, height: 0 };
   useEffect(() => {
+    if (width === 0) return;
     let current = true;
-    barStill(JSON.parse(key), look, PixelRatio.getPixelSizeForLayoutSize(width), PixelRatio.getPixelSizeForLayoutSize(height))
+    drawBar(JSON.parse(key), look, { width, height })
       .then((made) => current && setUri(made))
       .catch(() => {});
     return () => {
       current = false;
     };
   }, [key, look, width, height]);
+  return uri;
+}
 
+type Props = Size & {
+  /** The streak's plates, one milestone's, or a day's. */
+  what: Pictured;
+  /** As large as it is where this was opened from: that one is shown till its own is drawn. */
+  first?: Size;
+  style?: StyleProp<ViewStyle>;
+};
+
+/** The bar as a picture. What it shows is said by the words beside it. */
+export function BarPicture({ what, width, height, first, style }: Props) {
+  const look = useBarLook();
+  const key = JSON.stringify(what);
+  const early = useStill(key, look, first);
+  const uri = useStill(key, look, { width, height });
+  // One that's drawn already is there at once: it may be what glides from one page to another.
+  const [fades] = useState(uri === null);
   return (
     <View style={[{ width, height }, style]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {uri && <Image source={{ uri }} style={{ width, height }} transition={200} />}
+      {(uri ?? early) && (
+        <Image
+          source={uri ? { uri } : null}
+          placeholder={early ? { uri: early } : null}
+          placeholderContentFit="contain"
+          style={{ width, height }}
+          transition={fades ? 200 : 0}
+        />
+      )}
     </View>
   );
 }

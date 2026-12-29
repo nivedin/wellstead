@@ -10,7 +10,7 @@ import { getPlannedNames } from '@/db/schedule';
 import { getWeekDays, streakTables } from '@/db/streak';
 import type { TemplateSummary } from '@/db/templates';
 import type { Muscle, Unit } from '@/db/types';
-import { templateTables, useActiveWorkout, useQuery, useSettings, workoutTables } from '@/db/use-query';
+import { templateTables, useQuery, useSettings, workoutTables } from '@/db/use-query';
 import {
   getFinishSummary,
   getLastTemplateSeconds,
@@ -23,7 +23,7 @@ import {
 
 import { addDays, daysAgo, startOfDay, startOfWeek, weekdayName } from './days';
 import { equipmentLabel, withoutEquipment } from './labels';
-import type { WorkedMuscle } from './muscle-progress';
+import { workedMuscles, type WorkedMuscle } from './muscle-progress';
 import { nextPlanned, plannedDay } from './next-template';
 import { setNow, type Now } from './one/now';
 import { filledFrom } from './one/values';
@@ -31,6 +31,7 @@ import { setTitle } from './one/words';
 import { suggestTarget, type PastSession } from './progression';
 import { rankTemplates, recovering, restedAt, restedMuscles } from './recommend';
 import { formatSetWithUnit, formatToDoWithUnit, hasValues } from './set-format';
+import { useShownWorkout } from './starting';
 import { stancesOf, type Stance } from './tabs/stance';
 import {
   allDone,
@@ -76,8 +77,9 @@ export type Hero = {
       name: string;
       workoutId: string;
       startedAt: number;
-      /** The share of its sets done. */
+      /** The share of its sets done, and what those have trained. */
       share: number;
+      done: WorkedMuscle[];
       /** The set to do: the same the workout's page has in front. */
       now?: { name: string; value: string | null };
       sets?: string;
@@ -150,7 +152,7 @@ function useLastKnown<T>(value: T | undefined): T | undefined {
  */
 export function useToday(now: number, today: number, paused: boolean) {
   const settings = useSettings();
-  const active = useActiveWorkout();
+  const active = useShownWorkout();
   const inputs = useUpNextInputs(today, paused);
   const pick = inputs && upNext(inputs, now, today);
   const last = useQuery(getLastWorkout, [], { tables: ['workout'] });
@@ -259,6 +261,13 @@ export function useToday(now: number, today: number, paused: boolean) {
           state,
           startedAt: detail.started_at,
           share: total > 0 ? done / total : 0,
+          done: workedMuscles(
+            detail.exercises.map((entry) => ({
+              name: entry.exercise.name,
+              muscle: entry.exercise.muscle,
+              sets: entry.sets.filter((set) => set.tag !== 'warmup' && set.completed_at != null).length,
+            })),
+          ),
           now: current ? { name: withoutEquipment(current.entry.exercise.name), value: valueOf(current, before, unit) } : undefined,
           sets:
             total > 0

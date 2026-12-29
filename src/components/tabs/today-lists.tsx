@@ -1,7 +1,10 @@
-import { router } from 'expo-router';
+import type { Href } from 'expo-router';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
+import { Glides } from '@/components/glide/glide';
+import { useRowTo } from '@/components/glide/to-page';
+import { useToProfile } from '@/components/glide/to-profile';
 import { usePaper } from '@/components/one/paper';
 import { useColors } from '@/constants/theme';
 import type { TemplateSummary } from '@/db/templates';
@@ -13,7 +16,7 @@ import type { TodayMore } from '@/lib/use-today';
 import { EDGE, Meter, PR, Row, Section, useLines, words } from './parts';
 import { PrintView } from './print';
 
-const openExercise = (id: string) => router.push({ pathname: '/exercise/[id]', params: { id } });
+const exercisePage = (id: string): Href => ({ pathname: '/exercise/[id]', params: { id } });
 
 type Props = {
   more: TodayMore;
@@ -47,76 +50,91 @@ export function TodayLists({ more, today, onTemplate, onEmpty }: Props) {
 const LIFTER = 132;
 
 function Plan({ plan }: { plan: NonNullable<TodayMore['plan']> }) {
-  const c = useColors();
   const paper = usePaper();
-  const lines = useLines();
   return (
     <Section title={'Today\u2019s Plan'} detail={plan.sets}>
-      {plan.rows.map((row) => {
-        const name = withoutEquipment(row.name);
-        const lit = { color: c.accent, fontWeight: '600' } as const;
-        return (
-          <Row
-            key={row.key}
-            label={[name, row.done && 'Done', row.now, row.ask, row.gain, row.last].filter(Boolean).join(', ')}
-            onPress={() => openExercise(row.id)}
-            style={styles.lift}>
-            <PrintView
-              print={{ of: 'lifter', name: row.name, muscle: row.muscle }}
-              width={LIFTER}
-              style={[styles.lifter, row.done && styles.was]}
-            />
-            <View style={styles.beside}>
-              <View style={styles.named}>
-                {row.done && <Icon ios="checkmark" android="check" size={15} weight="bold" color={paper.ink} />}
-                <Text numberOfLines={lines} style={[words.text, words.strong, styles.shrink, { color: paper.ink }]}>
-                  {name}
-                </Text>
-              </View>
-              {(row.now ?? row.ask) !== null && (
-                <Text numberOfLines={lines} style={[words.text, { color: paper.ink }]}>
-                  {row.now && <Text style={lit}>{row.now}</Text>}
-                  {row.now && row.ask && '  '}
-                  {row.ask}
-                  {row.gain && <Text style={lit}>{`  ${row.gain}`}</Text>}
-                </Text>
-              )}
-              <Text numberOfLines={lines} style={[words.text, { color: paper.dim }]}>
-                {row.last}
-              </Text>
-            </View>
-          </Row>
-        );
-      })}
+      {plan.rows.map((row) => (
+        <Planned key={row.key} row={row} />
+      ))}
       {plan.equipment && <Text style={[words.text, styles.gear, { color: paper.dim }]}>{plan.equipment}</Text>}
     </Section>
   );
 }
 
-function Since({ since }: { since: NonNullable<TodayMore['since']> }) {
+function Planned({ row }: { row: NonNullable<TodayMore['plan']>['rows'][number] }) {
   const c = useColors();
   const paper = usePaper();
   const lines = useLines();
+  const { as, open } = useRowTo(`plan ${row.key}`);
+  const name = withoutEquipment(row.name);
+  const lit = { color: c.accent, fontWeight: '600' } as const;
+  return (
+    <Row
+      label={[name, row.done && 'Done', row.now, row.ask, row.gain, row.last].filter(Boolean).join(', ')}
+      onPress={() => open(exercisePage(row.id), name)}
+      style={styles.lift}>
+      <PrintView
+        print={{ of: 'lifter', name: row.name, muscle: row.muscle }}
+        width={LIFTER}
+        style={[styles.lifter, row.done && styles.was]}
+      />
+      <View style={styles.beside}>
+        <View style={styles.named}>
+          {row.done && <Icon ios="checkmark" android="check" size={15} weight="bold" color={paper.ink} />}
+          <Glides as={as} style={styles.shrink}>
+            <Text numberOfLines={lines} style={[words.text, words.strong, { color: paper.ink }]}>
+              {name}
+            </Text>
+          </Glides>
+        </View>
+        {(row.now ?? row.ask) !== null && (
+          <Text numberOfLines={lines} style={[words.text, { color: paper.ink }]}>
+            {row.now && <Text style={lit}>{row.now}</Text>}
+            {row.now && row.ask && '  '}
+            {row.ask}
+            {row.gain && <Text style={lit}>{`  ${row.gain}`}</Text>}
+          </Text>
+        )}
+        <Text numberOfLines={lines} style={[words.text, { color: paper.dim }]}>
+          {row.last}
+        </Text>
+      </View>
+    </Row>
+  );
+}
+
+function Since({ since }: { since: NonNullable<TodayMore['since']> }) {
   return (
     <Section title="Since Last Time" detail={since.day}>
       {since.rows.map((row) => (
-        <Row
-          key={row.exercise_id}
-          label={`${row.name}, ${row.set}, ${row.gain}`}
-          onPress={() => openExercise(row.exercise_id)}
-          style={styles.short}>
-          <View style={styles.line}>
-            <Text numberOfLines={lines} style={[words.text, styles.shrink, { color: paper.ink }]}>
-              {row.name}
-            </Text>
-            <View style={styles.end}>
-              <Text style={[words.text, { color: paper.ink }]}>{row.set}</Text>
-              <Text style={[words.text, words.strong, styles.gain, { color: c.accent }]}>{row.gain}</Text>
-            </View>
-          </View>
-        </Row>
+        <Gained key={row.exercise_id} row={row} />
       ))}
     </Section>
+  );
+}
+
+function Gained({ row }: { row: NonNullable<TodayMore['since']>['rows'][number] }) {
+  const c = useColors();
+  const paper = usePaper();
+  const lines = useLines();
+  const { as, open } = useRowTo(`since ${row.exercise_id}`);
+  return (
+    <Row
+      label={`${row.name}, ${row.set}, ${row.gain}`}
+      onPress={() => open(exercisePage(row.exercise_id), withoutEquipment(row.name))}
+      style={styles.short}>
+      <View style={styles.line}>
+        <Glides as={as} style={styles.shrink}>
+          <Text numberOfLines={lines} style={[words.text, { color: paper.ink }]}>
+            {row.name}
+          </Text>
+        </Glides>
+        <View style={styles.end}>
+          <Text style={[words.text, { color: paper.ink }]}>{row.set}</Text>
+          <Text style={[words.text, words.strong, styles.gain, { color: c.accent }]}>{row.gain}</Text>
+        </View>
+      </View>
+    </Row>
   );
 }
 
@@ -152,8 +170,9 @@ function Next({ next, today, onTemplate }: { next: NonNullable<TodayMore['next']
 
 function Recovery({ recovery }: { recovery: NonNullable<TodayMore['recovery']> }) {
   const paper = usePaper();
+  const toProfile = useToProfile();
   return (
-    <Section title="Recovery" onPress={() => router.navigate('/profile')}>
+    <Section title="Recovery" onPress={toProfile}>
       {recovery.recovering.map(({ muscle, tiredness, ready }) => (
         <Row key={muscle} label={`${muscleLabel[muscle]}, ready ${ready.spoken}`} style={styles.cooling}>
           <View style={styles.line}>
@@ -176,28 +195,36 @@ function Recovery({ recovery }: { recovery: NonNullable<TodayMore['recovery']> }
 }
 
 function Bests({ bests }: { bests: NonNullable<TodayMore['bests']> }) {
-  const paper = usePaper();
-  const lines = useLines();
   return (
     <Section title="New Bests" detail="This Week">
       {bests.map((best) => (
-        <Row
-          key={best.exercise_id}
-          label={`${best.name}, ${best.day}, ${best.set}`}
-          onPress={() => openExercise(best.exercise_id)}>
-          <View style={styles.line}>
-            <Text numberOfLines={lines} style={[words.text, words.strong, styles.shrink, { color: paper.ink }]}>
-              {best.name}
-            </Text>
-            <View style={styles.end}>
-              <Text style={[words.text, words.strong, { color: paper.ink }]}>{best.set}</Text>
-              <PR />
-            </View>
-          </View>
-          <Text style={[words.text, { color: paper.dim }]}>{best.day}</Text>
-        </Row>
+        <Best key={best.exercise_id} best={best} />
       ))}
     </Section>
+  );
+}
+
+function Best({ best }: { best: NonNullable<TodayMore['bests']>[number] }) {
+  const paper = usePaper();
+  const lines = useLines();
+  const { as, open } = useRowTo(`best ${best.exercise_id}`);
+  return (
+    <Row
+      label={`${best.name}, ${best.day}, ${best.set}`}
+      onPress={() => open(exercisePage(best.exercise_id), withoutEquipment(best.name))}>
+      <View style={styles.line}>
+        <Glides as={as} style={styles.shrink}>
+          <Text numberOfLines={lines} style={[words.text, words.strong, { color: paper.ink }]}>
+            {best.name}
+          </Text>
+        </Glides>
+        <View style={styles.end}>
+          <Text style={[words.text, words.strong, { color: paper.ink }]}>{best.set}</Text>
+          <PR />
+        </View>
+      </View>
+      <Text style={[words.text, { color: paper.dim }]}>{best.day}</Text>
+    </Row>
   );
 }
 

@@ -35,11 +35,11 @@ const [sun, mon, tue, wed, thu, fri, sat] = [0, 1, 2, 3, 4, 5, 6];
 
 describe('greetingFor', () => {
   it('says the whole name where it fits, and its first word where it doesn’t', () => {
-    assert.equal(greetingFor('Good morning', 'Sam'), 'Good morning, Sam');
-    assert.equal(greetingFor('Good morning', ' Sam  Lee '), 'Good morning, Sam Lee');
-    assert.equal(greetingFor('Good afternoon', 'Maximiliana Konstantinopoulou'), 'Good afternoon, Maximiliana');
-    assert.equal(greetingFor('Good evening', ''), 'Good evening');
-    assert.equal(greetingFor('Good evening', '  '), 'Good evening');
+    assert.deepEqual(greetingFor('Good morning', 'Sam'), { hello: 'Good morning,', name: 'Sam' });
+    assert.deepEqual(greetingFor('Good morning', ' Sam  Lee '), { hello: 'Good morning,', name: 'Sam Lee' });
+    assert.deepEqual(greetingFor('Good afternoon', 'Maximiliana Konstantinopoulou'), { hello: 'Good afternoon,', name: 'Maximiliana' });
+    assert.deepEqual(greetingFor('Good evening', ''), { hello: 'Good evening', name: '' });
+    assert.deepEqual(greetingFor('Good evening', '  '), { hello: 'Good evening', name: '' });
   });
 });
 

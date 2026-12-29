@@ -1,7 +1,7 @@
-import { createPicture, ImageShader, Picture as Drawing, Rect, Shader } from '@shopify/react-native-skia';
+import { Canvas, Group, LinearGradient, Path, Skia } from '@shopify/react-native-skia';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { AccessibilityInfo, BackHandler, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -12,336 +12,342 @@ import Animated, {
   useReducedMotion,
   useSharedValue,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { Other } from '@/components/onboarding/controls';
-import { make, TINT, tintOf } from '@/components/one/body';
+import { Away, glide, GlidePage, Glides, useLanded, type Carry } from '@/components/glide/glide';
+import { BAR, GAP, NAME, titled } from '@/components/glide/to-workout';
+import { Icon } from '@/components/icon';
 import { GO, GoButton } from '@/components/one/controls';
-import { Head, HEAD } from '@/components/one/head';
-import { drawMoving, inkOf, type Moving, type Said } from '@/components/one/number';
-import { pageOf } from '@/components/one/page';
 import { usePaper } from '@/components/one/paper';
 import { type } from '@/components/one/pictures';
-import { fadeTo, Sheet } from '@/components/one/scene';
-import { covers, COVERS, seen } from '@/components/tabs/today-stage';
-import { useAccent, useColors } from '@/constants/theme';
-import type { Exercise, Unit } from '@/db/types';
+import { fadeTo } from '@/components/one/scene';
+import { Body, CAP, isShown, lightOn, middleOf } from '@/components/tabs/close-up';
+import { bearing } from '@/components/tabs/lettering';
+import { EDGE, RoundButton } from '@/components/tabs/parts';
+import { seen } from '@/components/tabs/seen';
+import { Lift, Line } from '@/components/tabs/today-hero';
+import { useAccent } from '@/constants/theme';
+import type { Unit } from '@/db/types';
+import { useQuery } from '@/db/use-query';
+import { getLastTemplateSeconds, type WorkoutDetail } from '@/db/workouts';
+import { glided } from '@/lib/glide';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
 import { withoutEquipment } from '@/lib/labels';
-import { STAGE } from '@/lib/one/camera';
-import { place } from '@/lib/one/figures';
-import { said as reads, type Face, type FirstSet } from '@/lib/one/first-set';
-import { lookOf } from '@/lib/one/scenes';
-import { standOf } from '@/lib/one/shots';
+import type { FirstSet } from '@/lib/one/first-set';
+import { logTitle } from '@/lib/one/words';
+import type { Suggestion } from '@/lib/progression';
+import { formatSetWithUnit } from '@/lib/set-format';
+import { BEAT, BEATS, flareAt, LEAVES } from '@/lib/start/beats';
+import { fitToday, lettersFoot } from '@/lib/tabs/fit';
+import { frameOf } from '@/lib/table/place';
+import { litOf } from '@/lib/tabs/near';
+import { plannedWork, workoutSize } from '@/lib/today';
+import { useBack } from '@/lib/use-back';
+import { tabBar } from '@/lib/window-insets';
 
-import { STEPS, useLift } from './lift';
-
-/** Three beats, and how much of each the bar moves for: it arrives as the next number does. */
-const BEATS = 3;
-const BEAT = 1000;
-const MOVES = 440;
-/** Where the count stands behind the lifter, and how large. */
-const COUNT = { foot: 304.5, most: 220 };
-/** It counts without its pictures should they take longer than this. */
-const LATE = 900;
-/** The page under it is made this far into the first beat: it's all there by then, and the bar's still. */
-const UNDER = 260;
-/** Once the last beat's done, the set's own number is looked at this long before its page comes: a warm-up's is still being made. */
-const HOLDS = { count: 340, skip: 0, warm: 600 };
-/** The words go first, and then the picture. */
-const WORDS = 140;
-const LEAVES = { wait: 100, ms: 260 };
-/** What covers the set's page goes out over this much, just above its button, whose glow it would cut. */
-const MELTS = 18;
-/** A second tap this soon after the first is one too many: it would log the set. */
-const SLIP = 500;
-
-const ease = Easing.bezier(0.23, 1, 0.32, 1);
-
-/** One picture of the lift turning into the next. */
-const lifting = make(`uniform shader was;
-uniform shader now;
-uniform float turned;${TINT}
-half4 main(float2 p) {
-  return tinted(mix(was.eval(p), now.eval(p), turned));
-}`);
+/** How large a number is on the stage, how far up it comes, and leaves; and how long it takes, in seconds. */
+const NUMBER = 269.7;
+const BY = 46;
+const SECS = { moves: 0.34, comes: 0.24, goes: 0.15 };
+/** The page under it is made this far into the first beat: nothing moves then till the next. */
+const UNDER = 560;
+/** The body comes this much nearer as it begins. */
+const NEARER = { by: 0.05, secs: 0.6 };
+/** Warm-up sets are waited for no longer than this. */
+const WARMS = 600;
 
 type Props = {
+  /** The workout, once it's been read, and what to try of each exercise. */
+  workout: WorkoutDetail | null;
+  targets: Map<string, Suggestion | null> | undefined;
   /** What it counts down to; undefined until it's been read. */
   first: FirstSet | undefined;
   unit: Unit;
   /** It's all there, and still for a moment: the page under it can be made. */
   onBegin: () => void;
   /** Puts the warm-up sets in, for the first of them to come up. */
-  onWarmUp: () => Promise<void>;
+  onWarmUp: () => Promise<unknown>;
   /** The way out: it isn't started after all. */
-  onStop: () => void;
-  /** Gone, with the set's page there. */
+  onStop: () => Promise<unknown>;
+  /** Its page can take its place. */
   onDone: () => void;
 };
 
 /**
- * Three seconds before a workout, over its page: a bar goes from the floor to overhead a third a beat, and the last
- * number is the first set's own, where its page has it.
+ * Three seconds before a workout, over its page: Today's first screen with the name gone up to be the title, a number
+ * where it stood, and the muscles it's for flaring at each.
  */
-export function Count({ first, unit, onBegin, onWarmUp, onStop, onDone }: Props) {
+export function Count({ workout, targets, first, unit, onBegin, onWarmUp, onStop, onDone }: Props) {
+  const seconds = useQuery(
+    (db) => (workout?.template_id ? getLastTemplateSeconds(db, workout.template_id) : Promise.resolve(null)),
+    [workout?.template_id],
+  );
   const paper = usePaper();
-  const c = useColors();
-  const accent = useAccent();
-  const insets = useSafeAreaInsets();
-  const still = useReducedMotion();
-  const { dark } = paper;
-  const size = useWindowDimensions();
-  const frames = useLift(dark);
-  const [late, setLate] = useState(false);
-  const [leaving, setLeaving] = useState(false);
-  const exercise = first?.now.entry.exercise;
-
-  const clock = useSharedValue(0);
-  const light = useSharedValue(0);
-  const words = useSharedValue(0);
-  const cover = useSharedValue(1);
-
-  // ---- The number
-  const begins = place(String(BEATS), false, COUNT.most, type.widths);
-  const number: Moving = {
-    said: useSharedValue<Said>({ was: String(BEATS), is: String(BEATS), by: 0 }),
-    roll: useSharedValue(1),
-    size: useSharedValue(begins.size),
-    x: useSharedValue(begins.x),
-    col: useSharedValue(begins.col),
-    sure: useSharedValue(1),
-    caret: useSharedValue(0),
-    open: useSharedValue(0),
-  };
-  const foot = useSharedValue(COUNT.foot);
-  const word = useSharedValue('');
-  useAnimatedReaction(
-    () => Math.min(BEATS - 1, Math.floor(clock.get() / BEAT)),
-    (beat, was) => {
-      if (was === null || beat === was) return;
-      const is = String(BEATS - beat);
-      number.said.set({ was: String(BEATS - was), is, by: still ? 0 : -1 });
-      number.roll.set(0);
-      number.roll.set(withTiming(1, { duration: 200, easing: Easing.linear }));
-      const to = place(is, false, COUNT.most, type.widths);
-      number.x.set(withTiming(to.x, { duration: still ? 0 : 200, easing: ease }));
-      number.size.set(to.size);
-      scheduleOnRN(tick, BEATS - beat);
-    },
-  );
-  function tick(left: number) {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    AccessibilityInfo.announceForAccessibility(String(left));
-  }
-  /** Says what the page under it does, where that has it. */
-  const face = ({ figures, word: unit, known }: Face, exercise: Exercise) => {
-    const stand = standOf(lookOf(exercise), exercise.name);
-    const at = place(figures, false, stand.most, type.widths);
-    number.said.set({ was: figures, is: figures, by: 0 });
-    number.roll.set(1);
-    number.size.set(at.size);
-    number.x.set(at.x);
-    number.col.set(at.col);
-    number.sure.set(known ? 1 : 0.4);
-    word.set(unit);
-    foot.set(stand.foot);
-  };
-
-  // ---- The count
-  const over = useRef(false);
-  /** Stops it, whichever way it ends: only the first of them counts, and none before there's a set to say. */
-  const ends = () => {
-    if (over.current || !first) return false;
-    over.current = true;
-    cancelAnimation(clock);
-    return true;
-  };
-  const arrive = (kind: 'count' | 'skip' | 'warm', first: FirstSet) => {
-    // Skipped at once, the page may not be there yet.
-    onBegin();
-    const wait = HOLDS[kind];
-    const { exercise, sets } = first.now.entry;
-    face(kind === 'warm' ? reads(exercise, sets, { ...first.warmups[0], seconds: null }, exercise.unit ?? unit).face : first.face, exercise);
-    // Pressed, the words go at once; counted down, they stay with the number.
-    const gone = kind === 'count' ? wait : 0;
-    setTimeout(() => setLeaving(true), gone);
-    light.set(1);
-    words.set(fadeTo(0, { wait: gone, ms: WORDS }));
-    cover.set(fadeTo(0, { wait: wait + LEAVES.wait, ms: LEAVES.ms }, Easing.inOut(Easing.quad)));
-    setTimeout(onDone, Math.max(SLIP, wait + LEAVES.wait + LEAVES.ms + 40));
-    if (kind !== 'warm') AccessibilityInfo.announceForAccessibility(`${withoutEquipment(exercise.name)}. ${first.spoken}`);
-  };
-  const reached = useEffectEvent(() => {
-    if (!ends() || !first) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-    arrive('count', first);
-  });
-  const starts = useEffectEvent(() => tick(BEATS));
-  const under = useEffectEvent(() => {
-    if (!over.current) onBegin();
-  });
-  // The number's there at once, the words when there's something to say, and the lifter with their pictures.
-  useEffect(() => {
-    light.set(fadeTo(1, { wait: 60, ms: 240 }));
-    const timer = setTimeout(() => setLate(true), LATE);
-    return () => clearTimeout(timer);
-  }, [light]);
-  const known = first !== undefined;
-  useEffect(() => {
-    if (known) words.set(fadeTo(1, { wait: 0, ms: 200 }));
-  }, [known, words]);
-  const ready = known && (frames !== null || late);
-  useEffect(() => {
-    if (!ready) return;
-    const lands = () => reached();
-    starts();
-    const making = setTimeout(() => under(), UNDER);
-    clock.set(
-      withTiming(BEATS * BEAT, { duration: BEATS * BEAT, easing: Easing.linear, reduceMotion: ReduceMotion.Never }, (done) => {
-        if (done) scheduleOnRN(lands);
-      }),
-    );
-    return () => {
-      clearTimeout(making);
-      cancelAnimation(clock);
-    };
-  }, [ready, clock]);
-
-  const skip = () => {
-    if (!ends() || !first) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    arrive('skip', first);
-  };
-  const warmUp = async () => {
-    if (!ends() || !first) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    await onWarmUp();
-    arrive('warm', first);
-  };
-  const stop = () => {
-    if (!ends()) return;
-    // Into the dark first, as it came: never this picture over Today's.
-    light.set(fadeTo(0, { wait: 0, ms: WORDS }));
-    setTimeout(onStop, WORDS);
-  };
-  const onBack = useEffectEvent(stop);
-  useEffect(() => {
-    const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      onBack();
-      return true;
-    });
-    return () => back.remove();
-  }, []);
-
-  // ---- What's drawn
-  const last = Math.max(0, (frames?.length ?? 1) - 1);
-  const at = useDerivedValue(() => {
-    const beat = Math.floor(clock.get() / BEAT);
-    if (still) return Math.min(last, STEPS * beat);
-    const t = Math.min(1, Math.max(0, (clock.get() - beat * BEAT - (BEAT - MOVES)) / MOVES));
-    const p = STEPS * (beat + (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2));
-    // One picture melts into the next where the bar's slow; where it's quick it would be seen twice.
-    return Math.min(last, t > 0.25 && t < 0.75 ? Math.round(p) : p);
-  });
-  const ink = inkOf(dark);
-  const drawn = useDerivedValue(() =>
-    createPicture((canvas) => drawMoving(canvas, number, foot.get(), word.get(), 1, ink, c.accent)),
-  );
-  const parts = useAnimatedStyle(() => seen(light.get()));
-  const page = useAnimatedStyle(() => covers(cover.get()));
-  const said = useAnimatedStyle(() => ({ opacity: light.get() * words.get() }));
-
-  const layout = pageOf(size, insets);
-  const { fit } = layout;
-  // The set's own button is under these, and there as soon as they've gone; the rest of its page is covered till later.
-  const go = size.height - layout.go - GO;
-  const melts = go - MELTS;
-  const canWarmUp = known && first.warmups.length > 0;
-
+  const ready = !!workout && !!first && !!targets && seconds !== undefined;
   return (
-    <View accessibilityViewIsModal style={StyleSheet.absoluteFill}>
-      {/* What's under the buttons till they go. */}
-      {!leaving && <View style={[styles.cover, { top: melts, bottom: 0, backgroundColor: paper.page, opacity: COVERS }]} />}
-      {/* It fades as one: Android would fade the page and what's on it each on its own, and the number would pale. */}
-      <Animated.View needsOffscreenAlphaCompositing pointerEvents="none" style={[StyleSheet.absoluteFill, page]}>
-        <View style={[styles.cover, { height: melts, backgroundColor: paper.page }]} />
-        <View style={[styles.cover, { top: melts, height: MELTS, experimental_backgroundImage: `linear-gradient(${paper.page}, ${paper.page}00)` }]} />
-        <Animated.View style={[StyleSheet.absoluteFill, parts]}>
-          <View
-            style={[
-              styles.cover,
-              { height: melts, experimental_backgroundImage: `radial-gradient(76% 46% at 50% 54%, ${dark ? '#1D1618' : '#FFFFFF'}, ${dark ? '#1D1618' : '#FFFFFF'}00)` },
-            ]}
-          />
-          <View
-            style={{
-              position: 'absolute',
-              left: fit.x + 35 * fit.k,
-              top: fit.y + 620 * fit.k,
-              width: 320 * fit.k,
-              height: 64 * fit.k,
-              experimental_backgroundImage: dark
-                ? 'radial-gradient(closest-side, rgba(255, 240, 244, 0.16), rgba(255, 240, 244, 0.05) 58%, rgba(255, 240, 244, 0))'
-                : 'radial-gradient(closest-side, rgba(40, 40, 62, 0.24), rgba(40, 40, 62, 0.08) 55%, rgba(40, 40, 62, 0))',
-            }}
-          />
-          <Sheet fit={fit} top={90} foot={700}>
-            <Drawing picture={drawn} />
-            {frames !== null && frames.length > 0 && <Lifter {...{ frames, at, accent }} />}
-          </Sheet>
-        </Animated.View>
-      </Animated.View>
-      <Pressable accessible={false} importantForAccessibility="no" onPress={skip} style={[styles.cover, { top: layout.head + HEAD, bottom: layout.go + GO }]} />
-      {exercise && (
-        <Animated.View pointerEvents={leaving ? 'none' : 'box-none'} style={[StyleSheet.absoluteFill, said]}>
-          <Head top={layout.head} names={[withoutEquipment(exercise.name)]} on={0} out="Cancel" onMinimize={stop} />
-          {first.text !== null && (
-            <Text numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.info, { top: layout.info, color: paper.dim }]}>
-              First set {first.text}
-            </Text>
-          )}
-          <View style={[styles.foot, { bottom: layout.go }]}>
-            {canWarmUp && <Other title="Skip" onPress={skip} />}
-            <View style={styles.main}>
-              {canWarmUp ? <GoButton kind="warm" title="Warm Up" onPress={warmUp} /> : <GoButton kind="skip" title="Skip" onPress={skip} />}
-            </View>
-          </View>
-        </Animated.View>
-      )}
-    </View>
+    <GlidePage name="count" own ready={ready} accessibilityViewIsModal style={[StyleSheet.absoluteFill, { backgroundColor: paper.page }]}>
+      {ready && <Counting {...{ workout, targets, first, unit, seconds, onBegin, onWarmUp, onStop, onDone }} />}
+    </GlidePage>
   );
 }
 
-type LifterProps = { frames: NonNullable<ReturnType<typeof useLift>>; at: Readonly<{ get: () => number }>; accent: ReturnType<typeof useAccent> };
+type CountingProps = Omit<Props, 'workout' | 'first' | 'targets'> & {
+  workout: WorkoutDetail;
+  targets: Map<string, Suggestion | null>;
+  first: FirstSet;
+  /** How long it took last time. */
+  seconds: number | null;
+};
 
-/** The lifter as far as they've got, between two of the pictures they were taken at. */
-function Lifter({ frames, at, accent }: LifterProps) {
-  const tint = tintOf(accent);
-  const light = useSharedValue(0);
+function Counting({ workout, targets, first, unit, seconds, onBegin, onWarmUp, onStop, onDone }: CountingProps) {
+  const paper = usePaper();
+  const accent = useAccent();
+  const insets = useSafeAreaInsets();
+  const still = useReducedMotion();
+  const { width, height, fontScale } = useWindowDimensions();
+  const { dark } = paper;
+  const { exercise } = first.now.entry;
+  const text = Math.min(MAX_TEXT_SCALE, fontScale);
+
+  // ---- The count
+  const clock = useSharedValue(0);
+  /** What's on it goes with whatever ends it sooner. */
+  const left = useSharedValue(0);
+  const over = useRef(false);
+  const landed = useLanded();
+  /** Ends it, whichever way: only the first of them counts, and none while it's still coming, as nothing can be left till it's there. */
+  const ends = () => {
+    if (over.current || !landed) return false;
+    over.current = true;
+    return true;
+  };
+  /** Goes on to another page, or back. When that can't be, it's still here, and can be left again. */
+  const leave = ({ change, ...how }: Omit<Parameters<typeof glide>[0], 'from'>) =>
+    glide({
+      ...how,
+      from: 'count',
+      change: async () => {
+        try {
+          return await change();
+        } catch (error) {
+          over.current = false;
+          throw error;
+        }
+      },
+    });
+  const stops = () => {
+    cancelAnimation(clock);
+    left.set(withTiming(1, { duration: 150, reduceMotion: ReduceMotion.Never }));
+  };
+  const tick = (left: number) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    AccessibilityInfo.announceForAccessibility(String(left));
+  };
+  const goOn = (change: () => unknown, more: Carry = { value: true }) => {
+    // Skipped at once, the page may not be there yet.
+    onBegin();
+    leave({
+      to: 'workout',
+      carry: { out: true, name: true, body: true, lift: true, go: true, round: true, ...more },
+      change,
+    });
+  };
+  const says = () => AccessibilityInfo.announceForAccessibility(`${withoutEquipment(exercise.name)}. ${first.spoken}`);
+  const reached = useEffectEvent(() => {
+    if (!ends()) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+    goOn(onDone);
+    says();
+  });
+  const beat = useEffectEvent((n: number) => {
+    if (n < BEATS) tick(BEATS - n);
+    else reached();
+  });
+  const make = useEffectEvent(() => {
+    if (!over.current) onBegin();
+  });
+  const told = useRef((n: number) => {});
   useEffect(() => {
-    light.set(fadeTo(1, { wait: 0, ms: 200 }));
-  }, [light]);
-  const uniforms = useDerivedValue(() => ({ ...tint, turned: at.get() % 1 }));
-  const was = useDerivedValue(() => frames[Math.floor(at.get())]);
-  const now = useDerivedValue(() => frames[Math.min(frames.length - 1, Math.floor(at.get()) + 1)]);
-  const [wasImage, nowImage] = [useDerivedValue(() => was.get().image), useDerivedValue(() => now.get().image)];
-  const [wasAt, nowAt] = [useDerivedValue(() => was.get().to), useDerivedValue(() => now.get().to)];
+    told.current = (n) => beat(n);
+  }, []);
+  const tell = (n: number) => told.current(n);
+  useAnimatedReaction(
+    () => Math.min(BEATS, Math.floor(clock.get() / BEAT)),
+    (n, was) => {
+      if (was !== null && n > was) scheduleOnRN(tell, n);
+    },
+  );
+  useEffect(() => {
+    if (!landed) return;
+    told.current(0);
+    const making = setTimeout(() => make(), UNDER);
+    const long = BEATS * BEAT + LEAVES;
+    clock.set(withTiming(long, { duration: long, easing: Easing.linear, reduceMotion: ReduceMotion.Never }));
+    return () => clearTimeout(making);
+  }, [landed, clock]);
+
+  const skip = () => {
+    if (!ends()) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    stops();
+    goOn(onDone);
+    says();
+  };
+  const warmups = first.warmups.map((_, i) => ({ id: String(i), tag: 'warmup' as const }));
+  const warm = workout.exercises.some(({ id, sets }) => id === first.now.entry.id && sets.some((s) => s.tag === 'warmup'));
+  const warmed = useRef<() => void>(undefined);
+  useEffect(() => {
+    if (warm) warmed.current?.();
+  }, [warm]);
+  const warmUp = () => {
+    if (!ends()) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    stops();
+    // Its page comes once they're on it.
+    const there = new Promise<void>((done) => {
+      warmed.current = done;
+      setTimeout(done, WARMS);
+    });
+    const put = onWarmUp();
+    const title = logTitle(warmups, warmups[0]);
+    goOn(
+      async () => {
+        await Promise.all([put, there]);
+        onDone();
+      },
+      { go: { look: { of: 'button', props: { kind: title, title, onPress: () => {} } } } },
+    );
+  };
+  const stop = () => {
+    if (!ends()) return;
+    stops();
+    leave({
+      to: 'back',
+      carry: { name: true, body: true, lift: true, value: true, size: true, go: true, round: true },
+      change: onStop,
+    });
+  };
+  useBack(stop);
+
+  // ---- What's drawn, where Today has it
+  const exercises = workout.exercises.map((entry) => ({ ...entry.exercise, sets: entry.sets.filter((set) => set.tag !== 'warmup').length }));
+  const lit = litOf({ state: 'ready', name: workout.name, worked: plannedWork(exercises), exercises });
+  const target = targets.get(exercise.id);
+  const value = target ? formatSetWithUnit(target, exercise.kind, exercise.unit ?? unit) : first.text;
+  const size = workoutSize(exercises.length, exercises.reduce((sum, { sets }) => sum + sets, 0), seconds);
+  const today = fitToday(width, height - tabBar(insets.bottom), insets.top);
+  const { fit } = today;
+  const foot = lettersFoot(today, 2, text);
+
+  const flare = useDerivedValue(() => (still ? 0 : flareAt(clock.get()) * (1 - left.get())));
+  const zoom = useDerivedValue(() => (still ? 1 : 1 + NEARER.by * glided(clock.get(), NEARER.secs)));
+  const [there] = useState(() => isShown(lit.near, dark));
+  const light = useSharedValue(there ? 1 : 0);
+  const middle = middleOf(lit.near, dark, fit);
+  const near = useAnimatedStyle(() => ({ ...seen(light.get()), transform: [{ scale: zoom.get() }] }));
+  const canWarmUp = warmups.length > 0;
+  const go = height - frameOf({ width, height, top: insets.top, bottom: insets.bottom }).go - GO;
+
   return (
-    <Rect x={0} y={200} width={STAGE.width} height={480} opacity={light}>
-      <Shader source={lifting} uniforms={uniforms}>
-        <ImageShader image={wasImage} rect={wasAt} fit="fill" tx="decal" ty="decal" />
-        <ImageShader image={nowImage} rect={nowAt} fit="fill" tx="decal" ty="decal" />
-      </Shader>
-    </Rect>
+    <>
+      <Glides as="body" look={{ of: 'body', lit, dark, accent, fit, flare, zoom }} style={StyleSheet.absoluteFill}>
+        <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: [middle.x, middle.y, 0] }, near]}>
+          <Body {...{ lit, dark, accent, fit, flare }} onReady={() => light.set(fadeTo(1, { wait: 0, ms: 320 }))} />
+        </Animated.View>
+      </Glides>
+      <Numbers {...{ clock, left, foot, width, dark }} size={NUMBER * fit.k} />
+      <Pressable accessible={false} importantForAccessibility="no" onPress={skip} style={[styles.page, { top: insets.top + 49, bottom: go + GO }]} />
+
+      <Away by={0} fades pointerEvents="box-none" style={[styles.head, { top: insets.top + 1 }]}>
+        <Glides as="out">
+          <Pressable accessibilityRole="button" accessibilityLabel="Cancel" onPress={stop} style={({ pressed }) => [styles.out, { opacity: pressed ? 0.5 : 1 }]}>
+            <Icon ios="chevron.down" android="keyboard_arrow_down" size={process.env.EXPO_OS === 'android' ? 28 : 21} weight="semibold" color={paper.ink} />
+          </Pressable>
+        </Glides>
+        <Glides as="name" style={styles.name}>
+          {titled(workout.name, paper.ink)}
+        </Glides>
+      </Away>
+
+      <Away by={22} fades pointerEvents="none" style={[styles.said, { bottom: height - today.foot }]}>
+        <Lift name={withoutEquipment(exercise.name)} value={value} />
+        {size && <Line as="size">{size}</Line>}
+      </Away>
+
+      <Away by={22} fades style={[styles.foot, { bottom: go }]}>
+        <Glides as="go" style={styles.main}>
+          {canWarmUp ? <GoButton kind="warm" title="Warm Up" onPress={warmUp} /> : <GoButton kind="skip" title="Skip" onPress={skip} />}
+        </Glides>
+        {canWarmUp && (
+          <Glides as="round">
+            <RoundButton icon={{ ios: 'forward.end.fill', android: 'skip_next' }} filled label="Skip" onPress={skip} />
+          </Glides>
+        )}
+      </Away>
+    </>
+  );
+}
+
+type NumbersProps = { clock: SharedValue<number>; left: SharedValue<number>; size: number; foot: number; width: number; dark: boolean };
+
+/** The number, where the name stood in its light. Each comes up from under it, and leaves over it. */
+function Numbers({ clock, left, size, foot, width, dark }: NumbersProps) {
+  const top = Math.floor(foot - CAP * size - BY - 8);
+  const at = foot - top;
+  const light = lightOn('name', dark, at - CAP * size, at, width);
+  return (
+    <Canvas pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no" style={[styles.page, { top, height: Math.ceil(at + BY + 8) }]}>
+      {Array.from({ length: BEATS }, (_, i) => (
+        <Digit key={i} text={String(BEATS - i)} from={i * BEAT} {...{ clock, left, size, light }} y={at} />
+      ))}
+    </Canvas>
+  );
+}
+
+type DigitProps = Pick<NumbersProps, 'clock' | 'left' | 'size'> & {
+  text: string;
+  /** When its beat starts. */
+  from: number;
+  y: number;
+  light: ReturnType<typeof lightOn>;
+};
+
+function Digit({ text, from, clock, left, size, y, light }: DigitProps) {
+  const still = useReducedMotion();
+  const font = type.figures;
+  const [shape] = useState(() => Skia.Path.MakeFromText(text, 0, 0, font));
+  const scale = size / font.getSize();
+  const x = EDGE - bearing(text) * size;
+  const place = useDerivedValue(() => {
+    const since = clock.get() - from;
+    const by = still ? 0 : 1 - glided(since, SECS.moves) - Math.max(glided(since - BEAT, SECS.moves), left.get());
+    return [{ translateX: x }, { translateY: y + BY * by }, { scale }];
+  });
+  const shows = useDerivedValue(() => {
+    const since = clock.get() - from;
+    return glided(since, SECS.comes) * (1 - glided(since - BEAT, SECS.goes)) * (1 - left.get());
+  });
+  if (!shape) return null;
+  // Its light lies across the page, wherever it's come to.
+  const on = (p: { x: number; y: number }) => ({ x: (p.x - x) / scale, y: (p.y - y) / scale });
+  return (
+    <Group transform={place} opacity={shows}>
+      <Path path={shape}>
+        <LinearGradient start={on(light.start)} end={on(light.end)} colors={light.colors} />
+      </Path>
+    </Group>
   );
 }
 
 const styles = StyleSheet.create({
-  cover: { position: 'absolute', left: 0, right: 0, top: 0 },
-  info: { position: 'absolute', left: 20, right: 20, fontSize: 17, letterSpacing: -0.2, lineHeight: 26, textAlign: 'center', fontVariant: ['tabular-nums'] },
-  foot: { position: 'absolute', left: 20, right: 20, flexDirection: 'row', gap: 12 },
+  page: { position: 'absolute', left: 0, right: 0 },
+  head: { position: 'absolute', left: NAME - 44, right: EDGE, height: BAR, flexDirection: 'row', alignItems: 'center' },
+  out: { width: 44, height: BAR, alignItems: 'center', justifyContent: 'center' },
+  name: { flex: 1 },
+  said: { position: 'absolute', left: EDGE, right: EDGE },
+  foot: { position: 'absolute', left: EDGE, right: EDGE, flexDirection: 'row', gap: GAP },
   main: { flex: 1 },
 });

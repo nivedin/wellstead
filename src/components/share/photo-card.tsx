@@ -8,6 +8,7 @@ import { durationParts, formatVolume } from '@/lib/share-cards';
 import {
   CARD_HEIGHT,
   CARD_WIDTH,
+  CardName,
   CardText,
   Figure,
   INK,
@@ -16,7 +17,6 @@ import {
   Lockup,
   recordsLabel,
   Shade,
-  titleSize,
   type CardData,
 } from './card-parts';
 
@@ -99,15 +99,7 @@ export function PhotoCard({
             <CardText style={[inter('600'), styles.pillText]}>{recordsLabel(summary.record_count)}</CardText>
           </View>
         )}
-        <CardText
-          style={[
-            inter('800'),
-            styles.name,
-            { fontSize: titleSize(summary.name, 52), lineHeight: titleSize(summary.name, 52) * 1.02 },
-          ]}
-          numberOfLines={2}>
-          {summary.name}
-        </CardText>
+        <CardName name={summary.name} largest={52} line={1.02} style={styles.name} />
         <View style={styles.stats}>
           {stats.map((stat) => (
             <View key={stat.label} style={styles.stat}>

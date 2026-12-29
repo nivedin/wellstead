@@ -17,14 +17,16 @@ import { useTint } from '@/components/one/body';
 import { usePaper } from '@/components/one/paper';
 import { Sheet, useBeat } from '@/components/one/scene';
 import { drawName, type Lettered } from '@/components/tabs/lettering';
-import { Lifter, names } from '@/components/tabs/today-stage';
 import { useColors } from '@/constants/theme';
 import type { Glow } from '@/lib/one/scenes';
 import { SHEET, standing, type Under } from '@/lib/tabs/under';
 
+import { Lifter } from './lifter';
 import type { SceneProps } from './scenes';
 
 const ease = Easing.bezier(0.23, 1, 0.32, 1);
+/** The words' light, by night and by day, across them. */
+const lit = { dark: { from: '#FFFFFF', to: '#D3CCCE' }, light: { from: '#1D1D21', to: '#111114' } };
 
 /** Someone holding up a bare bar with words standing on it. */
 type Props = SceneProps & {
@@ -51,7 +53,7 @@ export function NamedScene({ fit, dark, accent, view, glow, alive, fade, text, a
   return (
     <Sheet fit={fit} top={90} foot={580}>
       <Drawing picture={words} />
-      <Lifter dark={dark} accent={accent} view={view} glow={glow} load="bare" live={{ heat, tint, fade }} />
+      <Lifter dark={dark} view={view} glow={glow} live={{ heat, tint, fade }} />
     </Sheet>
   );
 }
@@ -76,9 +78,9 @@ function useWords({ view, text, asked, typing, dark }: { view: Under; text: stri
 
   useEffect(() => {
     let at: Lettered | null = null;
-    const tint = asked ? { from: off, to: off } : names.lit[dark ? 'dark' : 'light'];
+    const tint = asked ? { from: off, to: off } : lit[dark ? 'dark' : 'light'];
     const letters = createPicture((canvas) => {
-      at = drawName(canvas, text, 'bare', { ...tint, down: false });
+      at = drawName(canvas, text, tint);
     }, Skia.XYWHRect(-200, -100, SHEET.width + 400, SHEET.height + 200));
     const now = at as Lettered | null;
     const was = written.get();
@@ -97,8 +99,8 @@ function useWords({ view, text, asked, typing, dark }: { view: Under; text: stri
       blink.set(typing ? 1 : 0);
       return;
     }
-    const lit = (value: number, after: number) => withDelay(after, withTiming(value, { duration: 0 }));
-    blink.set(withRepeat(withSequence(lit(1, 0), lit(0, 583), lit(0, 477)), -1));
+    const at = (value: number, after: number) => withDelay(after, withTiming(value, { duration: 0 }));
+    blink.set(withRepeat(withSequence(at(1, 0), at(0, 583), at(0, 477)), -1));
   }, [typing, text, still, blink]);
 
   const stand = standing(view);

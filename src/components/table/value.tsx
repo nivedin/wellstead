@@ -12,6 +12,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { Glides } from '@/components/glide/glide';
 import { usePaper } from '@/components/one/paper';
 import { useColors } from '@/constants/theme';
 import type { Exercise, SetValues, Unit } from '@/db/types';
@@ -52,6 +53,8 @@ export function spoken(field: FieldKind, values: SetValues, unit: Unit): string 
 
 type ValueProps = {
   field: FieldKind;
+  /** What it is on another page too: see `Glides`. */
+  as?: string | null;
   text: string;
   spoken: string;
   color: string;
@@ -65,7 +68,7 @@ type ValueProps = {
 };
 
 /** A number. While it's typed it's picked out till the first figure takes its place, then has a caret where the next goes. */
-export function Value({ field, text, spoken, color, since = null, typing, onPress, style }: ValueProps) {
+export function Value({ field, as = null, text, spoken, color, since = null, typing, onPress, style }: ValueProps) {
   const paper = usePaper();
   const c = useColors();
   const blank = typing?.entry.text === '';
@@ -79,12 +82,14 @@ export function Value({ field, text, spoken, color, since = null, typing, onPres
       style={({ pressed }) => [styles.value, style, { opacity: pressed ? 0.5 : 1 }]}>
       <View>
         {picked && <View style={[styles.picked, { backgroundColor: `${c.accent}6B` }]} />}
-        <Text
-          numberOfLines={1}
-          maxFontSizeMultiplier={MOST}
-          style={[styles.figure, { color: blank ? paper.faint : color }]}>
-          {since === null ? text : <Counting since={since} />}
-        </Text>
+        <Glides as={as}>
+          <Text
+            numberOfLines={1}
+            maxFontSizeMultiplier={MOST}
+            style={[styles.figure, { color: blank ? paper.faint : color }]}>
+            {since === null ? text : <Counting since={since} />}
+          </Text>
+        </Glides>
         {/* A time fills from the right, so its next figure always goes there. */}
         {typing && !picked && <Caret key={typing.entry.text} before={blank && field !== 'time'} />}
       </View>
@@ -128,7 +133,7 @@ const Counting = ({ since }: { since: number }) => formatDuration(useSeconds(sin
 
 const styles = StyleSheet.create({
   value: { height: ROW, alignItems: 'center', justifyContent: 'center' },
-  figure: { fontSize: VALUE, fontWeight: '700', letterSpacing: -0.03 * VALUE, fontVariant: ['tabular-nums'] },
+  figure: { fontSize: VALUE, lineHeight: 26, fontWeight: '700', letterSpacing: -0.03 * VALUE, fontVariant: ['tabular-nums'] },
   field: {
     position: 'absolute',
     top: (ROW - 34) / 2,

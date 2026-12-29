@@ -3,6 +3,7 @@ import { Easing, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FetchingPill } from '@/components/fetching-pill';
+import { GlideTabs } from '@/components/glide/glide';
 import { Icon } from '@/components/icon';
 import { WorkoutBar } from '@/components/workout-bar';
 import { useColors } from '@/constants/theme';
@@ -32,45 +33,39 @@ export default function TabsLayout() {
 
   return (
     <>
-      <Tabs
-        screenOptions={{
-          headerShown: false,
-          ...handover,
-          sceneStyle: { backgroundColor: c.background },
-          tabBarActiveTintColor: c.accent,
-          tabBarInactiveTintColor: c.textSecondary,
-          tabBarLabelStyle: styles.label,
-          tabBarStyle: {
-            height: barHeight,
-            backgroundColor: c.background,
-            borderTopColor: c.separator,
-            borderTopWidth: StyleSheet.hairlineWidth,
-            elevation: 0,
-          },
-        }}>
-        <Tabs.Screen
-          name="(today)"
-          options={{
-            title: 'Today',
-            tabBarIcon: ({ color }) => <Icon ios="sun.max.fill" android="wb_sunny" color={color} />,
-          }}
-        />
-        <Tabs.Screen
-          name="train"
-          options={{
-            title: 'Workout',
-            tabBarIcon: ({ color }) => <Icon ios="dumbbell.fill" android="fitness_center" color={color} />,
-          }}
-        />
-        <Tabs.Screen
-          name="profile"
-          options={{
-            title: 'Profile',
-            tabBarIcon: ({ color }) => <Icon ios="person.fill" android="person" color={color} />,
-          }}
-        />
-      </Tabs>
-      <WorkoutBar tabBarHeight={barHeight} />
+      <GlideTabs floats={<WorkoutBar tabBarHeight={barHeight} />}>
+        <Tabs
+          screenOptions={{
+            headerShown: false,
+            ...handover,
+            sceneStyle: { backgroundColor: c.background },
+            tabBarActiveTintColor: c.accent,
+            tabBarInactiveTintColor: c.textSecondary,
+            tabBarLabelStyle: styles.label,
+            tabBarStyle: {
+              height: barHeight,
+              backgroundColor: c.background,
+              borderTopColor: c.separator,
+              borderTopWidth: StyleSheet.hairlineWidth,
+              elevation: 0,
+            },
+          }}>
+          <Tabs.Screen
+            name="(today)"
+            options={{
+              title: 'Today',
+              tabBarIcon: ({ color }) => <Icon ios="sun.max.fill" android="wb_sunny" color={color} />,
+            }}
+          />
+          <Tabs.Screen
+            name="train"
+            options={{
+              title: 'Workout',
+              tabBarIcon: ({ color }) => <Icon ios="dumbbell.fill" android="fitness_center" color={color} />,
+            }}
+          />
+        </Tabs>
+      </GlideTabs>
       <FetchingPill tabBarHeight={barHeight} />
     </>
   );

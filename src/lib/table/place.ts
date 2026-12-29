@@ -3,6 +3,8 @@ const BUTTON = 64;
 /** A set's row in the table, and the headings over the first. */
 export const ROW = 44;
 export const HEADS = 26;
+/** What − and + on each side of the main button take of its width. */
+export const BESIDE = 76;
 /** Around the keys: over the first row and under the last. */
 const KEYS = { over: 4, under: 10, rows: 4, tallest: 52, least: 44 };
 /** What can stand over the button: a line of words, and a clock, which stands closer to a line than to the button. */

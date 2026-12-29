@@ -2,11 +2,14 @@ import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { router, useIsFocused, useLocalSearchParams, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, useWindowDimensions } from 'react-native';
 
 import { useConfirm } from '@/components/confirm';
+import { GlidePage } from '@/components/glide/glide';
+import { useToWorkout } from '@/components/glide/to-workout';
 import { usePaper } from '@/components/one/paper';
 import { StatusBarCover, useTabPagePadding } from '@/components/tab-page';
+import { useAtHand } from '@/components/tabs/close-up';
 import { HistoryMonth, HistoryRow, HistoryTitle } from '@/components/tabs/history';
 import { useTabMenu, type From } from '@/components/tabs/menu';
 import { useWorkoutNames } from '@/components/tabs/workout-names';
@@ -14,13 +17,14 @@ import { WorkoutTop } from '@/components/tabs/workout-top';
 import { useTemplateSheet } from '@/components/template-sheet';
 import { useWorkoutShown } from '@/components/workout-bar';
 import { workoutActions } from '@/components/workout-menu';
-import { deleteFolder } from '@/db/templates';
+import { deleteFolder, type TemplateSummary } from '@/db/templates';
 import type { TemplateFolder } from '@/db/types';
-import { useActiveWorkout, useQuery, useSettings, workoutTables } from '@/db/use-query';
+import { useQuery, useSettings, workoutTables } from '@/db/use-query';
 import { listHistory, startWorkout } from '@/db/workouts';
 import { startOfDay } from '@/lib/days';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
 import { openWorkout } from '@/lib/open-workout';
+import { useShownWorkout } from '@/lib/starting';
 import { fitStand } from '@/lib/tabs/fit';
 import { frontOf, type Front } from '@/lib/tabs/front';
 import { historyItems, type HistoryItem } from '@/lib/tabs/history';
@@ -37,7 +41,7 @@ export default function WorkoutTab() {
   const insets = useWindowInsets();
   const { width, fontScale } = useWindowDimensions();
   const focused = useIsFocused();
-  const active = useActiveWorkout();
+  const active = useShownWorkout();
   const settings = useSettings();
   // Often enough for the days since each was done to turn at midnight.
   const now = useNow(focused, 60_000);
@@ -49,8 +53,8 @@ export default function WorkoutTab() {
   const { show } = useLocalSearchParams<{ show?: 'history' }>();
   const [confirm, confirmSheet] = useConfirm();
   const pagePadding = useTabPagePadding();
-  const [openTemplate, templateSheet] = useTemplateSheet();
   const begin = useBegin();
+  const toWorkout = useToWorkout();
 
   const { page, room, onLayout } = useTabRoom();
   const [openMenu, menu] = useTabMenu(room);
@@ -81,6 +85,7 @@ export default function WorkoutTab() {
   if (front !== held) setHeld(front);
   const at = front?.at ?? 0;
   const choose = (i: number) => setHeld((was) => was && { ...was, at: i, own: true, making: false });
+  useAtHand((focused && !active && offers?.[at]?.near) || null);
 
   const items = historyItems(history ?? [], now);
   const hasHistory = items.length > 0;
@@ -98,11 +103,12 @@ export default function WorkoutTab() {
   };
   const newTemplate = () =>
     make({ pathname: '/template/[id]', params: { id: 'new', ...(folder && { folder: folder.id }) } });
-  const start = (templateId: string | null) => {
-    if (active) openWorkout();
-    else begin((db) => startWorkout(db, templateId));
-  };
   const template = offers?.[at]?.template;
+  const [openTemplate, templateSheet] = useTemplateSheet(template?.name);
+  const start = (from: TemplateSummary | null) => {
+    if (active) openWorkout(toWorkout.resumes({ name: active.name, startedAt: active.started_at }));
+    else begin((db) => startWorkout(db, from?.id ?? null), from ? toWorkout.starts(from.name) : toWorkout.empties());
+  };
   const [openNames, namesSheet] = useWorkoutNames({
     title: folder?.name ?? 'Workouts',
     offers: offers ?? [],
@@ -171,7 +177,7 @@ export default function WorkoutTab() {
     );
 
   return (
-    <View style={[styles.page, { backgroundColor: paper.page }]} onLayout={onLayout}>
+    <GlidePage ready={offers !== undefined} style={[styles.page, { backgroundColor: paper.page }]} onLayout={onLayout}>
       <FlashList
         ref={list}
         scrollEventThrottle={16}
@@ -210,8 +216,7 @@ export default function WorkoutTab() {
             inView={inView}
             onAdd={add}
             onSchedule={() => router.push('/schedule')}
-            onSettings={() => router.push('/settings')}
-            onStart={() => (template || active ? start(template?.id ?? null) : newTemplate())}
+            onStart={() => (template || active ? start(template ?? null) : newTemplate())}
             onOpen={() => (template ? openTemplate(template) : newTemplate())}
             onEmpty={() => start(null)}
           />
@@ -223,7 +228,7 @@ export default function WorkoutTab() {
       {namesSheet}
       {confirmSheet}
       {menu}
-    </View>
+    </GlidePage>
   );
 }
 

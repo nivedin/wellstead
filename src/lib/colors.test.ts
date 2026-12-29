@@ -32,6 +32,31 @@ describe('colors', () => {
   });
 });
 
+describe('accents', () => {
+  it('read as text on every surface, and under white text', async () => {
+    const { accents } = await import('../constants/accents');
+    for (const [name, { light, dark }] of Object.entries(accents)) {
+      for (const behind of ['#FFFFFF', theme.hex.light.background]) {
+        assert.ok(contrast(light, behind) >= 4.5, `${name} ${light} on ${behind}: ${contrast(light, behind)}`);
+      }
+      for (const behind of [theme.hex.dark.background, theme.hex.dark.surface]) {
+        assert.ok(contrast(dark, behind) >= 4.5, `${name} ${dark} on ${behind}: ${contrast(dark, behind)}`);
+      }
+    }
+  });
+
+  it("look apart from each other: the plain ones by their own colour, a blend by either of its two", async () => {
+    const { accents } = await import('../constants/accents');
+    const all = Object.entries(accents as Record<string, import('../constants/accents').Accent>);
+    for (const [i, [name, a]] of all.entries()) {
+      for (const [other, b] of all.slice(i + 1)) {
+        const apart = Math.max(difference(a.gradient.left, b.gradient.left), difference(a.gradient.right, b.gradient.right));
+        assert.ok(apart >= 15, `${name} and ${other}: ${apart.toFixed(1)}`);
+      }
+    }
+  });
+});
+
 describe('heart-rate red as text', () => {
   for (const scheme of ['light', 'dark'] as const) {
     it(`reads on every surface it's on, ${scheme}`, () => {

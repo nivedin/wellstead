@@ -1,4 +1,4 @@
-import { facingWorked } from '../muscle-progress';
+import { facingWorked, type WorkedMuscle } from '../muscle-progress';
 import type { Glow } from '../one/scenes';
 import type { ExerciseWork } from '../recommend';
 import { plannedWork } from '../today';
@@ -25,11 +25,9 @@ export const reading: Framings = { ...past, upper: { ...past.upper, up: 0.062 } 
 /** The same with only a name over it: seen whole, its head stays clear of that. */
 export const named: Framings = { ...past, whole: { up: -0.3, closer: 0.6, hips: false } };
 
+export const framingFor = (worked: WorkedMuscle[], framings: Framings) => framings[worked.length > 0 ? partOf(worked) : 'whole'];
+
 export function standOf(exercises: ExerciseWork[], framings = picking): Stand {
   const worked = plannedWork(exercises);
-  return {
-    facing: facingWorked(worked),
-    framing: framings[worked.length > 0 ? partOf(worked) : 'whole'],
-    glow: workGlow(worked, exercises),
-  };
+  return { facing: facingWorked(worked), framing: framingFor(worked, framings), glow: workGlow(worked, exercises) };
 }

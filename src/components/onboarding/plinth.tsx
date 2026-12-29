@@ -2,7 +2,7 @@ import { createPicture, Group, Image, Picture as Drawing, Rect, Shader } from '@
 import { useEffect } from 'react';
 import { Easing, useDerivedValue, useReducedMotion, useSharedValue, withTiming, type DerivedValue, type SharedValue } from 'react-native-reanimated';
 
-import { Layer, make, TINT, tintOf } from '@/components/one/body';
+import { Layer, make, TINT } from '@/components/one/body';
 import { drawMoving, inkOf } from '@/components/one/number';
 import { Sheet, useBeat } from '@/components/one/scene';
 import { useDial } from '@/components/stage/dial';
@@ -11,6 +11,7 @@ import type { AccentId } from '@/constants/accents';
 import { useColors } from '@/constants/theme';
 import type { Fit } from '@/lib/one/scenes';
 import { headAt, litTo, ROD, SHOWN, tallFor, type Dial, type Says } from '@/lib/onboarding/plinth';
+import { tintOf } from '@/lib/one/recolor';
 
 import { useArt } from './pictures';
 

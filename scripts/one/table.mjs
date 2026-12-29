@@ -112,7 +112,7 @@ writeFileSync(
   list,
   `/**
  * The lifters of the workout's table and of Profile's lifts, and where each sits on the 390 × 844 stage: x, y, width and
- * height. Written by \`scripts/one/table.mjs\`; the muscles are burgundy's, for \`accentMatrix\` to turn.
+ * height. Written by \`scripts/one/table.mjs\`; the muscles are burgundy's, for \`tintOf\` to turn.
  */
 const at = (source: number, x: number, y: number, width: number, height: number) => ({ source, x, y, width, height });
 

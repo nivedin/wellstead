@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
-import { SessionRow } from '@/components/exercise/history';
+import { ALL, SessionRow } from '@/components/exercise/history';
 import { usePaper } from '@/components/one/paper';
 import { Page, PageHeading, usePage, usePageScroll } from '@/components/page/page';
 import { EDGE, HEADING_SCALE, words } from '@/components/tabs/parts';
@@ -11,8 +11,6 @@ import { getExercise, getExerciseHistory } from '@/db/exercises';
 import type { ExerciseKind, Unit } from '@/db/types';
 import { useQuery, useSettings, workoutTables } from '@/db/use-query';
 import { recordSessions, type StatSession } from '@/lib/exercise-stats';
-
-const TITLE = 'All Sessions';
 
 /** Every workout with the exercise, newest first, each opening its workout. */
 export default function ExerciseSessions() {
@@ -23,7 +21,7 @@ export default function ExerciseSessions() {
   const sessions = useMemo(() => history?.map((s) => ({ ...s, at: s.ended_at })), [history]);
 
   return (
-    <Page title={TITLE}>
+    <Page title={ALL}>
       {exercise && sessions && settings && (
         <Rows name={exercise.name} kind={exercise.kind} unit={exercise.unit ?? settings.unit} sessions={sessions} />
       )}
@@ -46,7 +44,7 @@ function Rows({ name, kind, unit, sessions }: Props) {
       scrollEventThrottle={16}
       contentContainerStyle={{ paddingTop: heading, paddingBottom: end }}
       ListHeaderComponent={
-        <PageHeading title={TITLE} style={styles.heading}>
+        <PageHeading title={ALL} style={styles.heading}>
           <Text maxFontSizeMultiplier={HEADING_SCALE} style={[words.text, { color: paper.dim }]}>
             {name}
           </Text>

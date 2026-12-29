@@ -2,6 +2,7 @@ import type { ComponentProps, ComponentRef, ReactNode, Ref } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
+import { Glides } from '@/components/glide/glide';
 import { Icon, type IconName } from '@/components/icon';
 import { usePaper } from '@/components/one/paper';
 import { PressScale } from '@/components/press-scale';
@@ -24,6 +25,8 @@ export const useLines = (most = 3) => (useWindowDimensions().fontScale > 1.25 ? 
 
 type SectionProps = {
   title: string;
+  /** What its title is on the page it opens: see `Glides`. */
+  as?: string;
   /** Said more quietly after the title: "16 sets". */
   detail?: string;
   /** The heading opens more, and says so. */
@@ -37,7 +40,7 @@ type SectionProps = {
 };
 
 /** A part of a tab: its heading, then what's in it, on the page itself. */
-export function Section({ title, detail, onPress, chooses, wide = false, style, children }: SectionProps) {
+export function Section({ title, as, detail, onPress, chooses, wide = false, style, children }: SectionProps) {
   const paper = usePaper();
   const more = onPress && (
     <View style={[styles.more, wide && styles.beside]}>
@@ -50,13 +53,15 @@ export function Section({ title, detail, onPress, chooses, wide = false, style, 
   );
   const heading = (
     <View style={[styles.heading, wide && styles.over]}>
-      <Text
-        accessibilityRole={onPress ? undefined : 'header'}
-        maxFontSizeMultiplier={HEADING_SCALE}
-        numberOfLines={1}
-        style={[styles.title, { color: paper.ink }]}>
-        {title}
-      </Text>
+      <Glides as={as ?? null} style={styles.shrink}>
+        <Text
+          accessibilityRole={onPress ? undefined : 'header'}
+          maxFontSizeMultiplier={HEADING_SCALE}
+          numberOfLines={1}
+          style={[styles.title, { color: paper.ink }]}>
+          {title}
+        </Text>
+      </Glides>
       {wide && more}
       {detail !== undefined && (
         <Text
@@ -187,7 +192,8 @@ const styles = StyleSheet.create({
   apart: { marginTop: APART },
   heading: { flexDirection: 'row', alignItems: 'baseline', gap: 9, marginBottom: 10 },
   over: { marginBottom: 18 },
-  title: { flexShrink: 1, fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.7 },
+  shrink: { flexShrink: 1 },
+  title: { fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.7 },
   text: { fontSize: 17, lineHeight: 24, letterSpacing: -0.2, fontVariant: ['tabular-nums'] },
   detail: { flexShrink: 1 },
   far: { marginLeft: 'auto' },

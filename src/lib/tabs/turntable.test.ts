@@ -5,12 +5,15 @@ import { test } from 'node:test';
 import { bodyMuscles } from '../muscle-progress';
 import { standOf } from './stand';
 import {
+  ALL,
   awayIn,
   FOURS,
   LIT,
   muscleAt,
   NUMBERS,
   PART,
+  placeIn,
+  PROFILE,
   readTurntable,
   rowsAt,
   STAGE,
@@ -95,6 +98,24 @@ test('a tap just off a muscle still means it', () => {
   const first = across.findIndex((muscle) => muscle !== null);
   assert.ok(first > 10);
   assert.deepEqual(new Set(across.slice(first, first + 12)), new Set(['shoulders']));
+});
+
+test('a place on the body is seen where the body has it', () => {
+  // What three of Today's close-ups were taken of.
+  const places = [
+    { on: [0.13, 0, 1.33], facing: 0, muscles: ['chest'] },
+    { on: [-0.12, 0, 1.27], facing: Math.PI, muscles: ['back'] },
+    { on: [0.12, 0, 0.74], facing: 0, muscles: ['quads', 'adductors'] },
+  ] as const;
+  for (const view of [PROFILE, WORKOUT])
+    for (const { on, facing, muscles } of places) {
+      const { x, y, metre } = placeIn(view, ALL, facing + TURNED, on);
+      assert.ok(muscles.some((muscle) => muscle === bodyMuscles[muscleAt(body, facing + TURNED, x, y, view) - 1]), `${muscles}`);
+      assert.ok(Math.abs(metre / view.metre - 1) < 0.03, `${metre}`);
+      // From further up it's further down, and twice as large twice as close.
+      const closer = placeIn(view, { ...ALL, up: 0.1, closer: 2 }, facing + TURNED, on);
+      assert.ok(closer.metre > metre * 1.9 && closer.y - view.middle > 2 * (y - view.middle), `${closer.y}`);
+    }
 });
 
 test('the disc comes last, so it can be left out', () => {

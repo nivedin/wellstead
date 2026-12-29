@@ -3,19 +3,20 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { useEffect, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AccentPicker } from '@/components/accent-picker';
-import { AccountRows, DeleteAccountRow } from '@/components/account-rows';
-import { FormError, FormGroup, FormRow, FormSwitch, FormText } from '@/components/form';
+import { AccountRows, LeaveRows } from '@/components/account-rows';
+import { FormCard, FormError, FormFact, FormRow, FormSwitch, FormText } from '@/components/form';
 import { GoalRows, ProteinRow } from '@/components/goal-rows';
 import { LegalRows } from '@/components/legal';
 import { Menu } from '@/components/menu';
 import { usePaper } from '@/components/one/paper';
 import { Page, PageHeading, PageScroll } from '@/components/page/page';
 import { PlusCard } from '@/components/plus-card';
+import { ReminderRows } from '@/components/reminder-rows';
 import { RestDial, restTitle } from '@/components/rest-dial';
-import { EDGE, words } from '@/components/tabs/parts';
+import { words } from '@/components/tabs/parts';
 import { hour12 } from '@/components/time-sheet';
 import { WorkoutViewPicker } from '@/components/workout-view-picker';
 import { setUnit, updateSetting } from '@/db/settings';
@@ -25,6 +26,7 @@ import { useSettings } from '@/db/use-query';
 import { startOfDay } from '@/lib/days';
 import { askForExactAlarms, useExactAlarmsAllowed } from '@/lib/exact-alarms';
 import { turnOnHealthWrite } from '@/lib/health-write';
+import { rate, shareApp, version, writeToUs } from '@/lib/links';
 import { pickWorkoutFile } from '@/lib/pick-workout-file';
 import { formatReminderTime, parseReminderTime } from '@/lib/reminder-times';
 import { stepsSource } from '@/lib/steps';
@@ -103,8 +105,13 @@ export default function SettingsScreen() {
         <AccountRows />
         <PlusCard />
 
-        <FormGroup style={styles.first}>
-          <FormText label="Name" value={settings.name} onChange={(name) => updateSetting(db, 'name', name)} />
+        <FormCard title="General">
+          <FormText
+            icon={{ ios: 'person.fill', android: 'person', filled: true }}
+            label="Name"
+            value={settings.name}
+            onChange={(name) => updateSetting(db, 'name', name)}
+          />
           <Menu
             fill
             title="Weight Unit"
@@ -113,34 +120,51 @@ export default function SettingsScreen() {
               selected: settings.unit === unit,
               onPress: () => setUnit(db, unit),
             }))}>
-            <FormRow label="Weight Unit" value={settings.unit} />
+            <FormRow icon={{ ios: 'scalemass.fill', android: 'weight', filled: true }} label="Weight Unit" value={settings.unit} />
           </Menu>
           <FormRow
             page
+            icon={{ ios: 'timer', android: 'timer' }}
             label="Default Rest Timer"
             value={restTitle(settings.default_rest_seconds)}
             onPress={() => setRestOpen(true)}
           />
-          {voiceShown && <FormSwitch label="Voice Logging" value={settings.voice_logging} onChange={voiceLogging} />}
+          {voiceShown && (
+            <FormSwitch
+              icon={{ ios: 'mic.fill', android: 'mic', filled: true }}
+              label="Voice Logging"
+              value={settings.voice_logging}
+              onChange={voiceLogging}
+            />
+          )}
           {voiceFailed && <FormError text={voiceFailed} />}
           <FormRow
             page
+            icon={{ ios: 'sparkles', android: 'auto_awesome', filled: true }}
             label="AI"
             value={settings.ai_allow ? 'Always Allowed' : 'Asks First'}
             onPress={() => router.push('/ai-settings')}
           />
-          {/* Only while the system has them off: without them a timer's end can sound late. It opens the system's switch. */}
-          {alarmsAllowed === false && <FormSwitch label="Alarms & Reminders" value={false} onChange={askForExactAlarms} />}
-        </FormGroup>
+        </FormCard>
 
-        <FormGroup title="Workout View">
-          <WorkoutViewPicker value={settings.workout_view} onChange={(view) => updateSetting(db, 'workout_view', view)} />
-        </FormGroup>
+        <FormCard title="Workout View">
+          <View style={styles.views}>
+            <WorkoutViewPicker
+              value={settings.workout_view}
+              onChange={(view) => updateSetting(db, 'workout_view', view)}
+            />
+          </View>
+        </FormCard>
 
-        <FormGroup title="Goals">
+        <FormCard title="Goals">
           <GoalRows settings={settings} />
+        </FormCard>
+
+        <FormCard title="Reminders">
+          <ReminderRows settings={settings} />
           {settings.protein_goal > 0 && (
             <ProteinRow
+              icon={{ ios: 'fork.knife', android: 'restaurant' }}
               label="Protein Question"
               // Off as well while the system won't let it show: setting it asks again.
               value={asks && remindersAllowed !== false ? formatReminderTime(asks, hour12) : 'Off'}
@@ -148,56 +172,109 @@ export default function SettingsScreen() {
             />
           )}
           <FormSwitch
+            icon={{ ios: 'drop.fill', android: 'water_drop', filled: true }}
             label="Water Reminders"
             // On only if they can show: with notifications refused it reads off, and turning it on asks again.
             value={settings.water_reminders && remindersAllowed !== false}
             onChange={(on) => (on ? turnOnWaterReminders(db) : updateSetting(db, 'water_reminders', false))}
           />
-        </FormGroup>
+          {/* Only while the system has them off: without them a timer's end can sound late. It opens the system's switch. */}
+          {alarmsAllowed === false && (
+            <FormSwitch
+              icon={{ ios: 'alarm.fill', android: 'alarm', filled: true }}
+              label="Alarms & Reminders"
+              value={false}
+              onChange={askForExactAlarms}
+            />
+          )}
+        </FormCard>
 
-        <FormGroup title="Accent Color">
-          <AccentPicker value={settings.accent} onChange={(id) => updateSetting(db, 'accent', id)} />
-        </FormGroup>
+        <FormCard title="Accent Color">
+          <View style={styles.colors}>
+            <AccentPicker value={settings.accent} onChange={(id) => updateSetting(db, 'accent', id)} />
+          </View>
+        </FormCard>
 
         {/* Hidden only where there are no steps to connect. Until the system has said, it shows what was chosen here. */}
         {steps.access !== null && (
-          <FormGroup title={stepsSource}>
+          <FormCard title={stepsSource}>
             <FormSwitch
+              icon={{ ios: 'figure.walk', android: 'directions_walk' }}
               label="Read Steps"
               value={steps.access === 'connected' || (steps.access === undefined && settings.health_connected)}
               onChange={(on) => (on ? steps.connect() : steps.disconnect())}
             />
             {process.env.EXPO_OS !== 'web' && (
-              <FormSwitch label="Save Workouts and Weight" value={settings.health_write} onChange={saveToHealth} />
+              <FormSwitch
+                icon={{ ios: 'heart.fill', android: 'favorite', filled: true }}
+                label="Save Workouts and Weight"
+                value={settings.health_write}
+                onChange={saveToHealth}
+              />
             )}
             {healthFailed && <FormError text={healthFailed} />}
-          </FormGroup>
+          </FormCard>
         )}
 
-        <FormGroup title="Data">
-          <FormRow page label="Import Workouts" onPress={pickImport} />
+        <FormCard title="Data">
           <FormRow
             page
+            icon={{ ios: 'square.and.arrow.down.fill', android: 'download' }}
+            label="Import Workouts"
+            onPress={pickImport}
+          />
+          <FormRow
+            page
+            icon={{ ios: 'square.and.arrow.up.fill', android: 'upload' }}
             label={exporting ? 'Exporting…' : 'Export CSV'}
             busy={exporting}
             disabled={exporting}
             onPress={exportAll}
           />
           {exportFailed && <FormError text="Couldn’t export" />}
+        </FormCard>
+
+        <FormCard
+          title="About"
+          foot={
+            <Pressable
+              accessibilityRole="link"
+              onPress={() => Linking.openURL('https://creativecommons.org/licenses/by-sa/4.0/')}
+              style={({ pressed }) => [styles.credit, pressed && styles.pressed]}>
+              <Text style={[words.small, { color: paper.dim }]}>
+                Body model adapted from Gymmetry, Z-Anatomy by Gauthier Kervyn and BodyParts3D, The Database Center for
+                Life Science. CC BY-SA 4.0
+              </Text>
+            </Pressable>
+          }>
+          <FormRow
+            role="link"
+            icon={{ ios: 'envelope.fill', android: 'mail', filled: true }}
+            label="Contact"
+            onPress={writeToUs}
+          />
+          <FormRow
+            role="link"
+            icon={{ ios: 'star.fill', android: 'star', filled: true }}
+            label="Rate Wellstead"
+            onPress={rate}
+          />
+          <FormRow
+            page
+            icon={{ ios: 'person.2.fill', android: 'group', filled: true }}
+            label="Share Wellstead"
+            onPress={shareApp}
+          />
           <LegalRows />
-        </FormGroup>
+          <FormFact
+            told="label"
+            icon={{ ios: 'info.circle.fill', android: 'info', filled: true }}
+            label="Version"
+            value={version}
+          />
+        </FormCard>
 
-        <DeleteAccountRow />
-
-        <Pressable
-          accessibilityRole="link"
-          onPress={() => Linking.openURL('https://creativecommons.org/licenses/by-sa/4.0/')}
-          style={({ pressed }) => [styles.credit, pressed && styles.pressed]}>
-          <Text style={[words.small, { color: paper.dim }]}>
-            Body model adapted from Gymmetry, Z-Anatomy by Gauthier Kervyn and BodyParts3D, The Database Center for Life
-            Science. CC BY-SA 4.0
-          </Text>
-        </Pressable>
+        <LeaveRows />
       </PageScroll>
       <RestDial
         visible={restOpen}
@@ -212,7 +289,8 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  first: { marginTop: 30 },
-  credit: { marginTop: 24, paddingHorizontal: EDGE },
+  views: { paddingTop: 16, paddingBottom: 18 },
+  colors: { paddingHorizontal: 16, paddingVertical: 14 },
+  credit: { marginTop: 12, marginHorizontal: 16 },
   pressed: { opacity: 0.55 },
 });

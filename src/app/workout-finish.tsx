@@ -6,6 +6,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { WeekDays } from '@/components/bar/week-days';
+import { glide, Glides } from '@/components/glide/glide';
 import { Icon } from '@/components/icon';
 import { GoButton } from '@/components/one/controls';
 import { usePaper } from '@/components/one/paper';
@@ -72,7 +73,8 @@ export default function WorkoutFinish() {
 function goOn(id: string, week: boolean) {
   // Over this page, not in its place, so what's under it never shows between them.
   if (week) router.push({ pathname: '/week-complete', params: { id } });
-  else toToday();
+  // What it came to is what Today says next.
+  else glide({ to: 'today', carry: { name: true, total: true, body: true, go: true }, change: toToday });
 }
 
 /** Muscles named under the workout's name. */
@@ -207,9 +209,9 @@ function Foot({ id, onDone }: { id: string; onDone: () => void }) {
             router.push({ pathname: '/workout-share', params: { id } });
           }}
         />
-        <View style={styles.done}>
+        <Glides as="go" style={styles.done}>
           <GoButton kind="done" title="Done" onPress={onDone} />
-        </View>
+        </Glides>
       </View>
     </>
   );

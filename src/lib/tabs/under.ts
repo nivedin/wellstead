@@ -1,23 +1,29 @@
 import type { Muscle } from '@/db/types';
 
 import { bodyMuscles, facingWorked, type WorkedMuscle } from '../muscle-progress';
-import { camera, HUNG, RESTING, spot, STAGE, warp, type Camera, type Spot, type Vec } from '../one/camera';
+import { camera, spot, STAGE, warp, type Camera, type Spot, type Vec } from '../one/camera';
 import { glowOf, legs, type Glow } from '../one/scenes';
 
-/** Today's lifter under the bar, by what the workout trains: from the front or behind, and with their legs when those work. */
+/** Someone under a bar, by what the workout trains: from the front or behind, and with their legs when those work. */
 export type Under = 'front' | 'back' | 'legs' | 'whole' | 'wholeback';
 
-/** A workout is for the legs past this share of its sets, and for the whole body past the lower one. */
+/**
+ * A workout is for the legs past this share of its sets, and for the whole body past the lower one, or where one of
+ * their muscles has this much of what the most trained has: often that's one squat, among all there is for the rest.
+ */
 const LEGS = 0.62;
 const WHOLE = 0.28;
+const NEARLY = 0.6;
 
 /** The part of the body a workout is for. */
 export type Part = 'upper' | 'legs' | 'whole';
 export function partOf(worked: WorkedMuscle[]): Part {
-  const all = worked.reduce((sum, w) => sum + w.sets, 0);
-  const low = worked.reduce((sum, w) => sum + (legs.includes(w.muscle) ? w.sets : 0), 0) / (all || 1);
-  return low > LEGS ? 'legs' : low > WHOLE ? 'whole' : 'upper';
+  const low = worked.filter((w) => legs.includes(w.muscle));
+  const [share, most] = [sum(low) / (sum(worked) || 1), Math.max(0, ...low.map((w) => w.sets))];
+  if (share > LEGS) return 'legs';
+  return share > WHOLE || (most > 0 && worked.every((w) => most >= NEARLY * w.sets)) ? 'whole' : 'upper';
 }
+const sum = (worked: WorkedMuscle[]) => worked.reduce((sum, w) => sum + w.sets, 0);
 
 /** Which picture shows what's worked. Nothing worked in particular is the body from the front. */
 export function underOf(worked: WorkedMuscle[]): Under {
@@ -65,43 +71,27 @@ const OVER: Vec = [0, -0.02, 1.985];
 const BEHIND: Vec = [0, 0.02, 1.985];
 const SQUAT: Vec = [0, -0.1, 1.66];
 
-const views: Record<Under | 'rest', { camera: Camera; bar: Vec }> = {
+const views: Record<Under, { camera: Camera; bar: Vec }> = {
   front: { camera: below(OVER, -15, 300, -6, 216), bar: OVER },
   back: { camera: below(BEHIND, -15, 300, -6, 216), bar: BEHIND },
   legs: { camera: below(SQUAT, -10, 238, -4, 188), bar: SQUAT },
   whole: { camera: below(OVER, -13, 238, -4, 180), bar: OVER },
   wholeback: { camera: below(BEHIND, -13, 238, -4, 180), bar: BEHIND },
-  // One at a Time's rest, higher up the page.
-  rest: { camera: RESTING, bar: HUNG },
 };
-/** How much further up a rest day's picture is than One at a Time's rest. */
-export const RAISED = 80;
 
 /** The sheet a name is written on: it stands on the bar, a point of it to a millimetre there. */
 export const SHEET = { width: 1400, height: 500 };
 /** From the bar's middle to its top. */
 const HALF = 0.0135;
 
-const raised = (at: Spot, by: number): Spot => ({ ...at, y: at.y - by });
-
 /** Where a place on the bar is on the stage, `along` it from its middle and `up` from its top, in metres. */
-export function onBar(view: Under | 'rest', along: number, up = 0): Spot {
+export function onBar(view: Under, along: number, up = 0): Spot {
   const { camera, bar } = views[view];
-  return raised(spot(camera, bar[0] + along, bar[1], bar[2] + HALF + up), view === 'rest' ? RAISED : 0);
+  return spot(camera, bar[0] + along, bar[1], bar[2] + HALF + up);
 }
 
 /** The matrix that stands the sheet on the bar. */
-export function standing(view: Under | 'rest'): number[] {
+export function standing(view: Under): number[] {
   const [w, h] = [SHEET.width / 2000, SHEET.height / 1000];
   return warp(SHEET.width, SHEET.height, [onBar(view, -w, h), onBar(view, w, h), onBar(view, w), onBar(view, -w)]);
 }
-
-/** How the picture fades to the page at its foot: from here to here on the stage. */
-export const fades: Record<Under | 'rest', readonly [number, number]> = {
-  front: [455, 548],
-  back: [455, 548],
-  legs: [492, 572],
-  whole: [496, 576],
-  wholeback: [496, 576],
-  rest: [455, 548],
-};

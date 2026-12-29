@@ -1,6 +1,7 @@
-import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { Glides } from '@/components/glide/glide';
+import { useRowTo } from '@/components/glide/to-page';
 import { usePaper } from '@/components/one/paper';
 import { Quiet } from '@/components/page/parts';
 import { EDGE, HEADING_SCALE, words } from '@/components/tabs/parts';
@@ -36,6 +37,7 @@ export function Entry({ entry, supersetLabel, time, unit, records }: Props) {
   const c = useColors();
   const paper = usePaper();
   const sheet = useSheetParams();
+  const { as, open } = useRowTo(`entry ${entry.id}`);
   const { exercise, sets } = entry;
   const { kind } = exercise;
   const equipment = inBrackets(exercise.name);
@@ -54,13 +56,21 @@ export function Entry({ entry, supersetLabel, time, unit, records }: Props) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={[supersetLabel, exercise.name, took].filter(Boolean).join(', ')}
-        onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: entry.exercise_id, ...sheet } })}
+        onPress={() => open({ pathname: '/exercise/[id]', params: { id: entry.exercise_id, ...sheet } }, withoutEquipment(exercise.name))}
         style={({ pressed }) => [styles.head, pressed && styles.pressed]}>
-        <Text maxFontSizeMultiplier={HEADING_SCALE} style={[styles.name, { color: paper.ink }]}>
-          {supersetLabel && <Text style={{ color: c.accent }}>{`${supersetLabel}\u00A0\u00A0`}</Text>}
-          {withoutEquipment(exercise.name)}
-          {equipment && <Quiet>{`  ${equipment}`}</Quiet>}
-        </Text>
+        <View style={styles.named}>
+          {supersetLabel && (
+            <Text maxFontSizeMultiplier={HEADING_SCALE} style={[styles.name, { color: c.accent }]}>
+              {supersetLabel}
+            </Text>
+          )}
+          <Glides as={as} style={styles.shrinks}>
+            <Text maxFontSizeMultiplier={HEADING_SCALE} style={[styles.name, { color: paper.ink }]}>
+              {withoutEquipment(exercise.name)}
+              {equipment && <Quiet>{`  ${equipment}`}</Quiet>}
+            </Text>
+          </Glides>
+        </View>
         {took && (
           <Text maxFontSizeMultiplier={HEADING_SCALE} style={[words.small, styles.took, { color: paper.dim }]}>
             {took}
@@ -90,6 +100,8 @@ const styles = StyleSheet.create({
   lifter: { position: 'absolute', right: EDGE - 12, top: -14 },
   head: { paddingRight: ROOM },
   pressed: { opacity: 0.55 },
+  named: { flexDirection: 'row', gap: 9 },
+  shrinks: { flexShrink: 1 },
   name: { fontSize: 22, lineHeight: 27, fontWeight: '700', letterSpacing: -0.62 },
   took: { marginTop: 3 },
   note: { marginTop: 10, paddingRight: ROOM },

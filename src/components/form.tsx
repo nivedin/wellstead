@@ -1,16 +1,19 @@
-import type { ReactNode } from 'react';
+import { createContext, isValidElement, use, type ReactElement, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Pressable,
   StyleSheet,
   Switch,
   Text,
+  useWindowDimensions,
   View,
+  type ColorValue,
   type StyleProp,
+  type TextStyle,
   type ViewStyle,
 } from 'react-native';
 
-import { Icon } from '@/components/icon';
+import { Icon, type IconName } from '@/components/icon';
 import { usePaper } from '@/components/one/paper';
 import { SavedInput } from '@/components/saved-input';
 import { EDGE, HEADING_SCALE, words } from '@/components/tabs/parts';
@@ -42,8 +45,80 @@ export function FormGroup({
   );
 }
 
+/** Whether a row is on a card, where it has a picture before it and a line over it. */
+const Carded = createContext(false);
+
+/** What stands for a row on a card: an icon, or a mark in its own colours. */
+export type Mark = (IconName & { filled?: boolean }) | ReactElement;
+
+/** What can be set of one kind, on a card: its heading over that, and a row for each. */
+export function FormCard({
+  title,
+  foot,
+  style,
+  children,
+}: {
+  title?: string;
+  /** What's said under it, in small print. */
+  foot?: ReactNode;
+  style?: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
+  const paper = usePaper();
+  return (
+    <View style={[styles.kind, title === undefined && styles.untitled, style]}>
+      {title !== undefined && (
+        <Text
+          accessibilityRole="header"
+          maxFontSizeMultiplier={HEADING_SCALE}
+          style={[words.small, words.strong, styles.over, { color: paper.dim }]}>
+          {title}
+        </Text>
+      )}
+      <View style={[styles.card, { backgroundColor: paper.sheet }]}>
+        <Carded value>
+          <View style={styles.rows}>{children}</View>
+        </Carded>
+      </View>
+      {foot}
+    </View>
+  );
+}
+
+/** A row as wide as what it's on, with what stands for it and the line that parts it from the one over it. */
+export function FormLine({
+  icon,
+  color,
+  wide,
+  children,
+}: {
+  icon?: Mark;
+  /** The icon's, where that isn't the text's own. */
+  color?: ColorValue;
+  wide?: boolean;
+  children: ReactNode;
+}) {
+  const paper = usePaper();
+  const carded = use(Carded);
+  if (!carded) return <View style={[styles.row, wide && styles.wide]}>{children}</View>;
+  return (
+    <View style={[styles.row, styles.onCard]}>
+      <View style={[styles.line, !icon && styles.whole, { backgroundColor: paper.line }]} />
+      {icon && (
+        <View style={styles.icon}>
+          {isValidElement(icon) ? icon : <Icon {...(icon as Exclude<Mark, ReactElement>)} size={ICON} color={color ?? paper.ink} />}
+        </View>
+      )}
+      {children}
+    </View>
+  );
+}
+
 type RowProps = {
   label: string;
+  /** Said more quietly under it. */
+  detail?: string;
+  icon?: Mark;
   value?: string;
   destructive?: boolean;
   /** Shows it working in place of the value. */
@@ -63,6 +138,8 @@ type RowProps = {
 /** What it is on the left, and what it's set to on the right. */
 export function FormRow({
   label,
+  detail,
+  icon,
   value,
   destructive,
   busy,
@@ -75,40 +152,78 @@ export function FormRow({
 }: RowProps) {
   const c = useColors();
   const paper = usePaper();
+  const color = destructive ? c.destructive : paper.ink;
   const row = (
-    <>
-      <Text style={[words.text, styles.label, { color: destructive ? c.destructive : paper.ink }]}>{label}</Text>
+    <FormLine icon={icon} color={color} wide={wide}>
+      <Beside value={busy ? undefined : value} style={[lit && words.strong, { color: lit ? c.accent : paper.dim }]}>
+        <Labelled {...{ label, detail, color }} />
+      </Beside>
       {busy ? (
         <ActivityIndicator color={paper.dim} />
+      ) : role === 'link' ? (
+        <Leaves />
+      ) : page ? (
+        <Opens />
       ) : (
-        <>
-          {value !== undefined && (
-            <Text
-              numberOfLines={2}
-              style={[words.text, styles.value, lit && words.strong, { color: lit ? c.accent : paper.dim }]}>
-              {value}
-            </Text>
-          )}
-          {page ? <Opens /> : value !== undefined && <Chooses />}
-        </>
+        value !== undefined && <Chooses />
       )}
-    </>
+    </FormLine>
   );
-  if (!onPress) return <View style={[styles.row, wide && styles.wide]}>{row}</View>;
+  if (!onPress) return row;
   return (
     <Pressable
       accessibilityRole={role}
-      accessibilityLabel={value === undefined ? label : `${label}, ${value}`}
+      accessibilityLabel={[label, detail, value].filter(Boolean).join(', ')}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, wide && styles.wide, pressed && styles.pressed]}>
+      style={({ pressed }) => pressed && styles.pressed}>
       {row}
     </Pressable>
   );
 }
 
+/** What a row's set to: beside what it is, or under it where the phone's text is so large that one would break the other. */
+function Beside({ value, style, children }: { value?: string; style: StyleProp<TextStyle>; children: ReactNode }) {
+  const under = useWindowDimensions().fontScale > 1.5;
+  if (value === undefined) return children;
+  const said = (
+    <Text numberOfLines={2} style={[words.text, !under && styles.value, style]}>
+      {value}
+    </Text>
+  );
+  if (!under) {
+    return (
+      <>
+        {children}
+        {said}
+      </>
+    );
+  }
+  return (
+    <View style={styles.label}>
+      {children}
+      {said}
+    </View>
+  );
+}
+
+/** What a row is, and what's said under that. */
+export function Labelled({ label, detail, color }: { label: string; detail?: string; color: ColorValue }) {
+  const paper = usePaper();
+  if (!detail) return <Text style={[words.text, styles.label, { color }]}>{label}</Text>;
+  return (
+    <View style={styles.label}>
+      <Text style={[words.text, { color }]}>{label}</Text>
+      <Text numberOfLines={1} style={[words.small, { color: paper.dim }]}>
+        {detail}
+      </Text>
+    </View>
+  );
+}
+
 type FactProps = {
   label: string;
+  icon?: Mark;
   value: string;
   /** Which of the two is what's being said: the other stands back. */
   told?: 'label' | 'value';
@@ -117,18 +232,19 @@ type FactProps = {
 };
 
 /** Something and its figure, only to be read. */
-export function FormFact({ label, value, told = 'value', onPress }: FactProps) {
+export function FormFact({ label, icon, value, told = 'value', onPress }: FactProps) {
   const paper = usePaper();
   const row = (
-    <>
-      <Text style={[words.text, styles.label, { color: told === 'label' ? paper.ink : paper.dim }]}>{label}</Text>
-      <Text style={[words.text, styles.value, { color: told === 'value' ? paper.ink : paper.dim }]}>{value}</Text>
+    <FormLine icon={icon}>
+      <Beside value={value} style={{ color: told === 'value' ? paper.ink : paper.dim }}>
+        <Text style={[words.text, styles.label, { color: told === 'label' ? paper.ink : paper.dim }]}>{label}</Text>
+      </Beside>
       {onPress && <Opens />}
-    </>
+    </FormLine>
   );
   if (!onPress) {
     return (
-      <View accessible accessibilityLabel={`${label}, ${value}`} style={styles.row}>
+      <View accessible accessibilityLabel={`${label}, ${value}`}>
         {row}
       </View>
     );
@@ -138,7 +254,7 @@ export function FormFact({ label, value, told = 'value', onPress }: FactProps) {
       accessibilityRole="button"
       accessibilityLabel={`${label}, ${value}`}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+      style={({ pressed }) => pressed && styles.pressed}>
       {row}
     </Pressable>
   );
@@ -165,7 +281,7 @@ export function FormDay({ day, workout, chooses = false }: { day: string; workou
   );
 }
 
-/** At the end of a row that opens something, and of one that's chosen from a menu. */
+/** At the end of a row that opens something, of one that's chosen from a menu, and of one that leaves the app. */
 export function Opens() {
   const paper = usePaper();
   return (
@@ -182,12 +298,23 @@ export function Chooses() {
     </View>
   );
 }
+function Leaves() {
+  const paper = usePaper();
+  return (
+    <View style={styles.mark}>
+      <Icon ios="arrow.up.right" android="arrow_outward" size={14} weight="semibold" color={paper.faint} />
+    </View>
+  );
+}
 
 /** What went wrong with the row above it. */
 export function FormError({ text }: { text: string }) {
   const c = useColors();
+  const carded = use(Carded);
   return (
-    <Text accessibilityLiveRegion="polite" style={[words.small, styles.error, { color: c.destructive }]}>
+    <Text
+      accessibilityLiveRegion="polite"
+      style={[words.small, styles.error, carded && styles.wrong, { color: c.destructive }]}>
       {text}
     </Text>
   );
@@ -196,17 +323,19 @@ export function FormError({ text }: { text: string }) {
 /** A label with text to edit on the right, saved as it changes. */
 export function FormText({
   label,
+  icon,
   value,
   onChange,
 }: {
   label: string;
+  icon?: Mark;
   value: string;
   onChange: (value: string) => unknown;
 }) {
   const c = useColors();
   const paper = usePaper();
   return (
-    <View style={styles.row}>
+    <FormLine icon={icon}>
       <Text style={[words.text, { color: paper.ink }]}>{label}</Text>
       <SavedInput
         accessibilityLabel={label}
@@ -219,12 +348,13 @@ export function FormText({
         onSave={(text) => onChange(text.trim())}
         style={[styles.text, { color: paper.dim }]}
       />
-    </View>
+    </FormLine>
   );
 }
 
 type SwitchProps = {
   label: string;
+  icon?: Mark;
   /** Under it: what turning it on gives, or what it changes. */
   detail?: ReactNode;
   /** The same, aloud, where it isn't plain text. */
@@ -236,12 +366,12 @@ type SwitchProps = {
 const android = process.env.EXPO_OS === 'android';
 
 /** A label with an on/off switch. */
-export function FormSwitch({ label, detail, said, value, onChange }: SwitchProps) {
+export function FormSwitch({ label, icon, detail, said, value, onChange }: SwitchProps) {
   const c = useColors();
   const paper = usePaper();
   const more = said ?? (typeof detail === 'string' ? detail : undefined);
   return (
-    <View style={styles.row}>
+    <FormLine icon={icon}>
       {detail === undefined ? (
         <Text style={[words.text, styles.label, { color: paper.ink }]}>{label}</Text>
       ) : (
@@ -262,11 +392,28 @@ export function FormSwitch({ label, detail, said, value, onChange }: SwitchProps
         }}
         thumbColor={android ? c.onAccent : undefined}
       />
-    </View>
+    </FormLine>
   );
 }
 
+/** How far what's on a card stands from its sides, how large an icon there is and the room it has, and where its words start. */
+const SIDE = 16;
+const ICON = 20;
+const ROOM = 24;
+const WORDS = SIDE + ROOM + 14;
+
 const styles = StyleSheet.create({
+  kind: { marginTop: 32, paddingHorizontal: EDGE },
+  untitled: { marginTop: 24 },
+  over: { marginBottom: 10, marginLeft: SIDE },
+  card: { borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden' },
+  // The first row's line is just past the card's edge.
+  rows: { marginTop: -StyleSheet.hairlineWidth },
+  onCard: { paddingHorizontal: SIDE, gap: 14 },
+  line: { position: 'absolute', top: 0, left: WORDS, right: 0, height: StyleSheet.hairlineWidth },
+  whole: { left: SIDE },
+  icon: { width: ROOM, alignItems: 'center' },
+  wrong: { paddingLeft: WORDS, paddingRight: SIDE },
   group: { marginTop: 44, paddingHorizontal: EDGE },
   title: { marginBottom: 14, fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.7 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 8 },

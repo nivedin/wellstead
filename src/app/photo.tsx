@@ -29,7 +29,7 @@ import { getSchedule } from '@/db/schedule';
 import type { Settings } from '@/db/settings';
 import { getAccount } from '@/db/sync';
 import type { Exercise } from '@/db/types';
-import { accountTables, useActiveWorkout, useQuery, useSettings } from '@/db/use-query';
+import { accountTables, useQuery, useSettings } from '@/db/use-query';
 import { aiBlocked, aiFailed, aiFailure, aiOff, requestPhoto } from '@/lib/ai';
 import { shownCopied, writtenName } from '@/lib/copied-text';
 import { pickExercises } from '@/lib/exercise-pick';
@@ -38,6 +38,7 @@ import type { Photo } from '@/lib/photo';
 import { missingIn, place, settle, settled, type Choices, type Found, type FoundExercise } from '@/lib/photo-found';
 import type { Box, PhotoProblem } from '@/lib/photo-protocol';
 import { noneLeft, offerPlus } from '@/lib/plus';
+import { setStarting, useShownWorkout } from '@/lib/starting';
 import { useAskToStop } from '@/lib/use-ask-to-stop';
 import { useBack } from '@/lib/use-back';
 import { startedPage } from '@/lib/use-begin';
@@ -235,7 +236,7 @@ const footSpace = (inset: number) => Math.max(inset + 6, 24);
 function Result({ photo, found, settings }: { photo: Photo; found: Found; settings: Settings }) {
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
-  const active = useActiveWorkout();
+  const active = useShownWorkout();
   const { program, library } = found;
   const several = program.workouts.length > 1;
   const [choices, setChoices] = useState<Choices>({ other: [], picked: {} });
@@ -285,6 +286,9 @@ function Result({ photo, found, settings }: { photo: Photo; found: Found; settin
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.dismissTo('/train');
       if (over) router.push(over);
+    } catch (error) {
+      setStarting(false);
+      throw error;
     } finally {
       saving.current = false;
     }
@@ -293,6 +297,7 @@ function Result({ photo, found, settings }: { photo: Photo; found: Found; settin
   const saved = settled(program, workouts);
   const start = () =>
     leave(async () => {
+      setStarting(true);
       await startCopied(db, saved.workouts[0], chosen(workouts[0]));
       return startedPage(db);
     });

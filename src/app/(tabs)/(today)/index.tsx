@@ -1,15 +1,19 @@
 import * as Haptics from 'expo-haptics';
 import { router, useIsFocused } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedReaction, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { WeekDays } from '@/components/bar/week-days';
 import { ChooseWorkout } from '@/components/choose-workout';
+import { Away, GlidePage, glideTo } from '@/components/glide/glide';
+import { useToWorkout } from '@/components/glide/to-workout';
 import { Icon } from '@/components/icon';
+import { landed, useArriving } from '@/components/onboarding/arrival';
 import { usePaper } from '@/components/one/paper';
+import { useCameTo } from '@/components/past/came-to';
 import { StreakRow } from '@/components/streak-row';
 import { StatusBarCover, useTabPagePadding } from '@/components/tab-page';
 import { EDGE, Row, useLines, words } from '@/components/tabs/parts';
@@ -33,7 +37,7 @@ import { fadeIn } from '@/lib/motion';
 import { openWorkout } from '@/lib/open-workout';
 import { PROTEIN_ENTRY } from '@/lib/protein';
 import { parseReminderTime } from '@/lib/reminder-times';
-import { fitToday } from '@/lib/tabs/fit';
+import { BUTTON, fitToday } from '@/lib/tabs/fit';
 import { greetingFor } from '@/lib/today';
 import { formatWaterShort, formatWeight, glassMl } from '@/lib/units';
 import { startPick, useBegin } from '@/lib/use-begin';
@@ -57,8 +61,6 @@ function parted(text: string): { value: string; unit: string } {
 
 /** Days a change of weight is over, as on its own page. */
 const DAYS = 30;
-/** How far down the page the bar has gone, on a 390-wide screen: the workout that's running floats over the page then. */
-const GONE = 470;
 
 export default function TodayTab() {
   const db = useSQLiteContext();
@@ -85,17 +87,25 @@ export default function TodayTab() {
   const pagePadding = useTabPagePadding();
   const waterLog = useWaterLog(settings?.unit ?? 'kg');
   const [choosing, setChoosing] = useState(false);
-  const [openTemplate, templateSheet] = useTemplateSheet();
+  const [openTemplate, templateSheet] = useTemplateSheet(hero && 'name' in hero ? hero.name : undefined);
   const begin = useBegin();
+  const toWorkout = useToWorkout();
+  const cameTo = useCameTo();
+  // Straight from onboarding, whose last picture this one takes the place of.
+  const arriving = useArriving();
+  const [arrived] = useState(arriving !== null);
+  useEffect(() => {
+    if (arrived && hero) landed.set(true);
+  }, [arrived, hero]);
 
   const { room, onLayout } = useTabRoom();
   const fit = fitToday(width, room, insets.top);
 
   const scrolled = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler((e) => scrolled.set(e.contentOffset.y));
-  // The status bar's cover once anything scrolls under it; the clock stops once the first screen has gone.
+  // The status bar's cover once anything scrolls under it; the clock stops once the first screen and its button have gone.
   const [offset, setOffset] = useState<0 | 1 | 2>(0);
-  const gone = GONE * fit.fit.k;
+  const gone = fit.buttons + BUTTON - insets.top;
   useAnimatedReaction(
     () => (scrolled.get() > gone ? 2 : scrolled.get() > 4 ? 1 : 0),
     (is, was) => {
@@ -129,13 +139,14 @@ export default function TodayTab() {
 
   const onButton = () => {
     if (!hero) return;
-    if (hero.state === 'progress') openWorkout();
-    else if (hero.state === 'done') router.push({ pathname: '/history/[id]', params: { id: hero.workoutId } });
-    else begin(startPick(pick ?? null));
+    if (hero.state === 'progress') openWorkout(toWorkout.resumes(hero));
+    else if (hero.state === 'done')
+      glideTo({ pathname: '/history/[id]', params: { id: hero.workoutId } }, cameTo(hero.name, { figure: hero.total.figures, unit: hero.total.word }, hero.worked));
+    else begin(startPick(pick ?? null), 'name' in hero ? toWorkout.starts(hero.name) : pick ? toWorkout.unnamed() : toWorkout.empties());
   };
 
   return (
-    <View style={[styles.page, { backgroundColor: paper.page }]} onLayout={onLayout}>
+    <GlidePage name="today" late ready={hero !== undefined} style={[styles.page, { backgroundColor: paper.page }]} onLayout={onLayout}>
       <Animated.ScrollView
         contentContainerStyle={{ paddingBottom: pagePadding }}
         showsVerticalScrollIndicator={false}
@@ -152,90 +163,93 @@ export default function TodayTab() {
         }>
         <TodayHero
           greeting={greetingFor(hero?.state === 'back' ? 'Welcome back' : hello(new Date(now).getHours()), settings.name)}
-          date={new Date(today).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}
+          today={today}
           hero={hero}
           fit={fit}
           top={insets.top}
           scrolled={scrolled}
           inView={inView}
+          there={arrived}
           onButton={onButton}
           onSwap={() => setChoosing(true)}
         />
 
-        <View style={styles.week}>
-          <WeekDays today={today} week={week} opens />
-        </View>
+        <Away by={34}>
+          <View style={styles.week}>
+            <WeekDays today={today} week={week} opens />
+          </View>
 
-        <View style={styles.streak}>
-          <StreakRow streak={streak} />
-        </View>
+          <View style={styles.streak}>
+            <StreakRow streak={streak} />
+          </View>
 
-        <TodayMeasures
-          protein={{ grams: protein, goal: settings.protein_goal, onPress: () => router.push('/protein') }}
-          onProtein={async () => {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            await logProtein(db, (await lastProtein(db)) ?? PROTEIN_ENTRY.usual);
-          }}
-          water={{
-            ...(water ? parted(formatWaterShort(water[0].ml, unit)) : { value: undefined }),
-            detail: `of ${formatWaterShort(settings.water_goal_ml, unit)} water`,
-            share: water ? water[0].ml / settings.water_goal_ml : 0,
-            onPress: () => router.push('/water'),
-          }}
-          onGlass={() => waterLog.log(glassMl(unit))}
-          onGlassLong={waterLog.chooseAmount}
-          glassActions={waterLog.otherAmounts}
-          steps={
-            steps.access === null
-              ? null
-              : stepsConnected
-                ? {
-                    value: stepsToday?.toLocaleString(),
-                    detail: `of ${settings.step_goal.toLocaleString()} steps`,
-                    share: (stepsToday ?? 0) / settings.step_goal,
-                    onPress: () => router.push('/steps'),
-                  }
-                : { value: 'Connect', detail: 'Steps', asks: true, onPress: steps.connect }
-          }
-          weight={
-            !weights
-              ? { value: undefined, detail: '' }
-              : latest
-                ? {
-                    value: formatWeight(latest.kg, unit),
-                    unit,
-                    detail: `Weight, ${change != null && change !== 0 ? formatWeightChange(change, unit) : recentDay(latest.logged_at, today).toLowerCase()}`,
-                    onPress: () => router.push('/weight'),
-                  }
-                : { value: 'Log Weight', detail: 'Weight', asks: true, onPress: () => router.push('/weight') }
-          }
-        />
+          <TodayMeasures
+            protein={{ grams: protein, goal: settings.protein_goal, onPress: () => router.push('/protein') }}
+            onProtein={async () => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              await logProtein(db, (await lastProtein(db)) ?? PROTEIN_ENTRY.usual);
+            }}
+            water={{
+              ...(water ? parted(formatWaterShort(water[0].ml, unit)) : { value: undefined }),
+              detail: `of ${formatWaterShort(settings.water_goal_ml, unit)} water`,
+              share: water ? water[0].ml / settings.water_goal_ml : 0,
+              onPress: () => router.push('/water'),
+            }}
+            onGlass={() => waterLog.log(glassMl(unit))}
+            onGlassLong={waterLog.chooseAmount}
+            glassActions={waterLog.otherAmounts}
+            steps={
+              steps.access === null
+                ? null
+                : stepsConnected
+                  ? {
+                      value: stepsToday?.toLocaleString(),
+                      detail: `of ${settings.step_goal.toLocaleString()} steps`,
+                      share: (stepsToday ?? 0) / settings.step_goal,
+                      onPress: () => router.push('/steps'),
+                    }
+                  : { value: 'Connect', detail: 'Steps', asks: true, onPress: steps.connect }
+            }
+            weight={
+              !weights
+                ? { value: undefined, detail: '' }
+                : latest
+                  ? {
+                      value: formatWeight(latest.kg, unit),
+                      unit,
+                      detail: `Weight, ${change != null && change !== 0 ? formatWeightChange(change, unit) : recentDay(latest.logged_at, today).toLowerCase()}`,
+                      onPress: () => router.push('/weight'),
+                    }
+                  : { value: 'Log Weight', detail: 'Weight', asks: true, onPress: () => router.push('/weight') }
+            }
+          />
 
-        {review && (
-          <Animated.View entering={fadeIn(200)} style={styles.review}>
-            <Row label={`Weekly Review, ${flagged}`} onPress={() => router.push('/review')} style={styles.reviewRow}>
-              <View style={styles.reviewText}>
-                <Text style={[words.text, words.strong, { color: paper.ink }]}>Weekly Review</Text>
-                <Text numberOfLines={lines} style={[words.text, { color: paper.dim }]}>
-                  {flagged}
-                </Text>
-              </View>
-              <Icon ios="chevron.right" android="chevron_right" size={16} weight="semibold" color={paper.faint} />
-            </Row>
-          </Animated.View>
-        )}
+          {review && (
+            <Animated.View entering={fadeIn(200)} style={styles.review}>
+              <Row label={`Weekly Review, ${flagged}`} onPress={() => router.push('/review')} style={styles.reviewRow}>
+                <View style={styles.reviewText}>
+                  <Text style={[words.text, words.strong, { color: paper.ink }]}>Weekly Review</Text>
+                  <Text numberOfLines={lines} style={[words.text, { color: paper.dim }]}>
+                    {flagged}
+                  </Text>
+                </View>
+                <Icon ios="chevron.right" android="chevron_right" size={16} weight="semibold" color={paper.faint} />
+              </Row>
+            </Animated.View>
+          )}
 
-        {more && more.sections.length > 0 && (
-          <Animated.View key={hero?.state} entering={fadeIn(200)}>
-            <TodayLists more={more} today={today} onTemplate={openTemplate} onEmpty={() => begin((db) => startWorkout(db, null))} />
-          </Animated.View>
-        )}
+          {more && more.sections.length > 0 && (
+            <Animated.View key={hero?.state} entering={fadeIn(200)}>
+              <TodayLists more={more} today={today} onTemplate={openTemplate} onEmpty={() => begin((db) => startWorkout(db, null), toWorkout.empties())} />
+            </Animated.View>
+          )}
+        </Away>
       </Animated.ScrollView>
       <StatusBarCover shown={offset > 0} />
       {waterLog.amountSheet}
       <ChooseWorkout visible={choosing} onClose={() => setChoosing(false)} now={now} today={today} />
       {templateSheet}
-    </View>
+    </GlidePage>
   );
 }
 

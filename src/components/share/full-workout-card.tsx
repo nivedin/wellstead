@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { howOf, withoutEquipment } from '@/lib/labels';
 import { fitCount, setParts, statsLine } from '@/lib/share-cards';
 
-import { CardText, cardDate, EDGE, inter, Lockup, PAPER, recordsLabel, titleSize, type CardData } from './card-parts';
+import { CardName, CardText, cardDate, EDGE, inter, Lockup, PAPER, recordsLabel, type CardData } from './card-parts';
 
 /** Room kept under the exercises that fit for the line saying how many didn't. */
 const MORE = 30;
@@ -24,7 +24,6 @@ export function FullWorkoutCard({ data }: { data: CardData }) {
   };
   const list = shown === null ? exercises : exercises.slice(0, shown);
   const time = new Date(summary.started_at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  const size = titleSize(summary.name, 44);
 
   return (
     <View style={styles.card}>
@@ -32,9 +31,7 @@ export function FullWorkoutCard({ data }: { data: CardData }) {
         <Lockup color={accent.light} />
         <CardText style={[inter('600'), styles.when]}>{`${cardDate(summary.started_at)} · ${time}`}</CardText>
       </View>
-      <CardText style={[inter('800'), styles.name, { fontSize: size, lineHeight: size * 1.05 }]} numberOfLines={2}>
-        {summary.name}
-      </CardText>
+      <CardName name={summary.name} largest={44} line={1.05} style={styles.name} />
       <CardText style={[inter('500'), styles.meta]}>{statsLine(summary, unit)}</CardText>
 
       <View

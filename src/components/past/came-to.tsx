@@ -1,18 +1,74 @@
 import type { ComponentProps, ReactNode } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import Animated from 'react-native-reanimated';
+import { StyleSheet, Text, useWindowDimensions, View, type ColorValue } from 'react-native';
+import Animated, { ReduceMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
+import { Glides, type Piece } from '@/components/glide/glide';
 import { usePaper } from '@/components/one/paper';
-import { Mass, type Gain, type Reading } from '@/components/page/mass';
-import { usePage } from '@/components/page/page';
+import { LEFT, Mass, massIn, massText, type Gain, type Reading } from '@/components/page/mass';
+import { HEADING, usePage } from '@/components/page/page';
 import { EDGE, HEADING_SCALE, words } from '@/components/tabs/parts';
 import { Worked } from '@/components/tabs/turntable';
 import { useColors } from '@/constants/theme';
+import type { WorkedMuscle } from '@/lib/muscle-progress';
 import { heavyWidth } from '@/lib/system-font';
-import type { Stand } from '@/lib/tabs/stand';
+import { framingFor, past, type Stand } from '@/lib/tabs/stand';
+import { PAST } from '@/lib/tabs/turntable';
+import { useWindowInsets } from '@/lib/window-insets';
 
 const NAME = 34;
 const NAME_LINE = 40;
+/** How long the body takes to be there, once it's drawn. */
+const DRAWS = 200;
+/** The body's head is in front of the number. */
+const CLIMBS = 50;
+
+/** The line under the name, and what's between that and the number. */
+const UNDER = 24;
+const APART = 10;
+
+/** The name as it's written on a page so wide, with the room for one that's `named`. */
+function nameLook(name: string, named: string, width: number, grown: number, color: ColorValue) {
+  const room = (width - 2 * EDGE) / (heavyWidth(named, NAME) * grown);
+  const lines = room * 1.12 < 1 ? 2 : 1;
+  const node = (
+    <Text
+      accessibilityRole="header"
+      numberOfLines={lines}
+      adjustsFontSizeToFit
+      minimumFontScale={0.6}
+      maxFontSizeMultiplier={HEADING_SCALE}
+      style={[styles.name, { height: lines * NAME_LINE * grown, color }]}>
+      {name}
+    </Text>
+  );
+  const size = NAME * grown * (lines === 1 ? Math.min(1, room) : 1);
+  return { lines, look: { of: 'text' as const, node, size, line: NAME_LINE * grown } };
+}
+
+/** What a workout came to as its page will have it: how that's known before the page is there. */
+export function useCameTo(): (name: string, total: Reading, worked: WorkedMuscle[]) => { name: Piece; total: Piece; body: Piece } {
+  const { ink } = usePaper();
+  const { top } = useWindowInsets();
+  const { width, fontScale } = useWindowDimensions();
+  const grown = Math.min(HEADING_SCALE, Math.max(1, fontScale));
+  return (name, total, worked) => {
+    const from = top + HEADING;
+    const { lines, look } = nameLook(name, name, width, grown, ink);
+    const its = massIn([total], '', width);
+    const down = from + (lines * NAME_LINE + UNDER) * grown + APART;
+    return {
+      name: { spot: { x: EDGE, y: from, width: width - 2 * EDGE, height: lines * NAME_LINE * grown }, look },
+      total: {
+        spot: { x: LEFT, y: down - its.over, width: width - LEFT, height: its.line },
+        look: { of: 'text', node: massText(total.figure, its, ink), size: its.size, line: its.line },
+      },
+      body: {
+        spot: { x: (width - PAST.width) / 2, y: down + its.height - CLIMBS, width: PAST.width, height: PAST.height },
+        look: { of: 'stand', view: PAST, framing: framingFor(worked, past) },
+      },
+    };
+  };
+}
 
 export type Fact = { figure: string; what: string; lit?: boolean };
 
@@ -72,9 +128,10 @@ export function CameTo({
   const c = useColors();
   const paper = usePaper();
   const { width, fontScale } = useWindowDimensions();
-  const { heading, headed } = usePage();
+  const { heading, headed, scroll } = usePage();
   const grown = Math.min(HEADING_SCALE, Math.max(1, fontScale));
-  const lines = heavyWidth(named, NAME) * grown > (width - 2 * EDGE) * 1.12 ? 2 : 1;
+  const { lines, look } = nameLook(name, named, width, grown, paper.ink);
+  const drawn = useSharedValue(0);
   const pool = POOL[paper.dark ? 'dark' : 'light'];
   return (
     <View>
@@ -88,30 +145,31 @@ export function CameTo({
       <View
         style={styles.named}
         onLayout={(e) => headed.set(heading + lines * NAME_LINE * grown + e.nativeEvent.layout.y)}>
-        <Text
-          accessibilityRole="header"
-          numberOfLines={lines}
-          adjustsFontSizeToFit
-          minimumFontScale={0.6}
-          maxFontSizeMultiplier={HEADING_SCALE}
-          style={[styles.name, { height: lines * NAME_LINE * grown, color: paper.ink }]}>
-          {name}
-        </Text>
-        <View style={[styles.under, { minHeight: 24 * grown }]}>{under}</View>
+        <Glides as="name" look={look}>
+          {look.node}
+        </Glides>
+        <View style={[styles.under, { minHeight: UNDER * grown }]}>{under}</View>
       </View>
 
       <Mass shown={shown} readings={readings} counted={counted} gain={gain} style={styles.figure} />
 
-      <Worked
-        as="past"
-        glow={stand.glow}
-        facing={facing}
-        framing={stand.framing}
-        arrives={arrives}
-        onTap={onBody}
-        label={trained}
-        style={styles.body}
-      />
+      <View>
+        {/* Today has a part of it near: that steps back to here, and is there till this one is. */}
+        <Glides as="body" look={{ of: 'stand', view: PAST, framing: stand.framing, drawn, scroll }} style={styles.stand}>
+          <View />
+        </Glides>
+        <Worked
+          as="past"
+          glow={stand.glow}
+          facing={facing}
+          framing={stand.framing}
+          arrives={arrives}
+          onTap={onBody}
+          onReady={() => drawn.set(withTiming(1, { duration: DRAWS, reduceMotion: ReduceMotion.Never }))}
+          label={trained}
+          style={styles.body}
+        />
+      </View>
 
       <Animated.View
         pointerEvents="none"
@@ -141,9 +199,10 @@ const styles = StyleSheet.create({
   named: { paddingHorizontal: EDGE },
   name: { fontSize: NAME, lineHeight: NAME_LINE, fontWeight: '700', letterSpacing: -1.1 },
   under: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  figure: { marginTop: 10 },
-  // Its head is in front of the number, and what it came to in front of its hips.
-  body: { marginTop: -50 },
+  figure: { marginTop: APART },
+  // What it came to is in front of its hips.
+  body: { marginTop: -CLIMBS },
+  stand: { position: 'absolute', alignSelf: 'center', top: -CLIMBS, width: PAST.width, height: PAST.height },
   facts: { marginTop: -96, paddingHorizontal: EDGE, flexDirection: 'row', justifyContent: 'space-between' },
   fact: { fontSize: 34, lineHeight: 36, fontWeight: '700', letterSpacing: -1.2, fontVariant: ['tabular-nums'] },
 });

@@ -2,10 +2,11 @@ import { createPicture, Group, Picture as Drawing, Rect, Shader } from '@shopify
 import { useEffect, useState } from 'react';
 import { useDerivedValue, useSharedValue, withTiming, type DerivedValue } from 'react-native-reanimated';
 
-import { Layer, make, TINT, tintOf } from '@/components/one/body';
+import { Layer, make, TINT } from '@/components/one/body';
 import { drawMoving, inkOf } from '@/components/one/number';
 import { Sheet, useBeat } from '@/components/one/scene';
 import type { AccentId } from '@/constants/accents';
+import { tintOf } from '@/lib/one/recolor';
 import type { Fit } from '@/lib/one/scenes';
 
 import { sizeOf, useStageNumber } from './number';

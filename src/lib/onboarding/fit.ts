@@ -47,9 +47,9 @@ export function pageOf(width: number, height: number, insets: { top: number; bot
 export const OVER = {
   /** The answers to choose from end here. */
   list: 20,
-  /** The colours' plates and the colour's name, − and +, and the line between them. */
-  colors: 114,
-  named: 156,
+  /** The colours and the chosen one's name, − and +, and the line between them. */
+  colors: 162,
+  named: 196,
   steps: 118,
   note: 41,
   /** What an account holds. */
@@ -74,8 +74,8 @@ const places: Record<Alone, { foot: number; down: number }> = {
   protein: { foot: 740, down: 0 },
   night: { foot: 740, down: 0 },
   // The same, so the picture stays where it is between them.
-  color: { foot: 664, down: 34 },
-  save: { foot: 664, down: 34 },
+  color: { foot: 544, down: 34 },
+  save: { foot: 544, down: 34 },
 };
 /** On a wide screen a picture grows this far: past that it would be soft. */
 const MOST = 1.35;
@@ -98,8 +98,8 @@ export function footOf(step: Alone, { go }: Page, rows: number, row: number): nu
       return go - OVER.counts;
     case 'color':
     case 'save':
-      // Two sign-in buttons with a gap between.
-      return go - GO - 12;
+      // The colour's name, which is over two sign-in buttons too.
+      return go - OVER.named;
     default:
       return go;
   }

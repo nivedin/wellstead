@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { router, Stack, useIsFocused } from 'expo-router';
+import { Stack, useIsFocused } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { useConfirm } from '@/components/confirm';
 import { Picks } from '@/components/empty-workout';
+import { GlidePage, Glides } from '@/components/glide/glide';
 import { UndoAt } from '@/components/undo';
 import { VoiceButton } from '@/components/voice-button';
 import { useColors } from '@/constants/theme';
@@ -89,6 +90,7 @@ type Props = {
   /** The page's confirmation sheet. */
   confirm: ReturnType<typeof useConfirm>[0];
   onFinish: () => void;
+  onMinimize: () => void;
   voicePause: VoicePause | null;
 };
 
@@ -111,7 +113,7 @@ const LINK = 44;
 const ease = Easing.bezier(0.32, 0.72, 0, 1);
 
 /** The workout one thing at a time: the set to do, then its rest, then the next one, till there's nothing left. */
-export function OneAtATime({ workout, settings, previous, earlierBest, targets, confirm, onFinish, voicePause }: Props) {
+export function OneAtATime({ workout, settings, previous, earlierBest, targets, confirm, onFinish, onMinimize, voicePause }: Props) {
   const db = useSQLiteContext();
   const c = useColors();
   const paper = usePaper();
@@ -593,7 +595,9 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
   const fixed = fixing && workout.exercises.find((e) => e.id === fixing.entryId);
 
   return (
-    <View
+    <GlidePage
+      name="workout"
+      ready={size !== null}
       style={[styles.page, { backgroundColor: paper.page }]}
       onLayout={({ nativeEvent: { layout } }) => setSize({ width: layout.width, height: layout.height })}>
       <Stack.Screen options={{ headerShown: false }} />
@@ -648,12 +652,10 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
             top={headTop}
             names={about ? partners.map((e) => withoutEquipment(e.exercise.name)) : [workout.name]}
             on={about ? partners.findIndex((e) => e.id === about.id) : 0}
+            as={about ? 'lift' : 'name'}
             lead={movingOn ? 'Next:' : undefined}
             onTitle={about ? openAbout : empty ? undefined : () => setSheet('exercises')}
-            onMinimize={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              router.back();
-            }}
+            onMinimize={onMinimize}
             onMore={() => {
               if (doing) close();
               setMenu(true);
@@ -732,12 +734,20 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
               <Swap kind={mode === 'hold' ? 'ready' : mode} style={styles.middle}>
                 {middle}
               </Swap>
-              {steps ? <StepButton {...steps.more} onStep={() => steps.by(1)} /> : <View />}
+              {steps ? (
+                <Glides as="round">
+                  <StepButton {...steps.more} onStep={() => steps.by(1)} />
+                </Glides>
+              ) : (
+                <View />
+              )}
             </Animated.View>
           )}
 
           <View style={[styles.controls, { bottom: goBottom }]}>
-            <GoButton title={title} kind={title} hushed={mode === 'rest'} onPress={go} />
+            <Glides as="go">
+              <GoButton title={title} kind={title} hushed={mode === 'rest'} onPress={go} />
+            </Glides>
           </View>
           {sheet === null && <UndoAt bottom={rowBottom + GO + 16} />}
 
@@ -819,7 +829,7 @@ export function OneAtATime({ workout, settings, previous, earlierBest, targets, 
               }
         }
       />
-    </View>
+    </GlidePage>
   );
 }
 

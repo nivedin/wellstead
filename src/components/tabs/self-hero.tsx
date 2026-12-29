@@ -1,10 +1,12 @@
 import * as Haptics from 'expo-haptics';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import Animated from 'react-native-reanimated';
+import Animated, { ReduceMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
+import { Glides, useFlight, type Look } from '@/components/glide/glide';
 import { Icon } from '@/components/icon';
 import { usePaper } from '@/components/one/paper';
+import { usePage } from '@/components/page/page';
 import { useColors } from '@/constants/theme';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
 import { muscleLabel } from '@/lib/labels';
@@ -12,10 +14,12 @@ import { fadeIn } from '@/lib/motion';
 import { bodyMuscles, facingOf, roundSets, type BodyMuscle, type MuscleProgress } from '@/lib/muscle-progress';
 import { weekDone } from '@/lib/streak';
 import type { SelfFit } from '@/lib/tabs/fit';
+import { behind } from '@/lib/tabs/near';
 import { beside, CLOSEST, figureSize, glowsOf, lastTrained, onGoal } from '@/lib/tabs/self';
+import { PROFILE } from '@/lib/tabs/turntable';
 
 import { EDGE, words } from './parts';
-import { Turntable } from './turntable';
+import { ARRIVES, Turntable } from './turntable';
 
 type Range = readonly [number, number];
 type Week = {
@@ -44,6 +48,14 @@ type Props = {
 };
 
 const POOL = { dark: '#1D1618', light: '#FFFFFF' };
+/** How long it takes to be there, once it's drawn. */
+const DRAWS = 200;
+
+/** Where the body turns from. One that steps back from near faces as it did there, and turns round if that's away from you. */
+function turnFrom(look: Look | undefined): number | undefined {
+  if (look?.of !== 'body') return ARRIVES;
+  return behind.includes(look.lit.near) ? Math.PI : undefined;
+}
 /** For a size of 1: how high its line is, no closer than the font's own, where digits stand in it, and how tall they are. */
 const LINE = 1.2;
 const FOOT = process.env.EXPO_OS === 'ios' ? 0.9555 : 0.9415;
@@ -67,6 +79,10 @@ export function SelfHero({ fit, full, week, totals, opened }: Props) {
   const most = Math.max(1, Math.min(MAX_TEXT_SCALE, (CLOSEST * k - UNDER - 8) / SAYS));
   const wide = WIDE * Math.min(most, Math.max(1, fontScale));
   const shown = week?.progress.find((p) => p.muscle === picked);
+  const drawn = useSharedValue(0);
+  const { scroll } = usePage();
+  const flight = useFlight();
+  const [from] = useState(() => turnFrom(flight?.pieces.find(({ as }) => as === 'body')?.from.look));
 
   const pick = (muscle: BodyMuscle | null) => {
     if (muscle !== picked) Haptics.selectionAsync();
@@ -86,6 +102,11 @@ export function SelfHero({ fit, full, week, totals, opened }: Props) {
 
       {totals && <Count workouts={totals.workouts} hours={Math.round(totals.hours)} fit={fit} />}
 
+      {/* Today's body steps back to here, and is there till this one is. */}
+      <Glides as="body" look={{ of: 'stand', view: PROFILE, drawn, scroll }} style={[styles.stand, stands]}>
+        <View />
+      </Glides>
+
       {opened && (
         <Turntable
           // What it's drawn on can't be made another size.
@@ -94,6 +115,8 @@ export function SelfHero({ fit, full, week, totals, opened }: Props) {
           facing={facing}
           onPick={(id) => choose(bodyMuscles[id - 1] ?? null)}
           onTurn={() => pick(null)}
+          arriveFrom={from}
+          onReady={() => drawn.set(withTiming(1, { duration: DRAWS, reduceMotion: ReduceMotion.Never }))}
           style={{
             position: 'absolute',
             left: stands.left,
@@ -312,6 +335,7 @@ const GAP = 14;
 
 const styles = StyleSheet.create({
   pool: { position: 'absolute', left: 0, right: 0, top: 0 },
+  stand: { position: 'absolute' },
   count: { position: 'absolute', flexDirection: 'row' },
   label: { marginLeft: 10 },
   said: { position: 'absolute' },

@@ -10,12 +10,13 @@ import {
   withTiming,
 } from 'react-native-reanimated';
 
-import { Body, Layer, make, TINT, tintOf } from '@/components/one/body';
+import { Body, Layer, make, TINT } from '@/components/one/body';
 import { usePictures, type Picture } from '@/components/one/pictures';
 import { useBeat } from '@/components/one/scene';
 import type { AccentId } from '@/constants/accents';
 import type { Exercise } from '@/db/types';
 import { exerciseClip } from '@/lib/exercise-clips';
+import { tintOf } from '@/lib/one/recolor';
 import { exerciseGlow, lookOf, type Figure, type Glow } from '@/lib/one/scenes';
 import { FIGURE, REP_FRAMES } from '@/lib/table/lifter';
 

@@ -4,6 +4,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { useToWorkout } from '@/components/glide/to-workout';
 import { GoButton } from '@/components/one/controls';
 import { usePaper } from '@/components/one/paper';
 import { RoundButton, useLines, words } from '@/components/tabs/parts';
@@ -17,7 +18,7 @@ import { howOf, withoutEquipment } from '@/lib/labels';
 import { openWorkout } from '@/lib/open-workout';
 import { formatToDo, hasValues, supersetLabels } from '@/lib/set-format';
 import { workoutSize } from '@/lib/today';
-import { startedPage } from '@/lib/use-begin';
+import { startAndOpen } from '@/lib/use-begin';
 
 type Props = {
   template: TemplateSummary | null;
@@ -35,11 +36,12 @@ type Props = {
 /**
  * A template's sheet, and what opens it. Start begins its workout, or opens the one already running;
  * Edit and Duplicate open the template, or its copy. Each goes once the sheet has gone, so navigation
- * never overlaps it.
+ * never overlaps it. `shown` is the workout the page under it has the name of: that one's goes on to its own page.
  */
-export function useTemplateSheet(): [open: (template: TemplateSummary) => void, sheet: ReactNode] {
+export function useTemplateSheet(shown?: string): [open: (template: TemplateSummary) => void, sheet: ReactNode] {
   const db = useSQLiteContext();
   const active = useActiveWorkout();
+  const toWorkout = useToWorkout();
   const [opened, setOpened] = useState<TemplateSummary | null>(null);
   const [visible, setVisible] = useState(false);
   const afterSheet = useRef<(() => void) | undefined>(undefined);
@@ -48,10 +50,10 @@ export function useTemplateSheet(): [open: (template: TemplateSummary) => void, 
     afterSheet.current = then;
     setVisible(false);
   };
-  const start = async (id: string) => {
+  const start = async ({ id, name }: TemplateSummary) => {
     if (active) return openWorkout();
-    await startWorkout(db, id);
-    router.push(await startedPage(db));
+    const { go, round, ...its } = toWorkout.starts(name);
+    await startAndOpen(db, (db) => startWorkout(db, id), { go, round, ...(name === shown && its) });
   };
   const duplicate = async (id: string) => {
     const copy = await duplicateTemplate(db, id);
@@ -69,7 +71,7 @@ export function useTemplateSheet(): [open: (template: TemplateSummary) => void, 
         setOpened(null);
         then?.();
       }}
-      onStart={() => close(() => opened && start(opened.id))}
+      onStart={() => close(() => opened && start(opened))}
       onEdit={() => close(() => opened && router.push({ pathname: '/template/[id]', params: { id: opened.id } }))}
       onDuplicate={() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);

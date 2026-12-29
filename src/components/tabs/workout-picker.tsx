@@ -15,9 +15,12 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { TAP } from '@/components/body/body-view';
+import { Glides } from '@/components/glide/glide';
 import { usePaper } from '@/components/one/paper';
+import { heavyWidth } from '@/lib/system-font';
 import { NAME, type StandFit } from '@/lib/tabs/fit';
 import { dragged, letGo, middlesOf, NAME_GAP, nameAt, nameSeen, rowAt } from '@/lib/tabs/strip';
+import { WORKOUT } from '@/lib/tabs/turntable';
 import { firstNames } from '@/lib/today';
 import type { Offer } from '@/lib/use-offers';
 
@@ -37,6 +40,11 @@ const COMES = { duration: 220, reduceMotion: ReduceMotion.Never };
 
 const keyOf = ({ template }: Offer) => template?.id ?? 'new';
 
+/** How large a name is, how much closer its letters are, and how small it's made before it's cut short. */
+const SIZE = 40;
+const TRACK = -1.36;
+const LEAST = 0.5;
+
 type Props = {
   offers: Offer[];
   /** Another folder's come in where they are. */
@@ -52,10 +60,12 @@ type Props = {
   top: number;
   /** The tab has been opened, so the body's worth making. */
   opened: boolean;
+  /** The chosen one's name is the workout's that the button opens: it goes there with it. */
+  goes: boolean;
 };
 
 /** One body, and the workouts' names in a row under it. A finger along either goes to the next one, and the body stands for that. */
-export function WorkoutPicker({ offers, of, front, onFront, onOpen, fit, width, top, opened }: Props) {
+export function WorkoutPicker({ offers, of, front, onFront, onOpen, fit, width, top, opened, goes }: Props) {
   const paper = usePaper();
   const still = useReducedMotion();
   const last = offers.length - 1;
@@ -186,6 +196,10 @@ export function WorkoutPicker({ offers, of, front, onFront, onOpen, fit, width, 
 
   return (
     <>
+      {/* A workout's own page has it near, and that comes from here. */}
+      <Glides as="body" look={{ of: 'stand', view: WORKOUT, framing: stand.framing }} style={[styles.body, fit.body]}>
+        <View />
+      </Glides>
       <Animated.View pointerEvents="none" style={[styles.body, fit.body, lit]}>
         {opened && (
           <Standing
@@ -212,6 +226,7 @@ export function WorkoutPicker({ offers, of, front, onFront, onOpen, fit, width, 
             style={[styles.names, { top: fit.names - top }, lit]}>
             <Names
               offers={offers}
+              goes={goes ? front : null}
               p={p}
               middles={middles}
               width={width}
@@ -228,6 +243,8 @@ export function WorkoutPicker({ offers, of, front, onFront, onOpen, fit, width, 
 
 type NamesProps = {
   offers: Offer[];
+  /** The one that goes on to the workout's page. */
+  goes: number | null;
   p: SharedValue<number>;
   /** Empty until they've been laid out. */
   middles: number[];
@@ -236,7 +253,7 @@ type NamesProps = {
 };
 
 /** Their names in a row, the chosen one in the middle. */
-function Names({ offers, p, middles, width, onLaidOut }: NamesProps) {
+function Names({ offers, goes, p, middles, width, onLaidOut }: NamesProps) {
   const row = useRef<ComponentRef<typeof View>>(null);
   const ready = middles.length === offers.length;
   const measured = useEffectEvent(() => {
@@ -250,25 +267,49 @@ function Names({ offers, p, middles, width, onLaidOut }: NamesProps) {
   return (
     <Animated.View ref={row} style={[styles.row, !ready && styles.unseen, move]}>
       {offers.map((offer, i) => (
-        <Name key={keyOf(offer)} name={offer.name} i={i} p={p} widest={width - 2 * FADE} />
+        <Name
+          key={keyOf(offer)}
+          name={offer.name}
+          i={i}
+          p={p}
+          widest={width - 2 * FADE}
+          along={i === goes && ready ? width / 2 + rowAt(i, middles) : null}
+        />
       ))}
     </Animated.View>
   );
 }
 
-function Name({ name, i, p, widest }: { name: string; i: number; p: SharedValue<number>; widest: number }) {
+type NameProps = {
+  name: string;
+  i: number;
+  p: SharedValue<number>;
+  widest: number;
+  /** How far the row has taken it, for the one that goes on to its own page. */
+  along: number | null;
+};
+
+function Name({ name, i, p, widest, along }: NameProps) {
   const paper = usePaper();
   const seen = useAnimatedStyle(() => ({ opacity: nameSeen(i, p.get()) }));
+  const text = (
+    <Text
+      allowFontScaling={false}
+      numberOfLines={1}
+      adjustsFontSizeToFit
+      minimumFontScale={LEAST}
+      style={[styles.name, { color: paper.ink, maxWidth: widest }]}>
+      {name}
+    </Text>
+  );
+  // As small as that has made it.
+  const shrunk = widest / (heavyWidth(name, SIZE) + TRACK * name.length + 2);
+  const size = SIZE * Math.min(1, Math.max(LEAST, shrunk));
   return (
     <Animated.View style={seen}>
-      <Text
-        allowFontScaling={false}
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        minimumFontScale={0.5}
-        style={[styles.name, { color: paper.ink, maxWidth: widest }]}>
-        {name}
-      </Text>
+      <Glides as={along === null ? null : 'name'} along={along ?? 0} look={{ of: 'text', node: text, size, line: NAME }}>
+        {text}
+      </Glides>
     </Animated.View>
   );
 }
@@ -280,7 +321,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: NAME_GAP },
   unseen: { opacity: 0 },
   // A little wider than its letters: Android cuts off what leans out of a tight line.
-  name: { fontSize: 40, lineHeight: NAME, fontWeight: '700', letterSpacing: -1.36, paddingHorizontal: 1 },
+  name: { fontSize: SIZE, lineHeight: NAME, fontWeight: '700', letterSpacing: TRACK, paddingHorizontal: 1 },
   side: { position: 'absolute', top: 0, bottom: 0, width: FADE },
   left: { left: 0 },
   right: { right: 0 },

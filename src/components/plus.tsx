@@ -1,10 +1,10 @@
-import { Image } from 'expo-image';
+import { Canvas, useImage } from '@shopify/react-native-skia';
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { Icon } from '@/components/icon';
-import type { AccentId } from '@/constants/accents';
+import { Tinted } from '@/components/one/body';
 import { radius, spacing, useAccentId, useColors, useNightAccent } from '@/constants/theme';
 import { fadeIn } from '@/lib/motion';
 import type { PlusContext } from '@/lib/plus';
@@ -227,23 +227,14 @@ export function BuyButton({
   );
 }
 
-/** Five lifts side by side in one picture, their muscles lit in each accent. */
-const liftPictures: Record<AccentId, number> = {
-  burgundy: require('../../assets/plus/lifts-burgundy.webp'),
-  ember: require('../../assets/plus/lifts-ember.webp'),
-  amber: require('../../assets/plus/lifts-amber.webp'),
-  forest: require('../../assets/plus/lifts-forest.webp'),
-  teal: require('../../assets/plus/lifts-teal.webp'),
-  ocean: require('../../assets/plus/lifts-ocean.webp'),
-  indigo: require('../../assets/plus/lifts-indigo.webp'),
-  plum: require('../../assets/plus/lifts-plum.webp'),
-};
+/** These lifts side by side in one picture, their muscles burgundy for the accent to turn. */
 const lifts = ['Bench Press', 'Bent-Over Row', 'Overhead Press', 'Pull Up', 'Squat'] as const;
 const PICTURE = 60;
 
 function Lift({ name, raw, first, children }: { name: (typeof lifts)[number]; raw?: string; first?: boolean; children: ReactNode }) {
   const accent = useNightAccent();
-  const picture = liftPictures[useAccentId()];
+  const accentId = useAccentId();
+  const image = useImage(require('../../assets/plus/lifts.webp'));
   return (
     <View style={[styles.lift, !first && styles.rule]}>
       <View
@@ -251,7 +242,15 @@ function Lift({ name, raw, first, children }: { name: (typeof lifts)[number]; ra
           styles.liftPicture,
           { experimental_backgroundImage: `radial-gradient(circle at 50% 100%, ${accent.tint}, rgba(255,255,255,0.04) 80%)` },
         ]}>
-        <Image source={picture} style={[styles.liftStrip, { left: -PICTURE * lifts.indexOf(name) }]} contentFit="fill" />
+        <Canvas style={StyleSheet.absoluteFill}>
+          {image && (
+            <Tinted
+              image={image}
+              on={{ x: -PICTURE * lifts.indexOf(name), y: 0, width: PICTURE * lifts.length, height: PICTURE }}
+              accent={accentId}
+            />
+          )}
+        </Canvas>
       </View>
       <View style={styles.liftText}>
         {raw && <Text style={styles.raw}>{raw}</Text>}
@@ -526,7 +525,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: night.row,
   },
-  liftStrip: { position: 'absolute', top: 0, width: PICTURE * lifts.length, height: PICTURE },
   liftText: { flex: 1 },
   liftName: { color: ink.white, fontSize: 17, lineHeight: 22, fontWeight: '600' },
   raw: { color: night.text, fontSize: 13, lineHeight: 18, fontFamily: process.env.EXPO_OS === 'ios' ? 'Menlo' : 'monospace' },

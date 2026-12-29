@@ -46,7 +46,7 @@ const API_URL: string = 'https://dailygoals-api.nivedinp.workers.dev';
 const GOOGLE_WEB_CLIENT_ID: string = '639667856054-uh6qr8f8ofmsgspnu1104mk5lt01ml7k.apps.googleusercontent.com';
 
 /** The pages in `server/public`, which the stores link to as well. */
-export const legal = { terms: `${API_URL}/terms`, privacy: `${API_URL}/privacy` };
+export const legal = { terms: `${API_URL}/terms`, privacy: `${API_URL}/privacy`, support: `${API_URL}/support` };
 
 /** The iOS client from Google Cloud for com.nivedin.dailygoals. Google stays hidden on iPhone while it's empty. */
 export const GOOGLE_IOS_CLIENT_ID: string = '639667856054-an8k1qo986b8ffvvu0j6n75adg3h5q6a.apps.googleusercontent.com';

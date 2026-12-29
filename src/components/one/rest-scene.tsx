@@ -217,7 +217,8 @@ export function RestScene({ fit, dark, accent, glow, from, endsAt, total, into, 
     rim: tone(own.rim),
     inner: tone(own.inner),
     core: tone(own.core),
-    haze: tone(own.haze),
+    // A blend's other colour is the light round it.
+    haze: rgb(recolored(own.haze, accent, 0)),
     bands,
     deep,
     pixel: 1 / (fit.k * PixelRatio.get()),
@@ -265,7 +266,7 @@ export function RestScene({ fit, dark, accent, glow, from, endsAt, total, into, 
   return (
     <>
       <Animated.View style={[StyleSheet.absoluteFill, warmth]}>
-        <Air fit={fit} dark={dark} warm={recolored(AIR, accent)} />
+        <Air fit={fit} dark={dark} warm={recolored(AIR, accent, 0)} />
       </Animated.View>
       <Animated.View style={[StyleSheet.absoluteFill, seen]}>
         <Breathing fit={fit} foot={690} by={0.0042}>

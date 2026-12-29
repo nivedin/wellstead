@@ -1,4 +1,4 @@
-"""Makes the pictures of onboarding, protein and the start from their renders: `assets/onboarding`, and where each sits,
+"""Makes the pictures of onboarding and protein from their renders: `assets/onboarding`, and where each sits,
 `src/components/onboarding/art.ts`.
 
     python3 scripts/one/onboarding.py <renders dir>
@@ -30,7 +30,7 @@ gap = lambda metre: round(1500 * (metre / 300) ** 2)
 
 # Pictures drawn in one another's place share one frame. Each with its points to a metre, and where its own stage is on
 # the screen's: x, y and by how much it's drawn smaller.
-WHOLE, GOAL, LIFT = (0, 0, 1), (-23.4, 29.2, 0.78), (0, 222, 1)
+WHOLE, GOAL = (0, 0, 1), (-23.4, 29.2, 0.78)
 # The week's body was taken larger than it's shown, to be sharp: here it's 524 points tall, on its feet at 724.
 WEEK = (97.7, 168, 0.6216)
 GROUPS = [
@@ -39,10 +39,7 @@ GROUPS = [
     (['plinth'], None, WHOLE), (['rod'], None, WHOLE),
     (['far-0', 'far-1'], 196, WHOLE), (['bells-1'], 196, WHOLE), (['floor-1'], 246, WHOLE),
     *[([f'{w}-{end}'], None, WHOLE) for w in ('one', 'more') for end in ('near', 'far')],
-    *[([f'go/{f:02d}'], 172, LIFT) for f in range(37)],
 ]
-# The lift stops here, long enough to be looked at.
-STOPS = ['go/00', 'go/12', 'go/24', 'go/36']
 
 
 def read(name):
@@ -80,8 +77,7 @@ for side in ('dark', 'light'):
         wide = max(im.shape[1] for im in pictures.values())
         box = around([bounds(im, side == 'light') for im in pictures.values()], wide)
         for name, im in pictures.items():
-            moving = name.startswith('go/') and name not in STOPS
-            weight += write(im, f'{side}/{name}', box, MOVING if moving else FINE, 0.8 if moving else 1.0)
+            weight += write(im, f'{side}/{name}', box, FINE)
             table[side][name] = at(box, left, top, k)
 
 # The week's body, from each side and as it turns between them: in one frame by night and by day, with where its muscles are.
@@ -106,19 +102,15 @@ for side in ('dark', 'light'):
 entry = lambda side, name: f"at(require('../../../assets/onboarding/{side}/{name}.webp'), {', '.join('%g' % v for v in table[side][name])})"
 lines = [
     '/**',
-    " * The pictures of onboarding, protein and the start, and where each sits on the 390 × 844 stage: x, y, width and",
-    ' * height. Written by `scripts/one/onboarding.py`; what they light is burgundy, for `accentMatrix` to turn.',
+    ' * The pictures of onboarding and protein, and where each sits on the 390 × 844 stage: x, y, width and height. Written',
+    ' * by `scripts/one/onboarding.py`; what they light is burgundy, for `tintOf` to turn.',
     ' */',
     'const at = (source: number, x: number, y: number, width: number, height: number) => ({ source, x, y, width, height });',
     '',
 ]
 for side in table:
-    lines += [f'export const {side} = {{', *(f"  '{n}': {entry(side, n)}," for n in table[side] if not n.startswith('go/')), '};', '']
-lines += ['/** The lift that counts the start down, picture by picture: from the floor to overhead. */', 'export const lift = {']
-for side in ('dark', 'light'):
-    lines += [f'  {side}: [', *(f'    {entry(side, n)},' for n in table[side] if n.startswith('go/')), '  ],']
-lines += ['};']
+    lines += [f'export const {side} = {{', *(f"  '{n}': {entry(side, n)}," for n in table[side]), '};', '']
 os.makedirs(f'{APP}/src/components/onboarding', exist_ok=True)
-open(f'{APP}/src/components/onboarding/art.ts', 'w').write('\n'.join(lines) + '\n')
+open(f'{APP}/src/components/onboarding/art.ts', 'w').write('\n'.join(lines))
 shutil.rmtree(DONE)
 print(sum(map(len, table.values())), 'pictures,', round(weight / 1e6, 2), 'MB')

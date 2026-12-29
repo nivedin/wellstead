@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { APART, BARE, BUTTON, fitSelf, fitStand, fitToday, NAME, UNDER_NAMES } from './fit';
+import { APART, BARE, BUTTON, fitSelf, fitStand, fitToday, lettersFoot, NAME, UNDER_NAMES } from './fit';
+import { lettersOf } from './letters';
 
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 0.6, `${a} isn't ${b}`);
 
@@ -29,7 +30,7 @@ describe('fitToday', () => {
       const { fit, buttons } = fitToday(375, room, 20);
       assert.ok(fit.k < 375 / 390);
       assert.ok(buttons + 64 <= room - 9);
-      near(fit.x * 2 + 390 * fit.k, 375);
+      near(fit.x + 390 * fit.k, 375);
     }
   });
 
@@ -37,7 +38,25 @@ describe('fitToday', () => {
     assert.ok(fitToday(360, 300, 24).fit.k > 0.77);
     const wide = fitToday(840, 1100, 24);
     assert.equal(wide.fit.k, 1.25);
-    near(wide.fit.x, (840 - 487.5) / 2);
+    near(wide.fit.x, 840 - 487.5);
+  });
+});
+
+describe('lettersFoot', () => {
+  it('is where the approved page has it, and higher over larger text', () => {
+    const fit = fitToday(390, 761, 47);
+    near(lettersFoot(fit, 2, 1), 498);
+    near(lettersFoot(fit, 2, 1), lettersFoot(fit, 2, 1.3) + 14.4);
+    assert.ok(lettersFoot(fit, 0, 1) > lettersFoot(fit, 1, 1));
+  });
+
+  it('leaves the greeting clear whatever the name, on the smallest phone with the largest text', () => {
+    const [width, top] = [320, 24];
+    const fit = fitToday(width, 400, top);
+    for (const name of ['Push Day', 'Upper Body Strength', 'Chest and Triceps with Shoulders', 'A', '胸 肩 三頭筋 背中']) {
+      const { size, lines } = lettersOf(name, width - 40, (text) => [...text].length * 0.55, fit.fit.k);
+      assert.ok(lettersFoot(fit, 2, 1.3) - lines[0].over - size > top + 71, name);
+    }
   });
 });
 

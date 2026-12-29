@@ -3,7 +3,7 @@ import { StyleSheet } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { fadeTo } from '@/components/one/scene';
-import { day, seen } from '@/components/tabs/today-stage';
+import { seen } from '@/components/tabs/seen';
 
 const ease = Easing.bezier(0.23, 1, 0.32, 1);
 const IN = { wait: 60, ms: 420 };
@@ -12,7 +12,9 @@ const OUT = { wait: 0, ms: 200 };
 const BEHIND = 0.965;
 const PAST = 1.03;
 
-/** The light that falls on the page behind a picture: as Today's by day, and `cold` at night. */
+const day = { dark: '#1D1618', light: '#FFFFFF' };
+
+/** The light that falls on the page behind a picture, `cold` for the night. */
 export function Pools({ cold, dark }: { cold: boolean; dark: boolean }) {
   const pool = (at: string, color: string, shown: boolean) => (
     <Animated.View
