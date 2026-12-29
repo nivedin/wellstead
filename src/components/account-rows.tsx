@@ -1,6 +1,5 @@
 import * as Haptics from 'expo-haptics';
 import { useNetworkState } from 'expo-network';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -15,7 +14,9 @@ import { usePaper } from '@/components/one/paper';
 import { Sheet, SheetButton, SheetGroup, SheetRow } from '@/components/sheet';
 import { EDGE, words } from '@/components/tabs/parts';
 import { useColors } from '@/constants/theme';
+import { listClients } from '@/db/clients';
 import { countUnsent, getAccount, localSummary, type Account } from '@/db/sync';
+import { useDb } from '@/db/use-db';
 import { accountTables, useQuery, useSettings } from '@/db/use-query';
 import {
   abandonSignIn,
@@ -59,7 +60,7 @@ const owners: Record<Provider, string> = { apple: 'Apple', google: 'Google' };
  * account, with one to add another.
  */
 export function AccountRows() {
-  const db = useSQLiteContext();
+  const db = useDb();
   const c = useColors();
   const paper = usePaper();
   const account = useQuery(getAccount, [], { tables: accountTables });
@@ -252,7 +253,7 @@ function IdentityRows({
   busy?: { via: Provider; title: string };
   onInUse: (provider: Provider) => void;
 }) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const paper = usePaper();
   const [changing, setChanging] = useState<{ provider: Provider; removing: boolean }>();
   const [failed, setFailed] = useState<string>();
@@ -432,7 +433,7 @@ export function LeaveRows() {
 }
 
 function SignOutRow({ account }: { account: Account }) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const [leaving, setLeaving] = useState(false);
   const [failed, setFailed] = useState<string>();
   const [askWhere, signOutSheet] = useSignOutSheet();
@@ -444,8 +445,13 @@ function SignOutRow({ account }: { account: Account }) {
     try {
       await requestSync(db);
       const unsent = await countUnsent(db);
-      const title = unsent === 0 ? 'Sign out?' : `Lose ${unsent} unsynced ${unsent === 1 ? 'change' : 'changes'}?`;
-      const where = await askWhere(title);
+      // A trainer's clients are on this phone only.
+      const clients = (await listClients(db)).length;
+      const lost = [
+        unsent > 0 && `${unsent} unsynced ${unsent === 1 ? 'change' : 'changes'}`,
+        clients > 0 && `${clients} ${clients === 1 ? 'client’s' : 'clients’'} workouts`,
+      ].filter(Boolean);
+      const where = await askWhere(lost.length > 0 ? `Lose ${lost.join(' and ')}?` : 'Sign out?');
       if (where) await signOut(db, { discard: true, everywhere: where === 'everywhere' });
     } catch (error) {
       setFailed(signInError(error, 'Couldn’t sign out. Try again.'));
@@ -475,7 +481,7 @@ function SignOutRow({ account }: { account: Account }) {
 
 /** Kept away from the everyday rows, and quieter than what's far more often meant. */
 function DeleteAccount() {
-  const db = useSQLiteContext();
+  const db = useDb();
   const c = useColors();
   const [deleting, setDeleting] = useState(false);
   const [failed, setFailed] = useState<string>();

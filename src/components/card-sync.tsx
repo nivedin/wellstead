@@ -18,7 +18,7 @@ import { usePictures } from './widgets/pictures';
 
 async function writeDown(db: Db, tap: CardTap) {
   const counts = await applyCardTap(db, tap);
-  if (tap.kind === 'hold' && counts) startStopwatch(tap.set, tap.to ? (tap.to - tap.at) / 1000 : null, tap.at);
+  if (tap.kind === 'hold' && counts) startStopwatch(db, tap.set, tap.to ? (tap.to - tap.at) / 1000 : null, tap.at);
   if (tap.kind === 'stop') stopStopwatch(tap.set);
 }
 

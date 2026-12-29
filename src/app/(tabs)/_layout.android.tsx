@@ -1,4 +1,5 @@
 import { Tabs, type BottomTabNavigationOptions } from 'expo-router/js-tabs';
+import { use } from 'react';
 import { Easing, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -7,6 +8,7 @@ import { GlideTabs } from '@/components/glide/glide';
 import { Icon } from '@/components/icon';
 import { WorkoutBar } from '@/components/workout-bar';
 import { useColors } from '@/constants/theme';
+import { Trainer } from '@/lib/trainer';
 import { tabBar } from '@/lib/window-insets';
 
 /**
@@ -30,6 +32,7 @@ export default function TabsLayout() {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const barHeight = tabBar(insets.bottom);
+  const trainer = use(Trainer);
 
   return (
     <>
@@ -62,6 +65,14 @@ export default function TabsLayout() {
             options={{
               title: 'Workout',
               tabBarIcon: ({ color }) => <Icon ios="dumbbell.fill" android="fitness_center" color={color} />,
+            }}
+          />
+          <Tabs.Screen
+            name="clients"
+            options={{
+              title: 'Clients',
+              href: trainer ? undefined : null,
+              tabBarIcon: ({ color }) => <Icon ios="person.2.fill" android="group" color={color} />,
             }}
           />
         </Tabs>

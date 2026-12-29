@@ -1,6 +1,5 @@
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { AccessibilityInfo, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
@@ -32,6 +31,7 @@ import { listBodyWeight } from '@/db/body-weight';
 import { deleteProtein, lastProtein, listProtein, logProtein, onDay, reachProtein } from '@/db/protein';
 import { updateSetting, type Settings } from '@/db/settings';
 import type { Protein } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { useQuery, useSettings } from '@/db/use-query';
 import { addDays, startOfDay } from '@/lib/days';
 import { fadeIn, fadeOut, riseIn } from '@/lib/motion';
@@ -122,7 +122,7 @@ type Props = {
 };
 
 function Day({ size, settings, entries, amount, kg, day, today, first, logged }: Props) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const paper = usePaper();
   const c = useColors();
   const accent = useAccent();

@@ -300,18 +300,13 @@ function copyName(name: string, taken: string[]): string {
   return `${base} ${n}`;
 }
 
-/**
- * Copies a template: its notes, exercises, supersets, rest times and sets, under the next free
- * name, right after the original in the same folder. Returns the copy's id.
- */
-export async function duplicateTemplate(db: Db, id: string): Promise<string | null> {
-  const original = await getTemplateDraft(db, id);
-  if (!original) return null;
+/** The same template, with ids of its own all through. */
+export function freshCopy(draft: TemplateDraft): TemplateDraft {
   const supersets = new Map<string, string>();
-  const copy: TemplateDraft = {
-    ...original,
+  return {
+    ...draft,
     id: newId(),
-    exercises: original.exercises.map((e) => {
+    exercises: draft.exercises.map((e) => {
       if (e.superset_id && !supersets.has(e.superset_id)) supersets.set(e.superset_id, newId());
       return {
         ...e,
@@ -321,6 +316,16 @@ export async function duplicateTemplate(db: Db, id: string): Promise<string | nu
       };
     }),
   };
+}
+
+/**
+ * Copies a template: its notes, exercises, supersets, rest times and sets, under the next free
+ * name, right after the original in the same folder. Returns the copy's id.
+ */
+export async function duplicateTemplate(db: Db, id: string): Promise<string | null> {
+  const original = await getTemplateDraft(db, id);
+  if (!original) return null;
+  const copy = freshCopy(original);
   await transaction(db, async () => {
     const now = Date.now();
     const names = await db.getAllAsync<{ name: string }>(`SELECT name FROM template WHERE ${live}`);

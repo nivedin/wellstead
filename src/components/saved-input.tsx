@@ -46,7 +46,8 @@ export function SavedInput({ value, onSave, required, onFocus, onBlur, ...props 
     <TextInput
       {...props}
       key={shown.times}
-      defaultValue={shown.text}
+      // On iPhone a field that starts empty keeps its placeholder's height, unless React has what's typed in it too.
+      defaultValue={shown.text || typed}
       onFocus={(e) => {
         setEditing(true);
         setBefore(typed);

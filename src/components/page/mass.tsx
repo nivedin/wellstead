@@ -45,7 +45,21 @@ export function massIn(readings: Reading[], gain: string, width: number) {
 
 /** The number on its own. */
 export const massText = (figure: string, { size, line }: { size: number; line: number }, color: ColorValue) => (
-  <Text allowFontScaling={false} numberOfLines={1} style={[styles.figure, { fontSize: size, lineHeight: line, letterSpacing: -TIGHT * size, color }]}>
+  <Text
+    allowFontScaling={false}
+    numberOfLines={1}
+    style={[
+      styles.figure,
+      {
+        fontSize: size,
+        lineHeight: line,
+        letterSpacing: -TIGHT * size,
+        // iPhone takes the last digit's own room off as well, and cuts what's then outside.
+        paddingRight: TIGHT * size,
+        marginRight: -TIGHT * size,
+        color,
+      },
+    ]}>
     {figure}
   </Text>
 );

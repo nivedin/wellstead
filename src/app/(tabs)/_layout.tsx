@@ -1,10 +1,12 @@
 import { NativeTabs } from 'expo-router/native-tabs';
+import { use } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FetchingPill } from '@/components/fetching-pill';
 import { GlideTabs } from '@/components/glide/glide';
 import { WorkoutBar } from '@/components/workout-bar';
 import { useColors } from '@/constants/theme';
+import { Trainer } from '@/lib/trainer';
 import { tabBar, WindowInsets } from '@/lib/window-insets';
 
 // Android has its own bar in `_layout.android.tsx`.
@@ -12,6 +14,7 @@ import { tabBar, WindowInsets } from '@/lib/window-insets';
 export default function TabsLayout() {
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const trainer = use(Trainer);
 
   return (
     <WindowInsets value={insets}>
@@ -24,6 +27,10 @@ export default function TabsLayout() {
           <NativeTabs.Trigger name="train" disableAutomaticContentInsets>
             <NativeTabs.Trigger.Label>Workout</NativeTabs.Trigger.Label>
             <NativeTabs.Trigger.Icon sf="dumbbell.fill" />
+          </NativeTabs.Trigger>
+          <NativeTabs.Trigger name="clients" hidden={!trainer} disableAutomaticContentInsets>
+            <NativeTabs.Trigger.Label>Clients</NativeTabs.Trigger.Label>
+            <NativeTabs.Trigger.Icon sf="person.2.fill" />
           </NativeTabs.Trigger>
         </NativeTabs>
       </GlideTabs>

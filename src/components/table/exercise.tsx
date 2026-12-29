@@ -1,5 +1,4 @@
 import * as Haptics from 'expo-haptics';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useRef, type ComponentRef, type RefObject } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { LinearTransition, useAnimatedStyle, withTiming } from 'react-native-reanimated';
@@ -15,6 +14,7 @@ import { SavedInput } from '@/components/saved-input';
 import type { AccentId } from '@/constants/accents';
 import { useColors } from '@/constants/theme';
 import type { Unit, WorkoutSet } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { matchPrevious, updateWorkoutExercise, type WorkoutDetail } from '@/db/workouts';
 import type { ExerciseTime } from '@/lib/exercise-time';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
@@ -98,7 +98,7 @@ export function Exercise({
   hands,
   place,
 }: Props) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const c = useColors();
   const paper = usePaper();
   const { exercise } = entry;

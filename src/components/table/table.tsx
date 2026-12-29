@@ -1,6 +1,5 @@
 import * as Haptics from 'expo-haptics';
 import { Stack } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, {
@@ -25,6 +24,7 @@ import { SavedInput } from '@/components/saved-input';
 import { useColors } from '@/constants/theme';
 import type { Settings } from '@/db/settings';
 import type { WorkoutSet } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import {
   addExercisesToWorkout,
   addSet,
@@ -42,7 +42,7 @@ import type { Suggestion } from '@/lib/progression';
 import { REST_STEP } from '@/lib/rest-times';
 import { openHowTo } from '@/lib/set-log';
 import { supersetLabels } from '@/lib/set-format';
-import { FALL, frameOf, roomFor, type Frame } from '@/lib/table/place';
+import { CLEAR, FALL, frameOf, roomFor, type Frame } from '@/lib/table/place';
 import { useScreenReader } from '@/lib/use-screen-reader';
 import type { VoicePause } from '@/lib/voice-state';
 
@@ -56,6 +56,8 @@ import { useMoves } from './use-moves';
 import { useTable } from './use-table';
 
 type Props = {
+  /** How large it is, where that's known before it's laid out. */
+  size?: { width: number; height: number };
   workout: WorkoutDetail;
   settings: Settings;
   /** Last time's sets, the best set before and what to try, for each exercise. */
@@ -73,13 +75,13 @@ type Props = {
 };
 
 /** The whole workout at once: every exercise with its sets, and the button that logs the one in hand. */
-export function WorkoutTable(props: Props) {
+export function WorkoutTable({ size: known, ...props }: Props) {
   const paper = usePaper();
   const insets = useSafeAreaInsets();
   const { height: tall } = useWindowDimensions();
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  const [size, setSize] = useState(known ?? null);
   // On a sheet there's no status bar to clear.
-  const top = Platform.OS === 'ios' && size && size.height < tall ? 5 : insets.top;
+  const top = Platform.OS === 'ios' && size && size.height < tall ? CLEAR : insets.top;
   return (
     <GlidePage
       name="workout"
@@ -111,8 +113,8 @@ function Board({
   onClose,
   onFinish,
   onDiscard,
-}: Props & { frame: Frame }) {
-  const db = useSQLiteContext();
+}: Omit<Props, 'size'> & { frame: Frame }) {
+  const db = useDb();
   const c = useColors();
   const paper = usePaper();
   const still = useReducedMotion();
@@ -121,7 +123,7 @@ function Board({
   const writing = useWriting();
 
   const add = () =>
-    pickExercises((ids) => addExercisesToWorkout(db, workout.id, ids), {
+    pickExercises(db, (ids) => addExercisesToWorkout(db, workout.id, ids), {
       around: workout.exercises.map((e) => e.exercise_id),
     });
   const table = useTable({ workout, settings, previous, targets, live, onFinish, onAdd: add });
@@ -174,7 +176,7 @@ function Board({
         setDialled(id);
         setDial({ of: 'exercise', id });
       },
-      howTo: openHowTo,
+      howTo: (exerciseId) => openHowTo(db, exerciseId),
     };
   });
   const about = menu && workout.exercises.find((e) => (menu.of === 'exercise' ? e.id === menu.id : e.sets.some((s) => s.id === menu.id)));

@@ -128,6 +128,7 @@ describe('migrations', () => {
       today_choice: '',
       share_card: '',
       workout_view: 'table',
+      trainer: false,
     });
   });
 
@@ -252,7 +253,7 @@ describe('migrations', () => {
     await db.runAsync("INSERT INTO health_by_watch (workout_id) VALUES ('w')");
     await db.execAsync('DROP TRIGGER workout_soft_delete_review; DROP TABLE workout_review; PRAGMA user_version = 17;');
     await migrate(db);
-    assert.equal((await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version'))!.user_version, 20);
+    assert.equal((await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version'))!.user_version, migrations.length);
     await db.runAsync("INSERT INTO workout_review (workout_id, data, created_at) VALUES ('w', '{}', 1)");
     assert.equal((await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM protein'))!.n, 1);
     assert.equal((await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM health_by_watch'))!.n, 1);
@@ -338,6 +339,7 @@ describe('settings', () => {
       today_choice: '',
       share_card: '',
       workout_view: 'table',
+      trainer: false,
     });
   });
 });

@@ -1,7 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -33,6 +32,7 @@ import {
 import { getPlannedNames } from '@/db/schedule';
 import type { Settings } from '@/db/settings';
 import { getAccount } from '@/db/sync';
+import { useDb } from '@/db/use-db';
 import { accountTables, useQuery, useSettings } from '@/db/use-query';
 import { aiBlocked, aiFailed, aiFailure, aiOff, requestReview, type AiFailure } from '@/lib/ai';
 import { setRange, type ReviewChange, type ReviewRequest } from '@/lib/ai-protocol';
@@ -112,7 +112,7 @@ type Page = 'week' | 'bests' | 'next';
  * here; changes to the plan come from Claude, once asked for, one at a time.
  */
 function Review({ settings }: { settings: Settings }) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const signedIn = useQuery(async (db) => (await getAccount(db)) !== null, [], { tables: accountTables });
   const [weekStart] = useState(() => reviewedWeek(Date.now(), parseReminderTime(settings.review_reminder)));
   const stored = useQuery(

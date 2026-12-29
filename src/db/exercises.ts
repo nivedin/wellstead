@@ -1,5 +1,6 @@
 import { folded } from './exercise-library';
 import { newId } from './id';
+import { ownerOf } from './owner';
 import { patchRow } from './patch';
 import { scoreSql } from './score';
 import { transaction } from './transaction';
@@ -102,23 +103,26 @@ export async function findExerciseByName(db: Db, name: string): Promise<Exercise
   return found ? getExercise(db, found.id) : null;
 }
 
+/** One made on a client's page is the trainer's too, and so every other client's. */
 export async function createExercise(
   db: Db,
   values: { name: string; kind: ExerciseKind; equipment: Equipment; muscle: Muscle },
 ): Promise<string> {
   const id = newId();
   const now = Date.now();
-  await db.runAsync(
-    `INSERT INTO exercise (id, name, kind, equipment, muscle, is_custom, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, 1, ?, ?)`,
-    id,
-    values.name.trim(),
-    values.kind,
-    values.equipment,
-    values.muscle,
-    now,
-    now,
-  );
+  for (const each of new Set([db, ownerOf(db)])) {
+    await each.runAsync(
+      `INSERT INTO exercise (id, name, kind, equipment, muscle, is_custom, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, 1, ?, ?)`,
+      id,
+      values.name.trim(),
+      values.kind,
+      values.equipment,
+      values.muscle,
+      now,
+      now,
+    );
+  }
   return id;
 }
 
@@ -127,7 +131,10 @@ export async function updateExercise(
   id: string,
   patch: Partial<Pick<Exercise, 'name' | 'kind' | 'equipment' | 'muscle' | 'rest_seconds' | 'unit'>>,
 ): Promise<void> {
-  await patchRow(db, 'exercise', id, { ...patch, name: patch.name?.trim() || undefined });
+  const { rest_seconds, unit, ...what } = { ...patch, name: patch.name?.trim() || undefined };
+  await patchRow(db, 'exercise', id, { ...what, rest_seconds, unit });
+  // What it is changes for the trainer too. How a client rests from it, and the unit they see it in, is theirs.
+  if (ownerOf(db) !== db) await patchRow(ownerOf(db), 'exercise', id, what);
 }
 
 export async function deleteExercise(db: Db, id: string): Promise<void> {

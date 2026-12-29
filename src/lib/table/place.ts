@@ -31,6 +31,9 @@ export type Frame = {
   pad: number;
 };
 
+/** What it has over it on iOS where that isn't the status bar: on a sheet, or under a row of its own. */
+export const CLEAR = 5;
+
 /**
  * The page on a screen this large with these insets: a header, a strip of numbers and the sets' marks at the top, the
  * main button at the foot, and the table in what's between. It was drawn for 390 × 844.

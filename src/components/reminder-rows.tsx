@@ -1,9 +1,9 @@
-import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
 
 import { FormRow, type Mark } from '@/components/form';
 import { hour12, TimeSheet } from '@/components/time-sheet';
 import type { Settings } from '@/db/settings';
+import { useDb } from '@/db/use-db';
 import { formatReminderTime, parseReminderTime, type ReminderTime } from '@/lib/reminder-times';
 import { useRemindersAllowed } from '@/lib/water-reminders';
 import { turnOffReminder, turnOnReminder, type TrainingReminder } from '@/lib/workout-reminders';
@@ -37,7 +37,7 @@ const reminders: { setting: TrainingReminder; label: string; icon: Mark; day?: s
 
 /** When each reminder about training comes: beside the week they're about, and in Settings. */
 export function ReminderRows({ settings }: { settings: Settings }) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const allowed = useRemindersAllowed();
   const [open, setOpen] = useState<TrainingReminder | null>(null);
   return reminders.map(({ setting, label, icon, day, first }) => {

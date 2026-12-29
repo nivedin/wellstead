@@ -1,9 +1,10 @@
 import { useNetworkState } from 'expo-network';
-import { addDatabaseChangeListener, useSQLiteContext } from 'expo-sqlite';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
+import { onChange } from '@/db/changes';
 import { countUnsent, getAccount } from '@/db/sync';
+import { useDb } from '@/db/use-db';
 import { accountTables, useQuery } from '@/db/use-query';
 import { endLeftSessions, requestSync, useSyncState } from '@/lib/account';
 
@@ -13,7 +14,7 @@ import { endLeftSessions, requestSync, useSyncState } from '@/lib/account';
  * from other phones. Signed in or not, it ends the sessions the phone left without the server hearing.
  */
 export function AccountSync() {
-  const db = useSQLiteContext();
+  const db = useDb();
   const signedIn = useQuery(async (db) => (await getAccount(db)) !== null, [], { tables: accountTables });
   const online = useNetworkState().isInternetReachable;
   const { failed } = useSyncState();
@@ -27,7 +28,7 @@ export function AccountSync() {
     const appState = AppState.addEventListener('change', sync);
     const interval = setInterval(sync, 60_000);
     let timer: ReturnType<typeof setTimeout>;
-    const changes = addDatabaseChangeListener(() => {
+    const stop = onChange(db, () => {
       clearTimeout(timer);
       // A sync's own writes leave nothing to send, so they don't start another.
       timer = setTimeout(async () => {
@@ -38,7 +39,7 @@ export function AccountSync() {
       appState.remove();
       clearInterval(interval);
       clearTimeout(timer);
-      changes.remove();
+      stop();
     };
   }, [db, signedIn]);
 

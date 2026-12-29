@@ -1,5 +1,4 @@
 import * as Haptics from 'expo-haptics';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { AccessibilityInfo, Keyboard } from 'react-native';
 
@@ -8,6 +7,7 @@ import { useTouched } from '@/components/one/use-touched';
 import { fillSets } from '@/db/recommend';
 import type { Settings } from '@/db/settings';
 import type { SetValues, WorkoutSet } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import {
   adjustRest,
   changeSet,
@@ -76,7 +76,7 @@ type Props = {
 
 /** The table's workout: the set in hand, what's being done with it, and everything a finger can do. */
 export function useTable({ workout, settings, previous, targets, live, onFinish, onAdd }: Props) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const focus = useWorkoutFocus(workout.id);
   const running = useRunning();
   const { drawn: edit, latest, set: setEdit, drop } = useTouched<Edit>();
@@ -301,7 +301,7 @@ export function useTable({ workout, settings, previous, targets, live, onFinish,
     finish();
     save();
     if (resting) skip();
-    startStopwatch(set.id, filledFrom(set, matchOf(at)).seconds);
+    startStopwatch(db, set.id, filledFrom(set, matchOf(at)).seconds);
   };
 
   /** Stops the count and logs what it came to. Under a second is a slip, and it waits to be started again. */

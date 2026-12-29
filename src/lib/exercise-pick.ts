@@ -1,6 +1,8 @@
 import { router } from 'expo-router';
 
-import type { Exercise } from '@/db/types';
+import type { Db, Exercise } from '@/db/types';
+
+import { ofClient } from './of-client';
 
 let pending: ((exerciseIds: string[]) => void) | null = null;
 
@@ -12,6 +14,7 @@ let pending: ((exerciseIds: string[]) => void) | null = null;
  * choose one exercise for it.
  */
 export function pickExercises(
+  db: Db,
   onPick: (exerciseIds: string[]) => void,
   options: {
     single?: boolean;
@@ -25,6 +28,7 @@ export function pickExercises(
   router.push({
     pathname: '/exercise-picker',
     params: {
+      ...ofClient(db),
       ...(options.single && { single: '1' }),
       ...(options.around?.length && { around: options.around.join(',') }),
       ...(options.replacing && { replacing: options.replacing }),
@@ -47,11 +51,12 @@ let created: ((exerciseId: string) => void) | null = null;
  * id when it's saved, and leaves the screen itself.
  */
 export function newExercise(
+  db: Db,
   fill: { name: string; muscle?: string; equipment?: string },
   onCreate: (exerciseId: string) => void,
 ) {
   created = onCreate;
-  router.push({ pathname: '/exercise-new', params: fill });
+  router.push({ pathname: '/exercise-new', params: { ...fill, ...ofClient(db) } });
 }
 
 /** Whether someone was waiting for the new exercise, and so took care of leaving. */

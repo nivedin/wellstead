@@ -1,5 +1,4 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
@@ -18,6 +17,7 @@ import { useColors } from '@/constants/theme';
 import { listBodyWeight } from '@/db/body-weight';
 import { deleteExercise, getExercise, getExerciseHistory, mergeExercise, updateExercise } from '@/db/exercises';
 import type { Exercise, Unit } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { useQuery, useSettings, workoutTables } from '@/db/use-query';
 import { exerciseClip } from '@/lib/exercise-clips';
 import { exerciseCues } from '@/lib/exercise-cues';
@@ -32,6 +32,7 @@ import {
 } from '@/lib/exercise-stats';
 import { equipmentLabel, howOf, kindLabel, muscleLabel, withoutEquipment } from '@/lib/labels';
 import { exerciseMuscles } from '@/lib/muscle-progress';
+import { ofClient } from '@/lib/of-client';
 import { platesShown } from '@/lib/one/values';
 import { isOlympic } from '@/lib/plates';
 import { useSheetParams } from '@/lib/sheet-route';
@@ -40,7 +41,7 @@ import { toDisplayWeight } from '@/lib/units';
 import { useLeave } from '@/lib/use-leave';
 
 export default function ExerciseDetail() {
-  const db = useSQLiteContext();
+  const db = useDb();
   const { id } = useLocalSearchParams<{ id: string }>();
   // Opened over the workout on iOS: what it opens comes up over it too, and so does the kept exercise on merging.
   const sheet = useSheetParams();
@@ -79,11 +80,12 @@ export default function ExerciseDetail() {
 
   const merge = () =>
     pickExercises(
+      db,
       async ([keptId]) => {
         if (!keptId) return;
         await mergeExercise(db, exercise.id, keptId);
         // Back from the kept exercise mustn't land on the one that's gone.
-        router.replace({ pathname: '/exercise/[id]', params: { id: keptId, ...sheet } });
+        router.replace({ pathname: '/exercise/[id]', params: { id: keptId, ...sheet, ...ofClient(db) } });
       },
       { merging: exercise },
     );
@@ -110,7 +112,7 @@ export default function ExerciseDetail() {
             own && {
               title: 'Edit Exercise',
               icon: { ios: 'pencil', android: 'edit' },
-              onPress: () => router.push({ pathname: '/exercise-new', params: { id: exercise.id } }),
+              onPress: () => router.push({ pathname: '/exercise-new', params: { id: exercise.id, ...ofClient(db) } }),
             },
             own && { title: 'Merge Into…', icon: { ios: 'arrow.triangle.merge', android: 'merge' }, onPress: merge },
             own && {

@@ -5,7 +5,9 @@ import { Glides } from '@/components/glide/glide';
 import { useRowTo } from '@/components/glide/to-page';
 import { usePaper } from '@/components/one/paper';
 import { HEADING_SCALE, words } from '@/components/tabs/parts';
+import { useDb } from '@/db/use-db';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
+import { ofClient } from '@/lib/of-client';
 import { useSheetParams } from '@/lib/sheet-route';
 
 /** A row's day has this much of its left. */
@@ -28,6 +30,7 @@ type Props = {
 
 /** A workout by its day. It opens that. */
 export function DayRow({ at, under, label, title, detail, children, workout }: Props) {
+  const db = useDb();
   const paper = usePaper();
   const sheet = useSheetParams();
   const { as, open } = useRowTo(`${under} ${workout.id}`);
@@ -37,7 +40,7 @@ export function DayRow({ at, under, label, title, detail, children, workout }: P
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      onPress={() => open({ pathname: '/history/[id]', params: { id: workout.id, ...sheet } }, workout.name)}
+      onPress={() => open({ pathname: '/history/[id]', params: { id: workout.id, ...sheet, ...ofClient(db) } }, workout.name)}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
       <View style={{ width: DAY * Math.min(MAX_TEXT_SCALE, Math.max(1, fontScale)) }}>
         <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.day, { color: paper.ink }]}>

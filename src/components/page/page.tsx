@@ -47,7 +47,8 @@ import { useColors } from '@/constants/theme';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
 import { useSheetParams } from '@/lib/sheet-route';
 import { useBackOut } from '@/lib/use-back';
-import { useWindowInsets } from '@/lib/window-insets';
+import { useKeysUp } from '@/lib/use-keys-up';
+import { tabBar, useWindowInsets } from '@/lib/window-insets';
 
 const IOS = process.env.EXPO_OS === 'ios';
 
@@ -61,6 +62,8 @@ const SHEET_GAP = 10;
 /** The room at a page's end: over the button at its foot, and with nothing there. */
 const OVER_FOOT = 42;
 const END = 56;
+/** What's at the foot of a tab's page stands so far over the tab bar. */
+const OVER_TABS = 16;
 /** What's at the foot of a page that's typed on stands so far over the keyboard. */
 const OVER_KEYS = 14;
 /** The page's colour has come up behind the bar once it's been scrolled so far, sooner where something's under that. */
@@ -128,6 +131,8 @@ type Props = {
   keys?: ReactNode;
   /** The workout in progress floats over the end of it, as over the tabs. Any page there has a rest's own controls. */
   running?: boolean;
+  /** It's in a tab, whose bar is over the end of it on iOS. */
+  tabbed?: boolean;
   /** Nothing while it's still being read. */
   children?: ReactNode;
 };
@@ -146,6 +151,7 @@ export function Page({
   typed,
   keys,
   running = false,
+  tabbed = false,
   children,
 }: Props) {
   const paper = usePaper();
@@ -157,11 +163,13 @@ export function Page({
   const sheeted = over && IOS;
   const top = sheeted ? SHEET_TOP : insets.top;
   const tall = height - (sheeted ? insets.top + SHEET_GAP : 0);
-  const floats = useWorkoutBarPadding();
-  const { bottom } = insets;
+  const floats = useWorkoutBarPadding({ tabbed });
+  // On Android a tab's page ends where the tab bar starts.
+  const bottom = !tabbed ? insets.bottom : IOS ? tabBar(insets.bottom) : 0;
   const [footed, setFooted] = useState(0);
   const end = foot ? footed + OVER_FOOT : bottom + END + floats;
-  const rests = Math.max(bottom + 6, EDGE);
+  // In a tab the bar of the workout in progress floats under what's at the foot.
+  const rests = Math.max(bottom + (tabbed ? OVER_TABS : 6), EDGE) + (tabbed ? floats : 0);
   const kept = under ? UNDER + UNDER_GAP : 0;
   const types = typed !== undefined;
   useEffect(() => {
@@ -234,13 +242,13 @@ export function Page({
             {keys}
           </View>
           {/* Over the tabs or the workout it covers their rest bar, so it has its own. */}
-          {!foot && <WorkoutBar tabBarHeight={running ? bottom : undefined} />}
+          {!tabbed && !foot && <WorkoutBar tabBarHeight={running ? bottom : undefined} />}
           {menu && (
             <Popover
               choices={menu.actions}
               anchor={menu.anchor}
               side={menu.side}
-              high={laid}
+              high={laid - (tabbed ? bottom : 0)}
               onClose={() => setMenu(null)}
             />
           )}
@@ -428,6 +436,8 @@ type HeadingProps = {
   children?: ReactNode;
   /** Where it starts, when that isn't where a page's heading does. */
   at?: number;
+  /** What the name is on other pages too (`Glides`), where that's more than the page's own. */
+  as?: string;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -442,12 +452,12 @@ export const pageTitle = (title: string, color: ColorValue, onLayout?: TextProps
 );
 
 /** A page's name, large, and what's said under it. */
-export function PageHeading({ title, children, at, style }: HeadingProps) {
+export function PageHeading({ title, children, at, as = 'name', style }: HeadingProps) {
   const paper = usePaper();
   const { heading, headed } = usePage();
   return (
     <View style={[styles.heading, style]}>
-      <Glides as="name">
+      <Glides as={as}>
         {pageTitle(title, paper.ink, (e) => headed.set((at ?? heading) + e.nativeEvent.layout.height))}
       </Glides>
       {children}
@@ -470,9 +480,12 @@ export function PageName({ label, onChange, ...input }: NameProps) {
   const c = useColors();
   const paper = usePaper();
   const { heading, headed } = usePage();
+  const field = useRef<ComponentRef<typeof TextInput>>(null);
+  useKeysUp(field, input.autoFocus ?? false);
   return (
     <TextInput
       {...input}
+      ref={field}
       accessibilityLabel={label}
       onChangeText={(text) => onChange(text.replace(/\s*\n\s*/g, ' '))}
       multiline

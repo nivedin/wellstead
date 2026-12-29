@@ -125,7 +125,6 @@ export function CameTo({
   onBody,
   children,
 }: Props) {
-  const c = useColors();
   const paper = usePaper();
   const { width, fontScale } = useWindowDimensions();
   const { heading, headed, scroll } = usePage();
@@ -173,19 +172,30 @@ export function CameTo({
 
       <Animated.View
         pointerEvents="none"
-        style={[styles.facts, { opacity: quiet ? 0.35 : 1, transitionProperty: 'opacity', transitionDuration: 150 }]}>
-        {facts.map(({ figure, what, lit }) => (
-          <View key={what} accessible accessibilityLabel={`${figure} ${what}`}>
-            <Text allowFontScaling={false} style={[styles.fact, { color: lit ? c.accent : paper.ink }]}>
-              {figure}
-            </Text>
-            <Text maxFontSizeMultiplier={1.2} style={[words.small, { color: paper.dim }]}>
-              {what}
-            </Text>
-          </View>
-        ))}
+        style={[styles.against, { opacity: quiet ? 0.35 : 1, transitionProperty: 'opacity', transitionDuration: 150 }]}>
+        <Facts facts={facts} />
       </Animated.View>
       {children}
+    </View>
+  );
+}
+
+/** What else there was to it, across the page. */
+export function Facts({ facts }: { facts: Fact[] }) {
+  const c = useColors();
+  const paper = usePaper();
+  return (
+    <View style={styles.facts}>
+      {facts.map(({ figure, what, lit }) => (
+        <View key={what} accessible accessibilityLabel={`${figure} ${what}`}>
+          <Text allowFontScaling={false} style={[styles.fact, { color: lit ? c.accent : paper.ink }]}>
+            {figure}
+          </Text>
+          <Text maxFontSizeMultiplier={1.2} style={[words.small, { color: paper.dim }]}>
+            {what}
+          </Text>
+        </View>
+      ))}
     </View>
   );
 }
@@ -203,6 +213,7 @@ const styles = StyleSheet.create({
   // What it came to is in front of its hips.
   body: { marginTop: -CLIMBS },
   stand: { position: 'absolute', alignSelf: 'center', top: -CLIMBS, width: PAST.width, height: PAST.height },
-  facts: { marginTop: -96, paddingHorizontal: EDGE, flexDirection: 'row', justifyContent: 'space-between' },
+  against: { marginTop: -96 },
+  facts: { paddingHorizontal: EDGE, flexDirection: 'row', justifyContent: 'space-between' },
   fact: { fontSize: 34, lineHeight: 36, fontWeight: '700', letterSpacing: -1.2, fontVariant: ['tabular-nums'] },
 });

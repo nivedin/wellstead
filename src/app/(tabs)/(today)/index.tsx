@@ -1,6 +1,5 @@
 import * as Haptics from 'expo-haptics';
 import { router, useIsFocused } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 import { RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedReaction, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
@@ -28,12 +27,14 @@ import { listBodyWeight } from '@/db/body-weight';
 import { lastProtein, logProtein, proteinOn } from '@/db/protein';
 import { getReviewCard, reviewedWeek } from '@/db/review';
 import { getStreak, streakTables } from '@/db/streak';
+import { useDb } from '@/db/use-db';
 import { useQuery, useSettings } from '@/db/use-query';
 import { waterByDay } from '@/db/water';
 import { startWorkout } from '@/db/workouts';
 import { recentDay, startOfDay, weekdayName } from '@/lib/days';
 import { muscleLabel } from '@/lib/labels';
 import { fadeIn } from '@/lib/motion';
+import { ofClient } from '@/lib/of-client';
 import { openWorkout } from '@/lib/open-workout';
 import { PROTEIN_ENTRY } from '@/lib/protein';
 import { parseReminderTime } from '@/lib/reminder-times';
@@ -63,7 +64,7 @@ function parted(text: string): { value: string; unit: string } {
 const DAYS = 30;
 
 export default function TodayTab() {
-  const db = useSQLiteContext();
+  const db = useDb();
   const c = useColors();
   const paper = usePaper();
   const insets = useWindowInsets();
@@ -139,9 +140,12 @@ export default function TodayTab() {
 
   const onButton = () => {
     if (!hero) return;
-    if (hero.state === 'progress') openWorkout(toWorkout.resumes(hero));
+    if (hero.state === 'progress') openWorkout(db, toWorkout.resumes(hero));
     else if (hero.state === 'done')
-      glideTo({ pathname: '/history/[id]', params: { id: hero.workoutId } }, cameTo(hero.name, { figure: hero.total.figures, unit: hero.total.word }, hero.worked));
+      glideTo(
+        { pathname: '/history/[id]', params: { id: hero.workoutId, ...ofClient(db) } },
+        cameTo(hero.name, { figure: hero.total.figures, unit: hero.total.word }, hero.worked),
+      );
     else begin(startPick(pick ?? null), 'name' in hero ? toWorkout.starts(hero.name) : pick ? toWorkout.unnamed() : toWorkout.empties());
   };
 

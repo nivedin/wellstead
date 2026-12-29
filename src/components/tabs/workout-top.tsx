@@ -197,7 +197,7 @@ function useFits() {
 }
 
 /** The one main button while a workout runs: back to it, and how long it's been. */
-function Resume({ workout, counts, onPress }: { workout: Workout; counts: boolean; onPress: () => void }) {
+export function Resume({ workout, counts, onPress }: { workout: Workout; counts: boolean; onPress: () => void }) {
   const now = useNow(counts);
   const fits = useFits();
   const title = `Resume ${workout.name}`;
@@ -205,8 +205,10 @@ function Resume({ workout, counts, onPress }: { workout: Workout; counts: boolea
     const clock = formatDuration((time - workout.started_at) / 1000);
     return { kind: 'resume' as const, title: fits(`${title}  ${clock}`, 0) ? title : 'Resume', detail: clock, onPress };
   };
+  // In view it's gone on from there, and what's over it mustn't be ahead of it.
+  const says = () => ({ of: 'button' as const, props: at(counts ? now : Date.now()) });
   return (
-    <Glides as="go" look={() => ({ of: 'button', props: at(Date.now()) })} style={styles.go}>
+    <Glides as="go" look={says} style={styles.go}>
       <GoButton {...at(now)} />
     </Glides>
   );

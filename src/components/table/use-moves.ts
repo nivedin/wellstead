@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState, type ComponentRef } from 'react';
+import { use, useEffect, useEffectEvent, useRef, useState, type ComponentRef } from 'react';
 import type { View } from 'react-native';
 import type Animated from 'react-native-reanimated';
 import {
@@ -17,6 +17,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { useHeld } from '@/components/glide/glide';
 import type { WorkoutDetail } from '@/db/workouts';
+import { Behind } from '@/lib/behind';
 import { covers, HEADS, outOfSight, roomFor, roomOver, standAt, type Frame, type Onto } from '@/lib/table/place';
 
 import type { Placed } from './row';
@@ -150,13 +151,15 @@ export function useMoves({ frame, workout, table, away, still }: Props) {
 
   const group = hand?.entry.superset_id ?? null;
   const placed = useRef(false);
+  const behind = use(Behind);
   const onContentSizeChange = () => {
-    measure();
-    if (placed.current) return;
+    if (placed.current) return measure();
     placed.current = true;
     stand(group === null ? 'next' : 'turn', { once: true });
+    // Only once it's there: before, the set in hand would be out of sight for a moment, and the button would say so.
+    measure();
     inPlace();
-    shown.set(withTiming(1, { duration: 180, ...fade }));
+    shown.set(behind ? 1 : withTiming(1, { duration: 180, ...fade }));
   };
 
   const size = `${frame.width}:${frame.height}`;
@@ -166,8 +169,9 @@ export function useMoves({ frame, workout, table, away, still }: Props) {
   const move = useEffectEvent(() => {
     const was = last.current;
     last.current = now;
+    if (!placed.current) return;
     measure();
-    if (!placed.current || away) return;
+    if (away) return;
     if (was.size !== size) return stand('set', { once: true });
     if (typing) {
       if (was.turn !== turn || !was.typing) stand('set');

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { activeTemplates, nextLine, nextPlanned, plannedTemplate } from './next-template';
+import { activeTemplates, nextInTurn, nextLine, nextPlanned, plannedTemplate } from './next-template';
 
 const day = 86_400_000;
 const now = 100 * day;
@@ -20,6 +20,32 @@ describe('activeTemplates', () => {
       activeTemplates(templates, lastDone, now).map((x) => x.id),
       ['push', 'legs'],
     );
+  });
+});
+
+describe('nextInTurn', () => {
+  const [push, pull, legs] = [t('push'), t('pull'), t('legs')];
+
+  it('goes round: after the last one comes the longest undone', () => {
+    const lastDone = new Map([
+      ['push', now - 3 * day],
+      ['pull', now - 2 * day],
+      ['legs', now - 1 * day],
+    ]);
+    assert.equal(nextInTurn([legs, pull, push], lastDone), push);
+    assert.equal(nextInTurn([legs, pull, push], lastDone.set('push', now)), pull);
+  });
+
+  it('takes one never done before any that was, in the order they stand', () => {
+    assert.equal(nextInTurn([push, pull, legs], new Map([['push', now]])), pull);
+    assert.equal(nextInTurn([push, pull, legs], new Map()), push);
+  });
+
+  it('has nothing without templates, and leaves them in their order', () => {
+    assert.equal(nextInTurn([], new Map()), undefined);
+    const templates = [push, pull];
+    nextInTurn(templates, new Map([['push', now]]));
+    assert.deepEqual(templates, [push, pull]);
   });
 });
 

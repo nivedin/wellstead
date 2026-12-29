@@ -8,8 +8,10 @@ import { DayRow } from '@/components/page/day-row';
 import { Fact, Quiet } from '@/components/page/parts';
 import { EDGE, HEADING_SCALE, PR, Section, words } from '@/components/tabs/parts';
 import type { ExerciseKind, Unit } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { formatDay, otherYear } from '@/lib/days';
 import { setRuns, setsLine, type AllTime, type StatSession } from '@/lib/exercise-stats';
+import { ofClient } from '@/lib/of-client';
 import { useSheetParams } from '@/lib/sheet-route';
 import { formatHoursMinutes, toDisplayWeight } from '@/lib/units';
 
@@ -59,6 +61,7 @@ type HistoryProps = {
 
 /** The last few workouts with it, then the way to every one. */
 export function History({ exerciseId, sessions, records, kind, unit }: HistoryProps) {
+  const db = useDb();
   const paper = usePaper();
   const sheet = useSheetParams();
   const all = useRowTo(`sessions ${exerciseId}`);
@@ -73,7 +76,7 @@ export function History({ exerciseId, sessions, records, kind, unit }: HistoryPr
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${ALL}, ${sessions.length}`}
-          onPress={() => all.open({ pathname: '/exercise-sessions/[id]', params: { id: exerciseId, ...sheet } }, ALL)}
+          onPress={() => all.open({ pathname: '/exercise-sessions/[id]', params: { id: exerciseId, ...sheet, ...ofClient(db) } }, ALL)}
           style={({ pressed }) => [styles.all, pressed && styles.pressed]}>
           <Glides as={all.as}>
             <Text style={[words.text, words.strong, { color: paper.ink }]}>{ALL}</Text>

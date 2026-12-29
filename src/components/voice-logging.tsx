@@ -1,11 +1,11 @@
 import * as Haptics from 'expo-haptics';
-import { usePathname } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
+import { useGlobalSearchParams, usePathname } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, StyleSheet, Text } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useDb } from '@/db/use-db';
 import { useActiveWorkout, useQuery, useSettings } from '@/db/use-query';
 import { fadeIn, fadeOut } from '@/lib/motion';
 import { openWorkout } from '@/lib/open-workout';
@@ -29,14 +29,16 @@ const SHOW_HEARD = process.env.EXPO_PUBLIC_VOICE_DEBUG === '1';
 /**
  * Hears what's said while a workout runs and does it, as a hand would, on any screen of the app. The microphone
  * is open only while the app is in front: it closes when the app goes behind or the phone locks, the workout
- * ends, Voice Logging is turned off or it's paused, and opens again when the app comes back.
+ * ends, Voice Logging is turned off or it's paused, and opens again when the app comes back. What's said over a
+ * client's page is about them, so it's closed there too.
  */
 export function VoiceLogging() {
-  const db = useSQLiteContext();
+  const db = useDb();
   const settings = useSettings();
   const workoutId = useActiveWorkout()?.id ?? null;
   const pause = pauseOf(useVoiceState(), workoutId);
-  const wanted = !!settings?.voice_logging && workoutId != null && pause == null;
+  const { client } = useGlobalSearchParams<{ client?: string }>();
+  const wanted = !!settings?.voice_logging && workoutId != null && pause == null && !client;
   const [front, setFront] = useState(AppState.currentState === 'active');
   // The last set ticked, by hand, by voice or on the watch.
   const lastTicked = useQuery(
@@ -112,7 +114,7 @@ export function VoiceLogging() {
       if (command.type === 'finish') {
         say('Finish workout?');
         askToFinish(workoutId);
-        openWorkout();
+        openWorkout(db);
         return null;
       }
       const done = await runVoiceCommand(db, workoutId, command, { settings });

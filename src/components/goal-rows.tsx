@@ -1,10 +1,10 @@
 import { router } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 
 import { FormRow, type Mark } from '@/components/form';
 import { Menu, type MenuAction } from '@/components/menu';
 import { updateSetting, type Settings } from '@/db/settings';
 import { trainingGoals, type Db } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { trainingGoalLabel } from '@/lib/labels';
 import { fromDisplayWater, toDisplayWater, waterGoals, waterUnit } from '@/lib/units';
 
@@ -33,7 +33,7 @@ export const stepGoalChoices = (db: Db, settings: Settings): MenuAction[] =>
 
 /** What's trained for, and each day's goals, for Settings. */
 export function GoalRows({ settings }: { settings: Settings }) {
-  const db = useSQLiteContext();
+  const db = useDb();
   return (
     <>
       <Menu

@@ -1,7 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { router, type Href } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -29,6 +28,7 @@ import { getSchedule } from '@/db/schedule';
 import type { Settings } from '@/db/settings';
 import { getAccount } from '@/db/sync';
 import type { Exercise } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { accountTables, useQuery, useSettings } from '@/db/use-query';
 import { aiBlocked, aiFailed, aiFailure, aiOff, requestPhoto } from '@/lib/ai';
 import { shownCopied, writtenName } from '@/lib/copied-text';
@@ -98,7 +98,7 @@ type ReadingProps = {
 
 /** The photo while Claude reads it: dimmed, then each line it read lit in turn; or why there's nothing. */
 function Reading({ photo, settings, signedIn, onFound, onAnother }: ReadingProps) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const insets = useSafeAreaInsets();
   const asking = useConfirm();
   const [confirm, confirmSheet] = asking;
@@ -234,7 +234,7 @@ const footSpace = (inset: number) => Math.max(inset + 6, 24);
 
 /** What was read, to check and then start or save. Nothing's kept until one of those. */
 function Result({ photo, found, settings }: { photo: Photo; found: Found; settings: Settings }) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const insets = useSafeAreaInsets();
   const active = useShownWorkout();
   const { program, library } = found;
@@ -261,6 +261,7 @@ function Result({ photo, found, settings }: { photo: Photo; found: Found; settin
 
   const choose = (w: number, i: number) =>
     pickExercises(
+      db,
       async ([id]) => {
         const exercise = id ? await getExercise(db, id) : null;
         if (exercise) setChoices((now) => ({ ...now, picked: { ...now.picked, [place(w, i)]: exercise } }));

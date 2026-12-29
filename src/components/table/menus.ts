@@ -59,7 +59,7 @@ export function exerciseChoices({ db, workout, entry, settings, previous, live, 
     {
       title: 'How To',
       icon: { ios: 'figure.strengthtraining.traditional', android: 'fitness_center' },
-      onPress: () => openHowTo(entry.exercise_id),
+      onPress: () => openHowTo(db, entry.exercise_id),
     },
     warmups.length > 0 && {
       title: 'Add Warm-up Sets',

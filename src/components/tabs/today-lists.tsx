@@ -8,15 +8,21 @@ import { useToProfile } from '@/components/glide/to-profile';
 import { usePaper } from '@/components/one/paper';
 import { useColors } from '@/constants/theme';
 import type { TemplateSummary } from '@/db/templates';
+import { useDb } from '@/db/use-db';
 import { addDays, weekdayName } from '@/lib/days';
 import { muscleLabel, withoutEquipment } from '@/lib/labels';
+import { ofClient } from '@/lib/of-client';
 import { unlit } from '@/lib/tabs/stance';
 import type { TodayMore } from '@/lib/use-today';
 
 import { EDGE, Meter, PR, Row, Section, useLines, words } from './parts';
 import { PrintView } from './print';
 
-const exercisePage = (id: string): Href => ({ pathname: '/exercise/[id]', params: { id } });
+/** An exercise's page, for whoever this one's about. */
+function useExercisePage() {
+  const db = useDb();
+  return (id: string): Href => ({ pathname: '/exercise/[id]', params: { id, ...ofClient(db) } });
+}
 
 type Props = {
   more: TodayMore;
@@ -62,6 +68,7 @@ function Plan({ plan }: { plan: NonNullable<TodayMore['plan']> }) {
 }
 
 function Planned({ row }: { row: NonNullable<TodayMore['plan']>['rows'][number] }) {
+  const exercisePage = useExercisePage();
   const c = useColors();
   const paper = usePaper();
   const lines = useLines();
@@ -114,6 +121,7 @@ function Since({ since }: { since: NonNullable<TodayMore['since']> }) {
 }
 
 function Gained({ row }: { row: NonNullable<TodayMore['since']>['rows'][number] }) {
+  const exercisePage = useExercisePage();
   const c = useColors();
   const paper = usePaper();
   const lines = useLines();
@@ -205,6 +213,7 @@ function Bests({ bests }: { bests: NonNullable<TodayMore['bests']> }) {
 }
 
 function Best({ best }: { best: NonNullable<TodayMore['bests']>[number] }) {
+  const exercisePage = useExercisePage();
   const paper = usePaper();
   const lines = useLines();
   const { as, open } = useRowTo(`best ${best.exercise_id}`);

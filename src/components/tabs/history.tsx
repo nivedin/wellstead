@@ -6,8 +6,10 @@ import { useRowTo } from '@/components/glide/to-page';
 import { Icon } from '@/components/icon';
 import { usePaper } from '@/components/one/paper';
 import type { Unit } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import type { WorkoutSummary } from '@/db/workouts';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
+import { ofClient } from '@/lib/of-client';
 import { APART } from '@/lib/tabs/fit';
 import { didNames } from '@/lib/tabs/history';
 import { formatHoursMinutes, toDisplayWeight } from '@/lib/units';
@@ -47,6 +49,7 @@ type Props = { workout: WorkoutSummary; unit: Unit; onMenu: (workout: WorkoutSum
 
 /** A finished workout by its day: its name and new bests, what it came to, and what was done. */
 export function HistoryRow({ workout, unit, onMenu }: Props) {
+  const db = useDb();
   const paper = usePaper();
   const more = useRef<ComponentRef<typeof View>>(null);
   const { fontScale, width } = useWindowDimensions();
@@ -72,7 +75,7 @@ export function HistoryRow({ workout, unit, onMenu }: Props) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={[name, bests > 0 && `${bests} ${bests === 1 ? 'record' : 'records'}`, said, line, did].filter(Boolean).join(', ')}
-        onPress={() => open({ pathname: '/history/[id]', params: { id: workout.id } }, name)}
+        onPress={() => open({ pathname: '/history/[id]', params: { id: workout.id, ...ofClient(db) } }, name)}
         style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
         <View style={{ width: day }}>
           <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.day, { color: paper.ink }]}>

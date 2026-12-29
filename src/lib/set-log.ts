@@ -5,6 +5,7 @@ import type { Db } from '@/db/types';
 import { replaceWorkoutExercise, type WorkoutDetail } from '@/db/workouts';
 
 import { pickExercises } from './exercise-pick';
+import { ofClient } from './of-client';
 import { sheetParams } from './sheet-route';
 import { playTick } from './sounds';
 import { stopStopwatch } from './stopwatch';
@@ -26,8 +27,8 @@ export function ticked() {
 }
 
 /** On iOS the workout is a sheet, and a page pushed as a card would open behind it: it comes up as one too. */
-export const openHowTo = (exerciseId: string) =>
-  router.push({ pathname: '/exercise/[id]', params: { id: exerciseId, ...sheetParams } });
+export const openHowTo = (db: Db, exerciseId: string) =>
+  router.push({ pathname: '/exercise/[id]', params: { id: exerciseId, ...sheetParams, ...ofClient(db) } });
 
 /** Another exercise from the picker takes this one's place. It throws away what's logged, so it asks first when there is any. */
 export async function replaceExercise(db: Db, workout: WorkoutDetail, entry: Entry, ask: Ask) {
@@ -40,7 +41,7 @@ export async function replaceExercise(db: Db, workout: WorkoutDetail, entry: Ent
     for (const set of entry.sets) stopStopwatch(set.id);
     await replaceWorkoutExercise(db, entry.id, exerciseId);
   };
-  pickExercises(replace, {
+  pickExercises(db, replace, {
     single: true,
     replacing: entry.exercise_id,
     around: workout.exercises.map((e) => e.exercise_id),

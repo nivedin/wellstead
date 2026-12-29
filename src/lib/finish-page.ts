@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 
-import { glide, type Look, type Piece } from '@/components/glide/glide';
+import { glide, type Carry, type Look } from '@/components/glide/glide';
 import { getWorkoutRecap, type WorkoutRecap } from '@/db/recap';
 import { getWorkoutWork } from '@/db/recommend';
 import { getPlannedNames } from '@/db/schedule';
@@ -10,6 +10,7 @@ import type { Db } from '@/db/types';
 import { getFinishSummary, type FinishSummary } from '@/db/workouts';
 
 import { startOfDay, startOfWeek } from './days';
+import { ofClient } from './of-client';
 import type { ExerciseWork } from './recommend';
 import type { Streak } from './streak';
 
@@ -50,10 +51,10 @@ let read: { id: string; page: FinishPage | null; settings: Settings } | undefine
 
 /**
  * Opens a finished workout's page over the workout's, which leaves with it: iOS closes a replaced sheet
- * before it opens the next, and Today would show between. Read first, so the page opens full, not blank. Its `name`
- * goes on to it, and so does the main button.
+ * before it opens the next, and Today would show between. Read first, so the page opens full, not blank. What it's
+ * `carry`ing goes on to it, and so does the main button.
  */
-export async function openFinishPage(db: Db, id: string, name: Piece) {
+export async function openFinishPage(db: Db, id: string, carry: Carry) {
   try {
     read = { id, page: await getFinishPage(db, id), settings: await getSettings(db) };
   } catch (error) {
@@ -62,8 +63,8 @@ export async function openFinishPage(db: Db, id: string, name: Piece) {
   }
   glide({
     from: 'workout',
-    carry: { name, go: { look: DONE } },
-    change: () => router.push({ pathname: '/workout-finish', params: { id } }),
+    carry: { ...carry, go: { look: DONE } },
+    change: () => router.push({ pathname: '/workout-finish', params: { id, ...ofClient(db) } }),
   });
 }
 

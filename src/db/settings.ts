@@ -1,6 +1,7 @@
 import { isAccentId, type AccentId } from '../constants/accents';
 import { nearestWaterGoal } from '../lib/units';
 
+import { ownerOf } from './owner';
 import { exclusive, transaction } from './transaction';
 import { trainingGoals, type Db, type TrainingGoal, type Unit } from './types';
 
@@ -56,11 +57,26 @@ export type Settings = {
   share_card: string;
   /** Chosen in Settings or in a workout's own menu, and kept for every workout after. */
   workout_view: WorkoutView;
+  /** Whether they train other people: the app has Clients. This phone's own, as its clients are. */
+  trainer: boolean;
 };
 
-export async function getSettings(db: Db): Promise<Settings> {
+/** Of the person. The rest is of the phone, so a trainer's holds for every client on it. */
+const personal: readonly string[] = ['name', 'training_goal', 'today_choice'] satisfies (keyof Settings)[];
+/** What the phone does for the trainer alone: it never listens in on a client, nor puts their workouts with the trainer's health. */
+const never = { voice_logging: 'false', health_connected: 'false', health_write: 'false' };
+
+async function stored(db: Db): Promise<Record<string, string>> {
   const rows = await db.getAllAsync<{ key: string; value: string }>('SELECT key, value FROM setting');
-  const map = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+  return Object.fromEntries(rows.map((r) => [r.key, r.value]));
+}
+
+export async function getSettings(db: Db): Promise<Settings> {
+  let map = await stored(ownerOf(db));
+  if (ownerOf(db) !== db) {
+    const theirs = await stored(db);
+    map = { ...map, ...never, ...Object.fromEntries(personal.map((key) => [key, theirs[key]])) };
+  }
   return {
     unit: map.unit === 'lb' ? 'lb' : 'kg',
     default_rest_seconds: Number(map.default_rest_seconds ?? 90),
@@ -90,12 +106,14 @@ export async function getSettings(db: Db): Promise<Settings> {
     today_choice: map.today_choice ?? '',
     share_card: map.share_card ?? '',
     workout_view: workoutViews.find((view) => view === map.workout_view) ?? 'table',
+    trainer: map.trainer === 'true',
   };
 }
 
 /** In turn with every other write, so settings typed a keystroke apart are stored in that order. Not for use inside a transaction. */
 export async function updateSetting<K extends keyof Settings>(db: Db, key: K, value: Settings[K]): Promise<void> {
-  await exclusive(db, () => writeSetting(db, key, value));
+  const holds = personal.includes(key) ? db : ownerOf(db);
+  await exclusive(holds, () => writeSetting(holds, key, value));
 }
 
 /** The write itself, for use inside a transaction. Anywhere else, `updateSetting`. */

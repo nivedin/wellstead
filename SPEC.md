@@ -9,7 +9,7 @@ The fastest way to log a workout, and later, the rest of your daily goals.
 | **1a** | Workout logging, templates, rest timer, history. On-device only. |
 | 1b | Live Activity / lock-screen timer, interval timer, PRs, charts, body weight, weekly schedule, sign-in backup. Specified below. |
 | 2+ | Water intake, steps (Apple Health, Health Connect, Samsung). |
-| 3 | Paid plans: Wellstead Plus (AI), built and sold in the App Store and on Google Play; Wellstead Coach (trainers), planned. |
+| 3 | Paid plans: Wellstead Plus (AI), built and sold in the App Store and on Google Play; Wellstead Coach (trainers), being built, the trainer's phone first. |
 
 This document specifies **1a**, then **phase 2** and **1b** (below), and ends with the plan for **phase 3**.
 
@@ -62,12 +62,14 @@ water              id, ml, logged_at
 protein            id, grams, logged_at, remainder   (what a Yes at night was still short of)
 body_weight        id, kg, logged_at
 schedule           id, weekday, template_id
+client             id, name, training_since?, rest_ends_at?, workout?, sets_done?, sets_total?, last_at?
+                                       (who a trainer trains; on this phone only)
 setting            key, value          (unit, default_rest_seconds,
                                         water_goal_ml, step_goal, water_reminders,
                                         training_goal, protein_goal, protein_reminder,
                                         workout_reminder, evening_reminder, review_reminder,
                                         interval_work, interval_rest, interval_rounds,
-                                        accent, health_connected, name, onboarded)
+                                        accent, health_connected, name, onboarded, trainer)
 workout_heart      workout_id, samples (JSON [at, bpm]), created_at
                                        (on this phone only; never synced)
 ```
@@ -81,7 +83,7 @@ workout_heart      workout_id, samples (JSON [at, bpm]), created_at
 
 ## Screens
 
-Tabs: **Today · Workout**. Profile is a page over them, opened by the round button at their top right, and History is a section of the Workout tab. Tabs keep their own stacks and never slide between each other. iOS uses the native tab bar, which pages run on under. Android's native bar is a fixed 80dp, so it has a compact docked bar instead: 52dp above the gesture area, icon and label, the accent when selected, a hairline on top. Android takes a hidden tab's drawings away, and they're made again once it's back, so there a tab comes in unseen over the one that's left, for about a tenth of a second, until they are (`_layout.android.tsx`).
+Tabs: **Today · Workout**, with **Clients** after them for a trainer (see Coach). Profile is a page over them, opened by the round button at their top right, and History is a section of the Workout tab. Tabs keep their own stacks and never slide between each other. iOS uses the native tab bar, which pages run on under. Android's native bar is a fixed 80dp, so it has a compact docked bar instead: 52dp above the gesture area, icon and label, the accent when selected, a hairline on top. Android takes a hidden tab's drawings away, and they're made again once it's back, so there a tab comes in unseen over the one that's left, for about a tenth of a second, until they are (`_layout.android.tsx`).
 
 | Route | Presentation | Content |
 |---|---|---|
@@ -94,6 +96,9 @@ Tabs: **Today · Workout**. Profile is a page over them, opened by the round but
 | `history/[id]` | push, over the tabs | A finished workout (see **A finished workout** below) |
 | `profile/index` | push, over the tabs | Profile: every workout so far as one large number, the body that did the last seven days' in front of it with the six main muscles' sets beside it, this week and how many of them are on goal; Lifts, the main lifts' estimated 1RM over four weeks; this year day by day; Body Weight (see Profile) |
 | `profile/calendar` | push | A year at a time: its workouts and hours, then its twelve months small, three to a row, Monday first, each with its count. A training day is filled with the accent, a day without one is a small dot, today is ringed and this week's planned days still to come are ringed fainter. Months before the first workout and after this one are faint and can't be picked. ‹ and › go to the years between the first workout and this one, an earlier year opening on its last month with a workout; with one year there are none. Under the year, the chosen month, whose name is in the accent (this one, or the one tapped on Profile): Workouts, Time, Volume and New Bests, each with what it gained on the month before when the month before had workouts and it went up, then the month's workouts newest first, each with its day, time, volume and new bests, opening the workout |
+| `(tabs)/clients/index` | tab root | A trainer's clients by name, whoever's training first (see Coach) |
+| `(tabs)/clients/[client]` | push | One client: what's next for them, their workouts, lifts, sets per muscle and history |
+| `client` | sheet | New Client, or Rename Client with `?id=` |
 | `exercise/[id]` | push | How-To: one rep on our 3D body (or the body with its muscles lit), the cues, then the exercise's progress; opened in a workout from **How To** in an exercise's ⋯ menu or by tapping its body figure, or from its name in a finished one |
 | `exercise-sessions/[id]` | push | Every workout with the exercise, newest first |
 | `workout` | modal, swipe down to minimize | Active workout |
@@ -257,7 +262,7 @@ One full screen, or two when the workout finishes the week, the second in place 
   - Logging a set draws its tick in the row and moves the light to the next one.
   - Buttons and chips sink under the finger on a short timed curve, with no bounce, and a row on a tab dims.
   - Chips fade between selected and not.
-  - **From one page to the next** (`src/components/glide/`): where what's tapped is on the next page too, it goes there itself, as the page changes under it, and back again on the way out. A workout's name goes up to be its page's title, its large number to its place, the one white button down to where the thumb is next, the near body to where the whole one stands. Everything else fades, first to go and last to come. It's so for starting, resuming, minimizing and finishing a workout, and for opening Profile, a past workout, an exercise, All Sessions, the streak and the year. Nothing is waited for: a tap in the middle of it counts. With Reduce Motion on, the pages only fade.
+  - **From one page to the next** (`src/components/glide/`): where what's tapped is on the next page too, it goes there itself, as the page changes under it, and back again on the way out. A workout's name goes up to be its page's title, its large number to its place, the one white button down to where the thumb is next, the near body to where the whole one stands. Everything else fades, first to go and last to come. It's so for starting, resuming, minimizing and finishing a workout, and for opening Profile, a past workout, an exercise, All Sessions, the streak and the year. For a trainer's client their face and name go too: up to the row over their workout, and back to their page or the list, or on to how it went and from there to their row. Nothing is waited for: a tap in the middle of it counts. With Reduce Motion on, the pages only fade.
   - What has nothing in common with the page it opens goes the system's way, as sheets, forms, Settings and the tabs do: iOS has its own sheet and push, and on Android modal pages rise and fade in from the bottom and pushed ones slide in from the right.
   - The rest bar and the floating workout bar fade in and out, and the rest line runs down continuously.
   - Nothing decorative. Under Reduce Motion nothing moves and changes happen at once, with two exceptions: what comes and goes still fades, where it is (`src/lib/motion.ts`), and the rest line still runs, as it reports time left.
@@ -647,7 +652,7 @@ How it works:
 
 ## Phase 3: paid plans
 
-Planned on 2026-11-10. Plus is built; Coach isn't. Everything in phases 1 and 2 stays free for everyone; nothing that exists moves behind a price. Two plans are sold, by the month or the year, and Plus once and for all too, to the USA and Europe first, in English.
+Planned on 2026-11-10. Plus is built; Coach is being built. Everything in phases 1 and 2 stays free for everyone; nothing that exists moves behind a price. Two plans are sold, by the month or the year, and Plus once and for all too, to the USA and Europe first, in English.
 
 | Plan | For | Monthly | Yearly | Lifetime |
 |---|---|---|---|---|
@@ -655,13 +660,13 @@ Planned on 2026-11-10. Plus is built; Coach isn't. Everything in phases 1 and 2 
 | **Wellstead Coach**, up to 15 clients | A trainer | $14.99 | $119.99 | |
 | **Wellstead Coach**, unlimited clients | A trainer | $29.99 | $249.99 | |
 
-Coach includes Plus. A trainer's first client is free. Prices are set in USD and the stores convert them elsewhere. **Lifetime** is one payment for Plus that never renews, with the same allowance as the other plans.
+Coach includes Plus. A trainer's first 3 clients are free for good, with every feature. Prices are set in USD and the stores convert them elsewhere. **Lifetime** is one payment for Plus that never renews, with the same allowance as the other plans.
 
 ### Order
 
 1. **The free app on both stores:** the app's own signing key in place of the debug one, Sign in with Apple beside Google on iOS (App Review guideline 4.8; built), Terms and a Privacy Policy, store listings, and a pass on a real iPhone. Gates before the iPhone app reaches anyone outside development (external TestFlight or the App Store): the three Apple secrets set on the Worker, so Delete Account withdraws Apple's grant; and a pass on a real iPhone: first Apple sign-in sends the name and skips Name, a second gives the same account, a later Apple token still carries the email, Delete Account shows Apple's sheet and the app leaves Settings › Apple Account › Sign in with Apple, Google's first iPhone token is for the Web client, and adding each to the other and Switch work.
 2. **Plus.**
-3. **Coach**, the larger build: it's the first time one account reads another's data.
+3. **Coach**, the larger build: it's the first time one account reads another's data. In turn: the trainer's phone by itself (built), which a trainer then tries with real clients; joining, syncing and what the client sees; giving workouts and setting a week; the paid plan; a security check, the Privacy Policy and the store forms, then release.
 
 ### Plus
 
@@ -702,10 +707,27 @@ Not in the first version: free-form chat, advice on form from video, nutrition, 
 
 ### Coach
 
-- **Turning it on:** one switch in Profile, **I'm a Trainer**, reveals a Clients area. Anyone can turn it on; nothing is verified. A trainer still logs their own workouts and can be another trainer's client. It isn't asked in onboarding, and a lifter's app gains one row, **Join a Trainer**.
-- **Joining:** the trainer shares a code or QR. The client enters it, sees what will be shared, and accepts. A client has one trainer at a time and can leave whenever they like. There's no directory of trainers.
+A trainer logs every client's workout on their own phone, and each client sees it on theirs. Planned in full and approved on 2026-12-28.
+
+**On the trainer's phone**, built:
+
+- **Turning it on:** one switch in Settings, **I'm a Trainer**, adds the **Clients** tab. Anyone can turn it on; nothing is verified, and it isn't asked in onboarding. Today, Workout and Profile stay the trainer's own, and Profile's button is at the top right of Clients too. There's no account to switch to, so a set can't be logged on whoever was open last: a page about a client has their name on it.
+- **Clients:** each has a face, a circle with their initials, and no 3D. Whoever's training comes first and larger, with a ring in the accent, the workout they're at and how far through it (**Push Day · 7 of 16**), and how long they've been at it or have left to rest. Under them, smaller, everyone else: their last workout and its day, or **No workouts yet**. With no clients the places of three stand there, fading out. A tap opens the client's page, or straight to the workout of one who's training. **+** adds one; with none yet, **Add Client** is all there is.
+- **New Client:** a name, with their face made as it's typed, then **Add Maya** goes on to Maya's page. It works offline, and the client needs neither the app nor an account.
+- **A client's page:** their face and name, the last workout, its day and what was written of it. Three figures: workouts, those of the last seven days, and new bests. **Workouts**, their templates with the exercises in each and when it was last done, and **Add Workouts**. **Lifts**, up to six over four weeks. **This Week**, sets per muscle. Before there's anything in those two, the usual lifts stand there with a dash and four muscles with 0. Then every workout by month. The button starts the one whose turn it is, the longest undone (`nextInTurn`), or goes back to the one under way. ••• has Start Empty Workout, Rename and Remove, which takes all their workouts too and is slid to confirm once there are any.
+- **Add Workouts:** any of the trainer's own templates, ticked and copied. The weights stay behind, as they're the trainer's; the client's own come with their first time. A template whose name the client already has says **Added**, and can be ticked again. **New Template** makes one for that client alone. An exercise the trainer makes is there for all of them.
+- **Logging:** the app's own workout, Table or One at a Time, under a row of the faces and names of everyone training, whose page it is in white. A tap goes to another's, there whole at once with nothing fading in, and each keeps its place, its clock and its rest. Another's has the rest they've left, or a ring in the accent once it's their turn. A rest that ends with the app away says whose (**Maya**, **Rest over**), also once Android has closed the app's screen, and a tap on it opens theirs. A client's workout doesn't count down 3-2-1.
+- **Finish:** what it came to, the best sets, and a **Note**, which is under the client's name the next time their page is opened. **Done** goes to Clients.
+- **Whose settings:** the unit, the accent, the workout's view and the default rest are the trainer's for everyone; the training goal is each client's. For a client there's no AI Review, voice logging, Apple Health, Health Connect, watch, widget or lock-screen card, and nothing on water, protein, steps or body weight.
+- The trainer's own workout, and its rest, never float over Clients, where they'd look like a client's.
+- **Until clients sync they're on this phone only.** They aren't in the trainer's account, and signing out names them before it clears them (**Lose 4 clients' workouts?**).
+
+**Planned:**
+
+- A trainer can be another trainer's client. A lifter's app gains one row, **Join a Trainer**.
+- **Joining:** the trainer shares a code or QR. The client enters it, sees what will be shared, and accepts; everything logged for them so far moves to their account. A client has one trainer at a time and can leave whenever they like. There's no directory of trainers.
 - **A trainer can** see a client's workouts, history and progress, build templates and a weekly schedule and assign them, leave a note on a workout, and run Build My Program or a review for a client, edit the result and assign it, from the trainer's own allowance.
-- **A trainer can't** edit what the client logged, or see water, steps or body weight unless the client shares them.
+- **A trainer can't** edit what the client logged, or see their body weight unless they share it. Heart rate, water, protein and steps are never shared.
 - **On the client's phone:** assigned templates sit among their own, marked as the trainer's. The client can't edit them, logs freely inside a workout, and keeps their own templates. The trainer's schedule replaces the client's Weekly Schedule while they're linked, so Up Next follows the trainer. A client who has Plus gets the review's advice, but it never changes a template the trainer assigned.
 - **Notes** are read-only for the client: no replies.
 - **Hearing about it:** a feed when the app opens. Push notifications come after the first version.
@@ -720,7 +742,7 @@ Not in the first version: free-form chat, advice on form from video, nutrition, 
 - **Keeping it current:** Apple's App Store Server Notifications (`POST /app-store/notifications`, accepted from Apple's 17.0.0.0/8 only) are each only a cue to ask Apple again. The server also asks once a day while a plan is active, for refunds and cancellations, and the moment it runs out when it was to renew, then hourly while Apple retries the charge. A grace period counts as active; a refund ends a plan at once. Google Play's real-time developer notifications come as Pub/Sub pushes to `POST /play/notifications`, taken only with Google's token for the push subscription's service account, and are likewise only a cue to ask Google. On Google Play a cancelled plan runs to its end; one on hold or paused gives nothing until it renews.
 - **RevenueCat** shows the owner who subscribes, renews, cancels and is refunded, with revenue and churn charts. It only looks on (`server/src/revenuecat.ts`): there's no SDK in the app, the server alone decides who has Plus, and buying works the same when RevenueCat is down. Once an account holds a purchase, the server sends RevenueCat the store's own record of it (`POST /receipts`) under the store token, never a name, email or account id, and marks it in `subscription.revenuecat_at`. RevenueCat follows it with the store from there; Apple's notifications about it are passed on as they came, as Apple sends them to one address only. A daily run (`triggers` in `wrangler.jsonc`) sends what RevenueCat couldn't take. Deleting an account has RevenueCat delete it too: a trigger leaves its store token in `revenuecat_forget`, however the account goes, until RevenueCat has. Only accounts made from `REVENUECAT_SINCE` on are sent, as the Privacy Policy promises word in the app before a change to how information is used; those from before wait for that notice, which isn't built yet. The admin dashboard shows an account's RevenueCat ID, to find it there.
 - **On the phone:** renewals, another device's purchases and a parent's approval come through StoreKit's updates and are handed over while signed in; signed out, they wait. **Restore** hands over what the Apple Account has, syncing with the App Store first only when it finds nothing. Settings shows Plus under the account on every phone signed in to it: **Your programming, handled.** with its features ticked and when it renews or ends, or, once 5 or fewer are left this month, how many programs or reviews are left and when more come; and **Manage Subscription**, on the phone whose store sold the plan (on iPhone Apple's sheet, on Android Google Play's subscriptions page; closing it has the server ask Apple again, so a plan cancelled there shows at once, and the app asks the server again whenever it comes back to the front, as from the iPhone's own Settings, and as a plan's paid time ends with Settings open); without Plus, a card that opens the paywall, with the free tries left. A purchase asks the server for the store token at that moment, never from memory, so it can't name an account that was signed in before. Deleting an account doesn't cancel a plan, and the delete sheet says so wherever it's deleted from.
-- **When a plan lapses nothing is deleted.** After Plus, what the AI built stays as ordinary templates and new requests stop. After Coach, every link stays, the trainer picks one client to keep active, the rest pause until the plan returns, and clients keep what was assigned.
+- **When a plan lapses nothing is deleted.** After Plus, what the AI built stays as ordinary templates and new requests stop. After Coach, every link stays, the trainer picks 3 clients to keep active, the rest pause until the plan returns, and clients keep what was assigned.
 
 ### Later
 

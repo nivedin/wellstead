@@ -9,9 +9,11 @@ import { PrintView } from '@/components/tabs/print';
 import { hour12 } from '@/components/time-sheet';
 import { useColors } from '@/constants/theme';
 import type { Unit } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import type { WorkoutDetail } from '@/db/workouts';
 import type { ExerciseTime } from '@/lib/exercise-time';
 import { inBrackets, withoutEquipment } from '@/lib/labels';
+import { ofClient } from '@/lib/of-client';
 import { setTitle } from '@/lib/one/words';
 import { formatTimeSpan } from '@/lib/reminder-times';
 import { setLabels } from '@/lib/set-format';
@@ -34,6 +36,7 @@ type Props = {
 
 /** An exercise as it was done: when, and its sets under one another. Its name opens its own page. */
 export function Entry({ entry, supersetLabel, time, unit, records }: Props) {
+  const db = useDb();
   const c = useColors();
   const paper = usePaper();
   const sheet = useSheetParams();
@@ -56,7 +59,9 @@ export function Entry({ entry, supersetLabel, time, unit, records }: Props) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={[supersetLabel, exercise.name, took].filter(Boolean).join(', ')}
-        onPress={() => open({ pathname: '/exercise/[id]', params: { id: entry.exercise_id, ...sheet } }, withoutEquipment(exercise.name))}
+        onPress={() =>
+          open({ pathname: '/exercise/[id]', params: { id: entry.exercise_id, ...sheet, ...ofClient(db) } }, withoutEquipment(exercise.name))
+        }
         style={({ pressed }) => [styles.head, pressed && styles.pressed]}>
         <View style={styles.named}>
           {supersetLabel && (

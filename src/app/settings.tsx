@@ -1,5 +1,4 @@
 import { router } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { useEffect, useState } from 'react';
@@ -22,6 +21,7 @@ import { WorkoutViewPicker } from '@/components/workout-view-picker';
 import { setUnit, updateSetting } from '@/db/settings';
 import { exportCsv } from '@/db/transfer';
 import type { Unit } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { useSettings } from '@/db/use-query';
 import { startOfDay } from '@/lib/days';
 import { askForExactAlarms, useExactAlarmsAllowed } from '@/lib/exact-alarms';
@@ -36,7 +36,7 @@ import { prepareVoice, voiceAvailable } from '@/lib/voice-listen';
 import { turnOnWaterReminders, useRemindersAllowed } from '@/lib/water-reminders';
 
 export default function SettingsScreen() {
-  const db = useSQLiteContext();
+  const db = useDb();
   const paper = usePaper();
   const settings = useSettings();
   const steps = useSteps(startOfDay(useNow(true, 60_000)));
@@ -144,6 +144,12 @@ export default function SettingsScreen() {
             label="AI"
             value={settings.ai_allow ? 'Always Allowed' : 'Asks First'}
             onPress={() => router.push('/ai-settings')}
+          />
+          <FormSwitch
+            icon={{ ios: 'person.2.fill', android: 'group', filled: true }}
+            label="I’m a Trainer"
+            value={settings.trainer}
+            onChange={(on) => updateSetting(db, 'trainer', on)}
           />
         </FormCard>
 
@@ -261,7 +267,7 @@ export default function SettingsScreen() {
           />
           <FormRow
             page
-            icon={{ ios: 'person.2.fill', android: 'group', filled: true }}
+            icon={{ ios: 'paperplane.fill', android: 'send', filled: true }}
             label="Share Wellstead"
             onPress={shareApp}
           />

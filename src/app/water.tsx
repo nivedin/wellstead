@@ -1,6 +1,5 @@
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import Animated, { LayoutAnimationConfig, LinearTransition, useDerivedValue } from 'react-native-reanimated';
@@ -21,6 +20,7 @@ import { Section } from '@/components/tabs/parts';
 import { logDrink } from '@/components/water-log';
 import type { Settings } from '@/db/settings';
 import type { Water } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { useQuery, useSettings } from '@/db/use-query';
 import { deleteWater, lastWater, listWater, restoreWater, waterByDay } from '@/db/water';
 import { formatDay, startOfDay } from '@/lib/days';
@@ -79,7 +79,7 @@ type Props = {
 };
 
 function Day({ title, settings, drinks, month, last, day, today }: Props) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const { dark } = usePaper();
   const hint = useHint();
   const past = day !== today;

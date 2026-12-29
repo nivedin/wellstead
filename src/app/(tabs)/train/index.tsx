@@ -1,6 +1,5 @@
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { router, useIsFocused, useLocalSearchParams, type Href } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, useWindowDimensions } from 'react-native';
 
@@ -19,10 +18,12 @@ import { useWorkoutShown } from '@/components/workout-bar';
 import { workoutActions } from '@/components/workout-menu';
 import { deleteFolder, type TemplateSummary } from '@/db/templates';
 import type { TemplateFolder } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { useQuery, useSettings, workoutTables } from '@/db/use-query';
 import { listHistory, startWorkout } from '@/db/workouts';
 import { startOfDay } from '@/lib/days';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
+import { ofClient } from '@/lib/of-client';
 import { openWorkout } from '@/lib/open-workout';
 import { useShownWorkout } from '@/lib/starting';
 import { fitStand } from '@/lib/tabs/fit';
@@ -36,7 +37,7 @@ import { useTabRoom, useWindowInsets } from '@/lib/window-insets';
 const keyOf = (item: HistoryItem) => (item.type === 'workout' ? item.workout.id : item.type === 'month' ? item.key : item.type);
 
 export default function WorkoutTab() {
-  const db = useSQLiteContext();
+  const db = useDb();
   const paper = usePaper();
   const insets = useWindowInsets();
   const { width, fontScale } = useWindowDimensions();
@@ -102,11 +103,11 @@ export default function WorkoutTab() {
     router.push(page);
   };
   const newTemplate = () =>
-    make({ pathname: '/template/[id]', params: { id: 'new', ...(folder && { folder: folder.id }) } });
+    make({ pathname: '/template/[id]', params: { id: 'new', ...(folder && { folder: folder.id }), ...ofClient(db) } });
   const template = offers?.[at]?.template;
   const [openTemplate, templateSheet] = useTemplateSheet(template?.name);
   const start = (from: TemplateSummary | null) => {
-    if (active) openWorkout(toWorkout.resumes({ name: active.name, startedAt: active.started_at }));
+    if (active) openWorkout(db, toWorkout.resumes({ name: active.name, startedAt: active.started_at }));
     else begin((db) => startWorkout(db, from?.id ?? null), from ? toWorkout.starts(from.name) : toWorkout.empties());
   };
   const [openNames, namesSheet] = useWorkoutNames({

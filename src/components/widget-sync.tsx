@@ -1,10 +1,10 @@
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect } from 'react';
 
 import { lastProtein, logProtein, proteinOn } from '@/db/protein';
 import { getSettings, updateSetting } from '@/db/settings';
 import { streakTables } from '@/db/streak';
 import type { Db } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { templateTables, useActiveWorkout, useQuery, useSettings, workoutTables } from '@/db/use-query';
 import { lastWater, logWater, waterByDay } from '@/db/water';
 import { getWidgetDays } from '@/db/widget-days';
@@ -30,7 +30,7 @@ async function writeDown(db: Db, { id, kind, amount, at }: WidgetTap) {
 
 /** Keeps the widgets up to date, and writes down what's logged on them, while the app runs. */
 export function WidgetSync() {
-  const db = useSQLiteContext();
+  const db = useDb();
   const now = useNow(true, 60_000);
   const today = startOfDay(now);
   const settings = useSettings();

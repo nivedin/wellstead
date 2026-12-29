@@ -1,15 +1,18 @@
 import { useEffect } from 'react';
 import { StyleSheet, Text, useWindowDimensions, type ColorValue } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { NAMES } from '@/components/clients/carry';
 import { GO } from '@/components/one/controls';
 import { usePaper } from '@/components/one/paper';
 import { loadPictures, masks, sideOf } from '@/components/one/pictures';
 import { EDGE } from '@/components/tabs/parts';
+import { clientOf } from '@/db/owner';
+import { useDb } from '@/db/use-db';
 import { useSettings } from '@/db/use-query';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
-import { BESIDE, frameOf } from '@/lib/table/place';
+import { BESIDE, CLEAR, frameOf } from '@/lib/table/place';
 import { formatDuration } from '@/lib/units';
+import { useWindowInsets } from '@/lib/window-insets';
 
 import type { Carry, Piece } from './glide';
 
@@ -47,7 +50,11 @@ function readBody(dark: boolean) {
   }
 }
 
-const ADDS = { kind: 'Add Exercises', title: 'Add Exercises', onPress: () => {} };
+const nothing = () => {};
+const ADDS = { kind: 'Add Exercises', title: 'Add Exercises', onPress: nothing };
+
+/** What the button on a client's page says: which workout of theirs it starts. */
+export const startButton = (name: string) => ({ kind: `Start ${name}`, title: `Start ${name}` });
 
 /** How long it's been, as its page has it. */
 const CLOCK = { size: 20, line: 24, most: 1.15 };
@@ -62,11 +69,15 @@ export function useToWorkout() {
     const timer = setTimeout(() => readBody(dark), QUIET);
     return () => clearTimeout(timer);
   }, [dark]);
-  const insets = useSafeAreaInsets();
+  const insets = useWindowInsets();
   const { width, height, fontScale } = useWindowDimensions();
   const table = useSettings()?.workout_view !== 'one';
-  const frame = frameOf({ width, height, top: insets.top, bottom: insets.bottom });
-  const button = (x: number, wide: number) => ({ spot: { x, y: frame.go, width: wide, height: GO } });
+  // A client's is under the row of everyone who's training.
+  const client = clientOf(useDb()) !== null;
+  const down = client ? insets.top + NAMES.height : 0;
+  const top = !client ? insets.top : process.env.EXPO_OS === 'ios' ? CLEAR : 0;
+  const frame = frameOf({ width, height: height - down, top, bottom: insets.bottom });
+  const button = (x: number, wide: number) => ({ spot: { x, y: down + frame.go, width: wide, height: GO } });
   const title = useTitle();
   const clock = (since: number): Piece => {
     const text = Math.min(CLOCK.most, fontScale);
@@ -76,15 +87,19 @@ export function useToWorkout() {
         {formatDuration((Date.now() - since) / 1000)}
       </Text>
     );
-    return { spot: { x: EDGE, y: frame.strip, width: 100, height: line }, look: { of: 'text', node, size, line } };
+    return { spot: { x: EDGE, y: down + frame.strip, width: 100, height: line }, look: { of: 'text', node, size, line } };
   };
   const wide = width - 2 * EDGE;
+  const running = table ? button(EDGE + BESIDE, wide - 2 * BESIDE) : button(EDGE, wide);
 
   return {
-    /** To the count before its first set. */
+    /**
+     * To the count before its first set, or right to that where it's a client's: started from a sheet, the button says
+     * on its way which it is, as it may be another than its page has on it.
+     */
     starts: (name: string): Carry => ({
-      name: title(name, frame.head),
-      go: button(EDGE, wide - GO - GAP),
+      name: title(name, down + frame.head),
+      go: client ? { ...running, look: { of: 'button', props: { ...startButton(name), onPress: nothing } } } : button(EDGE, wide - GO - GAP),
       round: button(width - EDGE - GO, GO),
       body: true,
       lift: true,
@@ -97,12 +112,12 @@ export function useToWorkout() {
     empties: (): Carry => ({ go: { ...button(EDGE, wide), look: { of: 'button', props: ADDS } } }),
     /** Back to the one that's running: only what's known to be where, as the rest would come late and over what's there. */
     resumes: ({ name, startedAt }: { name: string; startedAt: number }): Carry => ({
-      ...(table && { name: title(name, frame.head), clock: clock(startedAt) }),
-      go: table ? button(EDGE + BESIDE, wide - 2 * BESIDE) : button(EDGE, wide),
+      ...(table && { name: title(name, down + frame.head), clock: clock(startedAt) }),
+      go: running,
       body: true,
     }),
     /** The same from the bar over another page, which has its name. */
-    fromBar: (name: string): Carry => (table ? { name: { ...title(name, frame.head), from: 'bar name' } } : {}),
+    fromBar: (name: string): Carry => (table ? { name: { ...title(name, down + frame.head), from: 'bar name' } } : {}),
   };
 }
 

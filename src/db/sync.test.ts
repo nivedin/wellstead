@@ -133,6 +133,7 @@ describe('sync', () => {
     assert.equal(await countUnsent(a), 0);
     // Nor is a choice made after signing in kept to send.
     await updateSetting(a, 'today_choice', '');
+    await updateSetting(a, 'trainer', true);
     assert.equal(await countUnsent(a), 0);
 
     const b = await openTestDb();
@@ -142,10 +143,12 @@ describe('sync', () => {
     const workout = await getWorkoutDetail(b, id);
     assert.equal(workout?.exercises[0].sets[0].weight_kg, 60);
     assert.equal((await getSettings(b)).unit, 'lb');
-    // Whether a phone finished onboarding is its own, and so are its microphone and the day's choice of workout.
+    // Whether a phone finished onboarding is its own, and so are its microphone, the day's choice of workout and being a
+    // trainer's, as its clients are.
     assert.equal((await getSettings(b)).onboarded, false);
     assert.equal((await getSettings(b)).voice_logging, false);
     assert.equal((await getSettings(b)).today_choice, '');
+    assert.equal((await getSettings(b)).trainer, false);
     assert.deepEqual(await localSummary(b), { workouts: 1, templates: 0, weigh_ins: 0, drinks: 0 });
     assert.equal(await countUnsent(b), 0);
   });

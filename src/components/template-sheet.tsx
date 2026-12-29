@@ -1,9 +1,9 @@
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import type { Carry } from '@/components/glide/glide';
 import { useToWorkout } from '@/components/glide/to-workout';
 import { GoButton } from '@/components/one/controls';
 import { usePaper } from '@/components/one/paper';
@@ -12,9 +12,11 @@ import { PrintView } from '@/components/tabs/print';
 import { TabSheet } from '@/components/tabs/tab-sheet';
 import { useColors } from '@/constants/theme';
 import { duplicateTemplate, getTemplatePreview, type TemplateSummary } from '@/db/templates';
+import { useDb } from '@/db/use-db';
 import { useActiveWorkout, useQuery, useSettings } from '@/db/use-query';
 import { startWorkout } from '@/db/workouts';
 import { howOf, withoutEquipment } from '@/lib/labels';
+import { ofClient } from '@/lib/of-client';
 import { openWorkout } from '@/lib/open-workout';
 import { formatToDo, hasValues, supersetLabels } from '@/lib/set-format';
 import { workoutSize } from '@/lib/today';
@@ -36,10 +38,11 @@ type Props = {
 /**
  * A template's sheet, and what opens it. Start begins its workout, or opens the one already running;
  * Edit and Duplicate open the template, or its copy. Each goes once the sheet has gone, so navigation
- * never overlaps it. `shown` is the workout the page under it has the name of: that one's goes on to its own page.
+ * never overlaps it. `shown` is the workout the page under it has the name of: that one's goes on to its own page, and
+ * what's `along` does with any.
  */
-export function useTemplateSheet(shown?: string): [open: (template: TemplateSummary) => void, sheet: ReactNode] {
-  const db = useSQLiteContext();
+export function useTemplateSheet(shown?: string, along?: Carry): [open: (template: TemplateSummary) => void, sheet: ReactNode] {
+  const db = useDb();
   const active = useActiveWorkout();
   const toWorkout = useToWorkout();
   const [opened, setOpened] = useState<TemplateSummary | null>(null);
@@ -51,13 +54,13 @@ export function useTemplateSheet(shown?: string): [open: (template: TemplateSumm
     setVisible(false);
   };
   const start = async ({ id, name }: TemplateSummary) => {
-    if (active) return openWorkout();
+    if (active) return openWorkout(db);
     const { go, round, ...its } = toWorkout.starts(name);
-    await startAndOpen(db, (db) => startWorkout(db, id), { go, round, ...(name === shown && its) });
+    await startAndOpen(db, (db) => startWorkout(db, id), { go, round, ...(name === shown && its), ...along });
   };
   const duplicate = async (id: string) => {
     const copy = await duplicateTemplate(db, id);
-    if (copy) router.push({ pathname: '/template/[id]', params: { id: copy } });
+    if (copy) router.push({ pathname: '/template/[id]', params: { id: copy, ...ofClient(db) } });
   };
 
   const sheet = (
@@ -72,7 +75,7 @@ export function useTemplateSheet(shown?: string): [open: (template: TemplateSumm
         then?.();
       }}
       onStart={() => close(() => opened && start(opened))}
-      onEdit={() => close(() => opened && router.push({ pathname: '/template/[id]', params: { id: opened.id } }))}
+      onEdit={() => close(() => opened && router.push({ pathname: '/template/[id]', params: { id: opened.id, ...ofClient(db) } }))}
       onDuplicate={() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         close(() => opened && duplicate(opened.id));

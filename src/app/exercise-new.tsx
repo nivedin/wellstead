@@ -1,5 +1,4 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
 
@@ -12,6 +11,7 @@ import { Page, PageName, PageScroll, usePage } from '@/components/page/page';
 import { EDGE } from '@/components/tabs/parts';
 import { createExercise, findExerciseByName, getExercise, updateExercise } from '@/db/exercises';
 import { equipments, muscles, type Equipment, type Exercise, type ExerciseKind } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { useQuery } from '@/db/use-query';
 import { resolveNewExercise } from '@/lib/exercise-pick';
 import { equipmentLabel, kindLabel, muscleLabel } from '@/lib/labels';
@@ -53,7 +53,7 @@ export default function NewExercise() {
 }
 
 function ExerciseForm({ editing, start }: { editing?: Exercise; start: Values }) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const [values, setValues] = useState(start);
   // The type follows the equipment until it's been chosen: here, or when the exercise was made.
   const [kindChosen, setKindChosen] = useState(!!editing);

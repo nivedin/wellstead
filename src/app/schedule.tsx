@@ -1,4 +1,3 @@
-import { useSQLiteContext } from 'expo-sqlite';
 import { StyleSheet } from 'react-native';
 
 import { FormDay, FormGroup } from '@/components/form';
@@ -7,6 +6,7 @@ import { Page, PageHeading, PageScroll } from '@/components/page/page';
 import { dayName, ReminderRows } from '@/components/reminder-rows';
 import { getSchedule, setScheduleDay } from '@/db/schedule';
 import { listTemplates } from '@/db/templates';
+import { useDb } from '@/db/use-db';
 import { useQuery, useSettings } from '@/db/use-query';
 
 /** Weekdays as `Date.getDay` numbers them, Monday first. */
@@ -14,7 +14,7 @@ const week = [1, 2, 3, 4, 5, 6, 0];
 
 /** Which template each day of the week is for, and when the reminders come. */
 export default function ScheduleScreen() {
-  const db = useSQLiteContext();
+  const db = useDb();
   const schedule = useQuery(getSchedule, []);
   const templates = useQuery(listTemplates, []);
   const settings = useSettings();

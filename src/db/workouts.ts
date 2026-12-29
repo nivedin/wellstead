@@ -45,8 +45,8 @@ export async function getActiveWorkout(db: Db): Promise<Workout | null> {
   );
 }
 
-/** The share of a workout's sets that are done, as `setProgress` counts them, 0 before it has any. */
-export async function getShareDone(db: Db, workoutId: string): Promise<number> {
+/** How many sets a workout has, and how many of them are done, as `setProgress` counts them. */
+export async function getSetsDone(db: Db, workoutId: string): Promise<{ total: number; done: number }> {
   const row = await db.getFirstAsync<{ total: number; done: number }>(
     `SELECT COUNT(*) AS total, COUNT(ws.completed_at) AS done
      FROM workout_set ws
@@ -54,7 +54,13 @@ export async function getShareDone(db: Db, workoutId: string): Promise<number> {
      WHERE we.workout_id = ? AND we.deleted_at IS NULL AND ws.deleted_at IS NULL`,
     workoutId,
   );
-  return row && row.total > 0 ? row.done / row.total : 0;
+  return row!;
+}
+
+/** The share of them that are done, 0 before it has any. */
+export async function getShareDone(db: Db, workoutId: string): Promise<number> {
+  const { total, done } = await getSetsDone(db, workoutId);
+  return total > 0 ? done / total : 0;
 }
 
 function defaultName(date: Date): string {
@@ -879,6 +885,7 @@ export type FinishExercise = {
 
 export type FinishSummary = {
   name: string;
+  notes: string;
   /** Counts finished workouts: this was your Nth. */
   number: number;
   started_at: number;
@@ -935,6 +942,7 @@ export async function getFinishSummary(db: Db, id: string): Promise<FinishSummar
 
   return {
     name: workout.name,
+    notes: workout.notes,
     number: count?.number ?? 1,
     started_at: workout.started_at,
     ended_at: workout.ended_at,

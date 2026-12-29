@@ -1,5 +1,4 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
@@ -18,6 +17,7 @@ import { hour12 } from '@/components/time-sheet';
 import { workoutActions } from '@/components/workout-menu';
 import { AiReviewEntry } from '@/components/workout-review/entry';
 import type { Unit } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { useActiveWorkout, useQuery, useSettings } from '@/db/use-query';
 import { getFinishSummary, getWorkoutDetail, type FinishSummary, type WorkoutDetail } from '@/db/workouts';
 import { exerciseTimes } from '@/lib/exercise-time';
@@ -38,7 +38,7 @@ import { useWorkoutHeart } from '@/lib/use-workout-heart';
 
 /** A finished workout: what it came to, the whole of it as a line in time, and every set. */
 export default function PastWorkoutScreen() {
-  const db = useSQLiteContext();
+  const db = useDb();
   const { id } = useLocalSearchParams<{ id: string }>();
   const workout = useQuery((db) => getWorkoutDetail(db, id), [id]);
   const summary = useQuery((db) => getFinishSummary(db, id), [id]);

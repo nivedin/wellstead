@@ -1,5 +1,4 @@
 import * as Haptics from 'expo-haptics';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { AccessibilityInfo, StyleSheet, useWindowDimensions, type View } from 'react-native';
 import { LayoutAnimationConfig, useDerivedValue, useSharedValue } from 'react-native-reanimated';
@@ -20,6 +19,7 @@ import { startingKg, weightRange } from '@/components/weight-log';
 import { useAccent } from '@/constants/theme';
 import { deleteBodyWeight, listBodyWeight, logBodyWeight, restoreBodyWeight } from '@/db/body-weight';
 import type { BodyWeight, Unit } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { useQuery, useSettings } from '@/db/use-query';
 import { addDays, formatDay, recentDay, sameTimeOn, startOfDay } from '@/lib/days';
 import { DIALS, said, snapped } from '@/lib/onboarding/plinth';
@@ -61,7 +61,7 @@ export default function WeightScreen() {
 type Props = { entries: BodyWeight[]; unit: Unit; today: number };
 
 function Scales({ entries, unit, today }: Props) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const { dark } = usePaper();
   const accent = useAccent();
   const steps: Steps = { step: 0.1, least: weightRange[unit].from, most: weightRange[unit].to };

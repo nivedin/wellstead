@@ -1,6 +1,5 @@
 import * as Haptics from 'expo-haptics';
 import { Stack } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, BackHandler, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -65,6 +64,7 @@ import { getSettings, setUnit, updateSetting, type Settings } from '@/db/setting
 import { saveAnswers } from '@/db/starter';
 import { getAccount } from '@/db/sync';
 import { trainingGoals, type TrainingGoal, type Unit } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { accountTables, useQuery, useSettings } from '@/db/use-query';
 import { abandonSignIn, canSignIn, finishSignIn, signIn, signInError, signOut, type PendingSignIn } from '@/lib/account';
 import { pressKey, startEntry, type Entry, type Key } from '@/lib/keypad';
@@ -187,7 +187,7 @@ function next(options: number[], value: number, way: 1 | -1): number {
 }
 
 function Onboarding({ settings, signedIn }: { settings: Settings; signedIn: boolean }) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const paper = usePaper();
   const c = useColors();
   const insets = useSafeAreaInsets();

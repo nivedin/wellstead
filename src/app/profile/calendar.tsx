@@ -5,9 +5,9 @@ import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { LayoutAnimationConfig } from 'react-native-reanimated';
 
 import { usePaper } from '@/components/one/paper';
-import { DayRow } from '@/components/page/day-row';
 import { Page, PageHeading, PageScroll, usePage } from '@/components/page/page';
 import { Fact, Quiet } from '@/components/page/parts';
+import { WorkoutRow } from '@/components/page/workout-row';
 import { EDGE, HEADING_SCALE, RoundButton, Section, words } from '@/components/tabs/parts';
 import { YearStuds } from '@/components/tabs/year';
 import { useColors } from '@/constants/theme';
@@ -211,29 +211,6 @@ function Total({ label, said, gain, children }: TotalProps) {
   );
 }
 
-function WorkoutRow({ workout: w, unit }: { workout: WorkoutSummary; unit: Unit }) {
-  const c = useColors();
-  const large = useWindowDimensions().fontScale > 1.25;
-  const detail = [formatHoursMinutes(seconds(w)), w.volume_kg > 0 && `${inUnit(w.volume_kg, unit)} ${unit}`].filter(Boolean).join(' · ');
-  const bests = w.record_count === 0 ? null : w.record_count === 1 ? 'New Best' : `${w.record_count} New Bests`;
-  const day = new Date(w.started_at).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
-  return (
-    <DayRow
-      at={w.started_at}
-      under="weekday"
-      label={[day, w.name, detail, bests].filter(Boolean).join(', ')}
-      title={w.name}
-      detail={large && bests ? `${detail} · ${bests}` : detail}
-      workout={{ id: w.id, name: w.name, in: 'title' }}>
-      {bests && !large && (
-        <Text numberOfLines={1} style={[words.small, styles.bests, { color: c.accent }]}>
-          {bests}
-        </Text>
-      )}
-    </DayRow>
-  );
-}
-
 /** A month's name and its first figures, which are what's to be seen of it. */
 const FIGURES = 52 + 34 + 18 + 62;
 const ROUND = 44;
@@ -245,5 +222,4 @@ const styles = StyleSheet.create({
   totals: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 28 },
   total: { width: '50%', paddingRight: 14 },
   rows: { marginTop: 30 },
-  bests: { alignSelf: 'center' },
 });

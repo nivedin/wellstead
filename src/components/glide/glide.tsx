@@ -64,8 +64,10 @@ type Paged = {
   late: boolean;
   root: ComponentRef<typeof View> | null;
   parts: Map<string, OnPage>;
-  /** What floats over it and the other tabs. */
+  /** What's over it, on a view of its own, and a part of it too. */
   floats: Paged | null;
+  /** This is over a page, and round it: all of the screen, where that has only a part of it. */
+  around: boolean;
   /** 1 while it's away, 0 in its place. */
   away: SharedValue<number>;
   /** It has what's on it, and what of that isn't in its place yet. */
@@ -141,9 +143,12 @@ export const isGliding = () => flight !== null && !flight.lands;
 /** While it is, the other page comes at once under it. */
 export const useGliding = () => useSyncExternalStore(subscribe, isGliding);
 
-/** Where a part is on its page, in its place there, whatever it's moved by just now. */
+/** All of the screen a page is on. */
+const screenOf = ({ root, floats }: Paged) => (floats?.around ? floats.root : root);
+
+/** Where a part is on its page's screen, in its place there, whatever it's moved by just now. */
 function spotOf(page: Paged, { ref, along }: OnPage): Spot | null {
-  const [own, root] = [ref.current, page.root];
+  const [own, root] = [ref.current, screenOf(page)];
   if (!own || !root) return null;
   // What it's in may be scrolled, which its place there doesn't say.
   let [left, top] = [0, 0];
@@ -394,10 +399,12 @@ export function useStillness() {
   }, [is]);
 }
 
+type Its = Pick<Paged, 'route'> & Partial<Pick<Paged, 'name' | 'own' | 'sheet' | 'late' | 'floats' | 'around'>>;
 /** A page as it's made. The one that's waited for is still away. */
-function made(its: Pick<Paged, 'name' | 'route' | 'own' | 'sheet' | 'late' | 'floats'>): Paged {
+function made(its: Its): Paged {
   const page: Paged = {
-    ...{ ...its, root: null, parts: new Map(), away: makeMutable(0) },
+    ...{ name: undefined, own: false, sheet: false, late: false, floats: null, around: false, ...its },
+    ...{ root: null, parts: new Map(), away: makeMutable(0) },
     ...{ ready: false, held: new Set(), focused: false, turn: 0, before: null, came: [] },
   };
   if (isNext(page)) page.away.set(1);
@@ -411,6 +418,9 @@ function isIn(page: Paged, root: ComponentRef<typeof View> | null) {
 /** Its view is there. */
 function opens(page: Paged, root: ComponentRef<typeof View> | null): () => void {
   isIn(page, root);
+  // One that takes another's place on its screen is left the way that one was come to.
+  const other = last(({ name, route }) => name === page.name && route === page.route);
+  if (other) page.before = other.before;
   pages.add(page);
   if (flight && isNext(page)) tell({ ...flight, to: page });
   return () => {
@@ -427,12 +437,18 @@ function stands(page: Paged, ready: boolean, focused: boolean) {
 const Context = createContext<Paged | null>(null);
 const Floating = createContext<Paged | null>(null);
 
-/** The tabs, and what floats over all of them: whichever's in view, that's a part of it too. */
-export function GlideTabs({ floats, children }: { floats: ReactElement; children: ReactNode }) {
+/** What's over other pages. Its view is given what's returned with it. */
+function useOver(around: boolean) {
   const { key } = useRoute();
-  const [page] = useState(() => made({ name: undefined, route: key, own: false, sheet: false, late: false, floats: null }));
+  const [page] = useState(() => made({ route: key, around }));
   const root = useRef<ComponentRef<typeof View>>(null);
   useLayoutEffect(() => isIn(page, root.current), [page]);
+  return [page, root] as const;
+}
+
+/** The tabs, and what floats over all of them: whichever's in view, that's a part of it too. */
+export function GlideTabs({ floats, children }: { floats: ReactElement; children: ReactNode }) {
+  const [page, root] = useOver(false);
   return (
     <>
       <Floating value={page}>{children}</Floating>
@@ -445,6 +461,17 @@ export function GlideTabs({ floats, children }: { floats: ReactElement; children
   );
 }
 
+/** A screen its page has only a part of, under what's at its `top`: that's a part of the page too. */
+export function GlideUnder({ top, children, ...view }: ViewProps & { top: ReactElement }) {
+  const [page, root] = useOver(true);
+  return (
+    <View ref={root} collapsable={false} {...view}>
+      <Context value={page}>{top}</Context>
+      <Floating value={page}>{children}</Floating>
+    </View>
+  );
+}
+
 type PageProps = ViewProps & {
   name?: string;
   own?: boolean;
@@ -454,7 +481,7 @@ type PageProps = ViewProps & {
   ready?: boolean;
 };
 
-/** A page that others glide to and from: all of a screen. */
+/** A page that others glide to and from: all of a screen, or what `GlideUnder` leaves of one. */
 export function GlidePage({ name, own = false, sheet = false, late = false, ready = true, children, ...view }: PageProps) {
   const focused = useIsFocused();
   const { key } = useRoute();

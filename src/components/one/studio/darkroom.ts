@@ -1,6 +1,6 @@
 import { AlphaType, ColorType, Skia, type SkImage } from '@shopify/react-native-skia';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
-import { useEffect, useEffectEvent, useSyncExternalStore } from 'react';
+import { useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react';
 
 import { readModel } from '@/components/body/body-model';
 import { freeNow, hasChip } from '@/lib/gl';
@@ -69,6 +69,8 @@ type Steps = Generator<number, void>;
 const prints = new Map<string, Prints>();
 const listeners = new Set<() => void>();
 let orders: Order[] = [];
+/** The page they're from, the last one opened: a client's is there before the one whose place it takes has gone. */
+let page: symbol | null = null;
 let move: Move | null = null;
 let room: Room | null = null;
 let opening = false;
@@ -422,8 +424,19 @@ function close() {
  * it changes, only what it needs is drawn. With `paused`, nothing is. False once this phone turns out not to manage it.
  */
 export function useDarkroom(next: Order[], scene: string, paused: boolean): boolean {
+  const [own] = useState(() => Symbol());
+  // Before anything's asked for. One that another has taken the place of closes nothing: it's the other's by then.
+  useEffect(() => {
+    page = own;
+    return () => {
+      if (page !== own) return;
+      page = null;
+      close();
+    };
+  }, [own]);
   const asked = next.map(({ key }) => key).join('\n');
   const ask = useEffectEvent(() => {
+    if (page !== own) return;
     orders = next;
     if (next.length === 0) return;
     open();
@@ -436,7 +449,6 @@ export function useDarkroom(next: Order[], scene: string, paused: boolean): bool
   useEffect(() => {
     settledAt = performance.now() + SETTLES;
   }, [scene]);
-  useEffect(() => close, []);
   return useSyncExternalStore(subscribe, () => can.draw);
 }
 

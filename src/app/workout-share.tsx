@@ -3,7 +3,6 @@ import * as ImagePicker from 'expo-image-picker';
 import * as MediaLibrary from 'expo-media-library';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
-import { useSQLiteContext } from 'expo-sqlite';
 import { createRef, useEffect, useMemo, useState, type ComponentRef } from 'react';
 import { Alert, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSharedValue } from 'react-native-reanimated';
@@ -27,6 +26,7 @@ import { getExerciseHistory } from '@/db/exercises';
 import { getPlannedNames } from '@/db/schedule';
 import { updateSetting } from '@/db/settings';
 import type { Db, Unit } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import { useQuery, useSettings } from '@/db/use-query';
 import { getFinishSummary, getWeekWorkouts, getWorkoutDetail } from '@/db/workouts';
 import { addDays, startOfDay, startOfWeek } from '@/lib/days';
@@ -90,7 +90,7 @@ export default function WorkoutShare() {
 }
 
 function Share({ loaded, unit, accent, lastCard }: { loaded: Loaded; unit: Unit; accent: AccentId; lastCard: string }) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const c = useColors();
   const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<'image' | 'text'>('image');

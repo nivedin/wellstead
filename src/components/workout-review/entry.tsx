@@ -9,7 +9,9 @@ import { Icon } from '@/components/icon';
 import { usePaper } from '@/components/one/paper';
 import { QuietButton } from '@/components/quiet-button';
 import { HEADING_SCALE, words } from '@/components/tabs/parts';
+import { clientOf } from '@/db/owner';
 import { getAccount } from '@/db/sync';
+import { useDb } from '@/db/use-db';
 import { accountTables, useQuery } from '@/db/use-query';
 import { canReview, getWorkoutReview } from '@/db/workout-review';
 import { fadeIn } from '@/lib/motion';
@@ -22,8 +24,12 @@ type Props = {
   style?: StyleProp<ViewStyle>;
 };
 
-/** AI Review of a finished workout; once it's been reviewed, what to do next time, which opens the review. */
-export function AiReviewEntry({ workoutId, heart, style }: Props) {
+/** AI Review of a finished workout; once it's been reviewed, what to do next time, which opens the review. A client's has none. */
+export function AiReviewEntry(props: Props) {
+  return clientOf(useDb()) === null ? <Entry {...props} /> : null;
+}
+
+function Entry({ workoutId, heart, style }: Props) {
   const paper = usePaper();
   const [ask, consentSheet] = useAiConsent();
   const state = useQuery(

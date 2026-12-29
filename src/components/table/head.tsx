@@ -1,6 +1,5 @@
 import { Canvas, Group, LinearGradient, Rect, vec } from '@shopify/react-native-skia';
 import { useIsFocused } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
@@ -12,7 +11,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { useDurationSheet } from '@/components/duration-sheet';
-import { Glides } from '@/components/glide/glide';
+import { Glides, useGliding } from '@/components/glide/glide';
 import { HeartGlyph, HeartLine } from '@/components/heart-line';
 import { Icon } from '@/components/icon';
 import { usePaper } from '@/components/one/paper';
@@ -21,6 +20,7 @@ import { SavedInput } from '@/components/saved-input';
 import { VoiceButton } from '@/components/voice-button';
 import { useColors } from '@/constants/theme';
 import type { Settings } from '@/db/settings';
+import { useDb } from '@/db/use-db';
 import { updateWorkout, type WorkoutDetail } from '@/db/workouts';
 import { heartScale, LIVE_GAP, type HeartSample } from '@/lib/heart';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
@@ -121,7 +121,7 @@ function Finish({ title, onPress }: { title: string; onPress: () => void }) {
 
 /** The workout's name on one line, and the whole of it to edit once tapped. */
 function Name({ workout }: { workout: WorkoutDetail }) {
-  const db = useSQLiteContext();
+  const db = useDb();
   const c = useColors();
   const paper = usePaper();
   const [editing, setEditing] = useState(false);
@@ -166,7 +166,9 @@ type VitalsProps = Pick<Props, 'frame' | 'workout' | 'settings' | 'live'>;
  * that was left running.
  */
 function Vitals({ frame, workout, settings, live }: VitalsProps) {
-  const now = useNow(live);
+  // On its way to another page it's drawn there, and stands still here till that has it.
+  const gliding = useGliding();
+  const now = useNow(live && !gliding);
   const focused = useIsFocused();
   const heart = useLiveHeart(workout.id, live && focused);
   const duration = useDurationSheet(workout);

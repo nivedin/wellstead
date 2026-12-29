@@ -8,8 +8,10 @@ import { Section, words } from '@/components/tabs/parts';
 import { Thread } from '@/components/tabs/thread';
 import { useColors } from '@/constants/theme';
 import type { ExerciseKind, Unit } from '@/db/types';
+import { useDb } from '@/db/use-db';
 import type { StatSession } from '@/lib/exercise-stats';
 import { MAX_TEXT_SCALE } from '@/lib/keypad';
+import { ofClient } from '@/lib/of-client';
 import {
   metricsFor,
   metricUnits,
@@ -73,6 +75,7 @@ type Props = {
 
 /** One measure over 1, 6 or 12 months: its best with how it has changed, and a line a finger reads each workout on. */
 export function Progress({ kind, sessions, unit, width }: Props) {
+  const db = useDb();
   const c = useColors();
   const paper = usePaper();
   const sheet = useSheetParams();
@@ -125,7 +128,7 @@ export function Progress({ kind, sessions, unit, width }: Props) {
 
   const measure = `${metric === 'e1rm' ? 'Estimated 1-rep max' : titles[metric]}, ${figure}${its ? ` ${its}` : ''}`;
   const open = (i: number) =>
-    router.push({ pathname: '/history/[id]', params: { id: current[i].workout_id, ...sheet } });
+    router.push({ pathname: '/history/[id]', params: { id: current[i].workout_id, ...sheet, ...ofClient(db) } });
 
   return (
     <Section wide title="Progress">
