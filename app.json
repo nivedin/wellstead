@@ -196,7 +196,7 @@
           "androidSpeechServicePackages": ["com.google.android.as"]
         }
       ],
-      "@bacons/apple-targets"
+      ["@bacons/apple-targets", { "match": "widgets" }]
     ],
     "experiments": {
       "typedRoutes": true,
