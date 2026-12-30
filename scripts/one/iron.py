@@ -12,7 +12,7 @@ from lifter import APP, IRON, LOOK, bsdf, linear, material, rig_defs
 FONT = os.path.join(APP, 'node_modules/@expo-google-fonts/inter/700Bold/Inter_700Bold.ttf')
 
 FINISH = {
-    'frame': material('Frame', linear(LOOK['frame']), 0.38, 0.55),
+    'frame': material('Frame', linear(LOOK['frame']), LOOK.get('frameRough', 0.38), 0.55),
     'pad': material('Pad', linear(LOOK['pad']), 0.55, 0, 0, 0.35),
     'steel': material('Steel', linear(LOOK['steelC']) if 'steelC' in LOOK else (0.60, 0.61, 0.64), 0.24, 1.0),
     'rubber': material('Rubber', linear(LOOK.get('iron', '#111113')), 0.62, 0, 0, 0.35),

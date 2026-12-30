@@ -16,13 +16,22 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lifter import (  # noqa: E402
-    CLAY, DATA, HELPING, LOOK, ONLY, OUT, POSES, THE_SET, WORKING, body, bsdf, linear, material, matrix, names, rig, rig_defs,
+    CLAY, DATA, HEAD, HELPING, LOOK, ONLY, OUT, POSES, THE_SET, WORKING, body, bsdf, linear, material, matrix, names, rig, rig_defs,
 )
+from fibre import grained, run  # noqa: E402
 from iron import FINISH, KNURL, bar, fittings, link, load_plates, near, plates, shaft  # noqa: E402
 
 STAGE = (390, 844)
 # What reaches the stage's sides is rendered this many points wider on each, for a screen wider than the stage.
 BLEED = 40
+
+
+if 'grain' in LOOK:
+    # The head, and what isn't a muscle, stay smooth.
+    body.data.materials[HEAD] = CLAY.copy()
+    run(body.data)
+    for m in (CLAY, WORKING, HELPING):
+        grained(m, LOOK['grain'])
 
 
 # ---- the bench
@@ -117,11 +126,21 @@ def aim(scene, at):
     camera.data.shift_x, camera.data.shift_y = -across * STAGE[0] / STAGE[1], -down
     camera.data.dof.use_dof = True
     camera.data.dof.focus_distance, camera.data.dof.aperture_fstop = c['dof']
-    s.render.resolution_x, s.render.resolution_y = width * 2, tall * 2
+    s.render.resolution_x, s.render.resolution_y = (round(v * scene.get('fine', 2)) for v in (width, tall))
+
+
+def posed(name):
+    """A pose by its name, or part of the way from one of a lift's to the next: `b3.5`."""
+    if name in POSES['poses']:
+        return POSES['poses'][name]
+    lift, part = name[0], float(name[1:])
+    a, b = (POSES['poses'][f'{lift}{i:02d}'] for i in (int(part), int(part) + 1))
+    along = lambda x, y: [along(p, q) for p, q in zip(x, y)] if isinstance(x, list) else x + (y - x) * (part % 1)
+    return {**a, 'basis': along(a['basis'], b['basis']), 'bar': along(a['bar'], b['bar'])}
 
 
 def render(scene):
-    began, pose, mask = time.time(), POSES['poses'][scene['pose']], scene.get('who')
+    began, pose, mask = time.time(), posed(scene['pose']), scene.get('who')
     hide, unseen = set(scene.get('hide', [])), set(scene.get('unseen', []))
 
     # The lifter, and which of their muscles work. As a matte they aren't there, and cut out of what's behind them.
@@ -169,6 +188,7 @@ def render(scene):
     sky.inputs['Color'].default_value = (*linear('#F6F7FC'), 1)
     sky.inputs['Strength'].default_value = 0.95 if scene.get('sky') else 0
     s.view_settings.view_transform = 'Raw' if mask else 'Khronos PBR Neutral'
+    s.view_settings.exposure = 0 if mask else scene.get('exposure', 0)
     s.cycles.max_bounces, s.cycles.samples = (0, 48) if mask else (6, scene.get('samples', 96))
 
     aim(scene, at)
@@ -178,6 +198,16 @@ def render(scene):
     print(f'DONE {scene["name"]} {time.time() - began:.1f} s', flush=True)
 
 
+def moments(scene):
+    """A lift's way down in so many pictures, slow at both ends: played there and back, it's a rep."""
+    count = scene.get('through')
+    if not count:
+        return [scene]
+    way = [(1 - math.cos(math.pi * i / (count - 1))) / 2 for i in range(count)]
+    return [{**scene, 'name': f'{scene["name"]}-{i:02d}', 'pose': f'b{min(13.9999, 14 * w):.4f}'} for i, w in enumerate(way)]
+
+
 for scene in THE_SET['scenes']:
-    if not ONLY or scene['name'] in ONLY:
-        render({**THE_SET['every'], **scene})
+    for one in moments(scene):
+        if not ONLY or one['name'] in ONLY or scene['name'] in ONLY:
+            render({**THE_SET['every'], **one})

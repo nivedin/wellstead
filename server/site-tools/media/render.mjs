@@ -9,7 +9,7 @@
 //              out with git archive into a temporary folder
 //   --app      an app checkout to render instead; its files are copied, never written to
 //   --accents  some of the app's accents, comma-separated (default: all of them)
-//   --only     some of: hero, howto, lifts, card, og, filters (default: all but hero and og, which the site no longer
+//   --only     some of: hero, howto, lifts, og, filters (default: all but hero and og, which the site no longer
 //              shows: its hero is site-tools/hero)
 //   --check    a folder for check images, and the hero's stage-edge check: the page's hero, with the accent
 //              variables of public/site/site*.css and hero-light.css, screenshotted in Chrome at 1x and 2x
@@ -22,7 +22,6 @@
 //   public/site/media/hero-<view>-<accent>.{webm,mp4,webp}    the hero rep, the accent's light baked in
 //   public/site/media/howto-<view>-<accent>.{webm,mp4,webp}   the How-To rep on the stage card
 //   public/site/media/lift-<slug>-<accent>.webp               the strip's stills, transparent
-//   public/site/media/body-card-<accent>.webp                 the colour section's body, transparent
 //   site-tools/og-body.webp (burgundy, for og.html), site-tools/media.json, site-tools/accent-filters.json
 //   and site-tools/still-filters.svg.
 // Needs ffmpeg (libx264, libsvtav1), cwebp and Google Chrome. The same inputs, hero-light.css included, make
@@ -57,7 +56,7 @@ const OG_BODY = path.join(SITE_TOOLS, 'og-body.webp');
 
 /** Build 7, which shipped as 1.2.0. */
 const DEFAULT_REV = '387dcf8';
-const PARTS = ['hero', 'howto', 'lifts', 'card', 'og', 'filters'];
+const PARTS = ['hero', 'howto', 'lifts', 'og', 'filters'];
 /** Sizes on the approved desktop board, Site-Desktop.dc.html, in CSS pixels. */
 const BOARD = {
   hero: {
@@ -67,7 +66,6 @@ const BOARD = {
   },
   howto: { width: 720, height: 626, measured: '#howto stage card: 720 × 626, #0B0B0D, its glow 600 × 520 at (60, 300), var(--left) at 0.3' },
   lift: { width: 200, height: 200, measured: '.lift-img: 200 × 200, #0B0B0D, the image object-fit: contain' },
-  bodyCard: { width: 128, height: 292.4, measured: '.unc-body: 128 wide in the 380 × 400 Up Next card, 292.4 tall from its image' },
 };
 /** The page shows everything at twice the board's size. */
 const SCALE = 2;
@@ -115,11 +113,6 @@ const STRIP = [
   { clip: 'bicep_curl', name: 'Bicep Curl (Dumbbell)', view: 'q', at: 0.5 },
 ];
 const OG_SIZE = 1200;
-/**
- * The Up Next body's file, for a 3x screen where it is widest: site.css shows it 132 px wide on a phone (128 from 600
- * up), so 396 px, at the board's shape (BOARD.bodyCard).
- */
-const BODY_CARD = { cssWidth: 132, scale: 3 };
 
 // ---------------------------------------------------------------------------------------------------
 // Small helpers
@@ -760,28 +753,6 @@ function isThere(file) {
   return existsSync(path.dirname(file)) && readdirSync(path.dirname(file)).some((name) => hashed.test(name));
 }
 
-async function renderBodyCards(session, accentIds) {
-  const { info } = session;
-  const clip = info.clips.find((c) => c.name === HERO_CLIP);
-  const width = BODY_CARD.cssWidth * BODY_CARD.scale;
-  const height = Math.round((width * BOARD.bodyCard.height) / BOARD.bodyCard.width);
-  const files = {};
-  for (const accent of accentIds) {
-    // As BodyFigure: drawn at twice the pixels and brought down.
-    let pixels = null;
-    await session.job(
-      async (_, premultiplied) => {
-        pixels = straight(premultiplied, width * 2, height * 2, 2);
-      },
-      (p) => `media.renderStill(${JSON.stringify({ look: looks.gradient(info.accents[accent]), worked: clip.worked, width: width * 2, height: height * 2, path: p })})`,
-    );
-    const file = path.join(OUT, `body-card-${accent}.webp`);
-    await webp(pixels, width, height, 4, file, session.work);
-    files[accent] = { file, bytes: (await fs.stat(file)).size, extent: extent(pixels, width, height) };
-  }
-  return { width, height, worked: clip.worked, files };
-}
-
 async function renderOg(session) {
   const { info } = session;
   const clip = info.clips.find((c) => c.name === HERO_CLIP);
@@ -1303,7 +1274,7 @@ async function main() {
       rerun: {
         how: 'cd server/site-tools/media && npm ci && node render.mjs, then from server/: node site-tools/hash.mjs',
         options:
-          '--rev <commit> (default 387dcf8, build 7) | --app <checkout>; --accents burgundy,ember,… (default all); --only hero,howto,lifts,card,og,filters (default all); --check <dir> (check images and the hero stage-edge check); --jobs <n> (encodes side by side, default 3)',
+          '--rev <commit> (default 387dcf8, build 7) | --app <checkout>; --accents burgundy,ember,… (default all); --only hero,howto,lifts,og,filters (default all); --check <dir> (check images and the hero stage-edge check); --jobs <n> (encodes side by side, default 3)',
         time: 'about 28 minutes for everything with --check on an M2 Pro (27 min 30 s on 2026-12-22), most of it drawing and encoding the 48 videos',
         deterministic:
           "The same inputs, hero-light.css included, make the same bytes on the same machine and Chrome: the body comes from WebGL on its GPU, the light and card under it are drawn on the CPU, as Chrome drew the same CSS gradient a level apart from one page to the next on the GPU.",
@@ -1317,7 +1288,6 @@ async function main() {
       names: {
         video: 'site/media/<set>-<view>-<accent>.<ext>: set hero or howto, view q, side or top, ext webm (AV1), mp4 (H.264) or webp (the poster, frame 0)',
         lift: 'site/media/lift-<slug>-<accent>.webp',
-        bodyCard: 'site/media/body-card-<accent>.webp',
       },
       heroLight: {
         file: 'server/site-tools/hero-light.css',
@@ -1332,7 +1302,7 @@ async function main() {
       },
       stages: old ? {} : (previous.stages ?? {}),
       looks: {
-        gradient: "useGradientBodyLook: clay dim(gradient.left, 0.42), muscles #EDEDED, lift 0.5 (hero videos, body card, og-body)",
+        gradient: "useGradientBodyLook: clay dim(gradient.left, 0.42), muscles #EDEDED, lift 0.5 (hero videos, og-body)",
         howto: "useBodyLook, dark: clay #44444A, muscles the accent's dark, lift 0.5 (How-To videos, lift stills)",
         byAccent: Object.fromEntries(allAccents.map((a) => [a, { gradient: looks.gradient(info.accents[a]), howto: looks.howto(info.accents[a]) }])),
       },
@@ -1373,23 +1343,6 @@ async function main() {
           files: Object.fromEntries(accentIds.map((a) => [a, `site/media/lift-${clip.slug}-${a}.webp`])),
         };
       });
-    }
-
-    if (wants('card')) {
-      const card = await renderBodyCards(session, accentIds);
-      media.stages.bodyCard = {
-        board: BOARD.bodyCard,
-        aspect: `${card.width} / ${card.height}`,
-        image: { width: card.width, height: card.height },
-        look: 'gradient',
-        worked: card.worked,
-        background: 'transparent',
-        from: `createBodyStills, as the Up Next card's BodyFigure: ${HERO_CLIP}'s muscles, facing them, drawn at 2x and brought down`,
-        shown: `${BODY_CARD.cssWidth} CSS px wide at most (site.css .unc-body on a phone), so drawn for a ${BODY_CARD.scale}x screen`,
-      };
-      for (const [accent, f] of Object.entries(card.files)) {
-        media.files[rel(f.file)] = { width: card.width, height: card.height, bytes: f.bytes, accent, view: 'front', look: 'gradient', transparent: true, bodyBox: f.extent };
-      }
     }
 
     if (wants('og')) {

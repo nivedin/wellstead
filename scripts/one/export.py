@@ -22,7 +22,7 @@ RENDERS = sys.argv[1]
 DONE = tempfile.mkdtemp()
 SCENES = json.load(open(os.path.join(HERE, 'scenes.json')))
 # How many points further left than the stage a picture was seen from.
-ASIDE = {scene['name']: scene['aside'] for s in SCENES['sets'].values() for scene in s['scenes'] if 'aside' in scene}
+ASIDE = {scene['name']: scene['aside'] for s in SCENES['sets'].values() for scene in s.get('scenes', ()) if 'aside' in scene}
 
 FIGURES = ['front', 'back', 'legs', 'legsback', 'seat']
 WEIGHTS = [f'{unit}-{w}' for unit, all_ in (('kg', '25 20 15 10 5 2_5 1_25'), ('lb', '45 35 25 10 5 2_5')) for w in all_.split()]

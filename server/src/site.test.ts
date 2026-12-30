@@ -1,27 +1,19 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import {
-  ACCENTS,
-  accentMedia,
   APP_STORE_URL,
   BASE_URL,
-  indexWith,
-  LIFTS,
-  liftAlt,
-  liftsFrom,
   NOT_FOUND_FILE,
   PAGES,
   robotsTxt,
   sitemapXml,
-  slug,
-  type AccentMedia,
 } from '../site-tools/site.mjs';
 
 /**
@@ -31,8 +23,6 @@ import {
  */
 const PUBLIC = process.env.SITE_PUBLIC ?? fileURLToPath(new URL('../public/', import.meta.url));
 const HASH_SCRIPT = fileURLToPath(new URL('../site-tools/hash.mjs', import.meta.url));
-/** What site-tools/media made, once it has: the 3D files for every accent and the strip's lifts. */
-const MEDIA_JSON = fileURLToPath(new URL('../site-tools/media.json', import.meta.url));
 const WRANGLER = fileURLToPath(new URL('../wrangler.jsonc', import.meta.url));
 
 /** The only other addresses the site names, and where. */
@@ -87,21 +77,12 @@ const inlineScripts = (html: string) =>
   [...html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)]
     .filter((m) => !/\ssrc=|application\/(ld\+)?json/.test(m[1] ?? ''))
     .map((m) => m[2]);
-/** The data blocks a page carries for site.js (#accent-media), parsed. */
+/** The data blocks a page carries for site.js (#rep), parsed. */
 const dataBlocks = (html: string): unknown[] =>
   [...html.matchAll(/<script type="application\/json"[^>]*>([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
 /** Every string in a parsed JSON value. */
 const leaves = (value: unknown): string[] =>
   typeof value === 'string' ? [value] : value && typeof value === 'object' ? Object.values(value).flatMap(leaves) : [];
-/** /site/ paths without their content hashes, as site-tools/site.mjs writes them before hash.mjs runs. */
-const unhash = (source: string) =>
-  source.replace(/(\/site\/[^\s"'()<>,]*?)\.[0-9a-f]{8}(\.[A-Za-z0-9]+)(?![A-Za-z0-9_.~%+-])/g, '$1$2');
-/** A stylesheet's innermost rules, comments dropped: each selector and its declarations. */
-const cssRules = (css: string) =>
-  [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
-    selector: m[1].trim().replace(/\s+/g, ' '),
-    body: m[2],
-  }));
 const ids = (html: string) => new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
 
 /** public/_headers: each URL pattern's headers, by lower-case name. */
@@ -163,6 +144,7 @@ function references(rel: string): [string, string][] {
   if (rel.endsWith('.css')) {
     for (const m of source.matchAll(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g)) found.push(m[2]);
   }
+  if (rel.endsWith('.js')) for (const m of source.matchAll(/["'`](\/site\/[^"'`\s]+)["'`]/g)) found.push(m[1]);
   for (const m of source.matchAll(/https?:\/\/[^\s"'<>()\\]+/g)) found.push(m[0]);
   const local: [string, string][] = [];
   for (const ref of new Set(found)) {
@@ -298,7 +280,7 @@ describe('the site', () => {
         }
         if (!VOID.test(name.toLowerCase()) && !attrs.trimEnd().endsWith('/')) open.push({ name, rises });
       }
-      if (rel === 'index.html') assert.equal(badges, 2, 'the hero’s and the download card’s');
+      if (rel === 'index.html') assert.equal(badges, 2, 'the hero’s and the end’s');
     }
   });
 
@@ -431,170 +413,71 @@ function parseJsonc(source: string): unknown {
   return JSON.parse(out.replace(/,(\s*[}\]])/g, '$1'));
 }
 
-describe('the 3D body, in every accent', () => {
+describe('the home page', () => {
   const html = text('index.html');
-  const map = dataBlocks(html)[0] as AccentMedia;
-  const media = existsSync(MEDIA_JSON) ? (JSON.parse(readFileSync(MEDIA_JSON, 'utf8')) as { files?: object }) : null;
-  const lifts = liftsFrom(media);
-  const tiles = [...html.matchAll(/<figure class="lift"><div class="lift-img"><img ([^>]*)>/g)].map((m) => m[1]);
-  const copies = [...html.matchAll(/<figure class="lift copy" aria-hidden="true"><div class="lift-img"><img ([^>]*)>/g)];
   const attr = (tag: string, name: string) => tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1];
   const css = text(siteFiles.find((f) => /^site\/site(\.[0-9a-f]{8})?\.css$/.test(f))!);
+  type Files = { poster: string; webm: string; mp4: string };
+  const rep = dataBlocks(html)[0] as Record<string, Files>;
 
-  test('index.html carries the accent media map and nothing else for site.js', () => {
+  test('the rep: every view has its files, and without the script it shows the first and loads no video', () => {
     assert.equal(dataBlocks(html).length, 1);
-    assert.match(html, /<!-- accent-media:start -->\n<script type="application\/json" id="accent-media">/);
+    assert.deepEqual(Object.keys(rep), ['q', 'side', 'top']);
+    assert.deepEqual(leaves(rep).filter((url) => !resolvePath(url).file), []);
+    assert.deepEqual([...html.matchAll(/data-view="([a-z]+)"/g)].map((m) => m[1]), Object.keys(rep));
+    const video = html.match(/<video ([^>]*)>([\s\S]*?)<\/video>/)!;
+    assert.equal(attr(` ${video[1]}`, 'poster'), rep.q.poster);
+    assert.equal(attr(` ${video[1]}`, 'preload'), 'none');
+    assert.deepEqual([...video[2].matchAll(/<source src="([^"]+)"/g)].map((m) => m[1]), [rep.q.webm, rep.q.mp4]);
   });
 
-  test('every accent has every file the page can ask for, named as agreed', () => {
-    // Named literally, so hash.mjs renames them: /site/media/howto-<view>-<accent>.webp, .webm and .mp4,
-    // lift-<slug>-<accent>.webp and body-card-<accent>.webp; and the hero's stills, hero-<accent>.webp.
-    assert.deepEqual(JSON.parse(unhash(JSON.stringify(map))), accentMedia(lifts));
-    const missing = leaves(map).filter((url) => !resolvePath(url).file);
-    assert.deepEqual(missing, [], 'site-tools/media makes them');
-    // And against what site-tools/media says it made, once its media.json names files by accent.
-    if (media?.files && Object.keys(media.files).some((f) => /lift-.+-burgundy\.webp$/.test(f))) {
-      const made = new Set(Object.keys(media.files).map((f) => basename(unhash(`/site/media/${basename(f)}`))));
-      assert.deepEqual(leaves({ ...map, hero: null }).filter((url) => !made.has(basename(unhash(url)))), [], 'in media.json');
-    }
-  });
-
-  test('without the script the page shows burgundy’s files, the first view, and loads no video', () => {
-    for (const set of ['howto'] as const) {
-      const video = html.match(new RegExp(`data-stage="${set}"[\\s\\S]*?(<video [^>]*>)([\\s\\S]*?)</video>`));
-      assert.ok(video, `${set}: its video`);
-      const files = map[set].burgundy.q;
-      assert.equal(attr(video[1], 'poster'), files.poster, `${set}: poster`);
-      assert.equal(attr(video[1], 'preload'), 'none', `${set}: preload`);
-      assert.match(video[1], /\sclass="rep-video am"/, set);
-      assert.deepEqual([...video[2].matchAll(/<source src="([^"]+)"/g)].map((m) => m[1]), [files.webm, files.mp4], set);
-      assert.doesNotMatch(video[1], /\sdata-(q|side|top)-/, `${set}: its files are in #accent-media`);
-    }
-    const preload = links(html).filter((l) => l[1] === 'preload' && /\sas="image"/.test(l[3]));
-    assert.deepEqual(preload.map((l) => l[2]), [map.hero.burgundy], 'the hero’s still is preloaded');
-    for (const tag of [...tiles, ...copies.map((m) => m[1])]) {
-      assert.equal(attr(tag, 'src'), map.lift[attr(tag, 'data-lift')!]?.burgundy, tag);
-      assert.match(tag, /^class="am" /, tag);
-    }
-    const body = html.match(/<img class="unc-body am"( [^>]*)>/)?.[1] ?? '';
-    assert.equal(attr(body, 'src'), map.body.burgundy);
-    assert.match(body, /\sdata-body(\s|$)/);
-  });
-
-  test('each rep is named by its stage, whether its video can play or not, and the videos say nothing', () => {
+  test('the rep is named by its stage, whether its video can play or not, and the video says nothing', () => {
     // Chrome names a video with no source "Unable to play media.", so the name sits on the box that holds it.
     const js = text(siteFiles.find((f) => /^site\/site(\.[0-9a-f]{8})?\.js$/.test(f))!);
-    for (const set of ['howto'] as const) {
-      const stage = html.match(new RegExp(`<div class="${set}-stage"( [^>]*)>`))?.[1] ?? '';
-      assert.equal(attr(stage, 'role'), 'img', `${set}: role`);
-      assert.ok(attr(stage, 'aria-label')?.trim(), `${set}: aria-label`);
-      const video = html.match(new RegExp(`<div class="${set}-stage"[\\s\\S]*?(<video [^>]*>)`))?.[1] ?? '';
-      assert.equal(attr(video, 'aria-hidden'), 'true', `${set}: the video is hidden`);
-      assert.equal(attr(video, 'aria-label'), undefined, `${set}: the video has no name`);
-    }
+    const [, stage, video] = html.match(/<div class="howto-stage"( [^>]*)>\s*<video ([^>]*)>/) ?? [];
+    assert.equal(attr(stage, 'role'), 'img');
+    assert.ok(attr(stage, 'aria-label')?.trim());
+    assert.equal(attr(video, 'aria-hidden'), 'true');
+    assert.equal(attr(video, 'aria-label'), undefined);
     assert.doesNotMatch(js, /removeAttribute\(['"]aria-hidden['"]\)/, 'site.js never shows a video to assistive tech');
   });
 
-  test('the hero: a named stage holding burgundy’s still, and the dust over it', () => {
+  test('the hero: a named body, its first picture preloaded', () => {
     const hero = html.match(/<section class="hero"[\s\S]*?<\/section>/)?.[0] ?? '';
-    const stage = hero.match(/<div class="hero-stage"( [^>]*)>/)?.[1] ?? '';
-    assert.equal(attr(stage, 'role'), 'img');
-    assert.ok(attr(stage, 'aria-label')?.trim());
-    const still = hero.match(/<img class="hero-still am"( [^>]*)>/)?.[1] ?? '';
-    assert.equal(attr(still, 'src'), map.hero.burgundy);
-    assert.equal(attr(still, 'alt'), '');
-    assert.match(still, /\sdata-hero(\s|$)/);
-    const dust = hero.match(/<canvas class="dust"( [^>]*)>/)?.[1] ?? '';
-    assert.match(unhash(attr(dust, 'data-src') ?? ''), /^\/site\/hero\.js$/);
-    assert.match(unhash(attr(dust, 'data-body') ?? ''), /^\/site\/hero-body\.bin$/);
-    assert.equal(attr(dust, 'aria-hidden'), 'true');
-    // three.js is in hero.js, under its MIT licence, which must come with it.
-    assert.match(text(resolvePath(attr(dust, 'data-src')!).file!), /^\/\* three\.js: \/licenses\/three\.txt \*\//);
-    assert.match(text('licenses/three.txt'), /The MIT License[\s\S]*three\.js authors/);
+    const [, body, inside] = hero.match(/<div class="hero-body"( [^>]*)>([\s\S]*?)<\/div>/) ?? [];
+    assert.equal(attr(body, 'role'), 'img');
+    assert.ok(attr(body, 'aria-label')?.trim());
+    const pictures = [...inside.matchAll(/<img( [^>]*)>/g)].map((m) => m[1]);
+    assert.equal(pictures.length, 2, 'the body, and its muscles lit');
+    assert.ok(pictures.every((tag) => attr(tag, 'alt') === ''));
+    const preload = links(html).filter((l) => l[1] === 'preload' && /\sas="image"/.test(l[3]));
+    assert.deepEqual(preload.map((l) => l[2]), [attr(pictures[0], 'src')]);
   });
 
-  test('the strip: build 6’s lifts, twice for the loop, 10 s each, as site-tools/site.mjs writes it', () => {
-    assert.equal(unhash(indexWith(html, lifts)), unhash(html), 'node site-tools/site.mjs writes the strip and the map');
-    assert.deepEqual(tiles.map((tag) => attr(tag, 'data-lift')), lifts.map((lift) => lift.slug));
-    assert.deepEqual(copies.map((m) => attr(m[1], 'data-lift')), lifts.map((lift) => lift.slug));
-    assert.ok(copies.every((m) => attr(m[1], 'alt') === ''), 'the copies are hidden from assistive tech');
-    assert.ok(tiles.every((tag) => attr(tag, 'alt')), 'every lift has its alt text');
-    const speed = css.match(/\.js \.track \{ animation: lifts calc\(var\(--lifts, (\d+)\) \* 10s\) linear infinite; \}/);
-    assert.ok(speed, 'site.css: 10 s a lift');
-    assert.equal(Number(speed[1]), lifts.length, 'site.css: the strip’s length before site.js sets it');
-  });
-
-  test('no CSS filter on the 3D body or anything holding it; the stills take their accent’s SVG filter', () => {
-    assert.doesNotMatch(css, /--filter-|var\(--filter/);
-    const filtered = cssRules(css).filter((rule) => /(^|[;\s])filter\s*:/.test(rule.body));
-    const stills = filtered.map((rule) => {
-      const accent = rule.selector.match(/^\[data-accent="([a-z]+)"\] \.screen img, \[data-accent="\1"\] \.scard$/)?.[1];
-      assert.ok(accent, `${rule.selector}: a filter, on no still`);
-      assert.match(rule.body, new RegExp(`^\\s*filter: url\\(#still-${accent}\\);\\s*$`), rule.selector);
-      return accent;
-    });
-    assert.deepEqual(stills.toSorted(), ACCENTS.filter((accent) => accent !== 'burgundy').toSorted());
-    // The 3D body is never a still: no "am" in a phone's screen, and none a share card.
-    const am = [...html.matchAll(/<(img|video) ([^>]*)>/g)].filter((m) => /\sclass="([^"]* )?am( [^"]*)?"/.test(` ${m[2]}`));
-    assert.equal(am.length, 2 + tiles.length + copies.length + 1, 'the hero, the How-To rep, the strip and the Up Next body');
-    for (const m of am) assert.doesNotMatch(m[2], /scard/, m[2]);
-    for (const screen of html.matchAll(/<div class="screen"[^>]*>([\s\S]*?)<\/div>/g)) {
-      assert.doesNotMatch(screen[1], /class="([^"]* )?am[ "]|data-lift|data-body|rep-video/, 'a screen holds stills only');
+  test('the story: scenes that read as a page without the script, then the end with the download and the policies', () => {
+    const story = between(html, '<div class="story"', '<div class="sheet">') ?? '';
+    const scenes = [...story.matchAll(/<section class="scene" id="([a-z-]+)" aria-labelledby="\1-title">([\s\S]*?)<\/section>/g)];
+    assert.deepEqual(scenes.map((m) => m[1]), ['features', 'how-to', 'log', 'rest', 'lock', 'finish', 'review', 'stronger', 'year']);
+    const code = text(resolvePath(html.match(/<div class="story" data-src="([^"]+)"/)![1]).file!);
+    for (const [, id, scene] of scenes) {
+      assert.match(scene, new RegExp(`<h2 class="h2" id="${id}-title">[^<]`), `${id}: its words`);
+      if (id !== 'how-to') assert.match(scene, /<div class="screen">\s*<img [^>]*alt="[^"]+"/, `${id}: a phone, for the plain page`);
+      assert.ok(code.includes(`id:"${id}"`), `${id}: the story tells it`);
     }
-  });
-
-  test('the stills’ SVG filters sit between the still-filters markers, one for every accent but burgundy', () => {
-    const block = between(html, '<!-- still-filters:start -->', '<!-- still-filters:end -->');
-    assert.ok(block, 'index.html has <!-- still-filters:start --> and <!-- still-filters:end -->');
-    const svg = block.match(/<svg\s[^>]*>/)?.[0] ?? '';
-    for (const part of ['width="0"', 'height="0"', 'aria-hidden="true"']) assert.ok(svg.includes(part), `${svg}: ${part}`);
-    const missing = ACCENTS.filter((a) => a !== 'burgundy' && !new RegExp(`<filter [^>]*id="still-${a}"`).test(block));
-    assert.deepEqual(missing, [], 'paste site-tools/still-filters.svg between the markers');
-  });
-});
-
-describe('site-tools/site.mjs', () => {
-  test('slug() is the app’s', () => {
-    assert.equal(slug('Bench Press (Barbell)'), 'bench-press-barbell');
-    assert.equal(slug('Pull-Up'), 'pull-up');
-    assert.equal(slug("Farmer's Walk (Dumbbell)"), 'farmers-walk-dumbbell');
-  });
-
-  test('LIFTS: build 6’s strip, each named as the app names it, over its equipment', () => {
-    assert.deepEqual(
-      LIFTS.map((lift) => lift.clip),
-      ['bench_press', 'squat', 'pull_up', 'chest_fly_db', 'deadlift', 'lat_pulldown', 'hip_thrust', 'overhead_press',
-        'leg_press', 'lateral_raise', 'triceps_pushdown', 'bent_over_row', 'bulgarian_split_squat', 'bicep_curl'],
-    );
-    for (const lift of LIFTS) {
-      assert.equal(lift.slug, slug(lift.name));
-      const equipment = lift.name.match(/ \((.+)\)$/)?.[1] ?? 'Bodyweight';
-      assert.deepEqual(lift.lines, [lift.name.replace(/ \(.+\)$/, ''), equipment], lift.name);
-    }
-    assert.equal(liftAlt(LIFTS[0]), 'Bench press on the body');
-    assert.equal(liftAlt(LIFTS.find((lift) => lift.clip === 'bent_over_row')!), 'Bent-over row on the body');
-    assert.equal(liftAlt(LIFTS.find((lift) => lift.clip === 'bulgarian_split_squat')!), 'Bulgarian split squat on the body');
-  });
-
-  test('the strip is LIFTS until media.json has every accent, then media.json’s, with the equipment it leaves out', () => {
-    assert.deepEqual(liftsFrom(null), LIFTS);
-    // Burgundy only, as before every accent: LIFTS. Every accent but no lifts yet (still rendering): LIFTS.
-    const old = { files: { 'site/media/lift-squat-barbell.webp': {} }, clips: [{ slug: 'squat-barbell', name: 'Squat (Barbell)' }] };
-    assert.deepEqual(liftsFrom(old), LIFTS);
-    const files = { 'site/media/lift-pull-up-burgundy.webp': {} };
-    assert.deepEqual(liftsFrom({ files, lifts: [] }), LIFTS);
-    const made = liftsFrom({
-      files,
-      lifts: [
-        { slug: 'pull-up', name: 'Pull-Up', lines: ['Pull-Up', ''], clip: 'pull_up' },
-        { slug: 'goblet-squat-dumbbell', name: 'Goblet Squat (Dumbbell)', lines: ['Goblet Squat', 'Dumbbell'] },
-      ],
-    });
-    assert.deepEqual(made.map((lift) => [lift.slug, lift.lines]), [
-      ['pull-up', ['Pull-Up', 'Bodyweight']],
-      ['goblet-squat-dumbbell', ['Goblet Squat', 'Dumbbell']],
-    ]);
-    assert.throws(() => liftsFrom({ files, lifts: [{ slug: 'dips', name: 'Dips', lines: ['Dips', ''] }] }), /dips/);
+    const end = html.slice(html.indexOf('<div class="sheet">'));
+    for (const href of [APP_STORE_URL, '/privacy', '/terms', '/support']) assert.ok(end.includes(`href="${href}"`), href);
+    // Between them, everything it does: the AI by its names in the app, then the free features in groups.
+    const everything = between(html, '<section class="sheet all" id="everything"', '</section>') ?? '';
+    for (const name of ['Build My Program', 'From a Photo', 'AI Review', 'Weekly Review', 'Paste a Program']) assert.ok(everything.includes(`<h3>${name}</h3>`), name);
+    assert.equal(everything.match(/<div class="group">/g)?.length, 4);
+    // What Plus costs: one plan chosen, each with its price in words, and the large figure for the eye only.
+    const cost = between(html, '<section class="sheet cost" id="plus"', '</section>') ?? '';
+    assert.deepEqual([...cost.matchAll(/<b>(\$[\d.]+)<\/b>/g)].map((m) => m[1]), ['$5.99', '$39.99', '$99.99']);
+    assert.equal(cost.match(/ checked>/g)?.length, 1);
+    assert.match(cost, /<p class="sum-of" aria-hidden="true">/);
+    // Everything only the live story has is marked, so the plain page never shows a control that does nothing.
+    for (const name of ['do', 'days']) assert.match(story, new RegExp(`class="${name}( act)? live-only"`), name);
+    assert.match(css, /html:not\(\.story-live\) \.live-only \{ display: none; \}/);
   });
 });
 

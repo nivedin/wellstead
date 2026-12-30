@@ -24,6 +24,10 @@ GLB, OUT, SET, *ONLY = sys.argv[sys.argv.index('--') + 1:]
 read = lambda name: json.load(open(os.path.join(HERE, name)))
 DATA, POSES, IRON = read('scenes.json'), read('poses.json'), read(os.path.join(APP, 'src/lib/one/iron-shapes.json'))
 THE_SET = DATA['sets'][SET]
+if 'of' in THE_SET:
+    # Another set's pictures, seen some other way.
+    whole = DATA['sets'][THE_SET['of']]
+    THE_SET = {**whole, **THE_SET, 'every': {**whole['every'], **THE_SET.get('every', {})}}
 LOOK = DATA['looks'][THE_SET['look']]
 
 # The body's muscles as the app lights them: its regions, in twelve groups. A mask tells three apart by colour.

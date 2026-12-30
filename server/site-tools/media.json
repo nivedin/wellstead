@@ -136,8 +136,7 @@
   },
   "names": {
     "video": "site/media/<set>-<view>-<accent>.<ext>: set hero or howto, view q, side or top, ext webm (AV1), mp4 (H.264) or webp (the poster, frame 0)",
-    "lift": "site/media/lift-<slug>-<accent>.webp",
-    "bodyCard": "site/media/body-card-<accent>.webp"
+    "lift": "site/media/lift-<slug>-<accent>.webp"
   },
   "heroLight": {
     "file": "server/site-tools/hero-light.css",
@@ -280,36 +279,6 @@
         "bottom": 0.94
       },
       "background": "transparent"
-    },
-    "bodyCard": {
-      "board": {
-        "width": 128,
-        "height": 292.4,
-        "measured": ".unc-body: 128 wide in the 380 × 400 Up Next card, 292.4 tall from its image"
-      },
-      "aspect": "396 / 905",
-      "image": {
-        "width": 396,
-        "height": 905
-      },
-      "look": "gradient",
-      "worked": [
-        {
-          "muscle": "chest",
-          "sets": 1
-        },
-        {
-          "muscle": "triceps",
-          "sets": 0.5
-        },
-        {
-          "muscle": "shoulders",
-          "sets": 0.5
-        }
-      ],
-      "background": "transparent",
-      "from": "createBodyStills, as the Up Next card's BodyFigure: Bench Press (Barbell)'s muscles, facing them, drawn at 2x and brought down",
-      "shown": "132 CSS px wide at most (site.css .unc-body on a phone), so drawn for a 3x screen"
     },
     "howto": {
       "board": {
@@ -538,142 +507,6 @@
     }
   },
   "files": {
-    "site/media/body-card-amber.webp": {
-      "width": 396,
-      "height": 905,
-      "bytes": 22630,
-      "accent": "amber",
-      "view": "front",
-      "look": "gradient",
-      "transparent": true,
-      "bodyBox": {
-        "left": 30,
-        "top": 37,
-        "right": 365,
-        "bottom": 874,
-        "width": 396,
-        "height": 905
-      }
-    },
-    "site/media/body-card-burgundy.webp": {
-      "width": 396,
-      "height": 905,
-      "bytes": 22208,
-      "accent": "burgundy",
-      "view": "front",
-      "look": "gradient",
-      "transparent": true,
-      "bodyBox": {
-        "left": 30,
-        "top": 37,
-        "right": 365,
-        "bottom": 874,
-        "width": 396,
-        "height": 905
-      }
-    },
-    "site/media/body-card-ember.webp": {
-      "width": 396,
-      "height": 905,
-      "bytes": 23250,
-      "accent": "ember",
-      "view": "front",
-      "look": "gradient",
-      "transparent": true,
-      "bodyBox": {
-        "left": 30,
-        "top": 37,
-        "right": 365,
-        "bottom": 874,
-        "width": 396,
-        "height": 905
-      }
-    },
-    "site/media/body-card-forest.webp": {
-      "width": 396,
-      "height": 905,
-      "bytes": 20920,
-      "accent": "forest",
-      "view": "front",
-      "look": "gradient",
-      "transparent": true,
-      "bodyBox": {
-        "left": 30,
-        "top": 37,
-        "right": 365,
-        "bottom": 874,
-        "width": 396,
-        "height": 905
-      }
-    },
-    "site/media/body-card-indigo.webp": {
-      "width": 396,
-      "height": 905,
-      "bytes": 21956,
-      "accent": "indigo",
-      "view": "front",
-      "look": "gradient",
-      "transparent": true,
-      "bodyBox": {
-        "left": 30,
-        "top": 37,
-        "right": 365,
-        "bottom": 874,
-        "width": 396,
-        "height": 905
-      }
-    },
-    "site/media/body-card-ocean.webp": {
-      "width": 396,
-      "height": 905,
-      "bytes": 22562,
-      "accent": "ocean",
-      "view": "front",
-      "look": "gradient",
-      "transparent": true,
-      "bodyBox": {
-        "left": 30,
-        "top": 37,
-        "right": 365,
-        "bottom": 874,
-        "width": 396,
-        "height": 905
-      }
-    },
-    "site/media/body-card-plum.webp": {
-      "width": 396,
-      "height": 905,
-      "bytes": 22182,
-      "accent": "plum",
-      "view": "front",
-      "look": "gradient",
-      "transparent": true,
-      "bodyBox": {
-        "left": 30,
-        "top": 37,
-        "right": 365,
-        "bottom": 874,
-        "width": 396,
-        "height": 905
-      }
-    },
-    "site/media/body-card-teal.webp": {
-      "width": 396,
-      "height": 905,
-      "bytes": 21748,
-      "accent": "teal",
-      "view": "front",
-      "look": "gradient",
-      "transparent": true,
-      "bodyBox": {
-        "left": 30,
-        "top": 37,
-        "right": 365,
-        "bottom": 874,
-        "width": 396,
-        "height": 905
-      }
-    },
     "site/media/howto-q-amber.mp4": {
       "width": 1440,
       "height": 1252,

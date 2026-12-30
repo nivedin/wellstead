@@ -3,7 +3,6 @@
 // nothing here has to resolve against this branch. It drives the app's clip scene and body stills frame by
 // frame on a manual clock and posts each frame back as premultiplied RGBA, bottom row first.
 export const PAGE_ENTRY = `
-import { createBodyStills } from '@/components/body/body-scene';
 import { createClipScene } from '@/components/body/clip-scene';
 import { accents } from '@/constants/accents';
 import { exerciseLibrary, slug } from '@/db/exercise-library';
@@ -11,7 +10,7 @@ import { exerciseClip } from '@/lib/exercise-clips';
 import { equipmentLabel, withoutEquipment } from '@/lib/labels';
 import { repSeconds } from '@/lib/motion/clips';
 import { bandShift } from '@/lib/motion/framing';
-import { bodyMuscles, exerciseMuscles, facingWorked } from '@/lib/muscle-progress';
+import { bodyMuscles, exerciseMuscles } from '@/lib/muscle-progress';
 
 // Time is ours: requestAnimationFrame queues, and performance.now reads the clock we set.
 let clock = 1000;
@@ -156,16 +155,5 @@ window.media = {
     close();
   },
 
-  /** The standing body as the app's stills draw it (createBodyStills), facing the worked muscles. */
-  async renderStill(job) {
-    const { gl } = context(1, 1, false);
-    const stills = createBodyStills(gl, bodyData);
-    const framebuffer = stills.draw(job.look, tintsOf(job.worked), facingWorked(job.worked), job.width, job.height);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
-    const pixels = read(gl, job.width, job.height);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    await post(job.path, pixels);
-    close();
-  },
 };
 `;

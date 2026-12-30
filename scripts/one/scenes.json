@@ -2,10 +2,12 @@
   "looks": {
     "night": {"clay": "#2C2C31", "rough": 0.52, "coat": 0.0, "spec": 0.35, "hot": "#A81540", "hotRough": 0.42, "hotCoat": 0.12, "helpC": "#6A1F38", "core": "#0E0E11", "floor": "#070708", "floorRough": 0.5, "frame": "#141417", "pad": "#0D0D10"},
     "day": {"clay": "#B9BAC2", "rough": 0.6, "coat": 0.0, "spec": 0.3, "hot": "#C8234F", "hotRough": 0.42, "hotCoat": 0.12, "helpC": "#D9849A", "core": "#8E9098", "floor": "#0B0B0D", "floorRough": 0.42, "frame": "#C6C7CD", "pad": "#D3D4DA", "iron": "#26262A", "plateC": "#B8BAC2", "steelC": "#C9CBD2"},
+    "site": {"clay": "#222226", "rough": 0.42, "coat": 0.0, "spec": 0.5, "hot": "#86092F", "hotRough": 0.36, "hotCoat": 0.25, "helpC": "#521327", "core": "#09090B", "floor": "#070708", "floorRough": 0.5, "frame": "#141417", "frameRough": 0.8, "pad": "#0D0D10", "grain": 0.4},
     "close": {"clay": "#151518", "rough": 0.5, "coat": 0, "spec": 0.4, "hot": "#A81540", "hotRough": 0.42, "hotCoat": 0.12, "helpC": "#6A1F38", "core": "#0E0E11", "grain": 0.3, "under": "#101013", "underRough": 0.5, "sink": 0.0035, "lines": {"base": "#160E11", "rough": 0.52, "coat": 0.04, "grain": 0.25, "core": "#FF2E58", "body": "#E21E48", "edge": "#7A0D28", "k": 1.7, "floor": 0.03, "thin": 0.45, "often": 0.36}},
     "close-day": {"clay": "#E9EAF0", "rough": 0.42, "coat": 0, "spec": 0.4, "hot": "#C8234F", "hotRough": 0.42, "hotCoat": 0.12, "helpC": "#D9849A", "core": "#8E9098", "grain": 0.22, "under": "#DCDDE6", "underRough": 0.6, "sink": 0.0025, "lines": {"base": "#E9EAF0", "rough": 0.42, "coat": 0.1, "grain": 0.2, "ink": "#8C1D40", "paper": "#E4DDE3", "k": 1.5, "floor": 0.04, "thin": 0.3, "often": 0.36}}
   },
   "lights": {
+    "rep": {"top": {"e": 26, "at": [0.1, 0.1, 2.5], "size": [0.5, 1.5], "aim": [0, 0.1, 0.6], "spread": 56}, "rim": {"e": 30, "at": [-1.7, -0.5, 1.3], "size": [0.25, 1.8], "aim": [0, 0.1, 0.7], "c": "#FFF1F3", "spread": 90}, "head": {"e": 5, "at": [0.7, 2.4, 1.5], "size": [0.3, 0.6], "aim": [0, 0.7, 0.85], "spread": 24}, "fill": {"e": 16, "at": [1.8, 0.6, 3.6], "size": [2.6, 2.6], "aim": [0, 0.1, 0.4], "spread": 170}, "plate": {"e": 8, "at": [2.6, -1.2, 1.7], "size": [0.3, 1.6], "aim": [0.6, 0.2, 0.9], "spread": 80}, "legs": {"e": 9, "at": [1.5, -1.9, 1.5], "size": [0.4, 1.0], "aim": [0.1, -0.5, 0.5], "spread": 60}},
     "bench": {"top": {"e": 20, "at": [0.2, 0.75, 2.4], "size": [0.7, 0.35], "aim": [0.05, 0.42, 0.7], "spread": 48}, "rim": {"e": 24, "at": [-1.6, -0.7, 1.4], "size": [0.25, 1.6], "aim": [0, 0.4, 0.8], "c": "#FFF1F3", "spread": 90}, "plate": {"e": 6, "at": [2.3, -0.7, 1.7], "size": [0.3, 1.4], "aim": [0.8, 0.42, 1.0], "spread": 70}, "num": {"e": 6, "at": [-0.9, 0.0, 1.7], "size": [0.8, 0.5], "aim": [0.2, 0.45, 0.9], "spread": 110}},
     "bench-2": {"sky": {"e": 34, "at": [0.4, 0.8, 3.4], "size": [3.2, 3.0], "aim": [0, 0.3, 0.6], "spread": 170}, "side": {"e": 12, "at": [2.8, -0.6, 2.2], "size": [1.6, 1.6], "aim": [0.2, 0.4, 0.9], "spread": 140}},
     "row": {"top": {"e": 16, "at": [0.4, 0.2, 2.6], "size": [0.7, 0.5], "aim": [0, -0.1, 0.95], "spread": 44}, "rim": {"e": 24, "at": [-1.8, -0.4, 1.6], "size": [0.25, 1.6], "aim": [0, 0, 0.9], "spread": 90, "c": "#FFF1F3"}, "fill": {"e": 7, "at": [2.4, 0.6, 1.8], "size": [0.3, 1.4], "aim": [0.2, 0, 0.9], "spread": 60}, "plate": {"e": 6, "at": [2.2, -1.5, 1.2], "size": [0.3, 1.2], "aim": [0.7, -0.3, 0.5], "spread": 70}},
@@ -44,6 +46,9 @@
     "close-wholeback-day": {"key": {"e": 26, "at": [0.9, 1.4, 2.8], "size": [1.4, 0.9], "aim": [0, 0, 1.05], "spread": 120, "c": "#FFFFFF"}, "side": {"e": 10, "at": [-1.6, 0.6, 1.6], "size": [0.5, 1.4], "aim": [0, 0, 1.0], "spread": 120, "c": "#FFFFFF"}, "far": {"e": 14, "at": [1.4, -1, 1.5], "size": [0.2, 1.4], "aim": [0, 0, 1.0], "spread": 90, "c": "#FFFFFF"}}
   },
   "cameras": {
+    "rep-q": {"eye": [2.0, 2.55, 1.72], "look": [0.06, 0.2, 0.6], "fov": 30, "shift": [0, 0], "dof": [3.2, 4]},
+    "rep-side": {"eye": [3.2, -1.25, 1.12], "look": [0.0, 0.1, 0.6], "fov": 29.5, "shift": [0, 0], "dof": [3.4, 4]},
+    "rep-top": {"eye": [0.0, -0.05, 4.4], "look": [0.0, -0.04, 0.7], "fov": 29.5, "shift": [0, 0], "dof": [3.6, 4]},
     "bench": {"eye": [2.3, 1.62, 1.42], "look": [0.16, 0.42, 0.84], "fov": 50, "shift": [0, -0.06], "dof": [2.12, 1.4]},
     "row": {"eye": [2.3, 0.87, 0.82], "look": [0.16, -0.33, 0.24], "fov": 60.5, "shift": [0, -0.19], "dof": [2.12, 1.4]},
     "plank": {"eye": [2.1, -2.35, 0.98], "look": [0.0, -0.08, 0.3], "fov": 47, "shift": [0.147, 0.085], "dof": [2.75, 1.4]},
@@ -530,6 +535,22 @@
         {"name": "light/close-whole-1", "pose": "hips", "cam": "close-whole", "lights": "close-whole-day", "lit": "all"},
         {"name": "light/close-wholeback-0", "pose": "hips", "cam": "close-wholeback", "lights": "close-wholeback-day"},
         {"name": "light/close-wholeback-1", "pose": "hips", "cam": "close-wholeback", "lights": "close-wholeback-day", "lit": "all"}
+      ]
+    },
+    "site-bench": {"of": "bench", "look": "site", "every": {"cam": "bench", "fine": 3}},
+    "site-figure": {"of": "figure", "look": "site", "every": {"fine": 3}},
+    "site-seat": {"of": "figure", "look": "site", "every": {"fine": 3, "exposure": 0.8}},
+    "site-close": {"of": "close", "every": {"fine": 6},
+      "scenes": [
+        {"name": "dark/close-chest-0", "pose": "hips", "cam": "close-chest", "lights": "close-chest"},
+        {"name": "dark/close-push", "pose": "hips", "cam": "close-chest", "lights": "close-chest", "lit": [1, 3, 5]}
+      ]
+    },
+    "site-rep": {"look": "site", "hot": ["pec_major"], "help": ["anterior_delt", "triceps"], "groups": false, "every": {"stage": [720, 626], "lights": "rep", "plates": [20, 5], "far": [20, 5], "hide": ["floor"], "samples": 24},
+      "scenes": [
+        {"name": "rep/q", "cam": "rep-q", "through": 90},
+        {"name": "rep/side", "cam": "rep-side", "through": 90},
+        {"name": "rep/top", "cam": "rep-top", "through": 90}
       ]
     }
   }
