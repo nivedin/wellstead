@@ -14,3 +14,81 @@ index afce519..a46e216 100644
  #endif
  
    // Post redraw request to ensure we paint in the next draw cycle.
+diff --git a/node_modules/@shopify/react-native-skia/apple/SkiaUIView.mm b/node_modules/@shopify/react-native-skia/apple/SkiaUIView.mm
+index 6443fbf..37a9982 100644
+--- a/node_modules/@shopify/react-native-skia/apple/SkiaUIView.mm
++++ b/node_modules/@shopify/react-native-skia/apple/SkiaUIView.mm
+@@ -19,6 +19,7 @@ @implementation SkiaUIView {
+   bool _useP3ColorSpace;
+   bool _highBitDepth;
+   size_t _nativeId;
++  bool _wasAway;
+ }
+ 
+ #pragma mark Initialization and destruction
+@@ -68,6 +69,7 @@ - (void)removeFromSuperview {
+     }
+ 
+     _impl = nullptr;
++    _wasAway = false;
+   }
+ 
+   [super removeFromSuperview];
+@@ -108,6 +110,57 @@ - (void)drawRect:(CGRect)rect {
+   }
+ }
+ 
++#if !TARGET_OS_OSX
++// iOS never shows what's drawn while the view is in no window, as on a page under
++// another one, nor for a moment once it's back: the frame from before stays. So
++// one that's back is drawn again after that moment, and once more in case it was
++// a longer one.
++- (void)didMoveToWindow {
++  [super didMoveToWindow];
++  BOOL back = _wasAway && self.window != nil;
++  _wasAway = self.window == nil && _impl != nullptr;
++  if (!back) {
++    return;
++  }
++  __weak SkiaUIView *weakSelf = self;
++  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC),
++                 dispatch_get_main_queue(), ^{
++                   [weakSelf drawAgain];
++                 });
++  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC),
++                 dispatch_get_main_queue(), ^{
++                   if ([weakSelf isInSight]) {
++                     [weakSelf drawAgain];
++                   }
++                 });
++}
++
++- (void)drawAgain {
++  if (self.window != nil && _impl != nullptr) {
++    _impl->getDrawView()->requestRedraw();
++  }
++}
++
++// Whether any of it can be seen. A few frames drawn where none can, and iOS holds
++// the whole app up for a second at the next.
++- (BOOL)isInSight {
++  CGRect shown = self.bounds;
++  for (UIView *view = self; view != nil; view = view.superview) {
++    if (view.hidden || view.layer.opacity < 0.002) {
++      return NO;
++    }
++    if (view.clipsToBounds || view == self.window) {
++      shown = CGRectIntersection(shown, view.bounds);
++    }
++    if (CGRectIsEmpty(shown)) {
++      return NO;
++    }
++    shown = [view convertRect:shown toView:view.superview];
++  }
++  return YES;
++}
++#endif // !TARGET_OS_OSX
++
+ #pragma mark Layout
+ 
+ - (void)layoutSubviews {
