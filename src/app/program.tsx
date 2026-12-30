@@ -29,7 +29,7 @@ import { programSentence } from '@/lib/ai-sentences';
 import { weekdayNames } from '@/lib/days';
 import { fadeIn } from '@/lib/motion';
 import { trainingGoalLabel } from '@/lib/labels';
-import { noneLeft, offerPlus, type PlusContext } from '@/lib/plus';
+import { noneLeft, offerPlus } from '@/lib/plus';
 import { useAskToStop } from '@/lib/use-ask-to-stop';
 
 /** Weekdays as `Date.getDay` numbers them, Monday first. */
@@ -83,10 +83,9 @@ export default function ProgramScreen() {
       // Back to the form first: its sheet is where the refusal is said.
       setBuilding(null);
       if (noneLeft(error)) {
-        const context: PlusContext = { from: 'program', days, goal };
         const say = (title: string, message?: string) =>
           confirm({ title, message, action: 'OK', destructive: false, cancel: false });
-        if (await offerPlus(error, context, say, 'You’ve used your free program.')) await send();
+        if (await offerPlus(error, { from: 'program', days }, say, 'You’ve used your free program.')) await send();
       } else if (aiBlocked(error)) {
         await confirm({ title: aiOff, action: 'OK', destructive: false, cancel: false });
       } else {

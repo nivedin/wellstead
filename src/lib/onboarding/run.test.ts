@@ -3,9 +3,11 @@ import { test } from 'node:test';
 
 import { accents } from '@/constants/accents';
 
+import { aiKinds } from '../plus-protocol';
 import { advance, eases, goes, newMove, put, setOff, TAKES } from './change';
 import { newCounter, placesOf, roll, say } from './counter';
 import { COUNT, lay, LENGTH, MOVERS, paintOf, plain, SCENE, SIZE, waitOf, type Place, type Shown, type Turned } from './pieces';
+import { ACROSS, pictures } from './plus';
 import { answer, beat, comes, leaves, letGo, newRun, pull, putOn, release, restate, tick, turnBy, turnPage, turnTo, writtenAt, type Run, type Show } from './run';
 import { steps } from './steps';
 import { spin } from './wheel';
@@ -20,6 +22,8 @@ const shown: Shown = {
   health: false,
   shares: [0.4, 0.6, 0.5],
   tells: [true, true, false],
+  feature: 'program',
+  acts: false,
   paint: paintOf({ ...accents.burgundy.gradient }),
   pages: { splash: plain('#8C1D40'), today: [0, 0, 0] },
 };
@@ -74,6 +78,34 @@ test('every page has a place for every piece', () => {
       }
     }
   }
+});
+
+test('each of Plus’s pictures has all the pieces, on the page and as large as they are, whatever the week', () => {
+  const [half, tall] = [ACROSS / 2 + 1, 68];
+  for (const feature of aiKinds)
+    for (const acts of [false, true])
+      for (const days of [[2], [0, 3], [0, 2, 4], [0, 1, 3, 5], [0, 1, 2, 4, 5], [0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 5, 6]]) {
+        const out = laid(page('plus', { feature, acts, days }));
+        for (let i = 0; i < MOVERS; i++) {
+          const [x, y, , w, h, , corner, bevel] = Array.from({ length: 8 }, (_, j) => out[i * SIZE + j]);
+          const said = `${feature}${acts ? ', done' : ''}, ${days.length} days, ${i}`;
+          assert.ok(w > 0 && h > 0 && bevel <= corner + 1e-4, said);
+          assert.ok(Math.abs(x - 201) + w / 2 <= half && Math.abs(y - 400) + h / 2 <= tall, `${said}: ${x} ${y}`);
+        }
+      }
+  // As many marks as are said, and only the ones it speaks of.
+  const { review, photo, workout } = pictures;
+  assert.equal(review.rows.reduce((sum, { sets }) => sum + sets, review.more) <= MOVERS, true);
+  assert.equal(photo.marks.length, photo.board.reduce((sum, { sets }) => sum + sets, 0));
+  assert.ok(workout.said.text.toLowerCase().includes(workout.label.text.toLowerCase()));
+});
+
+test('the plus beside the logo is there only once it’s theirs, and comes last', () => {
+  const beside = (place: Place) => [64, 65].map((i) => laid(page(place))[i * SIZE + 3]);
+  assert.ok(beside('yours').every((w) => w > 10));
+  assert.ok(beside('plus').every((w) => w < 0.1) && beside('save').every((w) => w < 0.1));
+  for (let i = MOVERS; i < COUNT; i++) assert.equal(waitOf('plus', 'yours', i), 1);
+  for (let i = MOVERS; i < COUNT; i++) assert.ok(waitOf('yours', 'name', i) < 0.2);
 });
 
 test('each waits its turn, and the last still arrives in time', () => {

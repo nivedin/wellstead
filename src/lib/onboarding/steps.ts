@@ -1,4 +1,7 @@
-/** The pages, from the logo to Today. Two are only come to from another: `signin` from the first, and `back` by who has an account that holds something. */
+/**
+ * The pages, from the logo to Today. Three are only come to from another: `signin` from the first, `back` by who has an
+ * account that holds something, and `yours` by buying Plus.
+ */
 export const steps = [
   'welcome',
   'signin',
@@ -15,6 +18,8 @@ export const steps = [
   'color',
   'save',
   'back',
+  'plus',
+  'yours',
   'name',
   'today',
 ] as const;
@@ -28,11 +33,15 @@ export type Known = {
   weighed: boolean;
   /** Signed in already, or there's no way to here. */
   saved: boolean;
+  /** Plus can be sold to them: this phone's store has it, and they haven't. */
+  sells: boolean;
+  /** They've bought it here. */
+  bought: boolean;
   /** An account gave their name. */
   named: boolean;
 };
 
-function asked(step: Step, { healthy, weighed, saved, named }: Known): boolean {
+function asked(step: Step, { healthy, weighed, saved, sells, bought, named }: Known): boolean {
   switch (step) {
     case 'signin':
     case 'back':
@@ -44,6 +53,10 @@ function asked(step: Step, { healthy, weighed, saved, named }: Known): boolean {
       return weighed;
     case 'save':
       return !saved;
+    case 'plus':
+      return sells;
+    case 'yours':
+      return bought;
     case 'name':
       return !named;
     default:

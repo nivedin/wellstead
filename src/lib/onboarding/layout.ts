@@ -1,3 +1,4 @@
+import { plusFeatures } from '../plus-words';
 import { fitToday, type TodayFit } from '../tabs/fit';
 import { DRAWN, type Place, type Spot } from './pieces';
 
@@ -149,6 +150,73 @@ export function welcomeOf({ go, height }: Page) {
   return { title: line - 93, line: line - 27 };
 }
 
+const between = (a: number, b: number, t: number) => a + (b - a) * t;
+const within = (v: number, least: number, most: number) => Math.min(most, Math.max(least, v));
+
+/**
+ * Plus: its picture, the names of what it adds, a row of prices, and the links over the button. What the names, the prices
+ * and the links leave is the picture's and what's between them. On a short screen they stand close, and then the names give
+ * way too. `prices`, there's more than one to pick from.
+ */
+const OFFER = {
+  name: { tall: 44, least: 34, size: 23 },
+  price: 74,
+  link: 44,
+  /** Over the prices, over the links and under them: close, where that's all that's left, and as drawn. The links have room of their own. */
+  over: { prices: [8, 32], links: [-4, 28], go: [-4, 30], left: [120, 286], most: 1.35 },
+  /** The picture's height, with what its words need, and the least there is for it. */
+  picture: { tall: 136, least: 110, beside: 20 },
+} as const;
+const FEATURES = plusFeatures.length;
+export function plusOf({ under, go, text, width }: Page, prices = true) {
+  const { name, link, over, picture } = OFFER;
+  const price = prices ? OFFER.price * (1 + (text - 1) * 0.6) : 0;
+  const room = go - under - price - link;
+  const row = within((room - picture.least) / FEATURES, name.least, name.tall * text);
+  const t = within((room - FEATURES * row - over.left[0]) / (over.left[1] - over.left[0]), 0, over.most);
+  const links = go - between(...over.go, t) - link;
+  const priced = links - between(...over.links, t) - price;
+  const names = priced - (prices ? between(...over.prices, t) : 0) - FEATURES * row;
+  const free = names - under;
+  return {
+    picture: { y: under + free / 2 - 4 * Math.min(1, t), k: Math.min(MOST, width / DRAWN, (free - picture.beside) / picture.tall) },
+    names: { top: names, row, size: Math.min(name.size * text, row * 0.62) },
+    prices: { top: priced, tall: price },
+    links: { top: links, tall: link },
+  };
+}
+
+/** Once Plus is theirs: the logo, two large lines, one for when it's paid again, and a row for each of what it adds. */
+const YOURS = {
+  tall: [480, 708],
+  row: { tall: 50, least: 44 },
+  /** Under the rows, over them, and over the line for what's paid: on the shortest screen, and as drawn. */
+  under: [16, 48],
+  over: [16, 38],
+  title: { size: 42, line: 45, over: 10 },
+  line: 22,
+  /** The plus beside the logo is so high over its middle, and that far at least under the line for how far they are. */
+  logo: { room: 250, middle: 0.44, high: 62, clear: 14 },
+} as const;
+export function yoursOf({ back, go, text, wide, width }: Page) {
+  const { tall, row, under, over, title, line, logo } = YOURS;
+  const top = back - BACK;
+  const t = within((go - top - tall[0]) / (tall[1] - tall[0]), 0, 1.2);
+  const each = within(((go - top) / tall[1]) * row.tall, row.least, row.tall * text);
+  const rows = go - between(...under, t) - FEATURES * each;
+  const said = rows - between(...over, t) - line * text;
+  const large = Math.min(1, wide / (DRAWN - 2 * SIDE));
+  const head = said - title.over - 2 * title.line * large;
+  const room = head - top;
+  const k = Math.min(MOST, width / DRAWN, room / logo.room);
+  return {
+    logo: { y: Math.max(top + room * logo.middle, back + 22 + logo.clear + logo.high * k), k },
+    title: { top: head, size: title.size * large, line: title.line * large },
+    said,
+    rows: { top: rows, each },
+  };
+}
+
 /** The dials, and what's under them: − and +, and the keys where one's typed. */
 export const PAIR = 56;
 const PAIRED = 20;
@@ -225,6 +293,8 @@ type Around = {
   typing?: boolean;
   /** A keyboard is, and this is the page with it. */
   typed?: Page;
+  /** There's only one plan of Plus to buy, as for someone who has another: so no row of prices. */
+  single?: boolean;
 };
 
 /** Today's first screen, as its own page has it. */
@@ -234,11 +304,11 @@ const WEEK = { under: 14, side: 17, most: 44, beside: 72 };
 
 /** Where a page's picture is on this screen. */
 export function spotOf(place: Place, page: Page, around: Around): Spot {
-  const { insets, weighed, typing = false, typed = page } = around;
+  const { insets, weighed, typing = false, typed = page, single = false } = around;
   const { width, height, wide, under, figure, go } = page;
   const x = width / 2;
   const across = width / DRAWN;
-  const between = (of: keyof typeof drawn, from: number, to: number): Spot => {
+  const inside = (of: keyof typeof drawn, from: number, to: number): Spot => {
     const was = drawn[of];
     const share = Math.max(0.3, (to - from) / (was.to - was.from));
     return { x, y: from + (was.y - was.from) * share, k: Math.min(MOST, across, share), wide, rows: [] };
@@ -247,22 +317,22 @@ export function spotOf(place: Place, page: Page, around: Around): Spot {
     case 'splash':
       return { x, y: height / 2, k: 1, wide: 128, rows: [] };
     case 'welcome':
-      return between('welcome', insets.top, welcomeOf(page).title);
+      return inside('welcome', insets.top, welcomeOf(page).title);
     case 'goal':
-      return between('goal', figure.foot, answersOf(page, ANSWERS.goal).top);
+      return inside('goal', figure.foot, answersOf(page, ANSWERS.goal).top);
     case 'years':
-      return between('years', figure.foot, answersOf(page, ANSWERS.years, true).top);
+      return inside('years', figure.foot, answersOf(page, ANSWERS.years, true).top);
     case 'gear':
-      return between('gear', figure.foot, answersOf(page, ANSWERS.gear).top);
+      return inside('gear', figure.foot, answersOf(page, ANSWERS.gear).top);
     case 'days':
-      return between('days', figure.foot, dayOf(page).top);
+      return inside('days', figure.foot, dayOf(page).top);
     case 'health':
-      return between('health', under, listOf(page).top);
+      return inside('health', under, listOf(page).top);
     case 'weight':
     case 'height':
-      return between(place, figure.foot, typing ? keysTop(page) + 40 : go);
+      return inside(place, figure.foot, typing ? keysTop(page) + 40 : go);
     case 'protein':
-      return between('protein', figure.foot, typing ? keysTop(page) : pairTop(page));
+      return inside('protein', figure.foot, typing ? keysTop(page) : pairTop(page));
     case 'daily': {
       const { k, tops, strokes } = dailyOf(page, weighed ? 3 : 2);
       return { x, y: tops[1] + strokes, k, wide, rows: tops.map((top) => top + strokes) };
@@ -274,13 +344,17 @@ export function spotOf(place: Place, page: Page, around: Around): Spot {
     }
     case 'color': {
       const { hue, top } = colorsOf(page);
-      return between('color', hue.top + hue.line, top);
+      return inside('color', hue.top + hue.line, top);
     }
     case 'signin':
     case 'save':
-      return between('save', under, go - LEGAL);
+      return inside('save', under, go - LEGAL);
     case 'back':
-      return between('save', under, go - HOLDS);
+      return inside('save', under, go - HOLDS);
+    case 'plus':
+      return { x, wide, rows: [], ...plusOf(page, !single).picture };
+    case 'yours':
+      return { x, wide, rows: [], ...yoursOf(page).logo };
     case 'name':
       return { x, y: nameOf(typed).line, k: 1, wide, rows: [] };
     case 'today': {

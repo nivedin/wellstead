@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { answersOf, colorsOf, dailyOf, dayOf, GO, heldOf, keysTop, listOf, nameOf, pageOf, pairTop, spotOf, tellsOf, todayOf, turnsOf, welcomeOf, type Page } from './layout';
+import { answersOf, colorsOf, dailyOf, dayOf, GO, heldOf, keysTop, listOf, nameOf, pageOf, pairTop, plusOf, spotOf, tellsOf, todayOf, turnsOf, welcomeOf, yoursOf, type Page } from './layout';
 import { LOGO, wheels, type Place } from './pieces';
 import { steps } from './steps';
 
@@ -120,6 +120,44 @@ test('what’s written under the pictures keeps clear of the button', () => {
     assert.ok(cell >= 44 && 6 * cell <= page.wide + 24 && top + 3 * cell + 2 * gap <= go - 12 && top > hue.top + hue.line + 40, `${said}: ${cell} ${top}`);
     const { title, line } = welcomeOf(page);
     assert.ok(line + 2 * 27 * page.text <= go - 16 && title + 56 <= line + 12, said);
+  });
+});
+
+test('Plus has its picture, five names, the prices and the links between its title and its button', () => {
+  const page = pageOf(drawn.width, drawn.height, drawn.insets);
+  const { picture, names, prices, links } = plusOf(page);
+  assert.deepEqual([names, prices, links].map(({ top }) => Math.round(top)), [342, 594, 696]);
+  assert.ok(Math.abs(picture.y - 240) < 1 && names.row === 44 && names.size === 23, `${picture.y} ${names.row}`);
+  each((page, spot, said) => {
+    for (const priced of [true, false]) {
+      const { picture, names, prices, links } = plusOf(page, priced);
+      const { y, k } = spotOf('plus', page, { insets: drawn.insets, bar: 0, weighed: false, single: !priced });
+      assert.deepEqual([y, k], [picture.y, picture.k]);
+      // What's written among the pieces goes as far as they do.
+      assert.ok(k >= 0.45 && y - 68 * k >= page.under && y + 68 * k <= names.top, `${said}: ${y} ${k} in ${page.under}–${names.top}`);
+      assert.ok(names.row >= 34 && names.top + 5 * names.row <= prices.top - (priced ? 8 : 0) + 1e-6, `${said}: ${names.row}`);
+      assert.ok(prices.tall === 0 || prices.tall >= 74, said);
+      // A link is taller than its word, which has room on both sides.
+      assert.ok(links.tall >= 44 && links.top + 22 - 9 * page.text >= prices.top + prices.tall + 4 && links.top + 22 + 9 * page.text <= page.go - 4, `${said}: ${links.top}`);
+    }
+    assert.ok(spot('plus').wide === page.wide);
+  });
+});
+
+test('what Plus gave has the logo over it, and a row for each', () => {
+  const page = pageOf(drawn.width, drawn.height, drawn.insets);
+  const { logo, title, said, rows } = yoursOf(page);
+  assert.deepEqual([title.top, title.size, said, rows.top, rows.each].map(Math.round), [312, 42, 412, 472, 50]);
+  assert.ok(Math.abs(logo.y - 172) < 1.5 && Math.abs(logo.k - 1) < 0.01, `${logo.y} ${logo.k}`);
+  each((page, spot, where) => {
+    const { logo, title, said, rows } = yoursOf(page);
+    const { insets } = drawn;
+    assert.deepEqual(spotOf('yours', page, { insets, bar: 0, weighed: false }).y, logo.y);
+    // The plus beside it is what's highest, and it's clear of the line for how far they are.
+    assert.ok(logo.k >= 0.35 && logo.y - 62 * logo.k >= page.back + 35 && logo.y + 76 * logo.k <= title.top, `${where}: ${logo.y} ${logo.k} over ${title.top}`);
+    assert.ok(title.top + 2 * title.line <= said && said + 22 * page.text <= rows.top, where);
+    assert.ok(rows.each >= 44 && rows.top + 5 * rows.each <= page.go - 12, `${where}: ${rows.each}`);
+    assert.ok(spot('yours').x === page.width / 2);
   });
 });
 

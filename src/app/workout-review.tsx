@@ -109,6 +109,9 @@ function Review({ workout, facts, work, kept, settings, signedIn, allowed }: Pro
   const [failed, setFailed] = useState<AiFailure | null>(null);
   /** Just written, its words come in one by one, and stay once they have; a tap, or opening it later, shows them all. */
   const [coming, setComing] = useState<'whole' | 'rising' | 'risen'>('whole');
+  // Its one try is used and they didn't take Plus: there's nothing to show, so it goes as it's come back to.
+  const [given, setGiven] = useState(false);
+  useLeave(given);
   const open = useRef(true);
   useEffect(() => {
     open.current = true;
@@ -149,8 +152,8 @@ function Review({ workout, facts, work, kept, settings, signedIn, allowed }: Pro
       const say = (title: string, message?: string) =>
         confirm({ title, message, action: 'OK', destructive: false, cancel: false });
       if (noneLeft(error)) {
-        if (await offerPlus(error, { from: 'workout', name }, say, 'You’ve used your free AI Review.')) await read(may);
-        else if (open.current) router.back();
+        if (await offerPlus(error, { from: 'workout' }, say, 'You’ve used your free AI Review.')) await read(may);
+        else setGiven(true);
       } else if (aiBlocked(error)) {
         await say(aiOff);
         router.back();

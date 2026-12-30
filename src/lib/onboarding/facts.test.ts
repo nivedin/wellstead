@@ -171,11 +171,29 @@ describe('what’s turned, typed and heard from Health', () => {
   });
 
   it('asks for a name only where nobody gave one', () => {
-    const phone = { healthy: true, signsIn: true };
-    assert.deepEqual(knownOf(start, phone), { healthy: true, weighed: false, saved: false, named: false });
+    const phone = { healthy: true, signsIn: true, sells: true };
+    assert.deepEqual(knownOf(start, phone), { healthy: true, weighed: false, saved: false, sells: true, bought: false, named: false });
     assert.equal(knownOf(newFacts({ ...settings, name: 'Sam' }, 0), phone).named, false);
     assert.equal(knownOf(newFacts({ ...settings, name: 'Sam' }, 0, true), phone).named, true);
     assert.equal(knownOf(start, { ...phone, signsIn: false }).saved, true);
+  });
+
+  it('offers Plus to who can keep it and hasn’t got it', () => {
+    const sells = (some: Partial<Facts>, phone = {}) => knownOf(told_(some), { healthy: true, signsIn: true, sells: true, ...phone }).sells;
+    assert.equal(sells({}), true);
+    assert.equal(sells({}, { sells: false }), false);
+    // It's kept with an account.
+    assert.equal(sells({}, { signsIn: false }), false);
+    assert.equal(sells({ signed: true }, { signsIn: false }), true);
+    assert.equal(sells({ plus: 'has' }), false);
+    assert.equal(knownOf(told_({ plus: 'has' }), { healthy: true, signsIn: true, sells: true }).bought, false);
+    assert.deepEqual([sells({ plus: 'bought' }), knownOf(told_({ plus: 'bought' }), { healthy: true, signsIn: true, sells: true }).bought], [false, true]);
+  });
+
+  it('opens Plus on the first of its pictures, which nothing has happened in unless nothing may move', () => {
+    const left = told_({ feature: 'paste', acts: true });
+    assert.deepEqual([opened('plus', left, 'muscle').feature, opened('plus', left, 'muscle').acts], ['program', false]);
+    assert.equal(opened('plus', left, 'muscle', true).acts, true);
   });
 });
 
@@ -233,16 +251,17 @@ describe('the main button', () => {
     assert.deepEqual(title('tells', { allowed: false }), ['Continue', false, undefined]);
     assert.deepEqual(title('tells', { tells: [false, false, true] }), ['Continue', false, undefined]);
   });
-  it('gives way to the ones to sign in with', () => {
+  it('gives way to the ones to sign in and to buy with', () => {
     assert.equal(title('save'), null);
     assert.equal(title('signin'), null);
+    assert.equal(title('plus'), null);
   });
   it('is done with the keys first', () => {
     assert.deepEqual(title('weight', { typed: '80' }), ['Done', false, undefined]);
     assert.equal(passes('weight', told_({ typed: '80' })), false);
   });
   it('is all a finger may do in its place', () => {
-    assert.deepEqual(steps.filter((step) => passes(step, start)), ['goal', 'years', 'gear', 'days', 'weight', 'height', 'protein', 'daily', 'color']);
+    assert.deepEqual(steps.filter((step) => passes(step, start)), ['goal', 'years', 'gear', 'days', 'weight', 'height', 'protein', 'daily', 'color', 'plus', 'yours']);
   });
 });
 

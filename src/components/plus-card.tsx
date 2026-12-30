@@ -5,15 +5,25 @@ import Animated from 'react-native-reanimated';
 import { FormCard, FormRow } from '@/components/form';
 import { GrainyGradient } from '@/components/grainy-gradient';
 import { Icon } from '@/components/icon';
-import { Eyebrow, ink, planTitle, plusFeatures } from '@/components/plus';
 import { EDGE, HEADING_SCALE } from '@/components/tabs/parts';
+import { useColors } from '@/constants/theme';
 import { fadeIn } from '@/lib/motion';
 import { openPlus, recheckPlus, usePlus } from '@/lib/plus';
 import { LIFETIME, PLUS_MONTHLY, REVIEWS_MONTHLY, type PlusStatus } from '@/lib/plus-protocol';
+import { planTitle, plusFeatures } from '@/lib/plus-words';
 import { canBuy, manageSubscriptions, storeName, storeProducts } from '@/lib/store';
+
+/** On the accent's gradient, by day too. */
+const ink = { white: '#FFFFFF', soft: 'rgba(255,255,255,0.66)', faint: 'rgba(255,255,255,0.44)' };
 
 /** From this many left in a month, the card counts them; above it, it doesn't. */
 const FEW = 5;
+
+/** The small capitals above a title. */
+function Eyebrow({ children }: { children: string }) {
+  const c = useColors();
+  return <Text style={[styles.eyebrow, { color: c.gradient.low }]}>{children.toUpperCase()}</Text>;
+}
 
 /** When the month's requests come back: the 1st, UTC. */
 const resetDay = (at: number) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'long', timeZone: 'UTC' });
@@ -190,6 +200,7 @@ const styles = StyleSheet.create({
   card: { marginHorizontal: EDGE, borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden', minHeight: 150 },
   rows: { marginTop: 12 },
   inside: { padding: 18, gap: 10 },
+  eyebrow: { fontSize: 13, fontWeight: '700', letterSpacing: 1.4 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 28 },
   count: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 6 },
   countWords: { flex: 1, color: ink.soft, fontSize: 15 },

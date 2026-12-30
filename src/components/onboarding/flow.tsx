@@ -11,8 +11,14 @@ import { useConfirm } from '@/components/confirm';
 import { stepGoals } from '@/components/goal-rows';
 import { Night, usePaper } from '@/components/one/paper';
 import { does } from '@/components/tabs/today-hero';
+import { Compare } from '@/components/plus/compare';
+import { Offer } from '@/components/plus/offer';
+import { useSignInSheet, type Why } from '@/components/plus/sign-in';
+import { useReel } from '@/components/plus/use-reel';
+import { useShop } from '@/components/plus/use-shop';
+import { Yours } from '@/components/plus/yours';
 import { hour12, TimeSheet } from '@/components/time-sheet';
-import { accents, type Accent, type AccentId } from '@/constants/accents';
+import { accents } from '@/constants/accents';
 import { getSchedule } from '@/db/schedule';
 import { getSettings, setUnit, updateSetting, type Settings } from '@/db/settings';
 import { hasNone, saveAnswers } from '@/db/starter';
@@ -48,12 +54,14 @@ import {
   type Facts,
 } from '@/lib/onboarding/facts';
 import { EDGE, GO, heldOf, pageOf, spotOf, todayOf } from '@/lib/onboarding/layout';
-import { paintOf, plain, type Place } from '@/lib/onboarding/pieces';
+import { plain, type Place } from '@/lib/onboarding/pieces';
 import { firstToday, planFor, weekOf, type Gear, type Years } from '@/lib/onboarding/plan';
 import { writtenAt, type Dial } from '@/lib/onboarding/run';
-import { endsOf, figureOf, showOf, turnedOf } from '@/lib/onboarding/show';
+import { yours } from '@/lib/onboarding/plus';
+import { endsOf, figureOf, paints, showOf, turnedOf } from '@/lib/onboarding/show';
 import { after, before, steps, stepsFor, type Step } from '@/lib/onboarding/steps';
 import { pickedWorkoutFile, pickWorkoutFile } from '@/lib/pick-workout-file';
+import { refreshPlus } from '@/lib/plus';
 import { proteinSum } from '@/lib/protein';
 import { formatReminderTime, type ReminderTime } from '@/lib/reminder-times';
 import { splash } from '@/lib/splash';
@@ -101,6 +109,8 @@ const questions: Record<Exclude<Step, 'welcome' | 'today'>, string> = {
   color: 'Pick a color',
   save: 'Save your workouts',
   back: 'Welcome Back',
+  plus: 'Wellstead Plus',
+  yours: 'Plus is yours',
   name: 'What’s your name?',
 };
 const goals = trainingGoals.map((goal) => ({ value: goal, title: trainingGoalLabel[goal] }));
@@ -124,11 +134,11 @@ const TURNS = { wait: 420, takes: 1100 };
 /** The heart beats once the phone's own page has gone from over it, and they go on when it has. */
 const BEATS = { after: 300, takes: 1050 };
 /**
- * Today's first screen is put together unseen, this long after the page before it has come to rest, or once a keyboard is
- * up there: it takes the phone a moment, which would be seen in anything that moves. Where they've to wait on that page
- * anyway, it's done with that: so long is enough, and so long with what an account holds to read first.
+ * Today's first screen is put together unseen, this long after the page before it has come to rest, or later where that has
+ * a keyboard or a list still coming: it takes the phone a moment, which would be seen in anything that moves. Where they've
+ * to wait on that page anyway, it's done with that: so long is enough, and so long with what an account holds to read first.
  */
-const LAYS = { after: 300, typing: 700 };
+const LAYS = { after: 300, late: 700 };
 const LAID = { made: 450, read: 700 };
 /**
  * Then its button takes over from the one that was there, and the app from all of it. Where it couldn't be made before,
@@ -137,16 +147,18 @@ const LAID = { made: 450, read: 700 };
 const HANDS = { made: [0, 30], comes: [400, 900] } as const;
 /** Today takes over from it by then, whatever's known. */
 const KEPT_BY = 4000;
-/** An account's workouts are waited for this long, and then Today fills up with them. */
+/** An account's workouts are waited for this long, and then Today fills up with them; and whether it has Plus, so long. */
 const FETCHES = 2500;
+const HEARS = 1500;
 /** Nothing to draw on by then: the page does without. */
 const DRAWN_BY = 1500;
 
-const paints = (id: AccentId) => {
-  const { gradient, blends }: Accent = accents[id];
-  return paintOf({ ...gradient, blends });
-};
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** The pages someone can sign in from. */
+type SignsIn = 'signin' | 'save' | 'plus';
+/** How large the logo is where the pieces can't be drawn. */
+const MARK = 220;
 
 /** The nearest of `options`, which rise, a step on from it that `way`. */
 function next(options: number[], value: number, way: 1 | -1): number {
@@ -208,14 +220,20 @@ export function Flow({ settings, signedIn, size: { width, height }, fromSplash, 
   useEffect(() => {
     canAskHealth().then(setHealthy, () => {});
   }, []);
-  const phone = { healthy, signsIn: canSignIn };
+  const shop = useShop();
+  const phone = { healthy, signsIn: canSignIn, sells: !!shop.products };
+  /** The newest of that too: the store may say while they sign in. */
+  const phoneRef = useRef(phone);
+  useEffect(() => {
+    phoneRef.current = phone;
+  });
   const known = knownOf(facts, phone);
   const [imports, setImports] = useState<Import | null>(null);
 
   // ---- Where they are
   const [{ at, was, rests }, setOn] = useState<{ at: Step; was: Step | null; rests: boolean }>({ at: 'welcome', was: null, rests: !fromSplash });
   const atRef = useRef<Step>('welcome');
-  const [busy, setBusy] = useState<Provider | 'asks' | 'restores' | 'starts' | null>(null);
+  const [busy, setBusy] = useState<Provider | 'asks' | 'restores' | 'starts' | Why | null>(null);
   /** On their way out of here: with what they've said, or with what their account has. */
   const [goes, setGoes] = useState<'answers' | 'account' | null>(null);
   /** Today's first screen has been put together: before they went on to it, or after. Then its own button is there, and all of it. */
@@ -227,17 +245,27 @@ export function Flow({ settings, signedIn, size: { width, height }, fromSplash, 
   const [hers, setHers] = useState<First>();
   const [failed, setFailed] = useState<string | null>(null);
   /** A sign-in the server has accepted for an account with data, until they say what becomes of it, and where it was asked for. */
-  const [returning, setReturning] = useState<{ pending: PendingSignIn; provider: Provider; from: 'signin' | 'save' } | null>(null);
+  const [returning, setReturning] = useState<{ pending: PendingSignIn; provider: Provider; from: SignsIn } | null>(null);
   /** They signed in on the way, so there was a page for it. */
   const [saved, setSaved] = useState(false);
   const [confirm, confirmSheet] = useConfirm();
+  const [askSignIn, signInSheet] = useSignInSheet();
+  const [comparing, setComparing] = useState(false);
+  // An account they were signed in to all along can have Plus. One they sign in to on the way there is asked first.
+  const plus = !!shop.status?.plus;
+  const hear = useEffectEvent(() => {
+    if (factsRef.current.plus === null && atRef.current !== 'plus') know({ plus: 'has' });
+  });
+  useEffect(() => {
+    if (plus) hear();
+  }, [plus]);
 
   // ---- What's drawn
   const text = Math.min(TEXT_SCALE, fontScale);
   const page = useMemo(() => pageOf(width, height, insets, text), [width, height, insets, text]);
   const typedPage = useMemo(() => pageOf(width, height, insets, text, keyboard.tall), [width, height, insets, text, keyboard.tall]);
   const pages = useMemo(() => ({ splash: plain(splash.color), today: plain(day.page) }), [day.page]);
-  const around = { insets, bar: tabBar(insets.bottom), typed: typedPage };
+  const around = { insets, bar: tabBar(insets.bottom), typed: typedPage, single: shop.plans.length === 1 };
   const spotAt = (place: Place, of: Facts) => spotOf(place, page, { ...around, weighed: of.weighed, typing: of.typed !== null });
   const showAt = (place: Place, of: Facts) => showOf(place, of, spotAt(place, of), { paint: paints(of.accent), pages });
   const { size: tall, top: over } = page.figure;
@@ -298,7 +326,7 @@ export function Flow({ settings, signedIn, size: { width, height }, fromSplash, 
     // What's put together for Today goes with the page that's next to it.
     if (to !== 'today' && atRef.current !== 'today') setLaid(null);
     const last = { ...factsRef.current, ...some, typed: null };
-    const now = know(opened(to, last, settings.training_goal));
+    const now = know(opened(to, last, settings.training_goal, still));
     if (atRef.current !== to) setOn({ at: to, was: atRef.current, rests: false });
     atRef.current = to;
     setFailed(null);
@@ -311,7 +339,7 @@ export function Flow({ settings, signedIn, size: { width, height }, fromSplash, 
 
   /** On from a page, whatever's next for them: past the last it's kept, and they're at Today. */
   const onward = (from: Step, held = false) => {
-    const to = after(from, knownOf(factsRef.current, phone));
+    const to = after(from, knownOf(factsRef.current, phoneRef.current));
     if (to === 'today') finish(from);
     else go(to, {}, held);
   };
@@ -376,7 +404,8 @@ export function Flow({ settings, signedIn, size: { width, height }, fromSplash, 
   };
 
   // ---- And back
-  const backs = at !== 'welcome' && at !== 'today';
+  // What's bought isn't gone back on.
+  const backs = at !== 'welcome' && at !== 'yours' && at !== 'today';
   const goBack = (held = false) => {
     if (facts.typed !== null) return stopTyping();
     if (!free() || !backs) return;
@@ -409,7 +438,7 @@ export function Flow({ settings, signedIn, size: { width, height }, fromSplash, 
   });
 
   /** The page waits while it's at something that can fail. */
-  const during = async (what: NonNullable<typeof busy>, task: () => Promise<void>, fails: (error: unknown) => void) => {
+  const during = async (what: NonNullable<typeof busy>, task: () => Promise<void>, fails: (error: unknown) => unknown) => {
     setBusy(what);
     await task().catch(fails);
     setBusy(null);
@@ -451,9 +480,9 @@ export function Flow({ settings, signedIn, size: { width, height }, fromSplash, 
     );
   };
 
-  // ---- Signing in, at either end
-  /** Someone new to an account: from the first page they go on to the questions, and from the last to what's left. */
-  const startNew = async (pending: PendingSignIn, provider: Provider, from: 'signin' | 'save', keep?: 'phone') => {
+  // ---- Signing in: at either end, or to buy Plus
+  /** Someone new to an account: from the first page they go on to the questions, from the last to what's left, and from Plus nowhere. */
+  const startNew = async (pending: PendingSignIn, provider: Provider, from: SignsIn, keep?: 'phone') => {
     await finishSignIn(db, pending, keep);
     const given = pending.profile.given_name ?? '';
     const { name, gave } = factsRef.current;
@@ -462,40 +491,60 @@ export function Flow({ settings, signedIn, size: { width, height }, fromSplash, 
     // Apple says it only once, and they may leave before the end.
     if (provider === 'apple' && given !== '' && !(await getSettings(db)).name) await updateSetting(db, 'name', given);
     know({ name: theirs, gave: typed === theirs ? '' : given, signed: true, named: theirs !== '' });
-    if (from === 'save') setSaved(true);
-    if (after(from, knownOf(factsRef.current, phone)) === 'today') {
+    if (from !== 'signin') {
+      setSaved(true);
+      const has = await Promise.race([refreshPlus(), wait(HEARS).then(() => null)]);
+      if (has?.plus) know({ plus: 'has' });
+    }
+    if (from === 'plus') return;
+    if (after(from, knownOf(factsRef.current, phoneRef.current)) === 'today') {
       setLaid((is) => is ?? 'before');
       await wait(LAID.made);
     }
     onward(from);
   };
 
+  /** Signs in from a page. Someone coming back sees what the account holds first, and says whether to carry on with it. */
+  const enter = async (provider: Provider, from: SignsIn) => {
+    // Signing in again: the account they came with wasn't the one they meant. What they've set since is theirs all the same.
+    if (factsRef.current.signed) {
+      await signOut(db, { discard: true });
+      const { unit, accent, water, steps } = know({ signed: false, named: false, plus: null });
+      await setUnit(db, unit);
+      await updateSetting(db, 'accent', accent);
+      await updateSetting(db, 'water_goal_ml', water);
+      await updateSetting(db, 'step_goal', steps);
+    }
+    const pending = await signIn(db, provider);
+    if (!pending) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (hasData(pending.data)) {
+      setReturning({ pending, provider, from });
+      go('back');
+    } else await startNew(pending, provider, from);
+  };
+
   const continueWith = (provider: Provider) => {
     if (!free(ASKS)) return;
-    const from = at === 'save' ? 'save' : 'signin';
     setFailed(null);
+    void during(provider, () => enter(provider, at === 'save' ? 'save' : 'signin'), (error) => setFailed(signInError(error)));
+  };
+
+  /** Buys Plus, or finds what they've bought before. It's kept with an account, so they sign in to one first. */
+  const getPlus = async (why: Why) => {
+    if (!free(ASKS)) return;
+    const way = factsRef.current.signed ? null : await askSignIn(why);
+    if (!way && !factsRef.current.signed) return;
     void during(
-      provider,
+      why,
       async () => {
-        // Signing in again: the account they came with wasn't the one they meant. What they've set since is theirs all the same.
-        if (factsRef.current.signed) {
-          await signOut(db, { discard: true });
-          const { unit, accent, water, steps } = know({ signed: false, named: false });
-          await setUnit(db, unit);
-          await updateSetting(db, 'accent', accent);
-          await updateSetting(db, 'water_goal_ml', water);
-          await updateSetting(db, 'step_goal', steps);
-        }
-        const pending = await signIn(db, provider);
-        if (!pending) return;
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        // Coming back: they see what the account holds, and say whether to carry on with it.
-        if (hasData(pending.data)) {
-          setReturning({ pending, provider, from });
-          go('back');
-        } else await startNew(pending, provider, from);
+        if (way) await enter(way, 'plus');
+        if (!factsRef.current.signed || atRef.current !== 'plus') return;
+        // The account can have it already.
+        const has = factsRef.current.plus !== null || (!way && plus);
+        if (has || (await (why === 'buys' ? shop.buy() : shop.restore()))) go('yours', { plus: 'bought' });
       },
-      (error) => setFailed(signInError(error)),
+      (error) => confirm({ title: signInError(error), action: 'OK', destructive: false, cancel: false }),
     );
   };
 
@@ -522,7 +571,11 @@ export function Flow({ settings, signedIn, size: { width, height }, fromSplash, 
   const startFresh = async () => {
     if (!returning || !(await confirm({ title: 'Delete your account’s data?', action: 'Delete' }))) return;
     const { pending, provider, from } = returning;
-    decide('starts', () => startNew(pending, provider, from, 'phone'));
+    decide('starts', async () => {
+      await startNew(pending, provider, from, 'phone');
+      // Back to where they were about to buy it.
+      if (from === 'plus') go('plus');
+    });
   };
 
   // ---- What's turned a step at a time
@@ -548,6 +601,14 @@ export function Flow({ settings, signedIn, size: { width, height }, fromSplash, 
   };
   const [timing, setTiming] = useState<{ open: boolean; of: 0 | 1 }>({ open: false, of: 0 });
   const [why, setWhy] = useState(false);
+  const show = useReel({
+    here: at === 'plus',
+    on: at === 'plus' && rests && busy === null && !goes && !comparing,
+    round: true,
+    feature: facts.feature,
+    acts: facts.acts,
+    onShow: tell,
+  });
 
   const main = () => {
     if (facts.typed !== null) return stopTyping();
@@ -555,6 +616,7 @@ export function Flow({ settings, signedIn, size: { width, height }, fromSplash, 
     if (!free(asks || at === 'back' ? ASKS : SAME)) return;
     if (at === 'back') return restore();
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (at === 'plus') return void getPlus('buys');
     if (asks) void asks();
     else onward(at);
   };
@@ -584,7 +646,8 @@ export function Flow({ settings, signedIn, size: { width, height }, fromSplash, 
   const nears = goes === 'account' ? hers !== undefined : after(at, known) === 'today';
   useEffect(() => {
     if (!rests || !nears) return;
-    const timer = setTimeout(() => setLaid((is) => is ?? (at === 'today' ? 'after' : 'before')), goes ? 0 : at === 'name' ? LAYS.typing : LAYS.after);
+    const wait = goes ? 0 : at === 'name' || at === 'yours' ? LAYS.late : LAYS.after;
+    const timer = setTimeout(() => setLaid((is) => is ?? (at === 'today' ? 'after' : 'before')), wait);
     return () => clearTimeout(timer);
   }, [rests, nears, at, goes]);
 
@@ -836,6 +899,29 @@ export function Flow({ settings, signedIn, size: { width, height }, fromSplash, 
             {returning && <Held page={page} data={returning.pending.data} failed={failed} />}
           </>
         );
+      case 'plus':
+        return (
+          <>
+            {ask(88)}
+            <Corner page={page} top={page.ask - 5} title="Not Now" disabled={busy !== null} onPress={() => free() && onward('plus')} />
+            <Offer
+              page={page}
+              spot={spot}
+              drawn={drawn !== false}
+              feature={facts.feature}
+              acts={facts.acts}
+              days={facts.days}
+              onFeature={show}
+              shop={shop}
+              busy={busy !== null}
+              restores={busy === 'finds'}
+              onRestore={() => getPlus('finds')}
+              onCompare={() => setComparing(true)}
+            />
+          </>
+        );
+      case 'yours':
+        return shop.status && <Yours page={page} status={shop.status} products={shop.products} program={`Your ${facts.days.length}-day plan`} />;
       case 'name':
         return (
           <>
@@ -853,10 +939,13 @@ export function Flow({ settings, signedIn, size: { width, height }, fromSplash, 
   else if (rests) for (const near of [before(at, known), after(at, { ...known, weighed: true })]) mounted.add(near);
   if (goes === 'account') mounted.add('today');
 
-  const says = saysOf(at, facts, imports?.found);
+  const says = at === 'plus' ? shop.says : saysOf(at, facts, imports?.found);
   const account = at === 'save' || at === 'signin';
-  // Every question there could be, so the bars stay as they are when one's left out.
-  const bars: Step[] = stepsFor({ ...known, weighed: true, saved: known.saved && !saved }).filter((step) => step !== 'welcome' && step !== 'today');
+  // Every page there could be, so the bars stay as they are when one's left out. Plus and what comes of buying it have one.
+  const sells = shop.products !== null && (facts.plus !== 'has' || saved);
+  const bars: Step[] = stepsFor({ ...known, weighed: true, saved: known.saved && !saved, sells, bought: false }).filter(
+    (step) => step !== 'welcome' && step !== 'today',
+  );
 
   const fit = todayOf(page, around);
   const opens = (shows ?? hers)?.hero.state;
@@ -864,7 +953,8 @@ export function Flow({ settings, signedIn, size: { width, height }, fromSplash, 
   const greeting = greetingFor(opens === 'back' ? 'Welcome back' : hello, goes === 'account' ? settings.name : facts.name);
   // With less motion it goes out with its page, and Today comes with its own.
   const glides = !still && greeting.name !== '' && greeting.name === facts.name.trim();
-  const mark = drawn === false && ['welcome', 'save', 'signin', 'back', 'color'].includes(at) ? spotAt(at, facts) : null;
+  const mark = drawn === false && ['welcome', 'save', 'signin', 'back', 'color', 'yours'].includes(at) ? spotAt(at, facts) : null;
+  const logo = at === 'yours' ? yours.logo : { x: 0, wide: MARK };
 
   return (
     <>
@@ -890,8 +980,8 @@ export function Flow({ settings, signedIn, size: { width, height }, fromSplash, 
                 entering={fadeIn(300)}
                 exiting={fadeOut(200)}
                 pointerEvents="none"
-                style={[styles.mark, { left: mark.x - 110 * mark.k, top: mark.y - 66 * mark.k }]}>
-                <BrandMark size={220 * mark.k} color={at === 'color' ? accents[facts.accent].dark : '#FFFFFF'} />
+                style={[styles.mark, { left: mark.x + (logo.x - logo.wide / 2) * mark.k, top: mark.y - 0.3 * logo.wide * mark.k }]}>
+                <BrandMark size={logo.wide * mark.k} color={at === 'color' ? accents[facts.accent].dark : '#FFFFFF'} />
               </Animated.View>
             )}
             <Canvas pointerEvents="none" style={[styles.number, { top: over, height: room.over + room.under }]}>
@@ -906,14 +996,14 @@ export function Flow({ settings, signedIn, size: { width, height }, fromSplash, 
                   </Leaf>
                 ),
             )}
-            <Head page={page} count={bars.length} at={bars.indexOf(at)} back={backs && busy === null} onBack={() => goBack()} />
+            <Head page={page} count={bars.length} at={bars.indexOf(at === 'yours' ? 'plus' : at)} back={backs && busy === null} onBack={() => goBack()} />
             <Foot
               page={page}
               keyboard={keyboard.info}
               says={at === 'today' ? { title: act?.title ?? '', quiet: act?.calm } : (says ?? { title: '' })}
               home={at === 'today' ? { top: fit.buttons, left: EDGE, width: width - 2 * EDGE - (act?.swaps ? 12 + GO : 0), day: !day.dark, handed } : null}
               covered={account}
-              busy={busy === 'restores' ? 'main' : busy === 'starts' ? 'other' : null}
+              busy={busy === 'restores' || busy === 'buys' ? 'main' : busy === 'starts' || busy === 'finds' ? 'other' : null}
               failed={account || at === 'back' ? null : failed}
               onPress={main}
               onOther={other}
@@ -966,7 +1056,10 @@ export function Flow({ settings, signedIn, size: { width, height }, fromSplash, 
           cm={facts.measured ? facts.cm : null}
           unit={facts.unit}
         />
+        <Compare visible={comparing} onClose={() => setComparing(false)} />
+        {signInSheet}
         {confirmSheet}
+        {shop.sheet}
       </Night>
     </>
   );

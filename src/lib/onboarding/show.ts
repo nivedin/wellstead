@@ -1,6 +1,8 @@
+import { accents, type Accent, type AccentId } from '@/constants/accents';
+
 import { weeklySets } from '../recommend';
 import { EACH, markOf, STANDS, told, WEIGHS, type Facts } from './facts';
-import type { Place, Shown, Spot, Turned } from './pieces';
+import { paintOf, type Place, type Shown, type Spot, type Turned } from './pieces';
 import { exercisesFor, setsOf } from './plan';
 import type { Dial, Ends, Figure, Read, Show } from './run';
 
@@ -56,7 +58,7 @@ const readOf = (place: Place, { unit, tall }: Facts): Read => (place === 'height
 
 /** A page as the animation thread has it: its picture and its number, as it's been told. */
 export function showOf(place: Place, facts: Facts, spot: Spot, look: Pick<Shown, 'paint' | 'pages'>): Show {
-  const { goal, years, gear, days, touched, today, health, weighed, grams, water, steps, unit, tall } = facts;
+  const { goal, years, gear, days, touched, today, health, weighed, grams, water, steps, feature, acts, unit, tall } = facts;
   return {
     place,
     spot,
@@ -70,6 +72,8 @@ export function showOf(place: Place, facts: Facts, spot: Spot, look: Pick<Shown,
       health,
       shares: [...(weighed ? [grams / FULL.grams] : []), water / FULL.water, steps / FULL.steps],
       tells: told(facts),
+      feature,
+      acts,
       ...look,
     },
     marks: { weight: scales[unit].long, height: scales[tall].long },
@@ -77,4 +81,10 @@ export function showOf(place: Place, facts: Facts, spot: Spot, look: Pick<Shown,
     figure: figureOf(place, facts),
     read: readOf(place, facts),
   };
+}
+
+/** An accent, as the pieces are painted in it. */
+export function paints(id: AccentId) {
+  const { gradient, blends }: Accent = accents[id];
+  return paintOf({ ...gradient, blends });
 }

@@ -147,7 +147,7 @@ describe('the first plan', () => {
 });
 
 describe('the pages', () => {
-  const everything = { healthy: true, weighed: true, saved: false, named: false };
+  const everything = { healthy: true, weighed: true, saved: false, sells: true, bought: false, named: false };
   const through = (known: typeof everything) => {
     const pages: Step[] = ['welcome'];
     while (pages.at(-1) !== 'today') pages.push(after(pages.at(-1)!, known));
@@ -156,7 +156,7 @@ describe('the pages', () => {
 
   it('are all come to, in order, there and back', () => {
     const pages = through(everything);
-    assert.deepEqual(pages, ['welcome', 'goal', 'years', 'gear', 'days', 'health', 'weight', 'height', 'protein', 'daily', 'tells', 'color', 'save', 'name', 'today']);
+    assert.deepEqual(pages, ['welcome', 'goal', 'years', 'gear', 'days', 'health', 'weight', 'height', 'protein', 'daily', 'tells', 'color', 'save', 'plus', 'name', 'today']);
     assert.deepEqual(stepsFor(everything), pages);
     for (let i = 1; i < pages.length; i++) assert.equal(before(pages[i], everything), pages[i - 1]);
     assert.equal(before('welcome', everything), 'welcome');
@@ -170,7 +170,7 @@ describe('the pages', () => {
   });
 
   it('leave out the name an account gave, saving when it’s done, and Health where there is none', () => {
-    const known = { healthy: false, named: true, weighed: true, saved: true };
+    const known = { healthy: false, named: true, weighed: true, saved: true, sells: false, bought: false };
     assert.equal(after('color', known), 'today');
     assert.equal(after('days', known), 'weight');
     assert.equal(before('weight', known), 'days');
@@ -179,7 +179,16 @@ describe('the pages', () => {
   it('go on from the two only an account leads to', () => {
     assert.equal(after('signin', everything), 'goal');
     assert.equal(before('signin', everything), 'welcome');
-    assert.equal(after('back', everything), 'name');
+    assert.equal(after('back', everything), 'plus');
+  });
+
+  it('offer Plus where it’s sold, and once it’s bought say what that gave instead', () => {
+    assert.equal(after('save', { ...everything, sells: false }), 'name');
+    const bought = { ...everything, saved: true, sells: false, bought: true };
+    assert.equal(after('plus', bought), 'yours');
+    assert.equal(after('yours', bought), 'name');
+    assert.equal(before('name', bought), 'yours');
+    assert.equal(after('yours', { ...bought, named: true }), 'today');
   });
 });
 

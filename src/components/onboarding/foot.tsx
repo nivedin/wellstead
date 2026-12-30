@@ -35,15 +35,16 @@ export type Home = {
 
 type Props = {
   page: Page;
-  keyboard: AnimatedKeyboardInfo;
+  /** Where there's something to type. */
+  keyboard?: AnimatedKeyboardInfo;
   says: Says;
   /** The last page has it where Today does, by the phone's own light, and hands it over to that. */
-  home: Home | null;
+  home?: Home | null;
   /** Another's there in its place, which the main button is under. */
-  covered: boolean;
+  covered?: boolean;
   /** Which of the two is at it: neither can be pressed till that's done. */
   busy: 'main' | 'other' | null;
-  failed: string | null;
+  failed?: string | null;
   onPress: () => void;
   onOther: () => void;
 };
@@ -52,7 +53,7 @@ type Props = {
  * The one main button. It never goes: it changes what it says, and moves where a page has something beside it. Where it
  * ends is Today's own, which has it from there.
  */
-export function Foot({ page, keyboard, says: { title, quiet = false, other }, home, covered, busy, failed, onPress, onOther }: Props) {
+export function Foot({ page, keyboard, says: { title, detail, quiet = false, other }, home = null, covered = false, busy, failed = null, onPress, onOther }: Props) {
   const still = useReducedMotion();
   // What it said is there till it's gone.
   const [said, setSaid] = useState(other);
@@ -61,11 +62,12 @@ export function Foot({ page, keyboard, says: { title, quiet = false, other }, ho
   // With less motion it's where Today has it at once, and doesn't come down with the keyboard.
   const put = still && home !== null;
   const lift = useAnimatedStyle(() => {
-    const keys = put ? 0 : keyboard.height.get();
+    const keys = put ? 0 : (keyboard?.height.get() ?? 0);
     return { transform: [{ translateY: keys > 0 ? Math.min(0, foot - keys - OVER_KEYS) : 0 }] };
   });
   const left = edge + (other ? OTHER + APART : 0);
   const at = home ?? { left, width: width - edge - left };
+  const lit = !quiet && !home && busy !== 'other';
   /** The button leaves its light behind there, so that's out before it's far. */
   const goes = !home ? LIGHTS : still ? 0 : LEFT;
   const button = (night: boolean) => (
@@ -74,6 +76,7 @@ export function Foot({ page, keyboard, says: { title, quiet = false, other }, ho
       bare
       kind={title}
       title={title}
+      detail={detail}
       hushed={quiet}
       busy={busy === 'main'}
       disabled={busy === 'other'}
@@ -86,8 +89,8 @@ export function Foot({ page, keyboard, says: { title, quiet = false, other }, ho
       accessibilityElementsHidden={!!home}
       importantForAccessibility={home ? 'no-hide-descendants' : 'auto'}
       style={[StyleSheet.absoluteFill, lift, fade(home?.handed !== true, 200)]}>
-      <Light page={page} on={!quiet && !home && !other} left={edge} goes={goes} />
-      <Light page={page} on={!quiet && !home && !!other} left={edge + OTHER + APART} goes={goes} />
+      <Light page={page} on={lit && !other} left={edge} goes={goes} />
+      <Light page={page} on={lit && !!other} left={edge + OTHER + APART} goes={goes} />
       <View pointerEvents="none" style={[styles.failed, { left: edge, right: edge, bottom: page.height - go + APART }]}>
         <Failed>{failed}</Failed>
       </View>

@@ -1,6 +1,6 @@
 import { advance, eases, FADES, goes, newMove, put, setOff, TAKES, type Move } from './change';
 import { hold, newCounter, roll, say, type Counter } from './counter';
-import { lay, waitOf, type Marks, type Place, type Shown, type Spot, type Turned } from './pieces';
+import { lay, MOVERS, SOON, waitOf, type Marks, type Place, type Shown, type Spot, type Turned } from './pieces';
 import { spin } from './wheel';
 
 /**
@@ -199,7 +199,7 @@ export function answer(run: Run, show: Show, takes: number, turned?: Partial<Tur
   if (takes === 0 || run.still) {
     put(run.move);
     run.touched = true;
-  } else setOff(run.move, 'answer', takes, (i) => (i / 59) * 0.8);
+  } else setOff(run.move, show.place === 'plus' ? 'picture' : 'answer', takes, (i) => (i < MOVERS ? (i / 59) * 0.8 : SOON));
 }
 
 /** Only what it says is another: nothing has to go anywhere. */

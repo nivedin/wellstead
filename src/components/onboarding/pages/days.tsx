@@ -10,7 +10,7 @@ import { TEXT_SCALE } from '../leaf';
 import { WordLine } from '../word-line';
 
 /** Each weekday, from Monday, in full and as short as it goes. */
-const weekdays = Array.from({ length: 7 }, (_, i) => {
+export const weekdays = Array.from({ length: 7 }, (_, i) => {
   const day = new Date(2024, 0, 1 + i);
   return { name: day.toLocaleDateString(undefined, { weekday: 'long' }), letter: day.toLocaleDateString(undefined, { weekday: 'narrow' }) };
 });

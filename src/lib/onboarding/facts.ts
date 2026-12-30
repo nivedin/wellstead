@@ -2,6 +2,8 @@ import type { AccentId } from '@/constants/accents';
 import type { TrainingGoal, Unit } from '@/db/enums';
 import type { Settings } from '@/db/settings';
 
+import type { AiKind } from '../plus-protocol';
+import { plusFeatures } from '../plus-words';
 import { PROTEIN_GOAL, proteinSum } from '../protein';
 import { parseReminderTime, reminderSetting, type ReminderTime } from '../reminder-times';
 import { fromDisplayWeight, toDisplayWeight } from '../units';
@@ -48,6 +50,11 @@ export type Facts = {
   /** Whether the phone lets them come: null till it's been asked. */
   allowed: boolean | null;
   accent: AccentId;
+  /** Which of Plus's features is shown, and whether it has done what it does yet. */
+  feature: AiKind;
+  acts: boolean;
+  /** Their account has Plus already, or they've bought it here. */
+  plus: 'has' | 'bought' | null;
   /** What's being typed in place of what's turned. */
   typed: string | null;
 };
@@ -95,11 +102,14 @@ export const newFacts = (settings: Settings, today: number, signed = false): Fac
   times: [parseReminderTime(settings.evening_reminder) ?? NIGHT[0], parseReminderTime(settings.protein_reminder) ?? NIGHT[1]],
   allowed: null,
   accent: settings.accent,
+  feature: plusFeatures[0].kind,
+  acts: false,
+  plus: null,
   typed: null,
 });
 
-/** What a page needs worked out from the ones before it, as it's opened. `goal` is theirs where they haven't said. */
-export function opened(to: Step, facts: Facts, goal: TrainingGoal): Facts {
+/** What a page needs worked out from the ones before it, as it's opened. `goal` is theirs where they haven't said; `still`, nothing's to move by itself. */
+export function opened(to: Step, facts: Facts, goal: TrainingGoal, still = false): Facts {
   if (to === 'days') {
     const { today, years, chosen } = facts;
     const days = chosen ? facts.days : daysFor({ days: null, years });
@@ -112,6 +122,7 @@ export function opened(to: Step, facts: Facts, goal: TrainingGoal): Facts {
     const worked = `${their} ${kg} ${tall}`;
     return worked === facts.worked ? facts : { ...facts, worked, grams: proteinSum(their, kg, tall).grams };
   }
+  if (to === 'plus') return { ...facts, feature: plusFeatures[0].kind, acts: still };
   const { said } = facts;
   if (to === 'weight' && said.kg !== null) return { ...facts, kg: said.kg, weighed: true, known: true, said: { ...said, kg: null } };
   if (to === 'height' && said.cm !== null) return { ...facts, cm: said.cm, measured: true, said: { ...said, cm: null } };
@@ -121,11 +132,17 @@ export function opened(to: Step, facts: Facts, goal: TrainingGoal): Facts {
 /** What each day has as things stand, from Monday: null for rest. */
 export const shownWeek = (facts: Facts) => weekFor(facts, (facts.today + 1) % 7);
 
-/** What decides which pages there are for them, on a phone that keeps health data and can sign in, or can't. */
-export const knownOf = ({ weighed, signed, named }: Facts, phone: { healthy: boolean; signsIn: boolean }): Known => ({
+/** What decides which pages there are for them, on a phone that keeps health data, can sign in and has Plus to sell, or hasn't. */
+export const knownOf = (
+  { weighed, signed, named, plus }: Facts,
+  phone: { healthy: boolean; signsIn: boolean; sells: boolean },
+): Known => ({
   healthy: phone.healthy,
   weighed,
   saved: signed || !phone.signsIn,
+  // It's kept with an account.
+  sells: phone.sells && (signed || phone.signsIn) && plus === null,
+  bought: plus === 'bought',
   named,
 });
 
@@ -212,8 +229,8 @@ export function answersOf(facts: Facts): Answers {
   };
 }
 
-/** What the main button says, whether it's the quiet one, and what the other beside it does, if there's one. */
-export type Says = { title: string; quiet?: boolean; other?: string };
+/** What the main button says, more quietly after that what it's about, whether it's the quiet one, and what the other beside it does, if there's one. */
+export type Says = { title: string; detail?: string; quiet?: boolean; other?: string };
 
 /** Null where a page has buttons of its own for it. `brings`, there's a file of workouts from another app. */
 export function saysOf(at: Step, facts: Facts, brings = false): Says | null {
@@ -236,8 +253,10 @@ export function saysOf(at: Step, facts: Facts, brings = false): Says | null {
       return answered(facts.measured);
     case 'tells':
       return told(facts).some(Boolean) && facts.allowed === null ? { title: 'Turn On', other: 'Not Now' } : on;
+    // What stands there is a way to sign in, or to buy.
     case 'signin':
     case 'save':
+    case 'plus':
       return null;
     case 'back':
       return { title: 'Restore', other: 'Start Fresh' };

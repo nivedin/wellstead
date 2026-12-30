@@ -1,13 +1,13 @@
 import { at, COUNT, FINISH, LENGTH, MOVERS, SCENE, SIZE } from './pieces';
 
-/** How long a change of page takes, and an answer, and a small one, in ms. */
-export const TAKES = { page: 960, answer: 620, small: 380 };
+/** How long a change of page takes, an answer, and a small one, in ms; and one of Plus's pictures, and what that then does. */
+export const TAKES = { page: 960, answer: 620, small: 380, picture: 820, acts: 780 };
 /** With less motion a page's picture goes out and the next one's comes in, in so long. */
 export const FADES = 420;
 /** How much of that is between the first piece leaving and the last. */
 const SPREAD = 0.42;
-/** How far a piece comes towards you on its way, and what a change of page lifts them by against an answer. */
-const LIFTS = { page: 74, answer: 14 };
+/** How far a piece comes towards you on its way: what a change of page lifts them by, against an answer and another picture. */
+const LIFTS = { page: 74, answer: 14, picture: 46 };
 
 /** A curve from 0 to 1 by its two handles, worked out once: every piece has its own place on it in every frame. */
 const STEPS = 128;
@@ -101,13 +101,13 @@ const oneWith = ({ left, goal }: Move, i: number) => {
 };
 
 /** From wherever they are now to `goal`, which has just been laid out. */
-export function setOff(move: Move, kind: 'page' | 'answer', takes: number, wait: (i: number) => number, still = false) {
+export function setOff(move: Move, kind: keyof typeof LIFTS, takes: number, wait: (i: number) => number, still = false) {
   'worklet';
   move.left.set(move.now);
   const { waits, lifts } = move;
   for (let i = 0; i < COUNT; i++) {
     const one = i < MOVERS && oneWith(move, i);
-    waits[i] = one ? waits[i - 1] : (i < MOVERS ? wait(i) : 0.12) * SPREAD;
+    waits[i] = one ? waits[i - 1] : wait(i) * SPREAD;
     lifts[i] = one ? lifts[i - 1] : i < MOVERS ? LIFTS[kind] * (0.5 + ((i * 7) % 10) / 10) : 0;
   }
   move.p = 0;
