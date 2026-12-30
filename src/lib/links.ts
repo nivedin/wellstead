@@ -11,7 +11,7 @@ const storePage = ios
   : 'https://play.google.com/store/apps/details?id=com.nivedin.dailygoals';
 
 const config = Constants.expoConfig;
-/** Which build this is, as someone would quote it: "1.2.0 (7)". */
+/** Which build this is, as someone would quote it: "1.3.0 (8)". */
 export const version = `${config?.version} (${ios ? config?.ios?.buildNumber : config?.android?.versionCode})`;
 
 /** Opens a mail to whoever makes the app, that says which build it's about; or, without a mail app, the page that has the address. */

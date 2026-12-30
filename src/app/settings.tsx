@@ -6,7 +6,7 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AccentPicker } from '@/components/accent-picker';
 import { AccountRows, LeaveRows } from '@/components/account-rows';
-import { FormCard, FormError, FormFact, FormRow, FormSwitch, FormText } from '@/components/form';
+import { FormCard, FormError, FormRow, FormSwitch, FormText } from '@/components/form';
 import { GoalRows, ProteinRow } from '@/components/goal-rows';
 import { LegalRows } from '@/components/legal';
 import { Menu } from '@/components/menu';
@@ -17,6 +17,7 @@ import { ReminderRows } from '@/components/reminder-rows';
 import { RestDial, restTitle } from '@/components/rest-dial';
 import { words } from '@/components/tabs/parts';
 import { hour12 } from '@/components/time-sheet';
+import { Unfold, VersionRow } from '@/components/version-row';
 import { WorkoutViewPicker } from '@/components/workout-view-picker';
 import { setUnit, updateSetting } from '@/db/settings';
 import { exportCsv } from '@/db/transfer';
@@ -26,7 +27,7 @@ import { useSettings } from '@/db/use-query';
 import { startOfDay } from '@/lib/days';
 import { askForExactAlarms, useExactAlarmsAllowed } from '@/lib/exact-alarms';
 import { turnOnHealthWrite } from '@/lib/health-write';
-import { rate, shareApp, version, writeToUs } from '@/lib/links';
+import { rate, shareApp, writeToUs } from '@/lib/links';
 import { pickWorkoutFile } from '@/lib/pick-workout-file';
 import { formatReminderTime, parseReminderTime } from '@/lib/reminder-times';
 import { stepsSource } from '@/lib/steps';
@@ -49,10 +50,13 @@ export default function SettingsScreen() {
   // Shown only on a phone that can hear offline.
   const [voiceShown, setVoiceShown] = useState(false);
   const [voiceFailed, setVoiceFailed] = useState<string | null>(null);
+  const [trainerFound, setTrainerFound] = useState(false);
   useEffect(() => {
     voiceAvailable().then(setVoiceShown, () => {});
   }, []);
   if (!settings) return null;
+  // Hidden behind the version while Coach isn't for everyone. Once on it's always there, and turned off it's there till this closes.
+  const trainerShown = trainerFound || settings.trainer;
   const asks = parseReminderTime(settings.protein_reminder);
 
   const pickImport = async () => {
@@ -144,12 +148,6 @@ export default function SettingsScreen() {
             label="AI"
             value={settings.ai_allow ? 'Always Allowed' : 'Asks First'}
             onPress={() => router.push('/ai-settings')}
-          />
-          <FormSwitch
-            icon={{ ios: 'person.2.fill', android: 'group', filled: true }}
-            label="I’m a Trainer"
-            value={settings.trainer}
-            onChange={(on) => updateSetting(db, 'trainer', on)}
           />
         </FormCard>
 
@@ -272,12 +270,20 @@ export default function SettingsScreen() {
             onPress={shareApp}
           />
           <LegalRows />
-          <FormFact
-            told="label"
-            icon={{ ios: 'info.circle.fill', android: 'info', filled: true }}
-            label="Version"
-            value={version}
-          />
+          <VersionRow found={trainerShown} onFind={() => setTrainerFound(true)} />
+          {trainerShown && (
+            <Unfold there={!trainerFound}>
+              <FormSwitch
+                icon={{ ios: 'person.2.fill', android: 'group', filled: true }}
+                label="I’m a Trainer"
+                value={settings.trainer}
+                onChange={(on) => {
+                  setTrainerFound(true);
+                  updateSetting(db, 'trainer', on);
+                }}
+              />
+            </Unfold>
+          )}
         </FormCard>
 
         <LeaveRows />
