@@ -4,7 +4,29 @@ import { describe, it } from 'node:test';
 import type { Settings } from '@/db/settings';
 
 import { proteinSum } from '../protein';
-import { answersOf, bodyOf, inTall, inUnit, knownOf, markOf, newFacts, opened, passes, saysOf, told, turnDay, turnedTo, turnTell, typedTo, valueOf, type Facts } from './facts';
+import {
+  answersOf,
+  bodyOf,
+  choicesFor,
+  giveDay,
+  inTall,
+  inUnit,
+  knownOf,
+  markOf,
+  newFacts,
+  opened,
+  passes,
+  saysOf,
+  shownWeek,
+  tapDay,
+  told,
+  turnDay,
+  turnedTo,
+  turnTell,
+  typedTo,
+  valueOf,
+  type Facts,
+} from './facts';
 import { pageOf, spotOf } from './layout';
 import { paintOf } from './pieces';
 import { figureOf, showOf, turnedOf } from './show';
@@ -36,6 +58,59 @@ describe('what the pages know', () => {
     const one = told_({ days: [3], chosen: true });
     assert.deepEqual({ ...one, ...turnDay(one, 3) }.days, [3]);
     assert.equal(turnDay(one, 3).touched, 3);
+  });
+
+  it('looks at another day they train on when it’s tapped, and turns the one they’re on', () => {
+    let facts = opened('days', told_({ years: 'some' }), 'muscle');
+    const tap = (day: number) => (facts = { ...facts, ...tapDay(facts, day) });
+    // Thursday, which they train on: only looked at, so nothing's chosen yet.
+    assert.deepEqual([tap(3).days, facts.touched, facts.chosen], [[0, 1, 3, 5], 3, false]);
+    assert.deepEqual([tap(3).days, facts.touched, facts.chosen], [[0, 1, 5], 3, true]);
+    assert.deepEqual([tap(3).days, tap(6).days, facts.touched], [[0, 1, 3, 5], [0, 1, 3, 5, 6], 6]);
+  });
+
+  it('gives a day the workout they choose, and leaves the rest of the week as it was', () => {
+    let facts = opened('days', told_({ years: 'long' }), 'muscle');
+    const short = () => shownWeek(facts).map((kind) => kind?.split(' ')[0] ?? '–').join(' ');
+    const give = (...to: Parameters<typeof giveDay> extends [Facts, ...infer Rest] ? Rest : never) => (facts = { ...facts, ...giveDay(facts, ...to) });
+    // In turn from today, a Tuesday.
+    assert.equal(short(), 'Pull Push Pull – Leg Push –');
+    // The one it has already isn't a choice.
+    assert.deepEqual([give(0, 'Pull Day').week, facts.chosen, facts.touched], [null, false, 0]);
+    give(0, 'Push Day');
+    assert.equal(short(), 'Push Push Pull – Leg Push –');
+    assert.deepEqual([facts.chosen, facts.touched], [true, 0]);
+    // A day of rest given one is trained on; one given rest isn't, and has what it had when it's back.
+    give(6, 'Leg Day');
+    give(1, null);
+    assert.equal(short(), 'Push – Pull – Leg Push Leg');
+    assert.deepEqual(facts.days, [0, 2, 4, 5, 6]);
+    facts = { ...facts, ...tapDay(facts, 1) };
+    assert.equal(short(), 'Push Push Pull – Leg Push Leg');
+    // One that had none gets what suits it.
+    facts = { ...facts, ...tapDay(facts, 3) };
+    assert.equal(short(), 'Push Push Pull Push Leg Push Leg');
+    // It's kept, there and back and whatever else they say.
+    facts = opened('days', { ...facts, years: 'new' }, 'muscle');
+    assert.equal(short(), 'Push Push Pull Push Leg Push Leg');
+    assert.deepEqual(answersOf(facts).week, facts.week);
+    facts = { ...facts, gear: 'none' };
+    assert.equal(short(), 'Upper Upper Upper Upper Lower Upper Lower');
+    facts = { ...facts, gear: 'dumbbells' };
+    assert.equal(short(), 'Push Push Pull Push Leg Push Leg');
+  });
+
+  it('has the split change with the days till they’ve chosen a workout, by rest too', () => {
+    const facts = opened('days', told_({ years: 'some' }), 'muscle');
+    const after = { ...facts, ...giveDay(facts, 1, null) };
+    assert.deepEqual([after.week, after.days, new Set(shownWeek(after))], [null, [0, 3, 5], new Set(['Full Body', null])]);
+  });
+
+  it('lets a day be anything they’ve the equipment for, and rest unless it’s the only one', () => {
+    const facts = told_({ days: [3], chosen: true });
+    assert.deepEqual([choicesFor(facts, 3).length, choicesFor(facts, 4).length, choicesFor(facts, 4)[0]], [6, 7, null]);
+    assert.deepEqual(choicesFor({ ...facts, gear: 'none' }, 3), ['Full Body', 'Upper Body', 'Lower Body']);
+    assert.deepEqual({ ...facts, ...giveDay(facts, 3, null) }.days, [3]);
   });
 
   it('works protein out from the weight, and again only when what it’s from changes', () => {

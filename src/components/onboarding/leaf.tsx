@@ -18,8 +18,8 @@ const COMES = 10;
 const LEAVES = 8;
 
 /**
- * How much shows of a page with a canvas on it. Put together unseen it's still drawn, as `seen` has it, but so faint that it
- * isn't by one shade lighter than the black it's on.
+ * How much shows of a page with a canvas on it. Put together unseen it's so faint that it isn't by one shade lighter than the
+ * black it's on. iOS leaves it out then, so nothing on it may be redrawn over and over: see `seen`.
  */
 const UNSEEN = 0.0019;
 export const shows = (there: number) => {

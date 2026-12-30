@@ -5,7 +5,7 @@ import type { Settings } from '@/db/settings';
 import { PROTEIN_GOAL, proteinSum } from '../protein';
 import { parseReminderTime, reminderSetting, type ReminderTime } from '../reminder-times';
 import { fromDisplayWeight, toDisplayWeight } from '../units';
-import { daysFor, type Answers, type Gear, type Tells, type Years } from './plan';
+import { daysFor, kindFor, kindsWith, weekFor, type Answers, type Gear, type Kind, type Tells, type Years } from './plan';
 import type { Known, Step } from './steps';
 
 /** Everything the pages have been told so far, or start from. */
@@ -19,9 +19,10 @@ export type Facts = {
   goal: TrainingGoal | null;
   years: Years | null;
   gear: Gear | null;
-  /** The days they train, 0 for Monday; whether they chose them; the one touched last, and today. */
+  /** The days they train, 0 for Monday; whether they chose them; what each has, once they've chosen that; the one touched last, and today. */
   days: readonly number[];
   chosen: boolean;
+  week: readonly (Kind | null)[] | null;
   touched: number;
   today: number;
   /** Health may be read and saved to; and what it says they weigh and how tall they are, till that's been put on the dials. */
@@ -74,6 +75,7 @@ export const newFacts = (settings: Settings, today: number, signed = false): Fac
   gear: null,
   days: daysFor({ days: null, years: null }),
   chosen: false,
+  week: null,
   touched: today,
   today,
   health: false,
@@ -116,6 +118,9 @@ export function opened(to: Step, facts: Facts, goal: TrainingGoal): Facts {
   return facts;
 }
 
+/** What each day has as things stand, from Monday: null for rest. */
+export const shownWeek = (facts: Facts) => weekFor(facts, (facts.today + 1) % 7);
+
 /** What decides which pages there are for them, on a phone that keeps health data and can sign in, or can't. */
 export const knownOf = ({ weighed, signed, named }: Facts, phone: { healthy: boolean; signsIn: boolean }): Known => ({
   healthy: phone.healthy,
@@ -133,10 +138,39 @@ export function bodyOf({ kg, cm }: Body): Body {
 
 /** The days with this one turned on or off. There's always one to train on. */
 export function turnDay(facts: Facts, day: number): Partial<Facts> {
-  const others = facts.days.filter((other) => other !== day);
+  const { gear, days, week } = facts;
+  const others = days.filter((other) => other !== day);
   if (others.length === 0) return { touched: day };
-  const days = others.length < facts.days.length ? others : [...facts.days, day].sort((a, b) => a - b);
-  return { days, chosen: true, touched: day };
+  if (others.length < days.length) return { days: others, chosen: true, touched: day };
+  return {
+    days: [...days, day].sort((a, b) => a - b),
+    chosen: true,
+    // In a week they've chosen it's what it was before, or what suits it.
+    week: week && week.map((on, i) => (i === day ? (on ?? kindFor({ gear, days, week }, day)) : on)),
+    touched: day,
+  };
+}
+
+/** A day that's tapped: another they train on is only looked at, and a rest day or the one they're on is turned. */
+export const tapDay = (facts: Facts, day: number): Partial<Facts> =>
+  day !== facts.touched && facts.days.includes(day) ? { touched: day } : turnDay(facts, day);
+
+/** What a day can be, null for rest: not the only one they train on. */
+export const choicesFor = ({ gear, days }: Facts, day: number): (Kind | null)[] =>
+  days.length === 1 && days[0] === day ? kindsWith(gear) : [null, ...kindsWith(gear)];
+
+/** A day given a workout, or rest. From the first workout they choose, nothing else in the week changes with it. */
+export function giveDay(facts: Facts, day: number, kind: Kind | null): Partial<Facts> {
+  const { days, week } = facts;
+  const shown = shownWeek(facts);
+  if (shown[day] === kind) return { touched: day };
+  if (kind === null) return turnDay(facts, day);
+  return {
+    days: days.includes(day) ? days : [...days, day].sort((a, b) => a - b),
+    chosen: true,
+    week: (week ?? shown).map((on, i) => (i === day ? kind : on)),
+    touched: day,
+  };
 }
 
 /**
@@ -162,13 +196,14 @@ function tellsOf(facts: Facts): Tells | null {
 
 /** What's kept of it all: what was skipped is null. */
 export function answersOf(facts: Facts): Answers {
-  const { name, goal, years, gear, days, chosen, kg, weighed, known, cm, measured, grams } = facts;
+  const { name, goal, years, gear, days, chosen, week, kg, weighed, known, cm, measured, grams } = facts;
   return {
     name,
     goal,
     years,
     gear,
     days: chosen ? [...days] : null,
+    week,
     kg: weighed ? kg : null,
     known: weighed && known,
     cm: measured ? cm : null,

@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import { exerciseLibrary } from '@/db/exercise-library';
 import { trainingGoals } from '@/db/enums';
 
-import { daysFor, exercisesFor, planFor, trainsOf, weekOf, type Gear, type Years } from './plan';
+import { daysFor, exercisesFor, firstToday, kindFor, kindsWith, planFor, trainsOf, weekFor, weekOf, type Gear, type Kind, type Years } from './plan';
 import { dialAt, headAt, onEdge, restAt, SHOWN, snapped, tallFor } from './plinth';
 import { after, before, stepsFor, type Step } from './steps';
 
@@ -60,12 +60,46 @@ describe('the first plan', () => {
     }
   });
 
+  it('is the week they chose, with only the workouts that are in it', () => {
+    const week: (Kind | null)[] = ['Leg Day', null, 'Push Day', null, 'Push Day', null, null];
+    const plan = planFor({ ...all, days: [0, 2, 4], week }, 3);
+    assert.deepEqual(plan.templates.map((t) => t.name), ['Push Day', 'Leg Day']);
+    assert.deepEqual(weekOf(plan).map((on) => on?.name ?? null), week);
+    // From a Wednesday on, which has one.
+    assert.deepEqual(plan.schedule.map((s) => s.weekday), [3, 5, 1]);
+    assert.equal(firstToday(plan).name, 'Push Day');
+    // A day they've turned off since is rest, and one that has none of its own is as the split has it.
+    assert.deepEqual(weekFor({ gear: 'gym', days: [2, 5], week }, 3), [null, null, 'Push Day', null, null, 'Full Body', null]);
+  });
+
+  it('has halves of the body in place of what there’s no equipment for', () => {
+    const week: (Kind | null)[] = ['Push Day', 'Pull Day', 'Leg Day', null, 'Full Body', null, null];
+    const names = weekOf(planFor({ ...all, gear: 'none', days: [0, 1, 2, 4], week }, 1)).map((on) => on?.name ?? null);
+    assert.deepEqual(names, ['Upper Body', 'Upper Body', 'Lower Body', null, 'Full Body', null, null]);
+    assert.deepEqual(kindsWith('none'), ['Full Body', 'Upper Body', 'Lower Body']);
+    assert.equal(kindsWith(null).length, 6);
+  });
+
+  it('gives a day that’s added the workout that’s furthest from it, or that has lost its own', () => {
+    const suits = (day: number, week: (Kind | null)[], off: number[] = [], gear: Gear = 'gym') =>
+      kindFor({ gear, days: [0, 1, 2, 3, 4, 5, 6].filter((other) => week[other] && !off.includes(other)), week }, day);
+    const split: (Kind | null)[] = ['Push Day', 'Pull Day', 'Leg Day', null, 'Push Day', 'Pull Day', null];
+    assert.equal(suits(3, split), 'Pull Day');
+    assert.equal(suits(6, split), 'Leg Day');
+    assert.equal(suits(5, ['Upper Body', 'Lower Body', null, 'Upper Body', 'Lower Body', null, null]), 'Upper Body');
+    assert.equal(suits(5, ['Full Body', null, null, null, null, null, null]), 'Full Body');
+    // Wednesday turned off and Thursday on is legs a day later.
+    assert.equal(suits(3, split, [2]), 'Leg Day');
+    assert.equal(suits(3, split, [2], 'none'), 'Lower Body');
+  });
+
   it('only has exercises the library has, five a day, none twice', () => {
     const library = new Set(exerciseLibrary.map((e) => e.name));
     for (const years of [null, 'new', 'some', 'long'] as (Years | null)[]) {
       for (const gear of [null, 'gym', 'dumbbells', 'none'] as (Gear | null)[]) {
-        for (const days of [[0], [0, 1, 2, 3], [0, 1, 2, 3, 4]]) {
-          for (const { name, exercises } of planFor({ goal: null, years, gear, days }, 0).templates) {
+        const week = kindsWith(gear);
+        for (const plan of [{ days: [0] }, { days: [0, 1, 2, 3] }, { days: [0, 1, 2, 3, 4] }, { days: week.map((_, i) => i), week }]) {
+          for (const { name, exercises } of planFor({ goal: null, years, gear, ...plan }, 0).templates) {
             const names = exercises.map((e) => e.name);
             assert.equal(new Set(names).size, 5, `${gear} ${name}`);
             for (const e of names) assert.ok(library.has(e), e);

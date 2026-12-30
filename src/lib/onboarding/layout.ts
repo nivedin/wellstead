@@ -12,7 +12,7 @@ const UNDER = 20;
 export const OVER_KEYS = 16;
 
 /** The words' room at the sides, the buttons', and how wide a page gets: on a tablet it's a column in the middle. */
-const SIDE = 24;
+export const SIDE = 24;
 export const EDGE = 20;
 const WIDEST = 520;
 
@@ -89,11 +89,12 @@ export function answersOf({ go, figure, text }: Page, count: number, imports = f
 }
 
 /** What the touched day says under the week: its name, the workout and what that's for. */
-const TOLD = { tall: 90, over: 108, least: 14 };
+const TOLD = { name: 22, workout: 46, trains: 22, over: 108, least: 14 };
 export const dayOf = ({ go, figure, text }: Page) => {
-  const tall = TOLD.tall * text;
+  const tall = (TOLD.name + TOLD.workout + TOLD.trains) * text;
   const room = go - figure.foot;
-  return { top: go - tall - Math.max(TOLD.least, Math.min(TOLD.over, room * 0.215)), tall };
+  const top = go - tall - Math.max(TOLD.least, Math.min(TOLD.over, room * 0.215));
+  return { top, tall, workout: top + TOLD.name * text, trains: top + (TOLD.name + TOLD.workout) * text };
 };
 
 /** What Health would give and be given. */
@@ -156,8 +157,14 @@ export const pairTop = ({ go }: Page) => go - PAIRED - PAIR;
 
 export type Area = { left: number; right: number; top: number; foot: number };
 /** Beside a button a finger still means it. */
-const NEAR = 6;
-/** The buttons a page has to hold down: a finger that starts on one isn't on its way to another page. */
+export const NEAR = 6;
+/** Where a finger takes the touched day's workout to another: its line, from one side of the page to the other. */
+export const turnsOf = (page: Page): Area => {
+  const { workout, trains } = dayOf(page);
+  const { side, wide } = page;
+  return { left: side - SIDE, right: side + wide + SIDE, top: workout - NEAR, foot: trains + NEAR };
+};
+/** The buttons a page has to hold down, and what's turned on it: a finger that starts there isn't on its way to another page. */
 export function heldOf(place: Place, page: Page, rows: number): Area[] {
   const { width, side } = page;
   const area = (left: number, top: number, wide: number, tall: number): Area => ({
@@ -166,6 +173,7 @@ export function heldOf(place: Place, page: Page, rows: number): Area[] {
     top: top - NEAR,
     foot: top + tall + NEAR,
   });
+  if (place === 'days') return [turnsOf(page)];
   if (place === 'protein') return [side, width - side - PAIR].map((left) => area(left, pairTop(page), PAIR, PAIR));
   if (place !== 'daily') return [];
   const { tops, figure } = dailyOf(page, rows);

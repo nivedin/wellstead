@@ -29,6 +29,8 @@ import { TAKES } from '@/lib/onboarding/change';
 import {
   answersOf,
   bodyOf,
+  choicesFor,
+  giveDay,
   inTall,
   inUnit,
   knownOf,
@@ -37,6 +39,7 @@ import {
   opened,
   passes,
   saysOf,
+  tapDay,
   told,
   turnDay,
   turnTell,
@@ -49,7 +52,7 @@ import { paintOf, plain, type Place } from '@/lib/onboarding/pieces';
 import { firstToday, planFor, weekOf, type Gear, type Years } from '@/lib/onboarding/plan';
 import { writtenAt, type Dial } from '@/lib/onboarding/run';
 import { endsOf, figureOf, showOf, turnedOf } from '@/lib/onboarding/show';
-import { after, before, stepsFor, type Step } from '@/lib/onboarding/steps';
+import { after, before, steps, stepsFor, type Step } from '@/lib/onboarding/steps';
 import { pickedWorkoutFile, pickWorkoutFile } from '@/lib/pick-workout-file';
 import { proteinSum } from '@/lib/protein';
 import { formatReminderTime, type ReminderTime } from '@/lib/reminder-times';
@@ -563,8 +566,8 @@ export function Flow({ settings, signedIn, size: { width, height }, fromSplash, 
 
   // ---- Today
   const plan = useMemo(
-    () => planFor({ goal: facts.goal, years: facts.years, gear: facts.gear, days: [...facts.days] }, (facts.today + 1) % 7),
-    [facts.goal, facts.years, facts.gear, facts.days, facts.today],
+    () => planFor({ goal: facts.goal, years: facts.years, gear: facts.gear, days: [...facts.days], week: facts.week }, (facts.today + 1) % 7),
+    [facts.goal, facts.years, facts.gear, facts.days, facts.week, facts.today],
   );
   const week = useMemo(() => weekOf(plan), [plan]);
   /** What that will be, before it's kept: there's only their plan to go by. */
@@ -717,8 +720,11 @@ export function Flow({ settings, signedIn, size: { width, height }, fromSplash, 
               spot={spot}
               week={week}
               touched={facts.touched}
+              choices={(day) => choicesFor(facts, day)}
               accent={accents[facts.accent].dark}
+              onTap={(day) => tell(tapDay(factsRef.current, day), TAKES.small)}
               onTurn={(day) => tell(turnDay(factsRef.current, day), TAKES.small)}
+              onGive={(day, kind) => tell(giveDay(factsRef.current, day, kind), TAKES.small)}
             />
           </>
         );
@@ -840,7 +846,8 @@ export function Flow({ settings, signedIn, size: { width, height }, fromSplash, 
     }
   };
 
-  // Those beside the one they're on are made while it's looked at, and nothing's made while anything moves.
+  // Those beside the one they're on are made while it's looked at, and nothing's made while anything moves. They're always in
+  // one order: in another, the phone takes a page out and puts it back in as they go to the next.
   const mounted = new Set<Step>([at]);
   if (was) mounted.add(was);
   else if (rests) for (const near of [before(at, known), after(at, { ...known, weighed: true })]) mounted.add(near);
@@ -890,9 +897,10 @@ export function Flow({ settings, signedIn, size: { width, height }, fromSplash, 
             <Canvas pointerEvents="none" style={[styles.number, { top: over, height: room.over + room.under }]}>
               <Picture picture={run.number} />
             </Canvas>
-            {[...mounted].map(
+            {steps.map(
               (step) =>
-                step !== 'today' && (
+                step !== 'today' &&
+                mounted.has(step) && (
                   <Leaf key={step} step={step} here={step === at} words={run.words} draws={step === 'weight' || step === 'height'}>
                     {content(step)}
                   </Leaf>

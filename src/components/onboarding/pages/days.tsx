@@ -2,12 +2,12 @@ import * as Haptics from 'expo-haptics';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { usePaper } from '@/components/one/paper';
-import type { PlannedTemplate } from '@/lib/onboarding/plan';
-import { trainsOf } from '@/lib/onboarding/plan';
-import { dayOf, type Page } from '@/lib/onboarding/layout';
+import { trainsOf, type Kind, type PlannedTemplate } from '@/lib/onboarding/plan';
+import { dayOf, turnsOf, type Page } from '@/lib/onboarding/layout';
 import type { Spot } from '@/lib/onboarding/pieces';
 
 import { TEXT_SCALE } from '../leaf';
+import { WordLine } from '../word-line';
 
 /** Each weekday, from Monday, in full and as short as it goes. */
 const weekdays = Array.from({ length: 7 }, (_, i) => {
@@ -26,18 +26,31 @@ type Props = {
   week: readonly (PlannedTemplate | null)[];
   /** The day that's in large type. */
   touched: number;
+  /** What a day can be: null for rest. */
+  choices: (day: number) => readonly (Kind | null)[];
   /** The accent, as it is in text. */
   accent: string;
+  onTap: (day: number) => void;
+  /** From training to rest, or back. */
   onTurn: (day: number) => void;
+  onGive: (day: number, kind: Kind | null) => void;
 };
 
-/** The week, a plate a day on one bar. A tap turns training into rest and back, and says the day in large type. */
-export function Days({ page, spot, week, touched, accent, onTurn }: Props) {
+/** The week, a plate a day on one bar. A tap says a day in large type and turns it to rest and back, and its workout is taken to another by a finger. */
+export function Days({ page, spot, week, touched, choices, accent, onTap, onTurn, onGive }: Props) {
   const paper = usePaper();
   const { side, wide } = page;
   const day = dayOf(page);
   const on = week[touched];
+  const trains = on ? trainsOf(on) : '';
   const tall = Math.min(day.top - spot.y - 4, UNDER * spot.k);
+  const options = choices(touched);
+  const isOn = (kind: Kind | null, day: number) => kind === (week[day]?.name ?? null);
+  /** For a screen reader: a workout up or down. */
+  const step = (day: number, way: 1 | -1) => {
+    const all = choices(day);
+    onGive(day, all[(all.findIndex((kind) => isOn(kind, day)) + way + all.length) % all.length]);
+  };
   return (
     <>
       <View style={[styles.week, { left: side, width: wide, top: spot.y - OVER * spot.k, height: OVER * spot.k + tall }]}>
@@ -46,13 +59,16 @@ export function Days({ page, spot, week, touched, accent, onTurn }: Props) {
           return (
             <Pressable
               key={name}
-              accessibilityRole="checkbox"
+              accessibilityRole="adjustable"
               accessibilityLabel={name}
               accessibilityValue={{ text: workout?.name ?? 'Rest' }}
-              accessibilityState={{ checked: workout !== null }}
+              accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }, { name: 'activate' }]}
+              onAccessibilityAction={({ nativeEvent: { actionName } }) =>
+                actionName === 'activate' ? onTurn(i) : step(i, actionName === 'increment' ? 1 : -1)
+              }
               onPress={() => {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                onTurn(i);
+                onTap(i);
               }}
               style={({ pressed }) => [styles.day, pressed && styles.pressed]}>
               <Text allowFontScaling={false} style={[styles.letter, { color: i === touched ? accent : paper.dim }]}>
@@ -68,16 +84,24 @@ export function Days({ page, spot, week, touched, accent, onTurn }: Props) {
           );
         })}
       </View>
-      <View accessible accessibilityLiveRegion="polite" pointerEvents="none" style={[styles.told, { left: side, right: side, top: day.top }]}>
-        <Text maxFontSizeMultiplier={TEXT_SCALE} style={[styles.words, { color: paper.dim }]}>
+      <View
+        accessible
+        accessibilityLiveRegion="polite"
+        accessibilityLabel={[weekdays[touched].name, on?.name ?? 'Rest', trains].filter(Boolean).join(', ')}
+        style={[styles.said, { left: side, width: wide, top: day.top, height: day.tall }]}
+      />
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+        <Text maxFontSizeMultiplier={TEXT_SCALE} style={[styles.name, { left: side, top: day.top, color: paper.dim }]}>
           {weekdays[touched].name}
         </Text>
-        <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={TEXT_SCALE} style={[styles.workout, { color: paper.ink }]}>
-          {on?.name ?? 'Rest'}
-        </Text>
-        <Text numberOfLines={1} maxFontSizeMultiplier={TEXT_SCALE} style={[styles.words, { color: paper.dim }]}>
-          {on ? trainsOf(on) : ''}
-        </Text>
+        <WordLine
+          area={turnsOf(page)}
+          words={options.map((kind) => kind ?? 'Rest')}
+          at={options.findIndex((kind) => isOn(kind, touched))}
+          of={touched}
+          under={trains}
+          onChoose={(i) => onGive(touched, options[i])}
+        />
       </View>
     </>
   );
@@ -89,7 +113,6 @@ const styles = StyleSheet.create({
   day: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
   letter: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
   short: { fontSize: 13, lineHeight: 18, marginTop: 1 },
-  told: { position: 'absolute' },
-  words: { fontSize: 17, lineHeight: 22, letterSpacing: -0.2 },
-  workout: { fontSize: 40, lineHeight: 46, fontWeight: '700', letterSpacing: -1.2 },
+  said: { position: 'absolute', pointerEvents: 'none' },
+  name: { position: 'absolute', fontSize: 17, lineHeight: 22, letterSpacing: -0.2 },
 });

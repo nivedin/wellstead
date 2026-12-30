@@ -58,11 +58,11 @@ The first screen says what the app is before it shows anything off: the logo, th
 
 A question is answered by its picture. A name stands on the bar, plates go on with the years, the light comes up someone as their protein is worked out. The answers are lines of type with no boxes, and the main button is quiet, **Skip**, until there's one.
 
-A picture that only counts isn't an answer. The days someone trains were first a number over a plate cut in as many parts, and the owner couldn't tell what it was, or which days were rest. Now each day is a row that says its workout or Rest, beside one body with the muscles of a single day lit, which turns round when they're behind it. Where an answer makes something, like a plan, show what it makes, in words anyone can read.
+A picture that only counts isn't an answer. The days someone trains were first a number over a plate cut in as many parts, and the owner couldn't tell what it was, or which days were rest. Now each day is a plate on a bar with its workout or Rest under it, and the one that's touched says in large type what it is and what it trains. Where an answer makes something, like a plan, show what it makes, in words anyone can read.
 
 A number that's turned stands behind someone on a plinth whose edge is its dial: a weight, a height, grams, a time at night. The protein page is the same picture, so what was learned once is known there.
 
-A form is the same. Build My Program was a list with four menus, and the owner found it plain: now what's chosen is seen in what one lifter does, who puts down what they hold and goes on to the next. A few things to choose one of stand side by side on a track, and what's under the chosen one goes along it with the finger. Things to have or not are pills: there or not, and in the accent only the one in the lifter's hands.
+A form is the same. Build My Program was a list with four menus, and the owner found it plain: now what's chosen is seen in what one lifter does, who puts down what they hold and goes on to the next. A few things to choose one of stand side by side on a track, and what's under the chosen one goes along it with the finger. In large type there's no track: the chosen one has its light, the next ones stand dim beside it, and a finger takes them along (a day's workout in onboarding, the workouts on their tab). Things to have or not are pills: there or not, and in the accent only the one in the lifter's hands.
 
 ## The pages that open
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { answersOf, colorsOf, dailyOf, dayOf, GO, heldOf, keysTop, listOf, nameOf, pageOf, pairTop, spotOf, tellsOf, todayOf, welcomeOf, type Page } from './layout';
+import { answersOf, colorsOf, dailyOf, dayOf, GO, heldOf, keysTop, listOf, nameOf, pageOf, pairTop, spotOf, tellsOf, todayOf, turnsOf, welcomeOf, type Page } from './layout';
 import { LOGO, wheels, type Place } from './pieces';
 import { steps } from './steps';
 
@@ -102,6 +102,11 @@ test('what’s written under the pictures keeps clear of the button', () => {
         assert.ok(area.top >= tops[i] - 6 && area.foot <= tops[i] + strokes, `${said}: ${JSON.stringify(area)} on ${tops[i]}`);
       });
     }
+    // The day's workout is taken along its whole line, under the day's name and over what it trains.
+    const turns = turnsOf(page);
+    assert.deepEqual(heldOf('days', page, 3), [turns]);
+    assert.ok(turns.left >= 0 && turns.right <= page.width && turns.foot - turns.top >= 44, `${said}: ${JSON.stringify(turns)}`);
+    assert.ok(turns.top > dayOf(page).top + 10 && turns.foot < go, `${said}: ${JSON.stringify(turns)}`);
     for (const area of heldOf('protein', page, 3)) assert.ok(area.top > figure.foot && area.foot < go && area.right - area.left <= 68, said);
     assert.deepEqual(heldOf('weight', page, 3), []);
     for (const count of [2, 3]) {

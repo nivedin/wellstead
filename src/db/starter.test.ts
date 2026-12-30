@@ -49,6 +49,24 @@ describe('the starter', () => {
     );
   });
 
+  it('has each workout of a week they chose once, on every day they gave it', async () => {
+    const db = await openTestDb();
+    const week = ['Leg Day', null, 'Push Day', null, 'Leg Day', null, 'Upper Body'] as const;
+    await saveAnswers(db, { name: '', goal: null, years: 'some', gear: 'gym', days: [0, 2, 4, 6], week, kg: null, known: false, cm: null, grams: null, tells: null });
+    const templates = await listTemplates(db);
+    assert.deepEqual(templates.map((t) => t.name).sort(), ['Leg Day', 'Push Day', 'Upper Body']);
+    const named = new Map(templates.map((t) => [t.id, t.name]));
+    assert.deepEqual(
+      [...(await getSchedule(db))].map(([day, id]) => [day, named.get(id!)]).sort(),
+      [
+        [0, 'Upper Body'],
+        [1, 'Leg Day'],
+        [3, 'Push Day'],
+        [5, 'Leg Day'],
+      ],
+    );
+  });
+
   it('holds what’s held for its seconds', async () => {
     const db = await openTestDb();
     await addStarter(db, planFor({ goal: null, years: null, gear: 'none', days: [0] }, 1));
@@ -117,8 +135,10 @@ describe('what Today opens with', () => {
       for (const years of [null, 'long'] as const)
         for (const gear of [null, 'dumbbells', 'none'] as const)
           for (const days of [null, [1], [0, 3, 5, 6]]) {
-            const [before, kept] = await both({ ...answers, goal, years, gear, days });
-            assert.deepEqual(before, kept);
+            for (const week of [null, ['Pull Day', 'Leg Day', null, 'Full Body', null, 'Push Day', 'Pull Day'] as const]) {
+              const [before, kept] = await both({ ...answers, goal, years, gear, days, week });
+              assert.deepEqual(before, kept);
+            }
           }
   });
 
