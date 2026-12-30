@@ -55,6 +55,11 @@ export async function noteHeartAccess(db: Db, granted: boolean): Promise<void> {
   });
 }
 
+/** For a weight Health gave: it isn't saved there a second time. For use inside the transaction that writes it. */
+export async function skipHealthWeight(db: Db, id: string): Promise<void> {
+  await db.runAsync("DELETE FROM health_change WHERE tbl = 'body_weight' AND row_id = ?", id);
+}
+
 /** How many changes are waiting to be saved. */
 export async function countHealthChanges(db: Db): Promise<number> {
   return (await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM health_change'))?.n ?? 0;

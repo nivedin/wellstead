@@ -5,7 +5,7 @@ import { usePaper } from '@/components/one/paper';
 import { words } from '@/components/tabs/parts';
 import { SHEET_SCALE } from '@/components/sheet';
 import { TabSheet } from '@/components/tabs/tab-sheet';
-import { useColors } from '@/constants/theme';
+import { useNightAccent } from '@/constants/theme';
 import type { TrainingGoal, Unit } from '@/db/types';
 import { trainingGoalLabel } from '@/lib/labels';
 import { proteinSum } from '@/lib/protein';
@@ -26,7 +26,8 @@ type Props = {
 /** How a day's protein is worked out, and where that comes from. */
 export function ProteinSum({ visible, onClose, goal, kg, cm, unit }: Props) {
   const paper = usePaper();
-  const c = useColors();
+  // Its page is black by day too.
+  const accent = useNightAccent();
   const { rate, over, counted, grams } = proteinSum(goal, kg, cm);
   const shown = (v: number, digits: number) => `${toDisplayWeight(v, unit).toFixed(digits)} ${unit}`;
   // In the person's own unit, so the lines multiply out to the day's.
@@ -42,7 +43,7 @@ export function ProteinSum({ visible, onClose, goal, kg, cm, unit }: Props) {
     </View>
   );
   const link = (title: string, url: string) => (
-    <Text accessibilityRole="link" onPress={() => Linking.openURL(url)} style={{ color: c.accent }}>
+    <Text accessibilityRole="link" onPress={() => Linking.openURL(url)} style={{ color: accent.text }}>
       {title}
     </Text>
   );

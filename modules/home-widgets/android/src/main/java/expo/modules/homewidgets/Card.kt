@@ -20,6 +20,9 @@ internal class CardPlan(private val json: JSONObject) {
   val sets: List<CardSet> = json.getJSONArray("sets").objects().map(::CardSet)
   val rest: CardRest? = json.optJSONObject("rest")?.let { CardRest(it.getLong("from"), it.getLong("to"), it.getBoolean("quiet")) }
 
+  /** No rest's end is told, one that's begun here neither. */
+  val quiet: Boolean = json.optBoolean("quiet")
+
   /** When the first of the sets, a timed one, began. */
   val heldFrom: Long? = if (json.isNull("heldFrom")) null else json.getLong("heldFrom")
 
@@ -88,7 +91,7 @@ internal class CardPlan(private val json: JSONObject) {
     if (state.to <= now || state.quiet) return null
     return when (state.phase) {
       CardState.Phase.set -> null
-      CardState.Phase.rest -> CardAlert("rest-over", "Rest over", listOf(set.lift, set.load).filter { it.isNotEmpty() }.joinToString(" · "), state.to)
+      CardState.Phase.rest -> if (quiet) null else CardAlert("rest-over", "Rest over", listOf(set.lift, set.load).filter { it.isNotEmpty() }.joinToString(" · "), state.to)
       CardState.Phase.held -> CardAlert("stopwatch-reached", set.lift, set.load, state.to)
     }
   }

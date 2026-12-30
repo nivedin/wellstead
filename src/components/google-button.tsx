@@ -1,4 +1,5 @@
-import { Canvas, Group, Path, Skia } from '@shopify/react-native-skia';
+import { Canvas, Group, Path, Skia, useCanvasRef } from '@shopify/react-native-skia';
+import { useEffect } from 'react';
 import {
   ActivityIndicator,
   StyleSheet,
@@ -12,6 +13,7 @@ import {
 
 import { PressScale } from '@/components/press-scale';
 import { radius, spacing } from '@/constants/theme';
+import { onReturn } from '@/lib/in-front';
 
 /** Google's "G", drawn on a 48-unit square. */
 const mark = [
@@ -34,8 +36,11 @@ const mark = [
 ].map(([color, d]) => ({ color, path: Skia.Path.MakeFromSVGString(d)! }));
 
 export function GoogleMark({ size }: { size: number }) {
+  const ref = useCanvasRef();
+  // Its own sheet is one of the things they come back from.
+  useEffect(() => (process.env.EXPO_OS === 'android' ? onReturn(() => ref.current?.redraw()) : undefined), [ref]);
   return (
-    <Canvas style={{ width: size, height: size }}>
+    <Canvas ref={ref} style={{ width: size, height: size }}>
       <Group transform={[{ scale: size / 48 }]}>
         {mark.map(({ color, path }) => (
           <Path key={color} path={path} color={color} />
@@ -53,12 +58,12 @@ const themes = {
 
 /**
  * "Continue with Google", as Google's branding draws it. Shows a spinner while `busy`. `dark` is
- * for a dark surface in either theme, such as the gradient.
+ * which of its two it is, whatever the phone's own theme: on a dark surface either can stand.
  */
 export function GoogleButton({
   onPress,
   busy = false,
-  dark = false,
+  dark,
   style,
   onLayout,
   maxFontSizeMultiplier,
@@ -73,7 +78,7 @@ export function GoogleButton({
   maxFontSizeMultiplier?: number;
 }) {
   const scheme = useColorScheme();
-  const theme = themes[dark || scheme === 'dark' ? 'dark' : 'light'];
+  const theme = themes[(dark ?? scheme === 'dark') ? 'dark' : 'light'];
   return (
     <PressScale
       accessibilityLabel="Continue with Google"

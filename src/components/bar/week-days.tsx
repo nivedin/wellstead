@@ -34,10 +34,12 @@ const said: Record<WeekDay, string> = {
   none: '',
 };
 
+export type Week = { workouts: (DayWorkout | null)[]; planned: Set<number> };
+
 type Props = {
   today: number;
   /** Undefined until known, while the row keeps its place. */
-  week: { workouts: (DayWorkout | null)[]; planned: Set<number> } | undefined;
+  week: Week | undefined;
   /** A day trained opens its workout. */
   opens?: boolean;
 };

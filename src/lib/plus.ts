@@ -2,7 +2,6 @@ import { router } from 'expo-router';
 import { useEffect, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
-import type { TrainingGoal } from '../db/enums';
 import { getAccount } from '../db/sync';
 import { accountTables, useQuery } from '../db/use-query';
 import { ApiError, callAsAccount, getAsAccount, onNewSession } from './account';
@@ -11,6 +10,7 @@ import {
   nextMonth,
   PLUS_MONTHLY,
   REVIEWS_MONTHLY,
+  type AiKind,
   type AppleClaim,
   type GoogleClaim,
   type PlusProduct,
@@ -215,13 +215,7 @@ export function watchPurchases(): () => void {
 /**
  * What the paywall was opened for: a feature whose free try is used, or Plus as a whole, from Settings.
  */
-export type PlusContext =
-  | { from: 'settings' }
-  | { from: 'program'; days: number; goal: TrainingGoal }
-  | { from: 'review' }
-  | { from: 'paste' }
-  | { from: 'photo' }
-  | { from: 'workout'; name: string };
+export type PlusContext = { from: 'settings' } | { from: 'program'; days: number } | { from: Exclude<AiKind, 'program'> };
 
 let opening: PlusContext = { from: 'settings' };
 let closing: ((carryOn: boolean) => void) | null = null;

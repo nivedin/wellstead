@@ -25,6 +25,7 @@ import {
 } from '@/db/sync';
 import type { Db } from '@/db/types';
 
+import { orBack } from './in-front';
 import {
   hasData,
   isAppleProof,
@@ -316,10 +317,12 @@ async function googleProof(): Promise<GoogleProof | null> {
   // On a phone new to the app, an account that has used it before signs straight in. Android's sheet for that offers no
   // other, so after a sign-out here it's the one with every account on the phone.
   const any = (await SecureStore.getItemAsync(ANY_GOOGLE)) !== null;
-  let response = any ? await GoogleOneTapSignIn.createAccount() : await GoogleOneTapSignIn.signIn();
-  if (!any && isNoSavedCredentialFoundResponse(response)) response = await GoogleOneTapSignIn.createAccount();
-  if (isNoSavedCredentialFoundResponse(response)) response = await GoogleOneTapSignIn.presentExplicitSignIn();
-  if (!isSuccessResponse(response)) return null;
+  let response = await orBack(any ? GoogleOneTapSignIn.createAccount() : GoogleOneTapSignIn.signIn(), null);
+  if (!any && response && isNoSavedCredentialFoundResponse(response))
+    response = await orBack(GoogleOneTapSignIn.createAccount(), null);
+  if (response && isNoSavedCredentialFoundResponse(response))
+    response = await orBack(GoogleOneTapSignIn.presentExplicitSignIn(), null);
+  if (!response || !isSuccessResponse(response)) return null;
   await SecureStore.deleteItemAsync(ANY_GOOGLE);
   return { idToken: response.data.idToken };
 }

@@ -25,6 +25,10 @@ export type Settings = {
   review_reminder: string;
   /** When a day short of its protein asks whether the goal was reached, as `workout_reminder`. */
   protein_reminder: string;
+  /** Whether the phone says a rest is over while another app is in front. */
+  rest_alerts: boolean;
+  /** Notifications were allowed with no timer to ring yet: Android's switch for alarms is asked for at the first. */
+  alarms_due: boolean;
   interval_work: number;
   interval_rest: number;
   interval_rounds: number;
@@ -88,6 +92,8 @@ export async function getSettings(db: Db): Promise<Settings> {
     evening_reminder: map.evening_reminder ?? '21:00',
     review_reminder: map.review_reminder ?? '20:00',
     protein_reminder: map.protein_reminder ?? '',
+    rest_alerts: map.rest_alerts !== 'false',
+    alarms_due: map.alarms_due === 'true',
     interval_work: Number(map.interval_work ?? 40),
     interval_rest: Number(map.interval_rest ?? 20),
     interval_rounds: Number(map.interval_rounds ?? 8),

@@ -139,7 +139,7 @@
       [
         "@kingstinct/react-native-healthkit",
         {
-          "NSHealthShareUsageDescription": "Your daily steps are shown against your step goal, and your heart rate on each workout, and in its AI Review if you turn that on.",
+          "NSHealthShareUsageDescription": "Your weight and height are filled in for you, to work out your daily protein. Your daily steps are shown against your step goal, and your heart rate on each workout, and in its AI Review if you turn that on.",
           "NSHealthUpdateUsageDescription": "Your finished workouts and body weight are saved to Apple Health.",
           "background": false
         }
@@ -161,6 +161,7 @@
       ],
       "./plugins/gradle-heap",
       "./plugins/latest-intent",
+      "./plugins/launch-logo",
       "./plugins/no-document-scanner",
       "./plugins/optional-features",
       "./plugins/release-signing",

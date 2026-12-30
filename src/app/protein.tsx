@@ -35,7 +35,7 @@ import { useDb } from '@/db/use-db';
 import { useQuery, useSettings } from '@/db/use-query';
 import { addDays, startOfDay } from '@/lib/days';
 import { fadeIn, fadeOut, riseIn } from '@/lib/motion';
-import { fitStep, OVER, pageOf, SIDE } from '@/lib/onboarding/fit';
+import { fitPlinth, OVER, pageOf, SIDE } from '@/lib/onboarding/fit';
 import { DIALS, perPoint, said, type Says } from '@/lib/onboarding/plinth';
 import { PROTEIN_ENTRY, PROTEIN_GOAL, proteinSum } from '@/lib/protein';
 import { turnOnProteinQuestion } from '@/lib/protein-question';
@@ -269,7 +269,7 @@ function Day({ size, settings, entries, amount, kg, day, today, first, logged }:
           : null;
 
   const page = pageOf(size.width, size.height, insets);
-  const fit = fitStep('protein', page, page.go);
+  const fit = fitPlinth(page);
   const word = dayWord(day, today);
   const label = { log: 'Protein to log', ask: '', goal: 'Daily goal', time: 'Time' }[mode];
   const step = (way: 1 | -1) => void nudge(turned, way, steps);

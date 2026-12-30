@@ -1,5 +1,5 @@
 """The iron of One at a Time's pictures: a bar and its plates, lathed from the outlines the app itself draws them by, in
-`src/lib/one/iron-shapes.json`, in one set's finishes. `render.py` and `welcome.py` load it and take its picture.
+`src/lib/one/iron-shapes.json`, in one set's finishes. `render.py` loads it and takes its picture.
 """
 import math
 import os

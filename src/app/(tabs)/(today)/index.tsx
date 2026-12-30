@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { router, useIsFocused } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedReaction, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -10,7 +10,7 @@ import { ChooseWorkout } from '@/components/choose-workout';
 import { Away, GlidePage, glideTo } from '@/components/glide/glide';
 import { useToWorkout } from '@/components/glide/to-workout';
 import { Icon } from '@/components/icon';
-import { landed, useArriving } from '@/components/onboarding/arrival';
+import { done, landed, useArriving, useWanted } from '@/components/onboarding/arrival';
 import { usePaper } from '@/components/one/paper';
 import { useCameTo } from '@/components/past/came-to';
 import { StreakRow } from '@/components/streak-row';
@@ -39,7 +39,7 @@ import { openWorkout } from '@/lib/open-workout';
 import { PROTEIN_ENTRY } from '@/lib/protein';
 import { parseReminderTime } from '@/lib/reminder-times';
 import { BUTTON, fitToday } from '@/lib/tabs/fit';
-import { greetingFor } from '@/lib/today';
+import { greetingFor, helloAt } from '@/lib/today';
 import { formatWaterShort, formatWeight, glassMl } from '@/lib/units';
 import { startPick, useBegin } from '@/lib/use-begin';
 import { useNow } from '@/lib/use-now';
@@ -47,12 +47,6 @@ import { useSteps } from '@/lib/use-steps';
 import { useToday } from '@/lib/use-today';
 import { formatWeightChange, weightChange } from '@/lib/weight-change';
 import { useTabRoom, useWindowInsets } from '@/lib/window-insets';
-
-function hello(hour: number): string {
-  if (hour >= 5 && hour < 12) return 'Good morning';
-  if (hour >= 12 && hour < 17) return 'Good afternoon';
-  return 'Good evening';
-}
 
 /** A figure and its unit: "1.25 L". */
 function parted(text: string): { value: string; unit: string } {
@@ -92,9 +86,9 @@ export default function TodayTab() {
   const begin = useBegin();
   const toWorkout = useToWorkout();
   const cameTo = useCameTo();
-  // Straight from onboarding, whose last picture this one takes the place of.
+  // Straight from onboarding, whose last page is this one's first screen, over it.
   const arriving = useArriving();
-  const [arrived] = useState(arriving !== null);
+  const [arrived] = useState(arriving);
   useEffect(() => {
     if (arrived && hero) landed.set(true);
   }, [arrived, hero]);
@@ -118,6 +112,30 @@ export default function TodayTab() {
   const inView = focused && offset < 2;
   useWorkoutShown(inView && hero?.state === 'progress');
 
+  const onButton = () => {
+    if (!hero) return;
+    if (hero.state === 'progress') openWorkout(db, toWorkout.resumes(hero));
+    else if (hero.state === 'done')
+      glideTo(
+        { pathname: '/history/[id]', params: { id: hero.workoutId, ...ofClient(db) } },
+        cameTo(hero.name, { figure: hero.total.figures, unit: hero.total.word }, hero.worked),
+      );
+    else begin(startPick(pick ?? null), 'name' in hero ? toWorkout.starts(hero.name) : pick ? toWorkout.unnamed() : toWorkout.empties());
+  };
+
+  // What was tapped there before this was up to it.
+  const wanted = useWanted();
+  const opens = useEffectEvent(() => {
+    if (wanted === 'choose') return;
+    if (wanted === 'start') onButton();
+    else if (wanted) router.push({ pathname: '/import', params: { name: wanted.imports } });
+    done();
+  });
+  const due = wanted !== null && hero !== undefined;
+  useEffect(() => {
+    if (due) opens();
+  }, [due]);
+
   // The page stands as soon as there's a name and a unit; each part fills in when its own data comes.
   if (!settings) return null;
 
@@ -138,17 +156,6 @@ export default function TodayTab() {
       : 'On Track');
   const stepsConnected = steps.access === 'connected' || (steps.access === undefined && settings.health_connected);
 
-  const onButton = () => {
-    if (!hero) return;
-    if (hero.state === 'progress') openWorkout(db, toWorkout.resumes(hero));
-    else if (hero.state === 'done')
-      glideTo(
-        { pathname: '/history/[id]', params: { id: hero.workoutId, ...ofClient(db) } },
-        cameTo(hero.name, { figure: hero.total.figures, unit: hero.total.word }, hero.worked),
-      );
-    else begin(startPick(pick ?? null), 'name' in hero ? toWorkout.starts(hero.name) : pick ? toWorkout.unnamed() : toWorkout.empties());
-  };
-
   return (
     <GlidePage name="today" late ready={hero !== undefined} style={[styles.page, { backgroundColor: paper.page }]} onLayout={onLayout}>
       <Animated.ScrollView
@@ -166,7 +173,7 @@ export default function TodayTab() {
           />
         }>
         <TodayHero
-          greeting={greetingFor(hero?.state === 'back' ? 'Welcome back' : hello(new Date(now).getHours()), settings.name)}
+          greeting={greetingFor(hero?.state === 'back' ? 'Welcome back' : helloAt(new Date(now).getHours()), settings.name)}
           today={today}
           hero={hero}
           fit={fit}
@@ -251,7 +258,15 @@ export default function TodayTab() {
       </Animated.ScrollView>
       <StatusBarCover shown={offset > 0} />
       {waterLog.amountSheet}
-      <ChooseWorkout visible={choosing} onClose={() => setChoosing(false)} now={now} today={today} />
+      <ChooseWorkout
+        visible={choosing || (due && wanted === 'choose')}
+        onClose={() => {
+          setChoosing(false);
+          if (wanted === 'choose') done();
+        }}
+        now={now}
+        today={today}
+      />
       {templateSheet}
     </GlidePage>
   );

@@ -1,6 +1,9 @@
 import type { TrainingGoal } from '@/db/enums';
+import { exerciseLibrary } from '@/db/exercise-library';
 
 import { isCompound } from '../muscle-work';
+import { FIRST_WORKOUT, templateMuscles, toDo } from '../today';
+import type { Hero } from '../use-today';
 
 /** How long someone has lifted, and what they train with. */
 export type Years = 'new' | 'some' | 'long';
@@ -13,18 +16,23 @@ export type PlanFor = {
   gear: Gear | null;
   /** The weekdays they train, 0 for Monday. */
   days: number[];
+  /** What each weekday has once they've chosen, from Monday. Null where they haven't, and the plan gives those in turn. */
+  week?: readonly (Kind | null)[] | null;
 };
+
+/** What they're to be told: that a rest is over, and when what's on tomorrow and whether they reached their protein, as the settings have a time: empty for never. */
+export type Tells = { rest: boolean; tomorrow: string; protein: string };
 
 /** Everything onboarding asks: null for what was skipped. */
 export type Answers = Omit<PlanFor, 'days'> & {
   days: number[] | null;
   name: string;
-  /** What they weigh, how tall they are, and their daily protein in grams. */
+  /** What they weigh, how tall they are, and their daily protein in grams. A weight that's `known` is as Health has it. */
   kg: number | null;
+  known: boolean;
   cm: number | null;
   grams: number | null;
-  /** When to ask about it at night, as the `protein_reminder` setting has it: empty for never. */
-  asks: string;
+  tells: Tells | null;
 };
 
 export type PlannedTemplate = {
@@ -36,10 +44,12 @@ export type PlannedTemplate = {
 /** The workouts, and which weekday (0 is Sunday, as the schedule has them) each is on, by its place in them. */
 export type Plan = { templates: PlannedTemplate[]; schedule: { weekday: number; template: number }[] };
 
-type Day = 'Full Body' | 'Upper Body' | 'Lower Body' | 'Push Day' | 'Pull Day' | 'Leg Day';
+/** What a day of training can be, in the order they're chosen from. */
+const kinds = ['Full Body', 'Upper Body', 'Lower Body', 'Push Day', 'Pull Day', 'Leg Day'] as const;
+export type Kind = (typeof kinds)[number];
 
 /** Five exercises a day. In a gym, machines and dumbbells for someone new, which are safe to learn on; then the barbell. */
-const exercises: Record<'new' | Gear, Partial<Record<Day, string[]>>> = {
+const exercises: Record<'new' | Gear, Partial<Record<Kind, string[]>>> = {
   new: {
     'Full Body': ['Leg Press (Machine)', 'Bench Press (Dumbbell)', 'Lat Pulldown (Cable)', 'Seated Overhead Press (Dumbbell)', 'Romanian Deadlift (Dumbbell)'],
     'Upper Body': ['Bench Press (Dumbbell)', 'Lat Pulldown (Cable)', 'Seated Overhead Press (Dumbbell)', 'Seated Cable Row', 'Bicep Curl (Dumbbell)'],
@@ -72,13 +82,27 @@ const exercises: Record<'new' | Gear, Partial<Record<Day, string[]>>> = {
   },
 };
 
+/** What there is to choose from with what they have, and what a day is instead where it can't be had. */
+export const kindsWith = (gear: Gear | null) => kinds.filter((kind) => exercises[gear ?? 'gym'][kind]);
+const halves: Partial<Record<Kind, Kind>> = { 'Push Day': 'Upper Body', 'Pull Day': 'Upper Body', 'Leg Day': 'Lower Body' };
+const withGear = (kind: Kind, gear: Gear | null): Kind => (gear === 'none' && halves[kind]) || kind;
+
 /** Held for time rather than done for reps. */
 const HOLDS = new Set(['Plank', 'Wall Sit']);
 const HOLD_SECONDS = 30;
-const SETS: Record<Years, number> = { new: 2, some: 3, long: 3 };
+/** How many sets of each exercise a plan has. */
+export const setsOf: Record<Years, number> = { new: 2, some: 3, long: 3 };
+
+/** How many of the library's exercises there are for what they train with: what needs nothing is for everyone. */
+const has = (...equipment: string[]) => exerciseLibrary.filter((exercise) => equipment.includes(exercise.equipment)).length;
+export const exercisesFor: Record<Gear, number> = {
+  gym: exerciseLibrary.length,
+  dumbbells: has('dumbbell', 'bodyweight'),
+  none: has('bodyweight'),
+};
 
 /** The whole body up to three days a week, halves of it on four, and a split on more. */
-function daysOf(count: number, gear: Gear | null): Day[] {
+function splitOf(count: number, gear: Gear | null): Kind[] {
   if (count <= 3) return ['Full Body'];
   if (count === 4 || gear === 'none') return ['Upper Body', 'Lower Body'];
   return ['Push Day', 'Pull Day', 'Leg Day'];
@@ -106,22 +130,67 @@ function inTurn(weekdays: number[], workouts: number): number[] {
   return ways.reduce((best, way) => (twice(way) < twice(best) ? way : best));
 }
 
-/** A first plan, its first workout on the first of their days from `today` on (0 is Sunday), and the rest in turn. */
-export function planFor({ goal, years, gear, days }: PlanFor, today: number): Plan {
+/** Their days as the schedule has them, from `today` on (0 is Sunday). */
+const aheadOf = (days: readonly number[], today: number) =>
+  days.map((day) => (day + 1) % 7).sort((a, b) => ((a - today + 7) % 7) - ((b - today + 7) % 7));
+
+/** What each weekday has, from Monday: what they chose, or the split's workouts in turn from `today` on. Null for rest. */
+export function weekFor({ gear, days, week }: Pick<PlanFor, 'gear' | 'week'> & { days: readonly number[] }, today: number): (Kind | null)[] {
+  const ahead = aheadOf(days, today);
+  const split = splitOf(days.length, gear);
+  const turns = inTurn(ahead, split.length);
+  return Array.from({ length: 7 }, (_, day) => {
+    if (!days.includes(day)) return null;
+    const own = week?.[day];
+    return own ? withGear(own, gear) : split[turns[ahead.indexOf((day + 1) % 7)]];
+  });
+}
+
+/** What suits a day that's added to a week they've chosen: of the workouts they gave its days, one that no day has any more, or the one that's furthest from it either way. */
+export function kindFor({ gear, days, week }: { gear: Gear | null; days: readonly number[]; week: readonly (Kind | null)[] }, day: number): Kind {
+  const on = week.map((kind) => kind && withGear(kind, gear));
+  const away = (kind: Kind) => Math.min(...days.flatMap((other) => (on[other] === kind ? [(day - other + 7) % 7, (other - day + 7) % 7] : [])));
+  return kinds.filter((kind) => on.includes(kind)).reduce((best, kind) => (away(kind) > away(best) ? kind : best));
+}
+
+/** A first plan, its first workout on the first of their days from `today` on (0 is Sunday). */
+export function planFor({ goal, years, gear, days, week }: PlanFor, today: number): Plan {
   const from = exercises[(gear ?? 'gym') === 'gym' ? (years === 'some' || years === 'long' ? 'gym' : 'new') : gear!];
-  const names = daysOf(days.length, gear);
-  const ahead = days.map((day) => (day + 1) % 7).sort((a, b) => ((a - today + 7) % 7) - ((b - today + 7) % 7));
-  const turns = inTurn(ahead, names.length);
+  const on = weekFor({ gear, days, week }, today);
+  const names = kinds.filter((kind) => on.includes(kind));
   return {
     templates: names.map((name) => ({
       name,
       exercises: from[name]!.map((exercise) => ({
         name: exercise,
-        sets: SETS[years ?? 'new'],
+        sets: setsOf[years ?? 'new'],
         reps: HOLDS.has(exercise) ? null : goal === 'strength' && gear !== 'none' && isCompound(exercise) ? 5 : 10,
         seconds: HOLDS.has(exercise) ? HOLD_SECONDS : null,
       })),
     })),
-    schedule: ahead.map((weekday, i) => ({ weekday, template: turns[i] })),
+    schedule: aheadOf(days, today).map((weekday) => ({ weekday, template: names.indexOf(on[(weekday + 6) % 7]!) })),
   };
 }
+
+const muscles = new Map(exerciseLibrary.map(({ name, muscle }) => [name, muscle]));
+
+/** What Today opens with for someone new, before their plan is kept: its first workout, the same as Today has it after. */
+export function firstToday({ templates, schedule }: Plan) {
+  const { name, exercises } = templates[schedule[0].template];
+  const known = exercises.flatMap(({ name, sets }) => {
+    const muscle = muscles.get(name);
+    return muscle ? [{ name, muscle, sets }] : [];
+  });
+  return { state: 'first', name, reason: FIRST_WORKOUT, ...toDo(known, null) } satisfies Hero;
+}
+
+/** What a planned workout is for, the most first: "Chest, Shoulders, Triceps". */
+export const trainsOf = ({ exercises }: PlannedTemplate) =>
+  templateMuscles(
+    exercises.flatMap(({ name, sets }) => {
+      const muscle = muscles.get(name);
+      return muscle ? [{ template_id: '', muscle, sets }] : [];
+    }),
+    '',
+    4,
+  );

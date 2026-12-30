@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, type ReactNode } from 'react';
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { Icon, type IconName } from '@/components/icon';
@@ -127,11 +127,15 @@ type GoProps = {
   hushed?: boolean;
   /** Something has to come first: it lights up once that's there. */
   disabled?: boolean;
+  /** It's at it, and can't be pressed again till it's done. */
+  busy?: boolean;
+  /** Its light on the page is drawn apart from it, where it changes its width: that would be drawn anew each frame. */
+  bare?: boolean;
   onPress: () => void;
 };
 
 /** The one main button. */
-export function GoButton({ title, detail, above, kind, hushed: waits = false, disabled = false, onPress }: GoProps) {
+export function GoButton({ title, detail, above, kind, hushed: waits = false, disabled = false, busy = false, bare = false, onPress }: GoProps) {
   const paper = usePaper();
   const hushed = waits || disabled;
   const lit = useSharedValue(hushed ? 0 : 1);
@@ -145,8 +149,8 @@ export function GoButton({ title, detail, above, kind, hushed: waits = false, di
   return (
     <PressScale
       scale={0.975}
-      disabled={disabled}
-      accessibilityState={{ disabled }}
+      disabled={disabled || busy}
+      accessibilityState={{ disabled, busy }}
       onPress={() => {
         if (!turned()) press();
       }}
@@ -158,28 +162,34 @@ export function GoButton({ title, detail, above, kind, hushed: waits = false, di
         style={[
           StyleSheet.absoluteFill,
           styles.face,
-          { experimental_backgroundImage: paper.go, boxShadow: paper.goGlow },
+          { experimental_backgroundImage: paper.go, boxShadow: bare ? undefined : paper.goGlow },
           light,
         ]}
       />
-      <Swap kind={kind} style={StyleSheet.absoluteFill}>
-        {above !== undefined && (
-          <Text
-            numberOfLines={1}
-            maxFontSizeMultiplier={1}
-            style={[styles.goAbove, { color: hushed ? paper.dim : paper.goDim }]}>
-            {above}
-          </Text>
+      <Swap kind={busy ? 'busy' : kind} style={StyleSheet.absoluteFill}>
+        {busy ? (
+          <ActivityIndicator color={hushed ? paper.ink : paper.goInk} />
+        ) : (
+          <>
+            {above !== undefined && (
+              <Text
+                numberOfLines={1}
+                maxFontSizeMultiplier={1}
+                style={[styles.goAbove, { color: hushed ? paper.dim : paper.goDim }]}>
+                {above}
+              </Text>
+            )}
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.7}
+              maxFontSizeMultiplier={above === undefined ? MAX_TEXT_SCALE : 1}
+              style={[styles.goTitle, above !== undefined && styles.goUnder, { color: disabled ? paper.faint : hushed ? paper.ink : paper.goInk }]}>
+              {title}
+              {detail && <Text style={[styles.goDetail, { color: hushed ? paper.dim : paper.goDim }]}>{`  ${detail}`}</Text>}
+            </Text>
+          </>
         )}
-        <Text
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.7}
-          maxFontSizeMultiplier={above === undefined ? MAX_TEXT_SCALE : 1}
-          style={[styles.goTitle, above !== undefined && styles.goUnder, { color: disabled ? paper.faint : hushed ? paper.ink : paper.goInk }]}>
-          {title}
-          {detail && <Text style={[styles.goDetail, { color: hushed ? paper.dim : paper.goDim }]}>{`  ${detail}`}</Text>}
-        </Text>
       </Swap>
     </PressScale>
   );

@@ -22,6 +22,8 @@ final class CardTests: XCTestCase {
     var heldFrom: Millis?
     /** How many of the plan's sets are done already. */
     var skip: Int?
+    /** They've turned a rest's end off. */
+    var quiet: Bool?
     var silent: Bool?
     let opening: CardState
     let taps: [Tapped]
@@ -32,16 +34,16 @@ final class CardTests: XCTestCase {
     return try Data(contentsOf: root.appendingPathComponent("fixtures/workout-card/\(name)"))
   }
 
-  private func plan(rest: CardRest? = nil, heldFrom: Millis? = nil, skip: Int = 0) throws -> CardPlan {
+  private func plan(rest: CardRest? = nil, heldFrom: Millis? = nil, skip: Int = 0, quiet: Bool = false) throws -> CardPlan {
     let plan = try JSONDecoder().decode(CardPlan.self, from: file("plan.json"))
     return CardPlan(
       workout: plan.workout, name: plan.name, startedAt: plan.startedAt, done: plan.done + skip, of: plan.of,
-      sets: Array(plan.sets.dropFirst(skip)), rest: rest, heldFrom: heldFrom, look: plan.look)
+      sets: Array(plan.sets.dropFirst(skip)), rest: rest, heldFrom: heldFrom, look: plan.look, quiet: quiet)
   }
 
   func testEveryCase() throws {
     for one in try JSONDecoder().decode(Cases.self, from: file("cases.json")).cases {
-      let plan = try plan(rest: one.rest, heldFrom: one.heldFrom, skip: one.skip ?? 0)
+      let plan = try plan(rest: one.rest, heldFrom: one.heldFrom, skip: one.skip ?? 0, quiet: one.quiet ?? false)
       var state = plan.opening(at: one.now)
       XCTAssertEqual(state, one.opening, one.name)
       if one.silent == true { XCTAssertNil(plan.alert(in: state, at: one.now), one.name) }

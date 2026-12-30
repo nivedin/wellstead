@@ -69,6 +69,15 @@ export async function askToRemind(schedule: () => Promise<void>): Promise<void> 
   else await schedule();
 }
 
+/** Whether notifications may show, asked as `askToRemind` does: null where that's up to system settings, which it has opened. */
+export async function askForReminders(): Promise<boolean | null> {
+  let allowed: boolean | null = null;
+  await askToRemind(async () => {
+    allowed = await remindersAllowed({ ask: true });
+  });
+  return allowed;
+}
+
 /** Turns reminders on, asking to show notifications as `askToRemind` does. */
 export async function turnOnWaterReminders(db: Db): Promise<void> {
   await updateSetting(db, 'water_reminders', true);

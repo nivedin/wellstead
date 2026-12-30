@@ -40,11 +40,13 @@ export function useExactAlarmsAllowed(): boolean | undefined {
 
 /**
  * Whether a timer's alert may show, asking the first time. As notifications are first allowed it
- * goes on to the alarms switch, that once: from then on it's a row in Settings.
+ * goes on to the alarms switch, that once: from then on it's a row in Settings. `due` is when they
+ * were allowed with no timer to ring yet, and the switch is still to be asked for.
  */
-export async function timerAlertsAllowed(): Promise<boolean> {
-  if ((await Notifications.getPermissionsAsync()).granted) return true;
-  if (!(await Notifications.requestPermissionsAsync()).granted) return false;
+export async function timerAlertsAllowed(due = false): Promise<boolean> {
+  const { granted } = await Notifications.getPermissionsAsync();
+  if (granted && !due) return true;
+  if (!granted && !(await Notifications.requestPermissionsAsync()).granted) return false;
   await askForExactAlarms();
   return true;
 }

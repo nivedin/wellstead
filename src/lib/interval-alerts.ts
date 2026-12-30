@@ -73,11 +73,11 @@ AppState.addEventListener('change', () => {
   if (timer) inTurn(topUp);
 });
 
-/** Sounds each change while the app is in the background, for a timer started at `startedAt`. */
-export function scheduleIntervalAlerts(plan: IntervalPlan, startedAt: number): Promise<void> {
+/** Sounds each change while the app is in the background, for a timer started at `startedAt`. `due` as in `timerAlertsAllowed`. */
+export function scheduleIntervalAlerts(plan: IntervalPlan, startedAt: number, due = false): Promise<void> {
   return inTurn(async () => {
     await stop();
-    if (!(await timerAlertsAllowed())) return;
+    if (!(await timerAlertsAllowed(due))) return;
     timer = { plan, startedAt, changes: intervalChanges(plan), next: 0, alerts: [] };
     await topUp();
   });

@@ -97,6 +97,7 @@
     }
   ],
   "rest": null,
+  "quiet": false,
   "heldFrom": null,
   "look": {
     "accent": "#E0607E",

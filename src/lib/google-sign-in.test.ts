@@ -19,11 +19,26 @@ mock.module('expo-secure-store', {
 mock.module('expo-crypto', { exports: {} });
 mock.module('expo-apple-authentication', { exports: { AppleAuthenticationScope: {} } });
 
-/** The sheets Google showed, and the account each gives: none is there to give, or it's backed out of. */
+/** Who hears of the app coming and going. */
+const hears = new Set<(state: string) => void>();
+mock.module('react-native', {
+  exports: {
+    AppState: {
+      addEventListener: (_: string, hear: (state: string) => void) => {
+        hears.add(hear);
+        return { remove: () => hears.delete(hear) };
+      },
+    },
+  },
+});
+const goes = (state: string) => hears.forEach((hear) => hear(state));
+
+/** The sheets Google showed, and the account each gives: none is there to give, it's backed out of, or it never says. */
 const google = { shown: [] as string[], gives: {} as Record<string, string | null> };
 const sheet = (name: string) => async () => {
   google.shown.push(name);
   const given = google.gives[name];
+  if (given === 'never') return new Promise(() => {});
   return given ? { type: 'success', data: { idToken: given } } : { type: given === null ? 'none' : 'cancelled', data: null };
 };
 const quiet = async () => {};
@@ -90,4 +105,39 @@ it('offers the Google account used here before, and every one on the phone after
   assert.equal(await signInWith(both), 'wrong@example.com');
   assert.deepEqual(google.shown, ['used before']);
   await signOut(db, { discard: true });
+});
+
+it('takes a sheet that never answers for one backed out of, once they’re back in the app a while', async (t) => {
+  const db = await openTestDb();
+  kept.clear();
+  google.shown.length = 0;
+  google.gives = { 'used before': 'never' };
+  let answered = false;
+  const asked = account.signIn(db, 'google').finally(() => (answered = true));
+  const moment = () => new Promise((resolve) => setImmediate(resolve));
+  while (google.shown.length === 0) await moment();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+
+  // One sheet gives way to the next, and they take their time over it.
+  goes('background');
+  goes('active');
+  t.mock.timers.tick(1000);
+  goes('background');
+  t.mock.timers.tick(600_000);
+  await moment();
+  assert.equal(answered, false);
+
+  // They're back by the app's icon, which closed it.
+  goes('active');
+  t.mock.timers.tick(3000);
+  await moment();
+  assert.equal(answered, false);
+  t.mock.timers.tick(1000);
+  assert.equal(await asked, null);
+  assert.equal(hears.size, 0);
+
+  // It can be asked for again.
+  google.gives = { 'used before': 'right@example.com' };
+  assert.equal((await account.signIn(db, 'google'))?.profile.email, 'right@example.com');
+  assert.equal(hears.size, 0);
 });

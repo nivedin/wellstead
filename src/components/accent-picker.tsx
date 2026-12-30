@@ -14,11 +14,21 @@ const ids = Object.keys(accents) as AccentId[];
 const swatch = (id: AccentId, dark: boolean) =>
   `radial-gradient(circle at 34% 28%, ${recolored(dark ? '#FFB3C3' : '#F7A3B7', id, 1)}, ${brightOf(id)} 34%, ${accents[id].gradient.left} 88%)`;
 
+type Props = {
+  value: AccentId;
+  onChange: (id: AccentId) => void;
+  /** How large a colour is, how tall a row, and what's between two. */
+  size?: number;
+  row?: number;
+  gap?: number;
+};
+
 /** Every accent, six to a row. */
-export function AccentPicker({ value, onChange }: { value: AccentId; onChange: (id: AccentId) => void }) {
+export function AccentPicker({ value, onChange, size = 34, row = 50, gap = 0 }: Props) {
   const paper = usePaper();
+  const round = (width: number) => ({ width, height: width, borderRadius: width / 2 });
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel="Accent Color" style={styles.swatches}>
+    <View accessibilityRole="radiogroup" accessibilityLabel="Accent Color" style={[styles.swatches, { rowGap: gap }]}>
       {ids.map((id) => {
         const selected = id === value;
         return (
@@ -33,10 +43,10 @@ export function AccentPicker({ value, onChange }: { value: AccentId; onChange: (
               Haptics.selectionAsync();
               onChange(id);
             }}
-            style={styles.cell}>
-            <View style={[styles.swatch, { experimental_backgroundImage: swatch(id, paper.dark) }]} />
+            style={[styles.cell, { height: row }]}>
+            <View style={[round(size), { experimental_backgroundImage: swatch(id, paper.dark) }]} />
             {selected && (
-              <Animated.View entering={fadeIn(200)} exiting={fadeOut(200)} style={[styles.ring, { borderColor: paper.ink }]} />
+              <Animated.View entering={fadeIn(200)} exiting={fadeOut(200)} style={[styles.ring, round(size + RING), { borderColor: paper.ink }]} />
             )}
           </PressScale>
         );
@@ -45,12 +55,11 @@ export function AccentPicker({ value, onChange }: { value: AccentId; onChange: (
   );
 }
 
-const SWATCH = 34;
-const RING = SWATCH + 11;
+/** How much larger the ring round the one chosen is. */
+const RING = 11;
 
 const styles = StyleSheet.create({
   swatches: { flexDirection: 'row', flexWrap: 'wrap' },
-  cell: { width: `${100 / 6}%`, height: 50, alignItems: 'center', justifyContent: 'center' },
-  swatch: { width: SWATCH, height: SWATCH, borderRadius: SWATCH / 2 },
-  ring: { position: 'absolute', width: RING, height: RING, borderRadius: RING / 2, borderWidth: 2.5 },
+  cell: { width: `${100 / 6}%`, alignItems: 'center', justifyContent: 'center' },
+  ring: { position: 'absolute', borderWidth: 2.5 },
 });

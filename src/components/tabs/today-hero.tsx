@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { type SharedValue } from 'react-native-reanimated';
 
@@ -21,7 +21,7 @@ import { EDGE, PR, RoundButton, useRoom, words } from './parts';
 import { ME, MeButton } from './tab-head';
 
 /** The one button, by what the day holds. */
-const does: Record<Hero['state'], { title: string; calm?: boolean; swaps?: boolean }> = {
+export const does: Record<Hero['state'], { title: string; calm?: boolean; swaps?: boolean }> = {
   ready: { title: 'Start', swaps: true },
   back: { title: 'Start', swaps: true },
   first: { title: 'Start', swaps: true },
@@ -45,17 +45,21 @@ type Props = {
   inView: boolean;
   /** Its picture is there already as it comes: onboarding ended on it. */
   there: boolean;
+  /** Where onboarding ends on it the name comes to the greeting from where it was typed: this is where to, and how that's there. */
+  who?: Who;
   onButton: () => void;
   onSwap: () => void;
 };
 
 /** Today's first screen: the day in giant letters over the part of the body it's for, and the one thing to do about it. */
-export function TodayHero({ greeting, today, hero, fit, top, scrolled, inView, there, onButton, onSwap }: Props) {
+export function TodayHero({ greeting, today, hero, fit, top, scrolled, inView, there, who, onButton, onSwap }: Props) {
   const paper = usePaper();
   const accent = useAccent();
   const { width, fontScale } = useWindowDimensions();
   const room = useRoom(width - 2 * EDGE, 17);
   const act = hero && does[hero.state];
+  // Where the same is over it already, it's there as that goes.
+  const comes = there ? undefined : fadeIn(320);
   const lines = hero ? said(hero, room).filter(Boolean) : [];
   const foot = lettersFoot(fit, lines.length, Math.min(MAX_TEXT_SCALE, fontScale));
 
@@ -79,12 +83,17 @@ export function TodayHero({ greeting, today, hero, fit, top, scrolled, inView, t
       )}
 
       <Away by={-8} style={[styles.header, { top: top + 1 }]}>
-        <Hello {...greeting} today={today} />
+        <Hello {...greeting} today={today} who={who} />
         <MeButton />
       </Away>
 
       {hero && (
-        <Animated.View key={`${hero.state} ${hero.state === 'rest' ? '' : hero.name}`} entering={fadeIn(320)} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+        <Animated.View
+          key={`${hero.state} ${hero.state === 'rest' ? '' : hero.name}`}
+          entering={comes}
+          needsOffscreenAlphaCompositing
+          pointerEvents="box-none"
+          style={StyleSheet.absoluteFill}>
           <Under hero={hero} top={top + 47} />
           <View pointerEvents="none" style={[styles.foot, { bottom: fit.height - fit.foot }]}>
             {lines}
@@ -93,7 +102,8 @@ export function TodayHero({ greeting, today, hero, fit, top, scrolled, inView, t
       )}
 
       {hero && act && (
-        <Animated.View entering={fadeIn(320)} style={[styles.act, { top: fit.buttons }]}>
+        // As one: Android would fade each thing on it on its own, and a button's dark one through its white one.
+        <Animated.View entering={comes} needsOffscreenAlphaCompositing style={[styles.act, { top: fit.buttons }]}>
           <Glides as="go" style={styles.go}>
             <GoButton kind={act.title} title={act.title} hushed={act.calm} onPress={onButton} />
           </Glides>
@@ -109,11 +119,12 @@ export function TodayHero({ greeting, today, hero, fit, top, scrolled, inView, t
 }
 
 type Greeting = { hello: string; name: string };
+type Who = Pick<ComponentProps<typeof Animated.View>, 'ref' | 'style'>;
 /** The greeting, how small it's made for a long name before that's cut short, and what's between it and the date. */
 const HELLO = { size: 20, line: 26, track: -0.44, least: 0.8, apart: 12 };
 
 /** The greeting and the date, which leaves the weekday out where a name needs the room. */
-function Hello({ hello, name, today }: Greeting & { today: number }) {
+function Hello({ hello, name, today, who }: Greeting & { today: number; who?: Who }) {
   const paper = usePaper();
   const { width, fontScale } = useWindowDimensions();
   const text = Math.min(MAX_TEXT_SCALE, fontScale);
@@ -126,6 +137,11 @@ function Hello({ hello, name, today }: Greeting & { today: number }) {
   const date = left(day('short')) >= wide ? day('short') : day();
   const size = HELLO.size * Math.min(1, Math.max(HELLO.least, left(date) / wide));
   const style = [styles.greeting, { fontSize: size, color: paper.ink }];
+  const named = (
+    <Text numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={style}>
+      {name}
+    </Text>
+  );
   return (
     <>
       <View accessible accessibilityRole="header" accessibilityLabel={greeting} style={[styles.hello, { gap: size * 0.23 }]}>
@@ -135,9 +151,13 @@ function Hello({ hello, name, today }: Greeting & { today: number }) {
         {name !== '' && (
           // It goes on to Profile, whose name that is.
           <Glides as="who" style={styles.shrink}>
-            <Text numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={style}>
-              {name}
-            </Text>
+            {who ? (
+              <Animated.View collapsable={false} {...who}>
+                {named}
+              </Animated.View>
+            ) : (
+              named
+            )}
           </Glides>
         )}
       </View>

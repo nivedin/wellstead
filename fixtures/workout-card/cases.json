@@ -1,5 +1,5 @@
 {
-  "about": "What the card on the Lock Screen does with `plan.json`: the iPhone's WidgetsCoreTests and Android's CardTest run every case. `rest` and `heldFrom` are put in the plan first. Each tap is what's tapped, for which set and when; what the card comes to, or null where the tap is for something it has moved on from; what the app is given to write down; and what the phone is to say at the end of it.",
+  "about": "What the card on the Lock Screen does with `plan.json`: the iPhone's WidgetsCoreTests and Android's CardTest run every case. `rest`, `heldFrom` and `quiet` are put in the plan first. Each tap is what's tapped, for which set and when; what the card comes to, or null where the tap is for something it has moved on from; what the app is given to write down; and what the phone is to say at the end of it.",
   "cases": [
     {
       "name": "a set, its rest, and the set after it",
@@ -443,6 +443,95 @@
           "set": "last",
           "at": 1798390801000,
           "state": null
+        }
+      ]
+    },
+    {
+      "name": "no rest’s end is told once they’ve turned that off, a stopwatch’s still is",
+      "now": 1798390800000,
+      "skip": 2,
+      "quiet": true,
+      "rest": {
+        "from": 1798390770000,
+        "to": 1798390860000,
+        "quiet": false
+      },
+      "silent": true,
+      "opening": {
+        "phase": "rest",
+        "at": 0,
+        "from": 1798390770000,
+        "to": 1798390860000,
+        "quiet": false
+      },
+      "taps": [
+        {
+          "kind": "more",
+          "set": "set-3",
+          "at": 1798390801000,
+          "state": {
+            "phase": "rest",
+            "at": 0,
+            "from": 1798390770000,
+            "to": 1798390875000,
+            "quiet": false
+          },
+          "tap": {
+            "to": 1798390875000
+          },
+          "alert": null
+        },
+        {
+          "kind": "skip",
+          "set": "set-3",
+          "at": 1798390802000,
+          "state": {
+            "phase": "set",
+            "at": 0,
+            "from": 0,
+            "to": 0,
+            "quiet": false
+          },
+          "tap": {},
+          "alert": null
+        },
+        {
+          "kind": "hold",
+          "set": "set-3",
+          "at": 1798390803000,
+          "state": {
+            "phase": "held",
+            "at": 0,
+            "from": 1798390803000,
+            "to": 1798390863000,
+            "quiet": false
+          },
+          "tap": {
+            "to": 1798390863000
+          },
+          "alert": {
+            "id": "stopwatch-reached",
+            "title": "Plank",
+            "body": "1:00",
+            "at": 1798390863000
+          }
+        },
+        {
+          "kind": "stop",
+          "set": "set-3",
+          "at": 1798390813000,
+          "state": {
+            "phase": "rest",
+            "at": 1,
+            "from": 1798390813000,
+            "to": 1798390858000,
+            "quiet": false
+          },
+          "tap": {
+            "seconds": 10,
+            "to": 1798390858000
+          },
+          "alert": null
         }
       ]
     }
