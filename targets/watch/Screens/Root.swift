@@ -36,10 +36,8 @@ struct Root: View {
 /** The phone's app sends a newer plan than this app reads, so there's nothing here it can show. */
 private struct Outdated: View {
   var body: some View {
-    Text("Update the watch app")
-      .foregroundStyle(.secondary)
-      .multilineTextAlignment(.center)
-      .padding(.horizontal)
+    Page { Say(words: "Update\nthe watch app", lower: 13) }
+      .ignoresSafeArea()
   }
 }
 

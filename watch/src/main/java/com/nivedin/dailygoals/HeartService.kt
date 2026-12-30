@@ -18,19 +18,32 @@ import android.os.SystemClock
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 
-// The sensor may hold readings back this long, so the watch sleeps between batches.
-private const val LATENCY_US = 5_000_000
+// How long the sensor may hold readings back, so the watch sleeps between batches: while the screen's
+// on or the phone shows them, and while nobody looks.
+private const val SOON_US = 5_000_000
+private const val LATER_US = 30_000_000
 
 /**
  * Keeps the heart-rate sensor listening through the workout, screen on or off, as a `health`
  * foreground service under the workout's own notice. A watch whose sensor can wake it is measured
  * throughout; one without is measured only while the screen is on, and the gaps stay gaps.
  */
-class HeartService : Service(), SensorEventListener {
+class HeartService : Service() {
   private lateinit var sensors: SensorManager
+  private lateinit var power: PowerManager
   private var sensor: Sensor? = null
   private val handler = Handler(Looper.getMainLooper())
-  private var screen: BroadcastReceiver? = null
+
+  // The sensor goes by whichever listener waits least. Two, as one can't change how long it waits
+  // without stopping the sensor, which then takes seconds to find the pulse again.
+  private val patient = Readings()
+  private val eager = Readings()
+  private var hurried = false
+  private var newest = 0L
+
+  private val screen = object : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) = pace()
+  }
 
   override fun onBind(intent: Intent?) = null
 
@@ -63,32 +76,47 @@ class HeartService : Service(), SensorEventListener {
 
   private fun listen() {
     sensors = getSystemService(SensorManager::class.java)
+    power = getSystemService(PowerManager::class.java)
     val wakes = sensors.getDefaultSensor(Sensor.TYPE_HEART_RATE, true)
     sensor = wakes ?: sensors.getDefaultSensor(Sensor.TYPE_HEART_RATE)
-    if (wakes != null) {
-      register()
-      return
+    // One that can't wake the watch is only listened to while the screen is on.
+    if (wakes != null) sensors.registerListener(patient, wakes, SensorManager.SENSOR_DELAY_NORMAL, LATER_US)
+    val filter = IntentFilter().apply {
+      addAction(Intent.ACTION_SCREEN_ON)
+      addAction(Intent.ACTION_SCREEN_OFF)
     }
-    // Without a sensor that can wake the watch, only while the screen is on.
-    if (getSystemService(PowerManager::class.java).isInteractive) register()
-    screen = object : BroadcastReceiver() {
-      override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_SCREEN_ON) register() else sensors.unregisterListener(this@HeartService)
-      }
-    }.also {
-      val filter = IntentFilter().apply {
-        addAction(Intent.ACTION_SCREEN_ON)
-        addAction(Intent.ACTION_SCREEN_OFF)
-      }
-      ContextCompat.registerReceiver(this, it, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+    ContextCompat.registerReceiver(this, screen, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+    pace()
+  }
+
+  /** Hurries the sensor while the watch or the phone shows its readings, starting with those it's holding. */
+  fun pace() {
+    val sensor = sensor ?: return
+    val hurry = power.isInteractive || sensor.isWakeUpSensor && Heart.askedFor(System.currentTimeMillis())
+    if (hurry == hurried) return
+    hurried = hurry
+    if (hurry) {
+      sensors.registerListener(eager, sensor, SensorManager.SENSOR_DELAY_NORMAL, SOON_US)
+      sensors.flush(patient)
+    } else {
+      sensors.unregisterListener(eager)
     }
   }
 
-  private fun register() {
-    sensors.registerListener(this, sensor ?: return, SensorManager.SENSOR_DELAY_NORMAL, LATENCY_US)
+  private inner class Readings : SensorEventListener {
+    override fun onSensorChanged(event: SensorEvent) {
+      // Both hear every reading.
+      if (event.timestamp <= newest) return
+      newest = event.timestamp
+      read(event)
+      // The phone says when it starts to look, and nothing says when it stops.
+      pace()
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
   }
 
-  override fun onSensorChanged(event: SensorEvent) {
+  private fun read(event: SensorEvent) {
     val bpm = event.values.firstOrNull()?.toInt() ?: return
     // Off the wrist, or a reading the sensor itself doesn't trust.
     if (bpm <= 0 || event.accuracy == SensorManager.SENSOR_STATUS_NO_CONTACT ||
@@ -101,8 +129,6 @@ class HeartService : Service(), SensorEventListener {
     Heart.take(Beat(at, bpm))
   }
 
-  override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
-
   /** Stops. `detach` leaves the notice up, for a workout that carries on without heart rate. */
   fun end(detach: Boolean) {
     ServiceCompat.stopForeground(this, if (detach) ServiceCompat.STOP_FOREGROUND_DETACH else ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -111,8 +137,11 @@ class HeartService : Service(), SensorEventListener {
 
   override fun onDestroy() {
     handler.removeCallbacksAndMessages(null)
-    if (::sensors.isInitialized) sensors.unregisterListener(this)
-    screen?.let(::unregisterReceiver)
+    if (::sensors.isInitialized) {
+      sensors.unregisterListener(patient)
+      sensors.unregisterListener(eager)
+      unregisterReceiver(screen)
+    }
     if (Heart.service === this) Heart.service = null
     super.onDestroy()
   }

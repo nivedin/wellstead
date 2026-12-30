@@ -72,6 +72,18 @@ A past workout is what it came to, as large as it goes, with the body that did i
 
 **A sheet asks one thing.** A time is its figure over a ruler, with the usual ones as words under it. What takes something away for good is the one red button, and the way out of it is plain text.
 
+## The watches
+
+A watch is looked at for a second, by someone with their hands full. One set fills it, small, simple and quiet: the owner turned down larger type and more parts, and a page that had lost its dial or its heart line.
+
+**The numbers are a dial,** as on the iPhone's alarm: one soft band, and the numbers roll under it and light up as they pass. It has no rollers, ridges or shading. The white number is the one the crown or the bezel turns.
+
+**The heart is behind the page,** the same line in the same place on a set, a rest and the dimmed screen, out of the dark at the left to now at the right. It's only ever what was measured, and nothing moves when it comes or goes.
+
+**A lit pixel costs battery, and so does a moving one.** The ground is black. Nothing moves without end: a name too long for its line slides past once. Wrist down, thin dim numbers stay where they were with the line alone under them, and nothing counts seconds.
+
+Home is the phone's Today cut to a watch: the body the workout trains, its name, Start. The rest are plain rows.
+
 ## Values
 
 Points, for a 390 × 844 screen.

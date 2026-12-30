@@ -3,8 +3,7 @@ import SwiftUI
 /**
  * The rest after a checked set, over the set's page until the set is asked for: the time left, the
  * set that's next, which a tap opens to change while the rest runs on, ±15 seconds, and Skip. While
- * the workout session measures heart rate, the heart's card joins them (W2), and the time stands on
- * its own over it, as the ring leaves no room; otherwise it's in a ring that empties, ±15 beside it.
+ * the heart is measured it's behind them; without it there's room for a ring round the time.
  */
 struct RestPage: View {
   let store: Store
@@ -16,112 +15,105 @@ struct RestPage: View {
   let onEdit: () -> Void
 
   @Environment(\.theme) private var theme
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @Environment(\.isLuminanceReduced) private var dim
 
   var body: some View {
     let order = workout.order()
     let next = order.indices.contains(page) && !workout.setAt(order[page]).done ? order[page] : nil
-    Group {
-      if Session.shared.heart.measured {
-        measured(next)
+    let measured = Session.shared.heart.measured
+    Page {
+      if measured { HeartBand(resting: true) }
+      Text("Rest").type(16, .semibold)
+        .foregroundStyle(theme.text)
+        .line(20)
+        .corner()
+        .accessibilityHidden(true)
+      if measured {
+        Left(endsAt: endsAt, size: screen.page.clockSize).padding(.top, screen.clock)
       } else {
-        ringed(next)
+        ZStack {
+          Ring(endsAt: endsAt, total: workout.restSeconds ?? 1)
+          Left(endsAt: endsAt, size: screen.page.ringClock)
+        }
+        .frame(width: screen.ringSize, height: screen.ringSize)
+        .padding(.top, screen.ring)
       }
-    }
-    .frame(maxHeight: .infinity)
-    .dynamicTypeSize(...(Screen.compact ? DynamicTypeSize.large : .xLarge))
-  }
-
-  /** W2, and W3 on the dimmed screen: the time, the next set, the heart's card, then −15, Skip, +15. */
-  private func measured(_ next: SetAt?) -> some View {
-    let compact = Screen.compact
-    return VStack(spacing: compact ? 2 : 4) {
-      Countdown(endsAt: endsAt)
-        .font(.system(size: compact ? 36 : 42, weight: .semibold, design: .rounded))
-        .monospacedDigit()
-        .foregroundStyle(theme.text.opacity(dim ? 0.6 : 1))
-        .lineLimit(1)
-        .minimumScaleFactor(0.7)
-        .accessibilityLabel("Rest")
       if let next {
         Button(action: onEdit) {
-          NextSet(workout: workout, at: next, unit: unit, oneLine: true)
-            .padding(.horizontal, compact ? 8 : 10)
-            .frame(maxWidth: .infinity, minHeight: compact ? 20 : 24)
-            .contentShape(Rectangle())
+          if measured { large(next) } else { small(next) }
         }
         .buttonStyle(Pressable())
+        .padding(.top, measured ? screen.next : screen.ringNext)
       }
-      HeartReading(heart: Session.shared.heart) { live in
-        HeartCard(heart: live, compact: compact, dim: dim)
-      }
-      .padding(.horizontal, compact ? 8 : 10)
-      HStack(spacing: compact ? 6 : 7) {
-        RestPill(title: "−15", label: "15 Seconds Less", fill: Color.white.opacity(0.16), width: compact ? 44 : 52) { adjust(-15) }
-        RestPill(title: "Skip", label: "Skip", fill: theme.fill, width: compact ? 62 : 70) { skip() }
-        RestPill(title: "+15", label: "15 Seconds More", fill: Color.white.opacity(0.16), width: compact ? 44 : 52) { adjust(15) }
-      }
-      .padding(.top, compact ? 2 : 4)
+      buttons
+      PageDots(current: 0)
     }
   }
 
-  /** Without a session: the time left in a ring, ±15 either side of it where the screen is widest. */
-  private func ringed(_ next: SetAt?) -> some View {
-    let compact = Screen.compact
-    let ring: CGFloat = compact ? 84 : 100
-    let total = Double(max(workout.restSeconds ?? 1, 1)) * 1000
-    return VStack(spacing: compact ? 2 : 4) {
-      HStack(spacing: compact ? 0 : 6) {
-        RestButton(title: "−15", label: "15 Seconds Less") { adjust(-15) }
-        TimelineView(.periodic(from: ticks(to: endsAt), by: 1)) { context in
-          let now = millis(context.date)
-          // Drawn a second ahead and eased there over the second, so the ring moves on with the count.
-          let left = Double(max(endsAt - now - 1000, 0)) / total
-          ZStack {
-            Circle().stroke(.quaternary, lineWidth: 6)
-            if !dim {
-              Circle()
-                .trim(from: 0, to: min(left, 1))
-                .stroke(theme.text, style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .animation(reduceMotion ? nil : .linear(duration: 1), value: left)
-            }
-            // Nothing counts seconds on the dimmed screen, which is redrawn about once a minute.
-            Text(dim ? "Rest" : formatClock(secondsLeft(endsAt, now)))
-              .font(.system(size: dim ? 22 : compact ? 32 : 38, weight: .bold, design: .rounded))
-              .monospacedDigit()
-              .foregroundStyle(theme.text.opacity(dim ? 0.6 : 1))
-              .lineLimit(1)
-              .minimumScaleFactor(0.7)
-              .padding(.horizontal, 6)
-          }
-          .frame(width: ring, height: ring)
+  /** The next set over the heart: its numbers, and under them the exercise in full and where the set falls. */
+  private func large(_ at: SetAt) -> some View {
+    let exercise = workout.exercises[at.exercise]
+    let size = screen.page.small - 0.5
+    return VStack(spacing: 0) {
+      if let values = values(at, said: true) {
+        HStack(spacing: pt(4)) {
+          Text(values).type(screen.page.small + 3, .semibold).halo()
+          Sign("chevron.right", 10.5).foregroundStyle(Color.faint)
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Rest")
-        RestButton(title: "+15", label: "15 Seconds More") { adjust(15) }
+        .line(21)
       }
-      if let next {
-        // The values first and on a line of their own, so a long name never cuts them.
-        Button(action: onEdit) {
-          NextSet(workout: workout, at: next, unit: unit, oneLine: false)
-            .padding(.horizontal, compact ? 8 : 12)
-            .frame(maxWidth: .infinity, minHeight: compact ? 36 : 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(Pressable())
+      Line(size, room: screen.page.wide - 2 * screen.page.pad) { Text("\(exercise.name) · \(exercise.setLabel(at.set))").type($0).foregroundStyle(Color.dim) }
+        .halo()
+        .line(17)
+    }
+    .reaching(leading: 10, top: 5, trailing: 10, bottom: 8)
+  }
+
+  /** The next set under the ring, on one line. */
+  private func small(_ at: SetAt) -> some View {
+    let size = screen.page.small
+    return HStack(spacing: pt(5)) {
+      Text(workout.shortName(workout.exercises[at.exercise])).type(size).foregroundStyle(Color.dim)
+      if let values = values(at, said: false) { Text(values).type(size, .semibold).fixedSize() }
+      Sign("chevron.right", 9.5).foregroundStyle(Color.faint)
+    }
+    .frame(maxWidth: pt(screen.page.wide - 2 * screen.page.pad))
+    .line(17)
+    .reaching(leading: 10, top: 6, trailing: 10, bottom: 7)
+  }
+
+  /** `80 × 9`, or `80 kg × 9` when it's `said` in full. Nil for a set with no number yet. */
+  private func values(_ at: SetAt, said: Bool) -> String? {
+    let set = workout.setAt(at)
+    guard set.weightKg != nil || set.reps != nil || set.seconds != nil else { return nil }
+    let shownIn = workout.exercises[at.exercise].unitIn(unit)
+    let values = formatValues(set.weightKg, set.reps, set.seconds, shownIn)
+    return said ? values.replacingOccurrences(of: " × ", with: " \(shownIn) × ") : values
+  }
+
+  private var buttons: some View {
+    let page = screen.page
+    let height = page.button - 2
+    let size = screen.page.small - 0.5
+    let out = (page.wide - page.check - 2 * height) / 2 - 8
+    let down = page.high - page.skip - height
+    return HStack(spacing: pt(8)) {
+      Button { adjust(-15) } label: {
+        Pill(width: height, height: height) { Text("−15").type(size, .semibold) }
+          .reaching(leading: out, top: 6, trailing: 4, bottom: down)
       }
+      .accessibilityLabel("15 Seconds Less")
       Button(action: skip) {
-        Text("Skip")
-          .fontWeight(.semibold)
-          .frame(width: compact ? 96 : 112, height: compact ? 34 : 38)
-          .background(Capsule().fill(.quaternary))
-          .frame(height: 44)
-          .contentShape(Rectangle())
+        Pill(width: page.check, height: height) { Text("Skip").type(size + 1, .semibold) }
+          .reaching(leading: 4, top: 6, trailing: 4, bottom: down)
       }
-      .buttonStyle(Pressable())
+      Button { adjust(15) } label: {
+        Pill(width: height, height: height) { Text("+15").type(size, .semibold) }
+          .reaching(leading: 4, top: 6, trailing: out, bottom: down)
+      }
+      .accessibilityLabel("15 Seconds More")
     }
+    .buttonStyle(Pressable())
+    .padding(.top, screen.skip)
   }
 
   private func adjust(_ seconds: Int) {
@@ -135,116 +127,57 @@ struct RestPage: View {
   }
 }
 
-/**
- * The set after the rest: its values, which a long name never cuts, and the exercise. On two lines
- * beside the ring; on one, the values first, over the heart's card.
- */
-private struct NextSet: View {
-  let workout: Workout
-  let at: SetAt
-  let unit: String
-  let oneLine: Bool
-
-  var body: some View {
-    let set = workout.setAt(at)
-    let exercise = workout.exercises[at.exercise]
-    let values = set.weightKg != nil || set.reps != nil || set.seconds != nil
-      ? formatValues(set.weightKg, set.reps, set.seconds, exercise.unitIn(unit))
-      : nil
-    if oneLine {
-      HStack(spacing: 4) {
-        if let values {
-          Text(values)
-            .font(.footnote.weight(.semibold))
-            .monospacedDigit()
-            .fixedSize()
-        }
-        Marquee(text: exercise.name, alignment: values == nil ? .center : .leading)
-          .font(.footnote)
-          .foregroundStyle(.secondary)
-      }
-      .fixedSize(horizontal: false, vertical: true)
-    } else {
-      VStack(spacing: 0) {
-        if let values {
-          Text(values)
-            .font(.footnote.weight(.semibold))
-            .monospacedDigit()
-            .lineLimit(1)
-        }
-        Marquee(text: exercise.name, alignment: .center)
-          .font(.caption2)
-          .foregroundStyle(.secondary)
-      }
-    }
-  }
-}
-
-/** −15, Skip or +15 in a row under the heart's card: drawn smaller than 44 points tall, and touched at 44. */
-private struct RestPill: View {
-  let title: String
-  let label: String
-  let fill: Color
-  let width: CGFloat
-  let action: () -> Void
-  @Environment(\.isLuminanceReduced) private var dim
-
-  var body: some View {
-    let compact = Screen.compact
-    Button(action: action) {
-      Text(title)
-        .font(.system(size: compact ? 14 : 15, weight: .semibold, design: .rounded))
-        .monospacedDigit()
-        .foregroundStyle(.white.opacity(dim ? 0.4 : 1))
-        .frame(width: width, height: compact ? 32 : 36)
-        .background(Capsule().fill(dim ? Color.clear : fill))
-        .overlay(Capsule().strokeBorder(.white.opacity(dim ? 0.18 : 0), lineWidth: 1))
-        .frame(height: 44)
-        .contentShape(Rectangle())
-    }
-    .buttonStyle(Pressable())
-    .accessibilityLabel(label)
-  }
-}
-
-/** −15 or +15, round beside the ring: drawn smaller than 44 points on 41 mm, and touched at 44. */
-private struct RestButton: View {
-  let title: String
-  let label: String
-  let action: () -> Void
-
-  var body: some View {
-    let size: CGFloat = Screen.compact ? 40 : 44
-    Button(action: action) {
-      Text(title)
-        .font(.system(.footnote, design: .rounded).weight(.semibold))
-        .monospacedDigit()
-        .minimumScaleFactor(0.8)
-        .frame(width: size, height: size)
-        .background(Circle().fill(.quaternary))
-        .frame(width: 44, height: 44)
-        .contentShape(Rectangle())
-    }
-    .buttonStyle(Pressable())
-    .accessibilityLabel(label)
-  }
-}
-
-/**
- * The time left, as on the rest page and beside the set, counting down to land on zero at the end.
- * The dimmed screen is redrawn about once a minute, so there it says `Rest` instead.
- */
-struct Countdown: View {
+/** The time left, in large type. */
+private struct Left: View {
   let endsAt: Millis
+  let size: Double
+
+  var body: some View {
+    Countdown(endsAt: endsAt) { left in
+      Text(left).type(size, spacing: -0.035).minimumScaleFactor(0.7).line(size + 4)
+        .accessibilityLabel("Rest")
+        .accessibilityValue(left)
+    }
+  }
+}
+
+/** What's left of the rest, round the time from the top. Drawn again each second, and nothing with it. */
+private struct Ring: View {
+  let endsAt: Millis
+  /** The rest's whole seconds. */
+  let total: Int
+  @Environment(\.theme) private var theme
   @Environment(\.isLuminanceReduced) private var dim
 
   var body: some View {
-    if dim {
-      Text("Rest")
-    } else {
-      TimelineView(.periodic(from: ticks(to: endsAt), by: 1)) { context in
-        Text(formatClock(secondsLeft(endsAt, millis(context.date))))
+    TimelineView(.periodic(from: ticks(to: endsAt), by: dim ? 60 : 1)) { context in
+      let left = Double(max(endsAt - millis(context.date), 0)) / (Double(max(total, 1)) * 1000)
+      ZStack {
+        Circle().stroke(.white.opacity(0.1), lineWidth: pt(4))
+        Circle()
+          .trim(from: 0, to: min(left, 1))
+          .stroke(theme.text, style: StrokeStyle(lineWidth: pt(4), lineCap: .round))
+          .rotationEffect(.degrees(-90))
+          .opacity(left > 0 ? 1 : 0)
       }
+      .padding(pt(2))
+    }
+    .accessibilityHidden(true)
+  }
+}
+
+/**
+ * The time left, counting down to land on zero at the end. Behind the always-on display, which says
+ * only `Rest`, it doesn't count.
+ */
+struct Countdown<Words: View>: View {
+  let endsAt: Millis
+  @ViewBuilder let words: (String) -> Words
+  @Environment(\.isLuminanceReduced) private var dim
+
+  var body: some View {
+    TimelineView(.periodic(from: ticks(to: endsAt), by: dim ? 60 : 1)) { context in
+      words(formatClock(secondsLeft(endsAt, millis(context.date))))
     }
   }
 }

@@ -2,6 +2,7 @@ import type { ExerciseKind, SetTag, SetValues, Unit } from '@/db/types';
 import type { WorkoutDetail } from '@/db/workouts';
 
 import { usualJump, type Suggestion } from './progression';
+import type { Near } from './tabs/near';
 
 /**
  * The shape of the documents below, which is `VERSION` in the watch apps' `Model.kt` and
@@ -79,6 +80,8 @@ export type WatchHistoryEntry = {
   ended_at: number;
   volume_kg: number;
   record_count: number;
+  /** The part of the body its picture shows. */
+  body?: Near;
   exercises: WatchPlanExercise[];
 };
 
@@ -96,11 +99,13 @@ export type WatchPlan = {
   up_next: {
     template_id: string | null;
     reason: string | null;
-    planned: { name: string; exercises: WatchPlanExercise[] } | null;
+    planned: { name: string; body?: Near; exercises: WatchPlanExercise[] } | null;
   } | null;
   templates: {
     id: string;
     name: string;
+    /** The part of the body its picture shows. */
+    body?: Near;
     exercises: WatchPlanExercise[];
   }[];
   /** Newest first. */

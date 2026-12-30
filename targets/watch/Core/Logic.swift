@@ -23,9 +23,9 @@ extension ExerciseRow {
   /** The unit one exercise's weights are shown, typed and stepped in: its own, else the workout's. */
   func unitIn(_ workout: String) -> String { unit ?? workout }
 
-  /** Whether a set has what it counts, its own or the target's: a time for a timed one, else reps. Without it there's nothing to check. */
+  /** Whether a set has what it counts: a time for a timed one, else reps. Without it there's nothing to check. */
   func canCheck(_ set: SetRow) -> Bool {
-    kind == "duration" ? (set.seconds ?? target?.seconds) != nil : (set.reps ?? target?.reps) != nil
+    (kind == "duration" ? set.seconds : set.reps) != nil
   }
 }
 
@@ -127,18 +127,10 @@ extension Workout {
     return at.exercise == last ? exercise.restSeconds : 0
   }
 
-  /** Checks a set, with the target's numbers where it has none of its own. One with nothing to log stays as it is. */
+  /** Checks a set. One with nothing to log stays as it is. */
   func complete(_ at: SetAt, now: Millis) -> Workout {
     guard has(at), exercises[at.exercise].canCheck(setAt(at)) else { return self }
-    let target = exercises[at.exercise].target
-    let done = withSet(at, now: now) { set in
-      var set = set
-      set.weightKg = set.weightKg ?? target?.weightKg
-      set.reps = set.reps ?? target?.reps
-      set.seconds = set.seconds ?? target?.seconds
-      set.completedAt = now
-      return set
-    }
+    let done = withSet(at, now: now) { set in set.with { $0.completedAt = now } }
     let rest = done.restAfter(at)
     if rest > 0 { return done.withRest(now + Millis(rest) * 1000, seconds: rest, now: now).timingWhatsLeft() }
     // Lifting again, the rest before it is over.
@@ -301,20 +293,7 @@ func justReached(_ target: Int?, before: Int, now: Int) -> Bool {
   return before < target && now >= target
 }
 
-extension Target {
-  /** Whether a set already holds this target, leaving nothing to try. */
-  func matches(_ set: SetRow) -> Bool {
-    (weightKg ?? set.weightKg) == set.weightKg && (reps ?? set.reps) == set.reps && (seconds ?? set.seconds) == set.seconds
-  }
-}
-
 extension ExerciseRow {
-  /** The target to offer on a set: the phone's, for the working sets it fills, until the set holds it. */
-  func tryFor(_ set: SetRow) -> Target? {
-    guard let target, !set.done, set.tag == "normal" || set.tag == "failure", !target.matches(set) else { return nil }
-    return target
-  }
-
   /**
    * A set's place among the working sets, as the phone counts them: a warm-up has none, and a drop
    * or failure set takes a number without showing it.
@@ -328,6 +307,16 @@ extension ExerciseRow {
       let working = sets.filter { $0.tag != "warmup" }
       // As Kotlin's `indexOf`, the first equal set.
       return "\((working.firstIndex(of: sets[index]) ?? -1) + 1)/\(working.count)"
+    }
+  }
+
+  /** The same for a list of sets, in a letter or a number: `W`, `1`, `2`, `D`, `F`. */
+  func setMark(_ index: Int) -> String {
+    switch sets[index].tag {
+    case "warmup": "W"
+    case "drop": "D"
+    case "failure": "F"
+    default: "\(sets[...index].filter { $0.tag != "warmup" }.count)"
     }
   }
 }
@@ -508,4 +497,76 @@ func heartScale(_ beats: [Beat], least: Int = 10) -> (Double, Double) {
   if hi - lo >= Double(least) { return (lo, hi) }
   let middle = (lo + hi) / 2
   return (middle - Double(least) / 2, middle + Double(least) / 2)
+}
+
+/** A point on a page: across it, and down from its top. */
+struct Point: Equatable {
+  var x: Double
+  var y: Double
+}
+
+/** Where the heart's line runs on a page: between its `top` and its `low`, two minutes from the left edge to `right`. */
+struct HeartPlace: Equatable {
+  var top: Double
+  var low: Double
+  var right: Double
+
+  /** The readings up to `until` as points of the line, in stretches: over a gap longer than `LIVE_GAP` nothing is drawn. */
+  func lines(_ beats: [Beat], until: Millis) -> [[Point]] {
+    let (lo, hi) = heartScale(beats)
+    return heartRuns(beats, gap: LIVE_GAP).map { run in
+      run.map {
+        Point(
+          x: right * (1 - Double(until - $0.at) / Double(HEART_WINDOW)),
+          y: low - (low - top) * (Double($0.bpm) - lo) / (hi - lo)
+        )
+      }
+    }
+  }
+}
+
+/**
+ * How steeply a smooth line leaves each of these points. It goes through every one, and between two of
+ * them never higher than both or lower: it says no more than was measured.
+ */
+func slopes(_ points: [Point]) -> [Double] {
+  if points.count < 2 { return points.map { _ in 0 } }
+  let pairs = zip(points, points.dropFirst())
+  let wide = pairs.map { $1.x - $0.x }
+  let rise = pairs.map { ($1.y - $0.y) / ($1.x - $0.x) }
+  if points.count == 2 { return [rise[0], rise[0]] }
+  let inner = (0..<rise.count - 1).map { i in
+    let (a, b) = (rise[i], rise[i + 1])
+    let between = (a * wide[i + 1] + b * wide[i]) / (wide[i] + wide[i + 1])
+    return a * b <= 0 ? 0 : (a < 0 ? -1 : 1) * min(2 * min(abs(a), abs(b)), abs(between))
+  }
+  return [(3 * rise.first! - inner.first!) / 2] + inner + [(3 * rise.last! - inner.last!) / 2]
+}
+
+/** How far down the smooth line through these points is at `x`, or at its nearer end when it doesn't reach. */
+func heightAt(_ x: Double, _ points: [Point]) -> Double {
+  guard let next = points.firstIndex(where: { $0.x >= x }) else { return points.last!.y }
+  if next == 0 { return points[0].y }
+  let slope = slopes(points)
+  let (a, b) = (points[next - 1], points[next])
+  let wide = b.x - a.x
+  let t = (x - a.x) / wide
+  let (from, to) = (1 - t, t)
+  let ends = a.y * (1 + 2 * t) * from * from + b.y * to * to * (3 - 2 * t)
+  return ends + wide * (slope[next - 1] * t * from * from - slope[next] * to * to * from)
+}
+
+/** An exercise's name and what it's done with: `Bench Press` and `Barbell`. */
+func splitName(_ name: String) -> (name: String, with: String?) {
+  guard let at = name.range(of: " (", options: .backwards), at.lowerBound > name.startIndex, name.hasSuffix(")") else { return (name, nil) }
+  return (String(name[..<at.lowerBound]), String(name[at.upperBound...].dropLast()))
+}
+
+extension Workout {
+  /** An exercise's name without its equipment, unless another here has the same: then only that tells them apart. */
+  func shortName(_ exercise: ExerciseRow) -> String {
+    let short = splitName(exercise.name).name
+    let alike = exercises.contains { $0.name != exercise.name && splitName($0.name).name == short }
+    return alike ? exercise.name : short
+  }
 }

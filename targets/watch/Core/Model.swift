@@ -84,11 +84,12 @@ struct Workout: Equatable {
   var healthSaved: Bool = false
 }
 
-/** A planned workout has no template, and is one of these with an empty id. */
+/** A planned workout has no template, and is one of these with an empty id. `body` is the part of the body its picture shows. */
 struct Template: Equatable {
   var id: String
   var name: String
   var exercises: [ExerciseRow]
+  var body: String? = nil
 }
 
 struct HistoryEntry: Equatable {
@@ -100,6 +101,7 @@ struct HistoryEntry: Equatable {
   var recordCount: Int
   var exercises: [ExerciseRow]
   var templateId: String? = nil
+  var body: String? = nil
 
   var setCount: Int { exercises.reduce(0) { $0 + $1.sets.count } }
 
@@ -297,12 +299,13 @@ private func readHistoryEntry(_ json: Object) throws -> HistoryEntry {
     volumeKg: try json.required("volume_kg"),
     recordCount: try json.required("record_count"),
     exercises: try json.list("exercises", readExercise),
-    templateId: try json.optional("template_id")
+    templateId: try json.optional("template_id"),
+    body: try json.optional("body")
   )
 }
 
 private func readTemplate(_ json: Object, id: String) throws -> Template {
-  Template(id: id, name: try json.required("name"), exercises: try json.list("exercises", readExercise))
+  Template(id: id, name: try json.required("name"), exercises: try json.list("exercises", readExercise), body: try json.optional("body"))
 }
 
 /** A template in the plan's list, which has an id of its own. */

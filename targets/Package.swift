@@ -1,6 +1,6 @@
 // swift-tools-version:5.9
 // The watch app's model, logic and store as a package of their own, so they're tested without the
-// app: `swift test` here on the Mac, or `xcodebuild test -scheme WellsteadWatchCore` on a watch
+// app: `swift test` here on the Mac, or `xcodebuild test -scheme WellsteadWatchCore-Package` on a watch
 // Simulator. The sources are the app's own: all of `watch/Core`, and the files of `watch/App`
 // that need no WatchKit. They sit inside the watch target's folder, so the package can't:
 // everything there is built into the app.

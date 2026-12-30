@@ -68,6 +68,20 @@ class ContractTest {
         },
         "startOfDay" to { startOfDay(it.getLong(0)) },
         "dayLabel" to { dayLabel(it.getLong(0), it.getLong(1)) },
+        "dialAt" to { Dial(it.double(0), it.getDouble(1), it.getBoolean(2)).at(it.getInt(3)) },
+        "place" to { args ->
+          Wheel(args.getDouble(0), args.getDouble(1), args.getDouble(2), args.getDouble(3))
+            .place(args.getDouble(4), args.getInt(5))?.let { listOf(it.down, it.size, it.wide, it.tall, it.light) }
+        },
+        "lean" to { lean(it.getDouble(0)) },
+        "heartLines" to { args ->
+          val beats = args.getJSONArray(0).pairs().map { Beat(it.getLong(0), it.getInt(1)) }
+          HeartPlace(args.getDouble(2), args.getDouble(3), args.getDouble(4)).lines(beats, args.getLong(1))
+            .map { line -> line.map { listOf(it.x, it.y) } }
+        },
+        "slopes" to { slopes(it.getJSONArray(0).points()) },
+        "heightAt" to { heightAt(it.getDouble(0), it.getJSONArray(1).points()) },
+        "splitName" to { splitName(it.getString(0)).toList() },
       )
       // A function added to the table needs a runner here, and in `ContractTests.swift`.
       val names = cases.keys().asSequence().toSet()
@@ -81,15 +95,7 @@ class ContractTest {
           val item = list.getJSONObject(i)
           val args = item.getJSONArray("in")
           val got = run(args)
-          val message = "$name($args) gave $got"
-          when (val want = item.get("out")) {
-            JSONObject.NULL -> assertNull(message, got)
-            is String, is Boolean -> assertEquals(message, want, got)
-            is Number ->
-              if (got is Double) assertEquals(message, want.toDouble(), got, 1e-6)
-              else assertEquals(message, want.toLong(), (got as Number).toLong())
-            else -> fail("$name: $want isn't a value the table can hold")
-          }
+          same("$name($args) gave $got", item.get("out"), got)
           count++
         }
       }
@@ -98,6 +104,21 @@ class ContractTest {
       TimeZone.setDefault(zone)
       Locale.setDefault(locale)
     }
+  }
+}
+
+private fun same(message: String, want: Any, got: Any?) {
+  when (want) {
+    JSONObject.NULL -> assertNull(message, got)
+    is String, is Boolean -> assertEquals(message, want, got)
+    is Number ->
+      if (got is Double) assertEquals(message, want.toDouble(), got, 1e-6)
+      else assertEquals(message, want.toLong(), (got as Number).toLong())
+    is JSONArray -> {
+      assertEquals(message, want.length(), (got as List<*>).size)
+      got.forEachIndexed { i, each -> same(message, want.get(i), each) }
+    }
+    else -> fail("$message: $want isn't a value the table can hold")
   }
 }
 
@@ -111,3 +132,5 @@ private fun canonical(json: Any?): Any? = when (json) {
 
 private fun JSONArray.double(index: Int): Double? = if (isNull(index)) null else getDouble(index)
 private fun JSONArray.int(index: Int): Int? = if (isNull(index)) null else getInt(index)
+private fun JSONArray.pairs() = List(length(), ::getJSONArray)
+private fun JSONArray.points() = pairs().map { Point(it.getDouble(0), it.getDouble(1)) }

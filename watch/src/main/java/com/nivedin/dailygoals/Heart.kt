@@ -151,7 +151,11 @@ object Heart {
     leaseUntil = now + HEART_LEASE
     phoneNode = node
     sendLive(now)
+    service?.pace()
   }
+
+  /** Whether the phone is showing the heart rate, by when it last asked for it. */
+  fun askedFor(now: Long) = now < leaseUntil
 
   private fun sendLive(now: Long) {
     val state = _state.value

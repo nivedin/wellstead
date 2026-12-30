@@ -11,7 +11,7 @@ struct WorkoutPager: View {
   /** The workout's unit, else the plan's. */
   let unit: String
 
-  @State private var tab: Page
+  @State private var tab: Side
   /** The set on the set's page, as its place in `order()`. */
   @State private var page: Int
   /** Sets checked as last seen, to move on when one more is, here or on the phone. */
@@ -25,9 +25,12 @@ struct WorkoutPager: View {
   /** Set when the last set is checked: the second page scrolls to Finish once it shows. */
   @State private var toEnd = false
 
+  @State private var touch = Touch()
+  @GestureState private var touching = false
   @Environment(\.scenePhase) private var scenePhase
+  @Environment(\.isLuminanceReduced) private var dim
 
-  enum Page { case set, overview }
+  enum Side { case set, overview }
 
   init(store: Store, workout: Workout, unit: String) {
     self.store = store
@@ -77,8 +80,9 @@ struct WorkoutPager: View {
           .transition(.opacity)
         }
       }
-      .animation(.easeOut(duration: 0.2), value: resting && !editing)
-      .tag(Page.set)
+      .animation(.easeOut(duration: 0.22), value: resting && !editing)
+      .ignoresSafeArea()
+      .tag(Side.set)
       Overview(store: store, workout: workout, shown: tab == .overview, toEnd: $toEnd) { exercise in
         // An exercise the phone left with no sets has no page to open.
         guard let to = workout.pageOf(exercise) else { return }
@@ -88,9 +92,25 @@ struct WorkoutPager: View {
         editing = isResting(at: Date())
         withAnimation(.easeOut(duration: 0.25)) { tab = .set }
       }
-      .tag(Page.overview)
+      .tag(Side.overview)
     }
-    .tabViewStyle(.page)
+    // Each page has its own dots, in their place among what else is on it.
+    .tabViewStyle(.page(indexDisplayMode: .never))
+    .ignoresSafeArea()
+    .simultaneousGesture(
+      DragGesture(minimumDistance: 5, coordinateSpace: .global)
+        .updating($touching) { _, on, _ in on = true }
+        .onChanged { touch.drag = $0 }
+    )
+    // Let go, or taken over by a turn of the page.
+    .onChange(of: touching) { _, on in if !on { touch.drag = nil } }
+    .environment(touch)
+    // Kept behind the always-on display's page, so it's where it was when the wrist comes back up.
+    .opacity(dim ? 0 : 1)
+    .accessibilityHidden(dim)
+    .overlay {
+      if dim { WristDown(workout: workout, at: order.isEmpty ? nil : order[index], unit: unit, seen: clock) }
+    }
     // Moves on when a set is checked, here or on the phone, and to Finish after the last.
     .onChange(of: workout.doneCount) { _, count in
       defer { done = count }
@@ -158,21 +178,34 @@ struct Choice: Equatable {
   var field: Field
 }
 
-/** A workout started on the phone with nothing in it yet. Only the phone can add to it. */
-private struct EmptyPage: View {
+/**
+ * The workout on the always-on display, in a few lit pixels. Whether it's resting, and the heart's
+ * line, are looked at again when the minute turns, a rest ends or the workout changes, and not as each
+ * reading comes: the screen is redrawn only then.
+ */
+private struct WristDown: View {
   let workout: Workout
+  let at: SetAt?
+  let unit: String
+  /** When the pages last looked at the time, as when a rest ends. */
+  let seen: Date
+  @State private var beats: [Beat] = []
+
+  private struct Moment: Equatable {
+    var minute: Date
+    var seen: Date
+    var workout: Workout
+  }
 
   var body: some View {
-    VStack(spacing: 4) {
-      Marquee(text: workout.name, alignment: .center)
-        .font(.headline)
-      Clock(startedAt: workout.startedAt)
-      Text("Add exercises on your phone")
-        .font(.footnote)
-        .foregroundStyle(.secondary)
-        .multilineTextAlignment(.center)
-        .padding(.top, 4)
+    TimelineView(.everyMinute) { minute in
+      StillPage(workout: workout, at: at, unit: unit, now: millis(max(minute.date, seen)), beats: beats)
+        .onChange(of: Moment(minute: minute.date, seen: seen, workout: workout), initial: true) {
+          // Up to the newest reading, and not once there's been none for a while.
+          let kept = Session.shared.heart.beats.window()
+          beats = millis(Date()) - (kept.last?.at ?? 0) < 60_000 ? kept : []
+        }
     }
-    .padding(.horizontal)
+    .ignoresSafeArea()
   }
 }

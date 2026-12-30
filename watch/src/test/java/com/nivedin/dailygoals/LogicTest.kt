@@ -105,12 +105,11 @@ class LogicTest {
     assertEquals(1000, w.updatedAt)
   }
 
-  @Test fun completingAnEmptySetTakesTheTarget() {
+  // The phone sends it, but the watch doesn't show it.
+  @Test fun aTargetIsNeverLogged() {
     val empty = SetRow("1", "normal", null, null, null, null, 0)
-    val target = Target(62.5, 8, null, "Add 2.5 kg")
-    val w = workout(exercise("a", listOf(empty)).copy(target = target)).complete(SetAt(0, 0), 1000)
-    assertEquals(62.5, w.exercises[0].sets[0].weightKg)
-    assertEquals(8, w.exercises[0].sets[0].reps)
+    val lift = workout(exercise("a", listOf(empty)).copy(target = Target(62.5, 8, null, "Add 2.5 kg")))
+    assertEquals(lift, lift.complete(SetAt(0, 0), 1000))
   }
 
   @Test fun aSetWithNothingToLogStaysUnchecked() {
@@ -144,12 +143,6 @@ class LogicTest {
       assertEquals(w, w.uncomplete(gone, 1000))
       assertEquals(w, w.startStopwatch(gone, 1000))
     }
-  }
-
-  @Test fun aTargetMatchesASetHoldingIt() {
-    val target = Target(60.0, 8, null, "Same again")
-    assertTrue(target.matches(set("1")))
-    assertFalse(target.matches(set("1", reps = 5)))
   }
 
   @Test fun aSupersetRestsOnlyAfterItsLastExercise() {
@@ -433,15 +426,53 @@ class LogicTest {
     assertEquals(listOf("Warm-up", "1/4", "Drop Set", "To Failure", "4/4"), tags.indices.map(e::setLabel))
   }
 
-  @Test fun aTargetIsOfferedOnNormalAndFailureSets() {
-    val target = Target(62.5, 8, null, "Add 2.5 kg")
-    val e = exercise("a", emptyList()).copy(target = target)
-    assertEquals(target, e.tryFor(set("1")))
-    assertEquals(target, e.tryFor(set("1").copy(tag = "failure")))
-    assertNull(e.tryFor(set("1").copy(tag = "warmup")))
-    assertNull(e.tryFor(set("1").copy(tag = "drop")))
-    assertNull(e.tryFor(set("1", 5, done = true)))
-    assertNull(e.tryFor(set("1").copy(weightKg = 62.5)))
+  @Test fun aListOfSetsMarksEachWithALetterOrItsNumber() {
+    val sets = listOf("warmup", "normal", "drop", "failure", "normal").mapIndexed { i, tag -> set("$i").copy(tag = tag) }
+    assertEquals(listOf("W", "1", "D", "F", "4"), sets.indices.map(exercise("a", sets)::setMark))
+  }
+
+  @Test fun aNameGoesWithoutItsEquipmentUnlessThatsWhatTellsTwoApart() {
+    val (bar, bells, row) = listOf("Bench Press (Barbell)", "Bench Press (Dumbbell)", "Row (Barbell)").map { exercise(it, emptyList()).copy(name = it) }
+    assertEquals("Bench Press", workout(bar, row, bar).shortName(bar))
+    assertEquals("Bench Press (Barbell)", workout(bar, row, bells).shortName(bar))
+    assertEquals("Row", workout(bar, row, bells).shortName(row))
+  }
+
+  @Test fun aSetHasADialForEachNumberItsLoggedIn() {
+    val lifted = exercise("a", listOf(set("1").copy(weightKg = null)))
+    assertEquals(listOf(Field.Weight, Field.Reps), lifted.fields())
+    assertEquals(listOf(Field.Seconds), lifted.copy(kind = "duration").fields())
+    val bodyweight = lifted.copy(kind = "reps")
+    assertEquals(listOf(Field.Reps), bodyweight.fields())
+    // Until a set has some weight added, or taken off by a machine.
+    assertEquals(listOf(Field.Weight, Field.Reps), bodyweight.copy(sets = listOf(set("1").copy(weightKg = -20.0))).fields())
+  }
+
+  @Test fun aDialIsTurnedInWhatItsNumbersAreShownIn() {
+    val at = SetAt(0, 0)
+    val w = workout(exercise("a", listOf(set("1", reps = 1).copy(weightKg = 60.0))).copy(step = 2.5))
+    fun Workout.dialOf(field: Field, unit: String) = setAt(at).dial(field, exercises[0], unit)
+
+    assertEquals(Dial(60.0, 2.5), w.dialOf(Field.Weight, "kg"))
+    val up = w.turned(at, Field.Weight, true, "kg", 9)
+    assertEquals(Dial(62.5, 2.5), up.dialOf(Field.Weight, "kg"))
+    assertEquals(9L, up.setAt(at).updatedAt)
+    assertEquals(1.0, w.dialOf(Field.Weight, "kg").placesTo(up.dialOf(Field.Weight, "kg")), 1e-9)
+    val pounds = w.dialOf(Field.Weight, "lb").placesTo(w.turned(at, Field.Weight, false, "lb", 9).dialOf(Field.Weight, "lb"))
+    assertEquals(-1.0, pounds, 1e-9)
+
+    val none = w.turned(at, Field.Reps, false, "kg", 9)
+    assertEquals(0, none.setAt(at).reps)
+    assertEquals(none.setAt(at).reps, none.turned(at, Field.Reps, false, "kg", 10).setAt(at).reps)
+    val held = workout(plank(timed("1", seconds = null)))
+    assertEquals(5, held.turned(at, Field.Seconds, true, "kg", 9).setAt(at).seconds)
+  }
+
+  @Test fun aDialEndsAtZeroOrWhereItHasNoNumber() {
+    assertEquals(-24, Dial(60.0, 2.5).first)
+    // The last turn back is a short one.
+    assertEquals(-2, Dial(3.0, 2.5).first)
+    assertEquals(0, Dial(null, 1.0).first)
   }
 
   @Test fun aClockNeverRunsBelowZero() {
@@ -670,8 +701,10 @@ class LogicTest {
     assertEquals(2.5, push.exercises.single().step, 0.0)
     assertEquals(55.0, push.exercises.single().target?.weightKg)
     assertEquals(Past(60.0, 8, null), push.exercises.single().sets.single().previous)
+    assertEquals("chest", push.body)
     val past = plan.history.single()
     assertEquals(push.id, past.templateId)
+    assertEquals("chest", past.body)
     assertEquals(480.0, past.volumeKg, 0.0)
     assertEquals(setOf(past.id), plan.takenIn)
 

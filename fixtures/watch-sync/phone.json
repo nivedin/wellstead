@@ -19,6 +19,7 @@
         "ended_at": 3000,
         "volume_kg": 480,
         "record_count": 0,
+        "body": "chest",
         "exercises": [
           {
             "exercise_id": "bench-press-barbell",
@@ -58,6 +59,7 @@
       {
         "id": "id-1",
         "name": "Push",
+        "body": "chest",
         "exercises": [
           {
             "exercise_id": "bench-press-barbell",

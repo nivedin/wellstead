@@ -287,11 +287,15 @@ extension Session: HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDelegate {
 
 #if DEBUG
 extension Session {
-  /** Measures without HealthKit, for screenshots on a Simulator (`-FakeHeart`): two minutes back, then one every 5 s. */
-  func fakeHeart() {
+  /**
+   * Measures without HealthKit, for screenshots on a Simulator (`-FakeHeart`): two minutes back, then one
+   * every 5 s. They're `readings` if there are any, over and over, else a heart that climbs and falls.
+   */
+  func fakeHeart(_ readings: [Int]) {
     faking = true
     let start = millis(Date()) - HEART_WINDOW
     let bpm = { (at: Millis) -> Int in
+      if !readings.isEmpty { return readings[Int((at - start) / HEART_EVERY) % readings.count] }
       let t = Double(at - start) / 1000
       return Int((128 + 12 * sin(t / 19) + 4 * sin(t / 5.3)).rounded())
     }

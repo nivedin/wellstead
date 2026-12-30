@@ -14,8 +14,8 @@ private let log = Logger(subsystem: "com.nivedin.dailygoals.watch", category: "f
  *       -FakeReceived <{"id": "sha256"}.json> -FakeWorkout <workout.json> -FakeStart <template index> \
  *       -FakeSets <how many to check> -FakeEnd finish|discard -FakeHeart YES
  *
- * `-FakeHeart` measures the workout without HealthKit, with a reading every 5 s that climbs through a
- * set and falls through a rest, so the heart's pill and card show as they would.
+ * `-FakeHeart` measures the workout without HealthKit, with a reading every 5 s that climbs and falls,
+ * or these over and over, `-FakeHeart 118,117,115`, so the heart is behind its pages as it would be.
  * The phone's go first, as one context, then the watch's, in that order. Each is optional. What the
  * store keeps is in the app's container (`simctl get_app_container <watch> com.nivedin.dailygoals.watch data`),
  * under `Library/Application Support`. Debug builds only.
@@ -28,7 +28,7 @@ enum FakePhone {
     guard !played else { return }
     played = true
     let defaults = UserDefaults.standard
-    if defaults.bool(forKey: "FakeHeart") { Session.shared.fakeHeart() }
+    if let heart = defaults.string(forKey: "FakeHeart") { Session.shared.fakeHeart(heart.split(separator: ",").compactMap { Int($0) }) }
     let file = { (key: String) -> Data? in
       guard let path = defaults.string(forKey: key) else { return nil }
       do {

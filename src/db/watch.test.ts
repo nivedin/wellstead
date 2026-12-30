@@ -112,6 +112,7 @@ describe('getWatchPlan', () => {
     assert.equal(up_next?.reason, 'Chest recovered');
     assert.equal(templates[0].id, id);
     assert.equal(templates[0].name, 'Push');
+    assert.equal(templates[0].body, 'chest');
     const [bench] = templates[0].exercises;
     assert.equal(bench.name, 'Bench Press (Barbell)');
     assert.equal(bench.rest_seconds, 120);
@@ -181,6 +182,7 @@ describe('the history in a watch plan', () => {
     );
     assert.equal(history[0].ended_at, 5800);
     assert.equal(history[0].volume_kg, 480);
+    assert.equal(history[0].body, 'chest');
     const [bench] = history[0].exercises;
     assert.equal(bench.name, 'Bench Press (Barbell)');
     assert.deepEqual(
@@ -274,6 +276,7 @@ describe('a planned workout in a watch plan', () => {
 
     assert.equal(up_next?.template_id, null);
     assert.equal(up_next?.planned?.name, 'Chest');
+    assert.equal(up_next?.planned?.body, 'chest');
     const [exercise] = up_next!.planned!.exercises;
     assert.equal(exercise.exercise_id, bench);
     assert.deepEqual(exercise.sets, [

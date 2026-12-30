@@ -7,7 +7,9 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.round
+import kotlin.math.sign
 
 private const val KG_PER_LB = 0.45359237
 
@@ -25,9 +27,8 @@ fun Workout.has(at: SetAt) = exercises.getOrNull(at.exercise)?.sets?.getOrNull(a
 /** The unit one exercise's weights are shown, typed and stepped in: its own, else the workout's. */
 fun ExerciseRow.unitIn(workout: String) = unit ?: workout
 
-/** Whether a set has what it counts, its own or the target's: a time for a timed one, else reps. Without it there's nothing to check. */
-fun ExerciseRow.canCheck(set: SetRow) =
-  if (kind == "duration") (set.seconds ?: target?.seconds) != null else (set.reps ?: target?.reps) != null
+/** Whether a set has what it counts: a time for a timed one, else reps. Without it there's nothing to check. */
+fun ExerciseRow.canCheck(set: SetRow) = (if (kind == "duration") set.seconds else set.reps) != null
 
 /**
  * Starts a workout from a template, giving every row an id the phone will keep. Supersets get
@@ -114,18 +115,10 @@ private fun Workout.restAfter(at: SetAt): Int {
   return if (at.exercise == last) exercise.restSeconds else 0
 }
 
-/** Checks a set, with the target's numbers where it has none of its own. One with nothing to log stays as it is. */
+/** Checks a set. One with nothing to log stays as it is. */
 fun Workout.complete(at: SetAt, now: Long): Workout {
   if (!has(at) || !exercises[at.exercise].canCheck(setAt(at))) return this
-  val target = exercises[at.exercise].target
-  val done = withSet(at, now) {
-    it.copy(
-      weightKg = it.weightKg ?: target?.weightKg,
-      reps = it.reps ?: target?.reps,
-      seconds = it.seconds ?: target?.seconds,
-      completedAt = now,
-    )
-  }
+  val done = withSet(at, now) { it.copy(completedAt = now) }
   val rest = done.restAfter(at)
   if (rest > 0) return done.withRest(now + rest * 1000L, rest, now).timingWhatsLeft()
   // Lifting again, the rest before it is over.
@@ -171,14 +164,6 @@ fun Workout.stopStopwatch(now: Long): Workout {
   return withSet(at, now) { it.copy(seconds = seconds) }.complete(at, now)
 }
 
-/** Whether a set already holds this target, leaving nothing to try. */
-fun Target.matches(set: SetRow) =
-  (weightKg ?: set.weightKg) == set.weightKg && (reps ?: set.reps) == set.reps && (seconds ?: set.seconds) == set.seconds
-
-/** The target to offer on a set: the phone's, for the working sets it fills, until the set holds it. */
-fun ExerciseRow.tryFor(set: SetRow): Target? =
-  target?.takeIf { !set.done && (set.tag == "normal" || set.tag == "failure") && !it.matches(set) }
-
 /**
  * A set's place among the working sets, as the phone counts them: a warm-up has none, and a drop
  * or failure set takes a number without showing it.
@@ -191,6 +176,14 @@ fun ExerciseRow.setLabel(index: Int): String = when (sets[index].tag) {
     val working = sets.filter { it.tag != "warmup" }
     "${working.indexOf(sets[index]) + 1}/${working.size}"
   }
+}
+
+/** The same for a list of sets, in a letter or a number: `W`, `1`, `2`, `D`, `F`. */
+fun ExerciseRow.setMark(index: Int): String = when (sets[index].tag) {
+  "warmup" -> "W"
+  "drop" -> "D"
+  "failure" -> "F"
+  else -> "${sets.take(index + 1).count { it.tag != "warmup" }}"
 }
 
 /**
@@ -468,4 +461,60 @@ fun heartScale(beats: List<Beat>, least: Int = 10): Pair<Double, Double> {
   if (hi - lo >= least) return lo to hi
   val middle = (lo + hi) / 2
   return middle - least / 2.0 to middle + least / 2.0
+}
+
+/** A point on a page: across it, and down from its top. */
+data class Point(val x: Double, val y: Double)
+
+/** Where the heart's line runs on a page: between its `top` and its `low`, two minutes from the left edge to `right`. */
+data class HeartPlace(val top: Double, val low: Double, val right: Double)
+
+/** The readings up to `until` as points of the line, in stretches: over a gap longer than `LIVE_GAP` nothing is drawn. */
+fun HeartPlace.lines(beats: List<Beat>, until: Long): List<List<Point>> {
+  val (lo, hi) = heartScale(beats)
+  return heartRuns(beats, LIVE_GAP).map { run ->
+    run.map { Point(right * (1 - (until - it.at).toDouble() / HEART_WINDOW), low - (low - top) * (it.bpm - lo) / (hi - lo)) }
+  }
+}
+
+/**
+ * How steeply a smooth line leaves each of these points. It goes through every one, and between two of
+ * them never higher than both or lower: it says no more than was measured.
+ */
+fun slopes(points: List<Point>): List<Double> {
+  if (points.size < 2) return points.map { 0.0 }
+  val wide = points.zipWithNext { a, b -> b.x - a.x }
+  val rise = points.zipWithNext { a, b -> (b.y - a.y) / (b.x - a.x) }
+  if (points.size == 2) return listOf(rise[0], rise[0])
+  val inner = List(rise.size - 1) { i ->
+    val (a, b) = rise[i] to rise[i + 1]
+    val between = (a * wide[i + 1] + b * wide[i]) / (wide[i] + wide[i + 1])
+    if (a * b <= 0) 0.0 else sign(a) * min(2 * min(abs(a), abs(b)), abs(between))
+  }
+  return listOf((3 * rise.first() - inner.first()) / 2) + inner + ((3 * rise.last() - inner.last()) / 2)
+}
+
+/** How far down the smooth line through these points is at `x`, or at its nearer end when it doesn't reach. */
+fun heightAt(x: Double, points: List<Point>): Double {
+  val next = points.indexOfFirst { it.x >= x }
+  if (next <= 0) return (if (next == 0) points.first() else points.last()).y
+  val slope = slopes(points)
+  val (a, b) = points[next - 1] to points[next]
+  val wide = b.x - a.x
+  val t = (x - a.x) / wide
+  return a.y * (1 + 2 * t) * (1 - t) * (1 - t) + slope[next - 1] * wide * t * (1 - t) * (1 - t) +
+    b.y * t * t * (3 - 2 * t) - slope[next] * wide * t * t * (1 - t)
+}
+
+/** An exercise's name and what it's done with: `Bench Press` and `Barbell`. */
+fun splitName(name: String): Pair<String, String?> {
+  val at = name.lastIndexOf(" (")
+  return if (at > 0 && name.endsWith(")")) name.take(at) to name.substring(at + 2, name.length - 1) else name to null
+}
+
+/** An exercise's name without its equipment, unless another here has the same: then only that tells them apart. */
+fun Workout.shortName(exercise: ExerciseRow): String {
+  val short = splitName(exercise.name).first
+  val alike = exercises.any { it.name != exercise.name && splitName(it.name).first == short }
+  return if (alike) exercise.name else short
 }

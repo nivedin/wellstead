@@ -1,6 +1,8 @@
 import { startOfDay } from '../lib/days';
 import { endsBreak, suggestTarget, usualJump, type Suggestion } from '../lib/progression';
 import type { PlannedWorkout } from '../lib/recommend';
+import { nearOf } from '../lib/tabs/near';
+import { plannedWork } from '../lib/today';
 import { WATCH_VERSION, watchWorkout, type WatchPlan, type WatchWorkout } from '../lib/watch-sync';
 import { getExerciseSessions } from './recommend';
 import { getSettings } from './settings';
@@ -58,9 +60,9 @@ export async function getWatchPlan(
   const templates = await db.getAllAsync<Template>(`SELECT * FROM template WHERE ${live} ORDER BY position`);
   const entries = await db.getAllAsync<
     Pick<TemplateExercise, 'id' | 'template_id' | 'exercise_id' | 'superset_id'> &
-      Pick<Exercise, 'name' | 'kind' | 'equipment' | 'unit'> & { rest_seconds: number }
+      Pick<Exercise, 'name' | 'muscle' | 'kind' | 'equipment' | 'unit'> & { rest_seconds: number }
   >(
-    `SELECT te.id, te.template_id, te.exercise_id, te.superset_id, e.name, e.kind, e.equipment, e.unit,
+    `SELECT te.id, te.template_id, te.exercise_id, te.superset_id, e.name, e.muscle, e.kind, e.equipment, e.unit,
        COALESCE(te.rest_seconds, e.rest_seconds, ?) AS rest_seconds
      FROM template_exercise te
      JOIN exercise e ON e.id = te.exercise_id
@@ -109,6 +111,7 @@ export async function getWatchPlan(
       planned: planned
         ? {
             name: planned.name,
+            body: bodyOf(plannedExercises.map((exercise) => ({ ...exercise, sets: previous.get(exercise.id)?.length ?? 0 }))),
             exercises: planned.exercise_ids.flatMap((id) => {
               const exercise = plannedExercises.find((row) => row.id === id);
               const sets = previous.get(id) ?? [];
@@ -142,6 +145,7 @@ export async function getWatchPlan(
       ended_at,
       volume_kg: summary.volume_kg,
       record_count: summary.record_count,
+      body: bodyOf(detail.exercises.map(({ exercise, sets }) => ({ ...exercise, sets: sets.length }))),
       exercises: detail.exercises.map((entry) => {
         const past = matchPrevious(entry.sets, previous.get(entry.exercise_id) ?? []);
         return {
@@ -167,6 +171,11 @@ export async function getWatchPlan(
     templates: templates.map((template) => ({
       id: template.id,
       name: template.name,
+      body: bodyOf(
+        entries
+          .filter((entry) => entry.template_id === template.id)
+          .map((entry) => ({ ...entry, sets: sets.filter((set) => set.template_exercise_id === entry.id).length })),
+      ),
       exercises: entries
         .filter((entry) => entry.template_id === template.id)
         .map((entry) => {
@@ -195,6 +204,8 @@ export async function getWatchPlan(
     })),
   };
 }
+
+const bodyOf = (exercises: Parameters<typeof plannedWork>[0]) => nearOf(plannedWork(exercises));
 
 function values(set: SetValues | undefined): SetValues | null {
   return set ? { weight_kg: set.weight_kg, reps: set.reps, seconds: set.seconds } : null;

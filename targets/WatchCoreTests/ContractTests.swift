@@ -64,6 +64,24 @@ final class ContractTests: XCTestCase {
       },
       "startOfDay": { startOfDay(int64($0[0])!, calendar: calendar) },
       "dayLabel": { dayLabel(int64($0[0])!, now: int64($0[1])!, calendar: calendar, locale: locale) },
+      "dialAt": { Dial(value: double($0[0]), step: double($0[1])!, help: $0[2] as! Bool).at(int($0[3])!) },
+      "place": { args in
+        Wheel(radius: double(args[0])!, degrees: double(args[1])!, big: double(args[2])!, near: double(args[3])!)
+          .place(double(args[4])!, int(args[5])!).map { [$0.down, $0.size, $0.wide, $0.tall, $0.light] }
+      },
+      "lean": { lean(double($0[0])!) },
+      "heartLines": { args in
+        let beats = (args[0] as! [[Any]]).map { Beat(at: int64($0[0])!, bpm: int($0[1])!) }
+        return HeartPlace(top: double(args[2])!, low: double(args[3])!, right: double(args[4])!)
+          .lines(beats, until: int64(args[1])!)
+          .map { line in line.map { [$0.x, $0.y] } }
+      },
+      "slopes": { slopes(points($0[0])) },
+      "heightAt": { heightAt(double($0[0])!, points($0[1])) },
+      "splitName": { args in
+        let (name, with) = splitName(args[0] as! String)
+        return [name, with] as [String?]
+      },
     ]
     // A function added to the table needs a runner here, and in `ContractTest.kt`.
     XCTAssertEqual(Set(cases.keys), Set(runs.keys))
@@ -74,23 +92,30 @@ final class ContractTests: XCTestCase {
       for item in list as! [[String: Any]] {
         let args = item["in"] as! [Any]
         let got = run(args)
-        let want = item["out"]!
-        let message = "\(name)(\(args)) gave \(String(describing: got))"
-        switch want {
-        case is NSNull: XCTAssertNil(got, message)
-        case let want as String: XCTAssertEqual(want, got as? String, message)
-        case let want as NSNumber where CFGetTypeID(want) == CFBooleanGetTypeID(): XCTAssertEqual(want.boolValue, got as? Bool, message)
-        case let want as NSNumber:
-          if let got = got as? Double { XCTAssertEqual(want.doubleValue, got, accuracy: 1e-6, message) }
-          else if let got = got as? Int { XCTAssertEqual(want.intValue, got, message) }
-          else if let got = got as? Int64 { XCTAssertEqual(want.int64Value, got, message) }
-          else { XCTFail(message) }
-        default: XCTFail("\(name): \(want) isn't a value the table can hold")
-        }
+        same("\(name)(\(args)) gave \(String(describing: got))", item["out"]!, got)
         count += 1
       }
     }
     XCTAssertGreaterThan(count, 50)
+  }
+}
+
+private func same(_ message: String, _ want: Any, _ got: Any?) {
+  switch want {
+  case is NSNull: XCTAssertNil(got, message)
+  case let want as String: XCTAssertEqual(want, got as? String, message)
+  case let want as NSNumber where CFGetTypeID(want) == CFBooleanGetTypeID(): XCTAssertEqual(want.boolValue, got as? Bool, message)
+  case let want as NSNumber:
+    if let got = got as? Double { XCTAssertEqual(want.doubleValue, got, accuracy: 1e-6, message) }
+    else if let got = got as? Int { XCTAssertEqual(want.intValue, got, message) }
+    else if let got = got as? Int64 { XCTAssertEqual(want.int64Value, got, message) }
+    else { XCTFail(message) }
+  case let want as [Any]:
+    // Each as an optional of its own, so a nil in the list is one here too.
+    let got = (got as? [Any?]) ?? (got as? [Any])?.map(Optional.some) ?? []
+    XCTAssertEqual(want.count, got.count, message)
+    for (want, got) in zip(want, got) { same(message, want, got) }
+  default: XCTFail("\(message): \(want) isn't a value the table can hold")
   }
 }
 
@@ -103,3 +128,6 @@ func canonical(_ data: Data) throws -> String {
 private func double(_ value: Any) -> Double? { (value as? NSNumber)?.doubleValue }
 private func int(_ value: Any) -> Int? { (value as? NSNumber)?.intValue }
 private func int64(_ value: Any) -> Int64? { (value as? NSNumber)?.int64Value }
+private func points(_ value: Any) -> [WellsteadWatchCore.Point] {
+  (value as! [[Any]]).map { WellsteadWatchCore.Point(x: double($0[0])!, y: double($0[1])!) }
+}

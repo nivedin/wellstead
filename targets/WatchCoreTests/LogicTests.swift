@@ -121,12 +121,12 @@ final class LogicTests: XCTestCase {
     XCTAssertEqual(1000, w.updatedAt)
   }
 
-  func testCompletingAnEmptySetTakesTheTarget() {
+  // The phone sends it, but the watch doesn't show it.
+  func testATargetIsNeverLogged() {
     let empty = SetRow(id: "1", tag: "normal", weightKg: nil, reps: nil, seconds: nil, completedAt: nil, updatedAt: 0)
     let target = Target(weightKg: 62.5, reps: 8, seconds: nil, why: "Add 2.5 kg")
-    let w = workout(exercise("a", [empty]).with { $0.target = target }).complete(at(0, 0), now: 1000)
-    XCTAssertEqual(62.5, w.exercises[0].sets[0].weightKg)
-    XCTAssertEqual(8, w.exercises[0].sets[0].reps)
+    let lift = workout(exercise("a", [empty]).with { $0.target = target })
+    XCTAssertEqual(lift, lift.complete(at(0, 0), now: 1000))
   }
 
   func testASetWithNothingToLogStaysUnchecked() {
@@ -160,12 +160,6 @@ final class LogicTests: XCTestCase {
       XCTAssertEqual(w, w.uncomplete(gone, now: 1000))
       XCTAssertEqual(w, w.startStopwatch(gone, now: 1000))
     }
-  }
-
-  func testATargetMatchesASetHoldingIt() {
-    let target = Target(weightKg: 60, reps: 8, seconds: nil, why: "Same again")
-    XCTAssertTrue(target.matches(aSet("1")))
-    XCTAssertFalse(target.matches(aSet("1", reps: 5)))
   }
 
   func testASupersetRestsOnlyAfterItsLastExercise() {
@@ -456,15 +450,53 @@ final class LogicTests: XCTestCase {
     XCTAssertEqual(["Warm-up", "1/4", "Drop Set", "To Failure", "4/4"], tags.indices.map(e.setLabel))
   }
 
-  func testATargetIsOfferedOnNormalAndFailureSets() {
-    let target = Target(weightKg: 62.5, reps: 8, seconds: nil, why: "Add 2.5 kg")
-    let e = exercise("a", []).with { $0.target = target }
-    XCTAssertEqual(target, e.tryFor(aSet("1")))
-    XCTAssertEqual(target, e.tryFor(aSet("1").with { $0.tag = "failure" }))
-    XCTAssertNil(e.tryFor(aSet("1").with { $0.tag = "warmup" }))
-    XCTAssertNil(e.tryFor(aSet("1").with { $0.tag = "drop" }))
-    XCTAssertNil(e.tryFor(aSet("1", 5, done: true)))
-    XCTAssertNil(e.tryFor(aSet("1").with { $0.weightKg = 62.5 }))
+  func testAListOfSetsMarksEachWithALetterOrItsNumber() {
+    let sets = ["warmup", "normal", "drop", "failure", "normal"].enumerated().map { i, tag in aSet("\(i)").with { $0.tag = tag } }
+    XCTAssertEqual(["W", "1", "D", "F", "4"], sets.indices.map(exercise("a", sets).setMark))
+  }
+
+  func testANameGoesWithoutItsEquipmentUnlessThatsWhatTellsTwoApart() {
+    let named = { (name: String) in exercise(name, []).with { $0.name = name } }
+    let (bar, bells, row) = (named("Bench Press (Barbell)"), named("Bench Press (Dumbbell)"), named("Row (Barbell)"))
+    XCTAssertEqual("Bench Press", workout(bar, row, bar).shortName(bar))
+    XCTAssertEqual("Bench Press (Barbell)", workout(bar, row, bells).shortName(bar))
+    XCTAssertEqual("Row", workout(bar, row, bells).shortName(row))
+  }
+
+  func testASetHasADialForEachNumberItsLoggedIn() {
+    let lifted = exercise("a", [aSet("1").with { $0.weightKg = nil }])
+    XCTAssertEqual([.weight, .reps], lifted.fields())
+    XCTAssertEqual([.seconds], lifted.with { $0.kind = "duration" }.fields())
+    let bodyweight = lifted.with { $0.kind = "reps" }
+    XCTAssertEqual([.reps], bodyweight.fields())
+    // Until a set has some weight added, or taken off by a machine.
+    XCTAssertEqual([.weight, .reps], bodyweight.with { $0.sets = [aSet("1").with { $0.weightKg = -20 }] }.fields())
+  }
+
+  func testADialIsTurnedInWhatItsNumbersAreShownIn() {
+    let w = workout(exercise("a", [aSet("1", reps: 1).with { $0.weightKg = 60 }]).with { $0.step = 2.5 })
+    let dial = { (w: Workout, field: Field, unit: String) in w.setAt(at(0, 0)).dial(field, w.exercises[0], unit) }
+
+    XCTAssertEqual(Dial(value: 60, step: 2.5), dial(w, .weight, "kg"))
+    let up = w.turned(at(0, 0), .weight, up: true, "kg", now: 9)
+    XCTAssertEqual(Dial(value: 62.5, step: 2.5), dial(up, .weight, "kg"))
+    XCTAssertEqual(9, up.setAt(at(0, 0)).updatedAt)
+    XCTAssertEqual(1, dial(w, .weight, "kg").places(to: dial(up, .weight, "kg")), accuracy: 1e-9)
+    let less = w.turned(at(0, 0), .weight, up: false, "lb", now: 9)
+    XCTAssertEqual(-1, dial(w, .weight, "lb").places(to: dial(less, .weight, "lb")), accuracy: 1e-9)
+
+    let none = w.turned(at(0, 0), .reps, up: false, "kg", now: 9)
+    XCTAssertEqual(0, none.setAt(at(0, 0)).reps)
+    XCTAssertEqual(0, none.turned(at(0, 0), .reps, up: false, "kg", now: 10).setAt(at(0, 0)).reps)
+    let held = workout(plank(timed("1", nil)))
+    XCTAssertEqual(5, held.turned(at(0, 0), .seconds, up: true, "kg", now: 9).setAt(at(0, 0)).seconds)
+  }
+
+  func testADialEndsAtZeroOrWhereItHasNoNumber() {
+    XCTAssertEqual(-24, Dial(value: 60, step: 2.5).first)
+    // The last turn back is a short one.
+    XCTAssertEqual(-2, Dial(value: 3, step: 2.5).first)
+    XCTAssertEqual(0, Dial(value: nil, step: 1).first)
   }
 
   func testAClockNeverRunsBelowZero() {
@@ -724,9 +756,11 @@ final class LogicTests: XCTestCase {
     XCTAssertEqual(2.5, bench.step)
     XCTAssertEqual(55, bench.target?.weightKg)
     XCTAssertEqual([Past(weightKg: 60, reps: 8, seconds: nil)], bench.sets.map(\.previous))
+    XCTAssertEqual("chest", push.body)
     XCTAssertEqual(1, plan.history.count)
     let past = plan.history[0]
     XCTAssertEqual(push.id, past.templateId)
+    XCTAssertEqual("chest", past.body)
     XCTAssertEqual(480, past.volumeKg)
     XCTAssertEqual([past.id], plan.takenIn)
 

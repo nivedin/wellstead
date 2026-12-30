@@ -1,0 +1,8 @@
+<!-- The logo's mark, from targets/widgets/Assets.xcassets/mark.imageset. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="42dp" android:height="25.36dp" android:viewportWidth="1656.25" android:viewportHeight="1000">
+  <path android:fillColor="#FFFFFFFF" android:pathData="M7,28 A22.6,22.6 0 0 1 28.9,0 L294.9,0 A22.6,22.6 0 0 1 316.8,17.1 L429.3,467.3 A22.6,22.6 0 0 1 429.3,478.2 L303.1,982.9 A22.6,22.6 0 0 1 281.3,1000 L267.6,1000 A22.6,22.6 0 0 1 245.7,982.9 Z" />
+  <path android:fillColor="#FFFFFFFF" android:pathData="M435.2,1000 A22.6,22.6 0 0 1 413.3,972 L589.5,267.1 A22.6,22.6 0 0 1 611.4,250 L625,250 A22.6,22.6 0 0 1 646.9,267.1 L773.1,771.8 A22.6,22.6 0 0 1 773.1,782.7 L723,982.9 A22.6,22.6 0 0 1 701.1,1000 Z" />
+  <path android:fillColor="#FFFFFFFF" android:pathData="M757,278 A22.6,22.6 0 0 1 778.9,250 L1044.9,250 A22.6,22.6 0 0 1 1066.8,267.1 L1116.8,467.3 A22.6,22.6 0 0 1 1116.8,478.2 L990.6,982.9 A22.6,22.6 0 0 1 968.8,1000 L955.1,1000 A22.6,22.6 0 0 1 933.2,982.9 Z" />
+  <path android:fillColor="#FFFFFFFF" android:pathData="M1339.5,17.1 A22.6,22.6 0 0 1 1361.4,0 L1627.3,0 A22.6,22.6 0 0 1 1649.2,28 L1410.5,982.9 A22.6,22.6 0 0 1 1388.6,1000 L1122.7,1000 A22.6,22.6 0 0 1 1100.8,972 Z" />
+</vector>

@@ -1,0 +1,13 @@
+{
+  "images": [
+    {
+      "filename": "lines-chest.jpg",
+      "idiom": "universal",
+      "scale": "2x"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

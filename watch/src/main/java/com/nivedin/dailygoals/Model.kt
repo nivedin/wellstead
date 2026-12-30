@@ -62,8 +62,8 @@ data class Workout(
   val stopwatch: Stopwatch? = null,
 )
 
-/** A planned workout has no template, and is one of these with an empty id. */
-data class Template(val id: String, val name: String, val exercises: List<ExerciseRow>)
+/** A planned workout has no template, and is one of these with an empty id. `body` is the part of the body its picture shows. */
+data class Template(val id: String, val name: String, val exercises: List<ExerciseRow>, val body: String? = null)
 
 data class HistoryEntry(
   val id: String,
@@ -74,6 +74,7 @@ data class HistoryEntry(
   val recordCount: Int,
   val exercises: List<ExerciseRow>,
   val templateId: String? = null,
+  val body: String? = null,
 ) {
   val setCount get() = exercises.sumOf { it.sets.size }
 
@@ -150,10 +151,11 @@ private fun historyEntry(json: JSONObject) = HistoryEntry(
   recordCount = json.getInt("record_count"),
   exercises = json.getJSONArray("exercises").list(::exerciseRow),
   templateId = json.text("template_id"),
+  body = json.text("body"),
 )
 
 private fun template(json: JSONObject, id: String) =
-  Template(id, json.getString("name"), json.getJSONArray("exercises").list(::exerciseRow))
+  Template(id, json.getString("name"), json.getJSONArray("exercises").list(::exerciseRow), json.text("body"))
 
 fun parsePlan(text: String): Plan {
   val json = document(text)
