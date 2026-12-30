@@ -161,6 +161,7 @@
       ],
       "./plugins/gradle-heap",
       "./plugins/latest-intent",
+      "./plugins/launch-logo",
       "./plugins/no-document-scanner",
       "./plugins/optional-features",
       "./plugins/release-signing",
