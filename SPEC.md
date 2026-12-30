@@ -511,6 +511,8 @@ How the two sides stay together, in `src/lib/watch-sync.ts`, `src/db/watch.ts` a
 
 ### Apple Watch app
 
+Left out of 1.3.0, which goes to the stores for phones only; it follows once its new look is done.
+
 The watchOS twin of the Wear app, in `targets/watch/` (Swift and SwiftUI, watchOS 10 or later), built into the iPhone app and installed with it: the same templates, set page, rest, second page, History and Sync, from the same documents. It's a companion app, so it needs the iPhone app installed. Where it differs:
 
 - **The link** is WatchConnectivity: each side's application context is its whole state, deflated, and the phone acknowledges a watch workout by the hash of the bytes it took in (`docs/apple-watch-plan.md` §B.2 and §B.4).
